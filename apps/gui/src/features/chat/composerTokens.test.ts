@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { draftMentions, mentionBackspaceStart, renderDraftMirror, tokenBeforeCaret } from "./composerTokens";
+import type { Card } from "../../lib/api";
+import type { Teammate } from "../../lib/store";
+import {
+  draftMentions,
+  matchPickerEntries,
+  mentionBackspaceStart,
+  renderDraftMirror,
+  tokenBeforeCaret,
+} from "./composerTokens";
 
 const members = new Map([
   ["wren", "wren"],
@@ -45,5 +53,29 @@ describe("composerTokens", () => {
     expect(mentionBackspaceStart("@all", 4, canonicalName)).toBe(0);
     expect(mentionBackspaceStart("hi @nobody ", 11, canonicalName)).toBeNull();
     expect(mentionBackspaceStart("a@wren ", 7, canonicalName)).toBeNull();
+  });
+
+  it("matches @mention members (prefix-first + @all) and open #cards for the picker", () => {
+    const team = [
+      { id: 1, name: "nora", role: "frontend", title: "Frontend" },
+      { id: 2, name: "wren", role: "builder", title: "Design" },
+    ] as Teammate[];
+    const cards = [
+      { id: 12, title: "Fix chat scroll", status: "doing" },
+      { id: 120, title: "Done task", status: "done" },
+      { id: 45, title: "Split composer", status: "todo" },
+    ] as Card[];
+
+    const atMatches = matchPickerEntries({ kind: "@", q: "w", start: 1, sel: 0 }, team, cards, "everyone");
+    expect(atMatches.map((e) => e.word)).toEqual(["wren"]);
+
+    const allMatches = matchPickerEntries({ kind: "@", q: "al", start: 1, sel: 0 }, team, cards, "everyone");
+    expect(allMatches.map((e) => e.word)).toEqual(["all"]);
+
+    const idMatches = matchPickerEntries({ kind: "#", q: "card-12", start: 1, sel: 0 }, team, cards, "everyone");
+    expect(idMatches.map((e) => e.word)).toEqual(["12"]);
+
+    const titleMatches = matchPickerEntries({ kind: "#", q: "composer", start: 1, sel: 0 }, team, cards, "everyone");
+    expect(titleMatches.map((e) => e.word)).toEqual(["45"]);
   });
 });

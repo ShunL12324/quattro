@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { actions, type Draft, type Upload } from "../../lib/store";
+import type { Api } from "../../lib/api";
+import { actions, type Upload } from "../../lib/store";
 import { uploadDraftFiles } from "./composerUploads";
 
 afterEach(() => {
@@ -14,7 +15,7 @@ describe("uploadDraftFiles", () => {
     const updates: Array<{ id: number; patch: Partial<Upload> }> = [];
     vi.spyOn(actions, "draft").mockImplementation((_groupId, change) => {
       if (typeof change === "function") {
-        const next = change({ text: "", files: [...staged] } as Draft);
+        const next = change({ text: "", files: [...staged] });
         if (next.files) staged.splice(0, staged.length, ...next.files);
       }
     });
@@ -50,11 +51,11 @@ describe("uploadDraftFiles", () => {
     ]);
 
     // Non-image files do not create an object URL preview and propagate errors cleanly.
-    const failUpload = vi.fn().mockRejectedValue(new Error("too large"));
+    const failUpload: Api["upload"] = vi.fn(() => Promise.reject(new Error("too large")));
     uploadDraftFiles({ upload: failUpload }, 7, [txt], "pasted.png");
     await Promise.resolve();
     expect(staged[1]).toMatchObject({ name: "notes.txt", image: false, preview: undefined });
-    expect(updates.at(-1)).toEqual({
+    expect(updates[updates.length - 1]).toEqual({
       id: staged[1].id,
       patch: { error: "too large", cancel: undefined },
     });
@@ -65,7 +66,7 @@ describe("uploadDraftFiles", () => {
     const updates: Array<{ id: number; patch: Partial<Upload> }> = [];
     vi.spyOn(actions, "draft").mockImplementation((_groupId, change) => {
       if (typeof change === "function") {
-        const next = change({ text: "", files: [...staged] } as Draft);
+        const next = change({ text: "", files: [...staged] });
         if (next.files) staged.splice(0, staged.length, ...next.files);
       }
     });

@@ -98,7 +98,7 @@ function PausedNote({ groupId }: { groupId: number }) {
 export function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
   const { t } = useTranslation(["chat", "common"]);
   const members = useTeam(groupId);
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const cards = useStore<Card[]>((s) => s.cards[groupId] ?? EMPTY);
   const forms = useForms(members);
   const byBoss = useStore((s) => isPaused(s.pause, s.groups, groupId));
   const offlineHost = useStore((s) => {

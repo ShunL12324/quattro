@@ -13,8 +13,15 @@ import { focusComposer } from "../../lib/focus";
 import { previewText, shownName } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { ComposerPicker, type PickerMenu, usePickerItems } from "./ComposerPicker";
-import { draftMentions, mentionBackspaceStart, renderDraftMirror, tokenBeforeCaret } from "./composerTokens";
+import { ComposerPicker } from "./ComposerPicker";
+import {
+  draftMentions,
+  matchPickerEntries,
+  mentionBackspaceStart,
+  type PickerMenu,
+  renderDraftMirror,
+  tokenBeforeCaret,
+} from "./composerTokens";
 import { uploadDraftFiles } from "./composerUploads";
 import { StagedFiles } from "./StagedFiles";
 
@@ -156,7 +163,7 @@ export function Composer({
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
     return tokenBeforeCaret(el.value, el.selectionStart);
   };
-  const items = usePickerItems(menu, members, cards, forms, groupId);
+  const items = matchPickerEntries(menu, members, cards, t("composer.everyone"));
   const refreshMenu = () => {
     const t = tokenBefore();
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
@@ -474,6 +481,8 @@ export function Composer({
           <ComposerPicker
             kind={menu.kind}
             items={items}
+            forms={forms}
+            groupId={groupId}
             sel={menuSel}
             onHover={(i) => setMenu({ ...menu, sel: i })}
             onPick={pick}

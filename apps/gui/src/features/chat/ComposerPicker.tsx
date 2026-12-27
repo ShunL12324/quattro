@@ -1,92 +1,26 @@
 // Mention (@) and task (#) completion picker above the composer.
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon, Pips } from "../../design";
 import { STATUS_STAGE } from "../../design/helpers";
-import type { Card } from "../../lib/api";
-import { besideName, shownName, titleMatches } from "../../lib/format";
-import type { Teammate } from "../../lib/store";
+import { besideName, shownName } from "../../lib/format";
 import { leavesAsCopy } from "../../ui/leaveMenu";
-
-export interface PickerMenu {
-  kind: "@" | "#";
-  q: string;
-  start: number;
-  sel: number;
-}
-
-export interface PickerItem {
-  key: string;
-  word: string;
-  node: ReactNode;
-}
-
-export function usePickerItems(
-  menu: PickerMenu | null,
-  members: Teammate[],
-  cards: Card[],
-  forms: Record<string, string>,
-  groupId: number,
-): PickerItem[] {
-  const { t } = useTranslation("chat");
-  if (!menu) return [];
-  const byCardId = menu.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
-  if (menu.kind === "@") {
-    return [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
-      // (a title finds everyone who has it; what goes into the text is the member's own name)
-      .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
-      .sort((a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)))
-      .map((m) => ({
-        key: m.name,
-        word: m.name,
-        node: (
-          <>
-            {m.id > 0 ? (
-              <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />
-            ) : (
-              <span className="av av--sm av--all">
-                <Icon name="team" size={14} />
-              </span>
-            )}
-            <b>{shownName(m.name)}</b>
-            <small className="clip">{besideName(m)}</small>
-            {m.status === "working" && <small className="picker-right picker-busy">{t("composer.busy")}</small>}
-          </>
-        ),
-      }));
-  }
-  return cards
-    .filter(
-      (c) =>
-        c.status !== "done" &&
-        ((byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, ""))) ||
-          c.title.toLowerCase().includes(menu.q)),
-    )
-    .map((c) => ({
-      key: String(c.id),
-      word: String(c.id),
-      node: (
-        <>
-          <small className="picker-id">#{c.id}</small>
-          <b className="clip">{c.title}</b>
-          <span className="picker-right">
-            <Pips stage={STATUS_STAGE[c.status]} bare />
-          </span>
-        </>
-      ),
-    }));
-}
+import type { PickerEntry } from "./composerTokens";
 
 export function ComposerPicker({
   kind,
   items,
+  forms,
+  groupId,
   sel,
   onHover,
   onPick,
 }: {
   kind: "@" | "#";
-  items: PickerItem[];
+  items: PickerEntry[];
+  forms: Record<string, string>;
+  groupId: number;
   sel: number;
   onHover: (index: number) => void;
   onPick: (index: number) => void;
@@ -135,7 +69,30 @@ export function ComposerPicker({
               onPick(i);
             }}
           >
-            {it.node}
+            {it.kind === "@" ? (
+              <>
+                {it.member.id > 0 ? (
+                  <Avatar form={forms[it.member.name]} seed={`${groupId}:${it.member.name}`} size="sm" />
+                ) : (
+                  <span className="av av--sm av--all">
+                    <Icon name="team" size={14} />
+                  </span>
+                )}
+                <b>{shownName(it.member.name)}</b>
+                <small className="clip">{besideName(it.member)}</small>
+                {it.member.status === "working" && (
+                  <small className="picker-right picker-busy">{t("composer.busy")}</small>
+                )}
+              </>
+            ) : (
+              <>
+                <small className="picker-id">#{it.card.id}</small>
+                <b className="clip">{it.card.title}</b>
+                <span className="picker-right">
+                  <Pips stage={STATUS_STAGE[it.card.status]} bare />
+                </span>
+              </>
+            )}
           </div>
         ))}
       </div>
