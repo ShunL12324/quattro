@@ -321,11 +321,8 @@ async fn ask_codex() -> Result<Quota> {
 /// Asks Antigravity, then ends the command (it does not exit by itself).
 async fn ask_agy() -> Result<Quota> {
     let mut s = crate::models::Session::start("agy", &["usage", "--json"]).await?;
-    let answer = s.until(|v| v.get("command").map(|_| v.clone())).await;
-    if let Some(pid) = s.pid() {
-        crate::wakeups::kill_tree(pid).await;
-    }
-    agy(&answer?)
+    let answer = s.until(|v| v.get("command").map(|_| v.clone())).await?;
+    agy(&answer)
 }
 
 /// Asks the engine and takes its answer (none while another ask of it runs).
@@ -333,19 +330,29 @@ pub(crate) async fn ask(app: &Arc<App>, engine: &str) {
     if app.usage.script(engine).is_some() {
         return;
     }
+    match engine {
+        "codex" => ask_once(app, engine, ask_codex()).await,
+        "agy" => ask_once(app, engine, ask_agy()).await,
+        _ => {}
+    }
+}
+
+async fn ask_once(app: &App, engine: &str, query: impl Future<Output = Result<Quota>>) {
+    struct Asking<'a>(&'a Store, &'a str);
+    impl Drop for Asking<'_> {
+        fn drop(&mut self) {
+            self.0.asking.lock().unwrap_or_else(|e| e.into_inner()).remove(self.1);
+        }
+    }
     if !app.quota.asking.lock().unwrap_or_else(|e| e.into_inner()).insert(engine.to_string()) {
         return;
     }
-    let asked = match engine {
-        "codex" => tokio::time::timeout(PROBE_TIMEOUT, ask_codex()).await,
-        "agy" => tokio::time::timeout(PROBE_TIMEOUT, ask_agy()).await,
-        _ => return,
-    };
+    let _asking = Asking(&app.quota, engine);
+    let asked = tokio::time::timeout(PROBE_TIMEOUT, query).await;
     match asked.context("no answer in time").and_then(|r| r) {
         Ok(q) => app.quota.report(app, q, false),
         Err(e) => eprintln!("quattro: {engine} quota: {e:#}"),
     }
-    app.quota.asking.lock().unwrap_or_else(|e| e.into_inner()).remove(engine);
 }
 
 /// Asks every engine with a quota that a member uses and runs the user's scripts, and waits for
@@ -403,6 +410,28 @@ pub fn start(app: &Arc<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn cancelling_a_refresh_allows_an_immediate_retry() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg = crate::app::Config {
+            home: home.path().to_owned(),
+            port: 0,
+            max_running: 1,
+            bin: Default::default(),
+            token: String::new(),
+        };
+        let app = App::new(cfg, crate::store::Store::memory());
+        for engine in ["agy", "codex"] {
+            let mut first = Box::pin(ask_once(&app, engine, std::future::pending()));
+            assert!(futures_util::poll!(&mut first).is_pending());
+            ask_once(&app, engine, async { panic!("concurrent probe") }).await;
+            drop(first);
+            let q = Quota::new(engine, vec![]);
+            ask_once(&app, engine, std::future::ready(Ok(q.clone()))).await;
+            assert_eq!(app.quota.of(engine), Some(q));
+        }
+    }
 
     /// Asks the engines installed here (`cargo test -p quattro quota -- --ignored`).
     #[tokio::test]
