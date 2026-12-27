@@ -19,19 +19,19 @@ impl App {
     /// Tells the chat a team change was made in, and the project's main chat.
     fn team_notice(&self, group_id: i64, notice: impl Fn() -> crate::coded::Notice) {
         self.system_message(group_id, notice());
-        if let Some(main) = self.project_of(group_id) {
-            self.system_message(main, notice());
+        if let Some(project_id) = self.parent_project_id(group_id) {
+            self.system_message(project_id, notice());
         }
     }
 
     /// Names nobody on the team has or had, for a new member or a rename, and what speaks against
     /// `like` (`except`: the member being renamed).
     pub fn names(&self, group_id: i64, like: &str, except: Option<&str>) -> Result<crate::names::Names> {
-        let main = self.main_of(group_id);
+        let project_id = self.project_main_chat_id(group_id);
         let db = self.db();
         let team: Vec<String> =
-            db.members(main)?.into_iter().map(|m| m.name).filter(|n| Some(n.as_str()) != except).collect();
-        let former = db.former_members(main)?.into_iter().map(|f| f.member.name).collect();
+            db.members(project_id)?.into_iter().map(|m| m.name).filter(|n| Some(n.as_str()) != except).collect();
+        let former = db.former_members(project_id)?.into_iter().map(|f| f.member.name).collect();
         Ok(crate::names::names(like, team, former))
     }
 
@@ -44,13 +44,13 @@ impl App {
         cfg.title = cfg.title.as_deref().map(member_title).transpose()?;
         check_figure(cfg.figure.as_deref())?;
         check_engine(cfg.engine.as_deref())?;
-        let main = self.main_of(group_id);
+        let project_id = self.project_main_chat_id(group_id);
         let places = {
             let db = self.db();
-            if db.has_member(main, name)? {
+            if db.has_member(project_id, name)? {
                 return Err(name_taken(name));
             }
-            let m = db.create_member(main, name, false, &cfg)?;
+            let m = db.create_member(project_id, name, false, &cfg)?;
             db.place_everywhere(m.id)?;
             db.places(m.id)?
         };
@@ -69,8 +69,8 @@ impl App {
         let m = self.member(group_id, name)?;
         let places = self.db().places(m.id)?;
         // (in a thread the lead is whoever answers for it)
-        let main = self.main_of(group_id);
-        if places.iter().any(|m| m.is_lead && m.group_id == main) {
+        let project_id = self.project_main_chat_id(group_id);
+        if places.iter().any(|m| m.is_lead && m.group_id == project_id) {
             return Err(coded("lead_not_dismissable", json!({}), "the lead cannot be dismissed"));
         }
         self.hand_on_threads(&places, by)?;
@@ -106,7 +106,7 @@ impl App {
 
     /// The group's dismissed members, with whether each would come back remembering its work.
     pub fn former(&self, group_id: i64) -> Result<Vec<crate::model::FormerMember>> {
-        let mut former = self.db().former_members(self.main_of(group_id))?;
+        let mut former = self.db().former_members(self.project_main_chat_id(group_id))?;
         for f in &mut former {
             f.memory = crate::engine::has_conversation(&f.member);
         }
@@ -125,16 +125,16 @@ impl App {
         F: FnOnce(Vec<Member>) -> Vec<(i64, String)> + Send + 'static,
     {
         self.require_lead_or_boss(group_id, by)?;
-        let main = self.main_of(group_id);
+        let project_id = self.project_main_chat_id(group_id);
         let candidates = {
             let db = self.db();
-            db.check_restore_member(main, id)?;
+            db.check_restore_member(project_id, id)?;
             db.person_rows(id)?
         };
         let missing = tokio::task::spawn_blocking(move || find_missing(candidates)).await?;
         let places = {
             let db = self.db();
-            db.restore_member(main, id)?;
+            db.restore_member(project_id, id)?;
             db.place_everywhere(id)?;
             for (mid, expected) in &missing {
                 db.clear_session_if(*mid, expected)?;
@@ -180,7 +180,7 @@ impl App {
         if cfg.engine.is_some() {
             check_engine(cfg.engine.as_deref())?;
         }
-        let main = self.main_of(group_id);
+        let project_id = self.project_main_chat_id(group_id);
         let (old_name, renamed_to, places) = {
             let db = self.db();
             let m = db.member_by_name(group_id, name)?;
@@ -188,7 +188,7 @@ impl App {
             let existing = db.places(m.id)?;
             if let Some(new_name) = new_name {
                 // (every member's rules say to bring things to @lead)
-                if existing.iter().any(|p| p.is_lead && p.group_id == main) {
+                if existing.iter().any(|p| p.is_lead && p.group_id == project_id) {
                     return Err(coded(
                         "lead_not_renamable",
                         json!({}),
@@ -196,11 +196,11 @@ impl App {
                     ));
                 }
                 check_name(new_name)?;
-                if db.has_member(main, new_name)? {
+                if db.has_member(project_id, new_name)? {
                     return Err(name_taken(new_name));
                 }
             }
-            let person = db.member_by_name(main, &m.name)?.id;
+            let person = db.member_by_name(project_id, &m.name)?.id;
             (m.name, new_name.map(str::to_string), db.edit_member(person, new_name, &cfg)?)
         };
         for p in &places {

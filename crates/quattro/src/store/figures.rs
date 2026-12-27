@@ -31,12 +31,12 @@ pub fn known(figure: &str) -> bool {
 
 /// The figure a new member gets: one that nobody has for as long as there is one, then one that the
 /// fewest have. The same choice as the app's `figureFor`, which drew the faces before they were kept.
-fn figure_for(project: i64, name: &str, taken: &[String]) -> &'static str {
+fn figure_for(project_id: i64, name: &str, taken: &[String]) -> &'static str {
     let times = |f: &str| taken.iter().filter(|t| *t == f).count();
     let least = FIRST.iter().chain(THEN).map(|f| times(f)).min().unwrap_or_default();
     let free = |figures: &'static [&'static str]| figures.iter().filter(|f| times(f) == least).collect::<Vec<_>>();
     let pool = Some(free(FIRST)).filter(|p| !p.is_empty()).unwrap_or_else(|| free(THEN));
-    let hash = format!("{project}:{name}").chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
+    let hash = format!("{project_id}:{name}").chars().fold(7u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32));
     pool[hash as usize % pool.len()]
 }
 
@@ -49,10 +49,10 @@ pub(super) fn fill(conn: &Connection) -> Result<()> {
     )?;
     let without: Vec<(i64, i64, String, bool)> =
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
-    for (id, project, name, is_lead) in without {
+    for (id, project_id, name, is_lead) in without {
         let mut st = conn.prepare_cached("SELECT figure FROM members WHERE group_id = ? AND removed = 0")?;
-        let taken: Vec<String> = st.query_map([project], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let figure = if is_lead { LEAD } else { figure_for(project, &name, &taken) };
+        let taken: Vec<String> = st.query_map([project_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let figure = if is_lead { LEAD } else { figure_for(project_id, &name, &taken) };
         conn.execute("UPDATE members SET figure = ? WHERE id = ?", params![figure, id])?;
     }
     conn.execute(

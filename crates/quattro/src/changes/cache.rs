@@ -102,12 +102,12 @@ pub struct Snapshot {
 }
 
 impl Cache {
-    pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<Snapshot> {
+    pub async fn get(&self, project_id: i64, dir: PathBuf, fresh: bool) -> Result<Snapshot> {
         let group = {
             let mut groups = lock(&self.groups);
-            if groups.get(&id).is_none_or(|g| g.dir != dir) {
+            if groups.get(&project_id).is_none_or(|g| g.dir != dir) {
                 groups.insert(
-                    id,
+                    project_id,
                     Arc::new(GroupChanges {
                         dir,
                         latest: Default::default(),
@@ -117,7 +117,7 @@ impl Cache {
                     }),
                 );
             }
-            groups[&id].clone()
+            groups[&project_id].clone()
         };
         let whole = |changes| Snapshot { changes, stale: false, partial: false };
         let since = Instant::now() - Duration::from_secs(2);
@@ -137,8 +137,8 @@ impl Cache {
         Ok(Snapshot { changes, stale, partial: false })
     }
 
-    pub fn turn_ended(&self, id: i64) {
-        if let Some(group) = lock(&self.groups).get(&id).cloned() {
+    pub fn turn_ended(&self, project_id: i64) {
+        if let Some(group) = lock(&self.groups).get(&project_id).cloned() {
             let since = Instant::now();
             *lock(&group.invalidated) = since;
             group.background(since);

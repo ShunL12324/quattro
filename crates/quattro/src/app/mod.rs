@@ -43,7 +43,7 @@ pub struct RunHandle {
     pub run_id: i64,
     pub group: i64,
     /// The project the group belongs to (a main chat: itself).
-    pub project: i64,
+    pub project_id: i64,
     /// When it began, for one whose engine started with it and still grows; `None` when the engine
     /// was in memory before.
     pub begun: Option<Instant>,
@@ -71,7 +71,7 @@ pub struct App {
     pub changes: crate::changes::Cache,
     library_edit: Mutex<()>,
     events: broadcast::Sender<Event>,
-    /// Which groups are threads, and of which project (Self::project_of, for every event sent).
+    /// Which groups are threads, and of which project (Self::parent_project_id, for every event sent).
     threads: Mutex<HashMap<i64, i64>>,
     /// Pinged whenever someone may need waking.
     pub wake: Notify,
@@ -109,7 +109,7 @@ fn forget_session(m: &Member) {
 impl App {
     pub fn new(cfg: Config, store: Store) -> Arc<Self> {
         let (events, _) = broadcast::channel(1024);
-        let threads = store.groups().unwrap_or_default().iter().filter_map(|g| Some((g.id, g.project?))).collect();
+        let threads = store.groups().unwrap_or_default().iter().filter_map(|g| Some((g.id, g.project_id?))).collect();
         let remote = crate::remote::Remote::new(&cfg.home);
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -236,7 +236,7 @@ mod tests {
             stop: Arc::default(),
             run_id,
             group: 1,
-            project: 1,
+            project_id: 1,
             begun: None,
             input,
             hooks: None,
@@ -404,7 +404,7 @@ mod tests {
             stop: Arc::default(),
             run_id: run.id,
             group: member.group_id,
-            project: member.group_id,
+            project_id: member.group_id,
             begun: None,
             input: None,
             hooks: None,

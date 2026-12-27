@@ -61,7 +61,7 @@ pub fn system(v: &Vars) -> String {
     s.push_str(&v.render(TASKS));
     if v.member.is_lead {
         s.push('\n');
-        s.push_str(&v.render(if v.group.project.is_some() { OWNER } else { HEADQUARTERS }));
+        s.push_str(&v.render(if v.group.project_id.is_some() { OWNER } else { HEADQUARTERS }));
         s.push('\n');
         s.push_str(&v.render(LEAD));
     }
@@ -416,7 +416,7 @@ const OPEN_THREADS: usize = 12;
 
 /// How the thread stands, or the open threads as the lead in Headquarters sees them.
 fn work(w: &Wake) -> String {
-    if w.group.project.is_none() {
+    if w.group.project_id.is_none() {
         // those that may need the lead first; the rest are in `quattro now`
         let turn = |s: &str| ["stopped", "asks", "idle", "waits"].iter().position(|x| *x == s).unwrap_or(9);
         let mut threads: Vec<_> = w.work.iter().collect();
@@ -473,10 +473,10 @@ fn thread(w: &Wake) -> String {
 
 pub fn wake(w: &Wake) -> String {
     let mut s = format!("[quattro] You were woken up in \"{}\".\n\n", w.group.name);
-    if w.group.project.is_some() {
+    if w.group.project_id.is_some() {
         s.push_str(&thread(w));
     }
-    if w.for_lead || w.group.project.is_some() {
+    if w.for_lead || w.group.project_id.is_some() {
         s.push_str(&work(w));
     }
     if let Some(m) = &w.memory {
@@ -664,7 +664,7 @@ mod tests {
             chain_used: 0,
             im_channel: None,
             created_at: String::new(),
-            project: None,
+            project_id: None,
             title: None,
             titled: true,
             threads: false,
@@ -700,7 +700,7 @@ mod tests {
                 memory: None,
             })
         };
-        let new = Group { project: Some(1), title: Some("Footer".into()), titled: false, ..group() };
+        let new = Group { project_id: Some(1), title: Some("Footer".into()), titled: false, ..group() };
         let titled = Group { titled: true, ..new.clone() };
         assert!(!of(&group(), false).contains("thread") && !of(&group(), true).contains("This is a thread"));
         assert!(of(&new, false).contains("This is a thread") && !of(&new, false).contains("quattro thread"));
@@ -714,9 +714,9 @@ mod tests {
     fn a_threads_title_is_not_in_the_system_prompt() {
         let m = member(true);
         let of = |g: &Group| system(&Vars { member: &m, group: g, scratch: "/s" });
-        let untitled = of(&Group { project: Some(1), ..group() });
+        let untitled = of(&Group { project_id: Some(1), ..group() });
         for (title, name) in [("Footer", "g · Footer"), ("Footer", "g · Footer (2)"), ("a · b", "g · a · b")] {
-            let g = Group { project: Some(1), title: Some(title.into()), name: name.into(), ..group() };
+            let g = Group { project_id: Some(1), title: Some(title.into()), name: name.into(), ..group() };
             assert_eq!(of(&g), untitled);
         }
     }
@@ -724,8 +724,8 @@ mod tests {
     /// Everyone's rules; then the lead's brief in Headquarters, the owner's in a thread.
     #[test]
     fn who_answers_for_the_work_has_a_brief_of_their_own() {
-        let of = |lead: bool, project: Option<i64>| {
-            system(&Vars { member: &member(lead), group: &Group { project, ..group() }, scratch: "/s" })
+        let of = |lead: bool, project_id: Option<i64>| {
+            system(&Vars { member: &member(lead), group: &Group { project_id, ..group() }, scratch: "/s" })
         };
         let headings = |s: &str| -> Vec<String> {
             s.lines().filter_map(|l| l.strip_prefix("## ")).skip(4).map(String::from).collect()
@@ -781,7 +781,7 @@ mod tests {
         let line = "#5 Footer · working · owner kai · 1 of 4 tasks done · waits on thread #7\n  goal: It is right.";
         assert!(of(&g, true).contains(&format!("## Open threads\n- {line}")));
         assert!(!of(&g, false).contains("Open threads"));
-        let thread = Group { project: Some(1), ..g.clone() };
+        let thread = Group { project_id: Some(1), ..g.clone() };
         assert!(of(&thread, false).contains(&format!("## This thread\n{line}")));
         assert!(of(&thread, true).contains("You are its owner"));
         assert!(of(&thread, true).contains(&format!("\n{BESIDE}\n- #6 Header\n")));
@@ -792,12 +792,12 @@ mod tests {
     /// in Headquarters and in a thread, together with who brings a decision to the boss.
     #[test]
     fn everyone_is_told_what_stays_fixed() {
-        for (lead, project) in [(false, None), (true, None), (false, Some(1)), (true, Some(1))] {
-            let s = system(&Vars { member: &member(lead), group: &Group { project, ..group() }, scratch: "/s" });
+        for (lead, project_id) in [(false, None), (true, None), (false, Some(1)), (true, Some(1))] {
+            let s = system(&Vars { member: &member(lead), group: &Group { project_id, ..group() }, scratch: "/s" });
             for said in
                 ["Only `quattro say`", "What cannot be undone", "you did not make", "Secrets", "only the boss can"]
             {
-                assert!(s.contains(said), "{said} (lead: {lead}, thread: {project:?})");
+                assert!(s.contains(said), "{said} (lead: {lead}, thread: {project_id:?})");
             }
         }
     }

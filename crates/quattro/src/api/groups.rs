@@ -24,7 +24,7 @@ pub(super) struct GroupListQuery {
 pub(super) async fn list_groups(State(app): AppState, Query(q): Query<GroupListQuery>) -> ApiResult {
     let db = app.db();
     let mut groups = db.groups()?;
-    groups.retain(|g| g.project.is_none() || yes(&q.threads));
+    groups.retain(|g| g.project_id.is_none() || yes(&q.threads));
     ok(groups.iter().map(|g| in_list(&app, &db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
@@ -62,7 +62,7 @@ fn with_work(app: &App, db: &crate::store::Store, g: &Group, v: &mut Value) -> a
     if let Some(w) = db.work(g)? {
         v["work"] = serde_json::to_value(w)?;
     }
-    if g.project.is_none() {
+    if g.project_id.is_none() {
         v["shares"] = serde_json::to_value(app.shares(db, g.id)?)?;
     }
     Ok(())
@@ -178,7 +178,7 @@ pub(super) async fn list_threads(
 ) -> ApiResult {
     let db = app.db();
     let g = db.find_group(&key)?;
-    let threads = db.threads(g.project.unwrap_or(g.id))?;
+    let threads = db.threads(g.project_id.unwrap_or(g.id))?;
     ok(threads.iter().map(|g| in_list(&app, &db, g, q.unread_limit)).collect::<anyhow::Result<Vec<_>>>()?)
 }
 
@@ -187,7 +187,7 @@ pub(super) async fn list_threads(
 pub(super) async fn office(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let db = app.db();
     let g = db.find_group(&key)?;
-    ok(db.office(g.project.unwrap_or(g.id))?)
+    ok(db.office(g.project_id.unwrap_or(g.id))?)
 }
 
 #[derive(Deserialize)]

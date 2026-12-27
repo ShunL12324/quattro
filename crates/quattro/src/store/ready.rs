@@ -161,7 +161,7 @@ impl Store {
             .and_then(|name| self.member_by_name(g.id, name).ok())
             .filter(|r| r.id != m.id)
             .or_else(|| self.lead(g.id).ok().filter(|r| r.id != m.id))
-            .or_else(|| g.project.and_then(|p| self.lead(p).ok()));
+            .or_else(|| g.project_id.and_then(|p| self.lead(p).ok()));
         let Some(to) = recipient.filter(|r| !matches!(r.status.as_str(), "stopped" | "error")) else {
             return Ok(false);
         };

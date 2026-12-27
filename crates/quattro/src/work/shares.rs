@@ -17,7 +17,7 @@ impl App {
     /// woken, the other reads it when next at work. Not where one waits on the other. And keeps what
     /// every two chats share, those and Headquarters too, for the app ([`App::shares`]).
     pub(super) fn warn_same_files(&self) -> Result<()> {
-        let projects: Vec<Group> = self.db().groups()?.into_iter().filter(|g| g.project.is_none()).collect();
+        let projects: Vec<Group> = self.db().groups()?.into_iter().filter(|g| g.project_id.is_none()).collect();
         let mut shared = HashMap::new();
         self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).retain(|id, _| projects.iter().any(|p| p.id == *id));
         for p in projects {
@@ -94,13 +94,13 @@ impl App {
 
     /// The open chats of a project that change the same files, as last compared. (`db`: its caller
     /// holds the store already.)
-    pub fn shares(&self, db: &Store, project: i64) -> Result<Vec<Shares>> {
-        let kept = self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).get(&project).cloned();
+    pub fn shares(&self, db: &Store, project_id: i64) -> Result<Vec<Shares>> {
+        let kept = self.work.shares.lock().unwrap_or_else(|e| e.into_inner()).get(&project_id).cloned();
         let mut shares = kept.unwrap_or_default();
         if !shares.is_empty() {
             // (a thread may have been closed since)
-            let threads = db.threads(project)?;
-            let open = |id: &i64| *id == project || threads.iter().any(|t| t.id == *id && t.closed_at.is_none());
+            let threads = db.threads(project_id)?;
+            let open = |id: &i64| *id == project_id || threads.iter().any(|t| t.id == *id && t.closed_at.is_none());
             shares.retain(|s| s.threads.iter().all(open));
         }
         Ok(shares)
@@ -108,12 +108,12 @@ impl App {
 
     /// Whose work each of the project's repositories is, seen from the chat `from`: those shown, and
     /// how many are not. An open thread's branches are always among them, and `from`'s own.
-    pub fn placed<'a>(&self, project: i64, from: i64, changes: &'a Changes) -> Result<(Vec<Placed<'a>>, usize)> {
+    pub fn placed<'a>(&self, project_id: i64, from: i64, changes: &'a Changes) -> Result<(Vec<Placed<'a>>, usize)> {
         let (open, cards) = {
             let db = self.db();
-            let threads = db.threads(project)?;
+            let threads = db.threads(project_id)?;
             let open: HashSet<i64> = threads.iter().filter(|t| t.closed_at.is_none()).map(|t| t.id).collect();
-            let chats: HashSet<i64> = threads.iter().map(|t| t.id).chain([project]).collect();
+            let chats: HashSet<i64> = threads.iter().map(|t| t.id).chain([project_id]).collect();
             let mut cards = HashMap::new();
             for id in changes.roots.iter().filter_map(Root::card) {
                 if let Some(chat) = db.card_chat(id)?.filter(|chat| chats.contains(chat)) {
@@ -126,13 +126,13 @@ impl App {
         let mut out = vec![];
         for (at, root) in changes.roots.iter().enumerate() {
             let card = root.card().filter(|id| cards.contains_key(id));
-            let thread = card.map(|id| cards[&id]).filter(|chat| *chat != project);
+            let thread = card.map(|id| cards[&id]).filter(|chat| *chat != project_id);
             if at >= MAX_ROOTS && !thread.is_some_and(|t| t == from || open.contains(&t)) {
                 continue;
             }
             // (a thread may have been closed since the files were compared)
             let mut both = match thread {
-                Some(t) if open.contains(&t) => shared.get(&(project, root.branch.clone())).cloned(),
+                Some(t) if open.contains(&t) => shared.get(&(project_id, root.branch.clone())).cloned(),
                 _ => None,
             }
             .unwrap_or_default();

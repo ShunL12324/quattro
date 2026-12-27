@@ -17,6 +17,8 @@ pub const INTERRUPTED: &str = "interrupted: the daemon stopped";
 
 pub const CARD_FLAGS: &[&str] = &["blocked", "needs"];
 
+/// A `group_id` identifies any chat, either a project's main chat or a thread.
+/// The main chat's ID is also the `project_id`.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Group {
     pub id: i64,
@@ -31,8 +33,8 @@ pub struct Group {
     pub im_channel: Option<String>,
     pub created_at: String,
     /// A thread: the project (its main group) it belongs to; `None` for a project itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<i64>,
+    #[serde(rename = "project", default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<i64>,
     /// A thread's title (its `name` is the project's and the title: names are unique).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,

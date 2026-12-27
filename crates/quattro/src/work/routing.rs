@@ -55,7 +55,7 @@ pub fn plan(
     let (to, open) = match said.kind {
         SaidKind::Note => (vec![], None),
         SaidKind::Finished => {
-            if own && (group.project.is_none() || said.card.is_some()) {
+            if own && (group.project_id.is_none() || said.card.is_some()) {
                 bail!("you close tasks here yourself: `quattro card move N done` (or `quattro merge N`)");
             }
             if own {
@@ -192,14 +192,14 @@ pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Res
     if !members.iter().any(|m| m.name == sender && !m.is_lead) {
         return Ok(false);
     }
-    Ok(db.lead(group.project.unwrap_or(group.id))?.name != sender)
+    Ok(db.lead(group.project_id.unwrap_or(group.id))?.name != sender)
 }
 
 impl App {
     /// Whether a member's plain message names the boss in an open thread that member answers for, where
     /// it could be a decision to click (`quattro ask`).
     pub fn could_ask(&self, g: &Group, m: &Message) -> bool {
-        let task = g.project.is_some() && g.closed_at.is_none();
+        let task = g.project_id.is_some() && g.closed_at.is_none();
         let step = m.meta.as_ref().is_some_and(|v| v["step"].is_object());
         task && !step
             && m.kind == "chat"

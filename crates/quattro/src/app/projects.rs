@@ -98,7 +98,7 @@ impl App {
 
     pub fn update_group(
         &self,
-        id: i64,
+        project_id: i64,
         name: Option<&str>,
         cwd: Option<&str>,
         chain_budget: Option<i64>,
@@ -106,11 +106,11 @@ impl App {
         let cwd = cwd.map(project_dir).transpose()?;
         let (g, threads) = {
             let db = self.db();
-            if db.group(id)?.project.is_some() {
+            if db.group(project_id)?.project_id.is_some() {
                 bail!("a thread has its project's name, folder; change them there");
             }
-            let g = db.update_group(id, name, cwd.as_deref(), chain_budget)?;
-            (g, db.threads(id)?)
+            let g = db.update_group(project_id, name, cwd.as_deref(), chain_budget)?;
+            (g, db.threads(project_id)?)
         };
         self.emit(Event::Group { group: g.clone() });
         for group in threads {
@@ -184,7 +184,7 @@ impl App {
     /// or as it is now; what its members bring along: crate::fork.
     pub fn begin_thread(
         &self,
-        project: i64,
+        project_id: i64,
         title: &str,
         from: Option<(i64, Option<i64>)>,
         text: &str,
@@ -201,7 +201,7 @@ impl App {
             let mut origin = None;
             if let Some((thread, message)) = from {
                 let there = db.group(thread)?;
-                if there.project.unwrap_or(there.id) != project {
+                if there.project_id.unwrap_or(there.id) != project_id {
                     bail!("{} is not a chat of this project", there.name);
                 }
                 let at = message.map(|m| db.message(thread, m)).transpose()?;
@@ -214,7 +214,7 @@ impl App {
                 origin = Some(Origin { thread, message, whole: false });
             }
             let named = if title.is_empty() { &first } else { title };
-            let mut g = db.begin_thread(project, named, !title.is_empty(), origin.as_ref())?;
+            let mut g = db.begin_thread(project_id, named, !title.is_empty(), origin.as_ref())?;
             if let Some(o) = origin
                 && let crate::fork::Memory::Copy(_) = crate::fork::memory(&db, &g, &db.lead(g.id)?)?
             {
@@ -223,7 +223,7 @@ impl App {
             let members = db.members(g.id)?;
             (g, members)
         };
-        self.thread_ids().insert(group.id, project);
+        self.thread_ids().insert(group.id, project_id);
         self.emit(Event::Group { group: group.clone() });
         for m in &members {
             self.emit_member(m);
@@ -251,8 +251,8 @@ impl App {
             let db = self.db();
             // (a lead does not see the other threads; the boss does, and may call two the same)
             if by != BOSS
-                && let Some(project) = db.group(id)?.project
-                && db.threads(project)?.iter().any(|t| t.id != id && t.title.as_deref() == Some(title))
+                && let Some(project_id) = db.group(id)?.project_id
+                && db.threads(project_id)?.iter().any(|t| t.id != id && t.title.as_deref() == Some(title))
             {
                 bail!("another thread has this title already: give one that says what sets this one apart");
             }
@@ -280,7 +280,7 @@ impl App {
         let (g, withdrawn, asked, at_work, told) = {
             let db = self.db();
             let g = db.group(id)?;
-            let Some(project) = g.project else {
+            let Some(project_id) = g.project_id else {
                 return Err(coded("main_stays", json!({}), "the Main thread cannot be closed"));
             };
             if g.closed_at.is_some() {
@@ -320,7 +320,7 @@ impl App {
             let asked = db.asked_since(id, &asked)?;
             // where it came from, if that chat still goes on; else main
             let from = g.origin.as_ref().map(|o| o.thread).filter(|t| db.check_open(*t).is_ok());
-            (g, withdrawn, asked, at_work, from.unwrap_or(project))
+            (g, withdrawn, asked, at_work, from.unwrap_or(project_id))
         };
         for m in &at_work {
             self.stop(m.id);
@@ -360,13 +360,13 @@ impl App {
     }
 
     /// The project a thread belongs to; `None` for a project.
-    pub fn project_of(&self, group_id: i64) -> Option<i64> {
+    pub fn parent_project_id(&self, group_id: i64) -> Option<i64> {
         self.thread_ids().get(&group_id).copied()
     }
 
-    /// The project a group belongs to: itself, or a thread's.
-    pub fn main_of(&self, group_id: i64) -> i64 {
-        self.project_of(group_id).unwrap_or(group_id)
+    /// Returns the main chat ID for either a project or one of its threads.
+    pub fn project_main_chat_id(&self, group_id: i64) -> i64 {
+        self.parent_project_id(group_id).unwrap_or(group_id)
     }
 
     fn thread_ids(&self) -> MutexGuard<'_, HashMap<i64, i64>> {

@@ -29,7 +29,7 @@ const LATEST: i64 = 100;
 
 impl Store {
     /// The running turns of a project, in all its chats, the longest first.
-    pub fn at_work(&self, project: i64) -> Result<Vec<AtWork>> {
+    pub fn at_work(&self, project_id: i64) -> Result<Vec<AtWork>> {
         let mut st = self.conn.prepare_cached(
             "SELECT m.name, m.group_id, CASE WHEN g.project IS NULL THEN NULL ELSE COALESCE(g.title, '') END,
                     r.started_at, r.card_id, c.title
@@ -38,7 +38,7 @@ impl Store {
              LEFT JOIN cards c ON c.id = r.card_id
              WHERE g.id = ?1 OR g.project = ?1 ORDER BY r.started_at, r.id",
         )?;
-        let rows = st.query_map([project], |r| {
+        let rows = st.query_map([project_id], |r| {
             let card = r.get::<_, Option<i64>>(4)?.zip(r.get::<_, Option<String>>(5)?);
             Ok(AtWork { member: r.get(0)?, group: r.get(1)?, thread: r.get(2)?, since: r.get(3)?, card })
         })?;

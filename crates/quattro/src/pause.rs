@@ -35,14 +35,16 @@ pub struct Paused {
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Project {
-    pub project: i64,
+    #[serde(rename = "project")]
+    pub project_id: i64,
     pub since: String,
 }
 
 /// The members of a paused project who go on or wake once it ends.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Waiting {
-    pub project: i64,
+    #[serde(rename = "project")]
+    pub project_id: i64,
     pub members: i64,
 }
 
@@ -105,23 +107,27 @@ pub fn state(app: &App) -> Result<Paused> {
     let (all, projects): (Vec<_>, Vec<_>) = db.pauses()?.into_iter().partition(|(p, _)| *p == 0);
     Ok(Paused {
         all: all.into_iter().next().map(|(_, since)| since),
-        projects: projects.into_iter().map(|(project, since)| Project { project, since }).collect(),
-        waiting: db.paused_waiting()?.into_iter().map(|(project, members)| Waiting { project, members }).collect(),
+        projects: projects.into_iter().map(|(project_id, since)| Project { project_id, since }).collect(),
+        waiting: db
+            .paused_waiting()?
+            .into_iter()
+            .map(|(project_id, members)| Waiting { project_id, members })
+            .collect(),
     })
 }
 
 /// Pauses a project (`None`: everything on this computer).
-pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
+pub fn pause(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
     let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
     {
         let db = app.db();
-        if let Some(id) = project
-            && db.group(id)?.project.is_some()
+        if let Some(id) = project_id
+            && db.group(id)?.project_id.is_some()
         {
             bail!("a thread is paused with its project");
         }
         // Keep validation and pause together so a deletion cannot intervene.
-        db.pause(project.unwrap_or(0))?;
+        db.pause(project_id.unwrap_or(0))?;
     }
     changed(app)?;
     let running: Vec<(i64, i64)> = {
@@ -190,12 +196,12 @@ pub fn stop_soon(app: &Arc<App>, member: i64, since: String, cause: Cause) {
 }
 
 /// Ends a pause (`None`: that of everything; a project paused on its own stays so).
-pub fn go_on(app: &Arc<App>, project: Option<i64>) -> Result<()> {
+pub fn go_on(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
     let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
     sweep(app, &mut pending);
-    let project = project.unwrap_or(0);
+    let project_id = project_id.unwrap_or(0);
     let before = app.db().paused_groups()?;
-    app.db().unpause(project)?;
+    app.db().unpause(project_id)?;
     let still = app.db().paused_groups()?;
     let free: Vec<i64> = before.into_iter().filter(|g| !still.contains(g)).collect();
     crate::wakeups::after_pause(app, &free)?;
@@ -345,7 +351,8 @@ pub fn paused_in(home: &Path) -> Vec<String> {
 
 #[derive(Deserialize)]
 pub struct Which {
-    project: Option<i64>,
+    #[serde(rename = "project")]
+    project_id: Option<i64>,
 }
 
 pub async fn show(State(app): State<Arc<App>>) -> crate::api::ApiResult<Json<Paused>> {
@@ -354,13 +361,13 @@ pub async fn show(State(app): State<Arc<App>>) -> crate::api::ApiResult<Json<Pau
 
 pub async fn begin(State(app): State<Arc<App>>, Json(w): Json<Which>) -> crate::api::ApiResult<Json<Paused>> {
     let worker = app.clone();
-    tokio::task::spawn_blocking(move || pause(&worker, w.project)).await??;
+    tokio::task::spawn_blocking(move || pause(&worker, w.project_id)).await??;
     Ok(Json(state(&app)?))
 }
 
 pub async fn end(State(app): State<Arc<App>>, Query(w): Query<Which>) -> crate::api::ApiResult<Json<Paused>> {
     let worker = app.clone();
-    tokio::task::spawn_blocking(move || go_on(&worker, w.project)).await??;
+    tokio::task::spawn_blocking(move || go_on(&worker, w.project_id)).await??;
     Ok(Json(state(&app)?))
 }
 
@@ -405,7 +412,7 @@ mod tests {
             stop: stop.clone(),
             run_id: run.id,
             group: d.group,
-            project: d.group,
+            project_id: d.group,
             begun: None,
             input: None,
             hooks: None,
@@ -453,7 +460,7 @@ mod tests {
         cut(&d.app, &d.kai, None, &["cargo test".into()]);
         say(&d, "@kai and the colours?");
         assert!(d.app.db().members_to_wake().unwrap().is_empty());
-        assert_eq!(state(&d.app).unwrap().waiting, [Waiting { project: d.group, members: 1 }]);
+        assert_eq!(state(&d.app).unwrap().waiting, [Waiting { project_id: d.group, members: 1 }]);
         assert_eq!(paused_in(d.home.path()), [d.group.to_string()]);
 
         let again = app(d.home.path());

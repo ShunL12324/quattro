@@ -305,14 +305,14 @@ async fn events(
         {
             return None;
         }
-        let project = match &e {
+        let project_id = match &e {
             Event::Relayed { event, .. } => event["project"].as_i64(),
-            _ => e.group_id().and_then(|g| app.project_of(g)),
+            _ => e.group_id().and_then(|g| app.parent_project_id(g)),
         };
-        if let Some(project) = project {
+        if let Some(project_id) = project_id {
             let mut event = serde_json::to_value(&e).ok().filter(|_| yes(&query.threads))?;
             if e.group_id().is_some() {
-                event["project"] = json!(project);
+                event["project"] = json!(project_id);
             }
             return Some(Ok(SseEvent::default().json_data(event).unwrap_or_default()));
         }

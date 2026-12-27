@@ -18,9 +18,9 @@ pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NU
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
-    pub fn threads(&self, project: i64) -> Result<Vec<Group>> {
+    pub fn threads(&self, project_id: i64) -> Result<Vec<Group>> {
         let mut st = self.conn.prepare(&format!("{GROUPS} WHERE project = ? ORDER BY id"))?;
-        Ok(st.query_map([project], group_row)?.collect::<rusqlite::Result<_>>()?)
+        Ok(st.query_map([project_id], group_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The chat a card is on the board of.
@@ -51,8 +51,8 @@ impl Store {
 
     /// The title of a thread nobody has named yet: one the project already has gets a number, in
     /// front, where a list that cuts long titles short still shows it.
-    fn untitled(&self, project: i64, title: &str) -> Result<String> {
-        let taken: Vec<String> = self.threads(project)?.into_iter().filter_map(|t| t.title).collect();
+    fn untitled(&self, project_id: i64, title: &str) -> Result<String> {
+        let taken: Vec<String> = self.threads(project_id)?.into_iter().filter_map(|t| t.title).collect();
         if !taken.iter().any(|t| t == title) {
             return Ok(title.to_string());
         }
@@ -74,7 +74,7 @@ impl Store {
 
     pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
         let g = self.group(id)?;
-        let p = self.group(g.project.context("not a thread")?)?;
+        let p = self.group(g.project_id.context("not a thread")?)?;
         let name = self.thread_name(&p.name, title, id)?;
         self.conn
             .execute("UPDATE groups SET name = ?, title = ?, titled = 1 WHERE id = ?", params![name, title, id])?;
@@ -82,9 +82,9 @@ impl Store {
     }
 
     /// The project's name changed: its threads' names begin with it.
-    pub(super) fn rename_with_project(&self, project: i64) -> Result<()> {
-        let p = self.group(project)?;
-        for t in self.threads(project)? {
+    pub(super) fn rename_with_project(&self, project_id: i64) -> Result<()> {
+        let p = self.group(project_id)?;
+        for t in self.threads(project_id)? {
             let name = self.thread_name(&p.name, t.title.as_deref().unwrap_or_default(), t.id)?;
             self.conn.execute("UPDATE groups SET name = ? WHERE id = ?", params![name, t.id])?;
         }
@@ -144,13 +144,13 @@ impl Store {
     }
 
     /// Makes a thread with a row for each of the project's people (their setup, no conversation yet).
-    pub fn begin_thread(&self, project: i64, title: &str, titled: bool, origin: Option<&Origin>) -> Result<Group> {
-        let p = self.group(project)?;
-        if p.project.is_some() {
+    pub fn begin_thread(&self, project_id: i64, title: &str, titled: bool, origin: Option<&Origin>) -> Result<Group> {
+        let p = self.group(project_id)?;
+        if p.project_id.is_some() {
             bail!("{} is a thread itself", p.name);
         }
         let tx = self.conn.unchecked_transaction()?;
-        let title = if titled { title.to_string() } else { self.untitled(project, title)? };
+        let title = if titled { title.to_string() } else { self.untitled(project_id, title)? };
         let name = self.thread_name(&p.name, &title, 0)?;
         tx.execute(
             "INSERT INTO groups (name, cwd, chain_budget, im_channel, created_at, project, title, titled, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -160,14 +160,14 @@ impl Store {
                 p.chain_budget,
                 p.im_channel,
                 now(),
-                project,
+                project_id,
                 title,
                 titled,
                 origin.map(serde_json::to_string).transpose()?
             ],
         )?;
         let id = tx.last_insert_rowid();
-        for m in self.members(project)? {
+        for m in self.members(project_id)? {
             self.place_member(m.id, id)?;
         }
         tx.commit()?;
@@ -298,7 +298,7 @@ mod tests {
 
         let a = s.begin_thread(p.id, "Footer", true, None).unwrap();
         let b = s.begin_thread(p.id, "Footer", true, None).unwrap();
-        assert_eq!((a.project, a.title.as_deref(), a.cwd.as_str()), (Some(p.id), Some("Footer"), "/p"));
+        assert_eq!((a.project_id, a.title.as_deref(), a.cwd.as_str()), (Some(p.id), Some("Footer"), "/p"));
         assert_ne!(a.name, b.name);
         assert!(s.begin_thread(a.id, "deeper", true, None).is_err(), "a thread belongs to a project");
         assert_eq!(s.threads(p.id).unwrap().len(), 2);

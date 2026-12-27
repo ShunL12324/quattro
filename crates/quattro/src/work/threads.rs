@@ -99,8 +99,8 @@ impl App {
         for m in places.iter().filter(|m| m.is_lead) {
             let to = {
                 let db = self.db();
-                let Some(project) = db.group(m.group_id)?.project else { continue };
-                db.member_by_name(m.group_id, &db.lead(project)?.name)?
+                let Some(project_id) = db.group(m.group_id)?.project_id else { continue };
+                db.member_by_name(m.group_id, &db.lead(project_id)?.name)?
             };
             self.give_thread(m.group_id, &to)?;
             let open = {
@@ -117,8 +117,8 @@ impl App {
 
     /// The boss, who answers for the chat, or the project's lead.
     fn may_steer(&self, chat: i64, by: &str) -> Result<()> {
-        let main = self.main_of(chat);
-        if self.db().lead(main)?.name == by { Ok(()) } else { self.require_lead_or_boss(chat, by) }
+        let project_id = self.project_main_chat_id(chat);
+        if self.db().lead(project_id)?.name == by { Ok(()) } else { self.require_lead_or_boss(chat, by) }
     }
 
     /// The lead begins a thread in its own words: its owner is told the goal and goes on from there.
@@ -128,7 +128,7 @@ impl App {
         if to.goal.trim().is_empty() || to.title.trim().is_empty() {
             bail!("a thread needs a title, and a goal that says all its owner needs to know");
         }
-        let g = self.begin_from(from, here.project.unwrap_or(here.id), None, to)?;
+        let g = self.begin_from(from, here.project_id.unwrap_or(here.id), None, to)?;
         let owner = self.db().lead(g.id)?.name;
         let waits = self.db().work(&g)?.is_some_and(|w| !w.waiting_on.is_empty());
         self.notify(g.id, Notice::thread_opened(by, &owner, to.goal.trim(), waits), &[&owner]);
@@ -140,7 +140,7 @@ impl App {
     pub fn move_message(&self, from: i64, id: i64, by: &str, to: &To) -> Result<(Group, Message)> {
         self.may_steer(from, by)?;
         let here = self.db().group(from)?;
-        let project = here.project.unwrap_or(here.id);
+        let project_id = here.project_id.unwrap_or(here.id);
         let m = self.db().message(from, id)?;
         if m.sender != BOSS {
             bail!("#{id} is not from the boss: only what the boss said moves, and only that opens a thread");
@@ -156,13 +156,13 @@ impl App {
             Some(t) => {
                 let db = self.db();
                 let g = db.group(t)?;
-                if g.project.unwrap_or(g.id) != project {
+                if g.project_id.unwrap_or(g.id) != project_id {
                     bail!("{} is not a thread of this project", g.name);
                 }
                 db.check_open(t)?;
                 g
             }
-            None => self.begin_from(from, project, Some(id), to)?,
+            None => self.begin_from(from, project_id, Some(id), to)?,
         };
         let begun = to.thread.is_none();
         let mut meta = m.meta.clone().unwrap_or_else(|| json!({}));
@@ -209,11 +209,11 @@ impl App {
         if threads.is_empty() || threads.len() > 3 {
             bail!("name one to three threads it may belong to, the likeliest first");
         }
-        let project = here.project.unwrap_or(here.id);
+        let project_id = here.project_id.unwrap_or(here.id);
         for t in threads {
             let db = self.db();
             let g = db.group(*t)?;
-            if g.project != Some(project) || g.id == from {
+            if g.project_id != Some(project_id) || g.id == from {
                 bail!("#{t} is not another thread of this project");
             }
             db.check_open(*t)?;
@@ -251,10 +251,10 @@ impl App {
     }
 
     /// The new thread, before anything is said in it.
-    fn begin_from(&self, from: i64, project: i64, message: Option<i64>, to: &To) -> Result<Group> {
+    fn begin_from(&self, from: i64, project_id: i64, message: Option<i64>, to: &To) -> Result<Group> {
         self.db().check_movable(from, &to.cards)?;
         let owner = to.owner.as_deref().map(|o| self.member(from, o)).transpose()?;
-        let (g, _) = self.begin_thread(project, &to.title, Some((from, message)), "", &MessageExtra::default())?;
+        let (g, _) = self.begin_thread(project_id, &to.title, Some((from, message)), "", &MessageExtra::default())?;
         let ready = (|| -> Result<()> {
             {
                 let db = self.db();
@@ -468,11 +468,11 @@ mod tests {
         d.app.post(new.id, BOSS, "ready", &MessageExtra::default()).unwrap();
         let db = d.app.db();
         assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
-        for project in [d.main, 0] {
-            db.pause(project).unwrap();
+        for project_id in [d.main, 0] {
+            db.pause(project_id).unwrap();
             assert!(db.paused_groups().unwrap().contains(&new.id));
             assert!(db.members_to_wake().unwrap().is_empty());
-            db.unpause(project).unwrap();
+            db.unpause(project_id).unwrap();
             assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
         }
     }

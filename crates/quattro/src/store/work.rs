@@ -98,7 +98,7 @@ impl Store {
     /// A rejected update must leave the goal, dependencies and owner as they were.
     pub fn set_work(&self, thread: i64, goal: Option<&str>, after: Option<&[i64]>, owner: Option<i64>) -> Result<()> {
         self.atomic(|| {
-            if self.group(thread)?.project.is_none() {
+            if self.group(thread)?.project_id.is_none() {
                 bail!("only a thread has a goal and an owner of its own: this is the Main thread");
             }
             if let Some(goal) = goal {
@@ -116,13 +116,13 @@ impl Store {
 
     /// The threads it waits on from now on (all of them), in the same project and without a loop.
     fn set_after(&self, thread: i64, after: &[i64]) -> Result<()> {
-        let project = self.group(thread)?.project;
+        let project_id = self.group(thread)?.project_id;
         let mut st = self.conn.prepare("SELECT thread, after_id FROM thread_deps WHERE thread != ?")?;
         let edges: Vec<(i64, i64)> =
             st.query_map([thread], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         for &a in after {
             let other = self.group(a)?;
-            if other.project.is_none() || other.project != project {
+            if other.project_id.is_none() || other.project_id != project_id {
                 bail!("{} is not a thread of this project", other.name);
             }
             if a == thread || reaches(&edges, a, thread) {
@@ -191,7 +191,7 @@ impl Store {
     /// How a thread stands ([`ThreadWork`]); `None` for a project's Headquarters. Its state is
     /// worked out here and nowhere else; `since` is kept, so it outlives a restart.
     pub fn work(&self, g: &Group) -> Result<Option<ThreadWork>> {
-        if g.project.is_none() {
+        if g.project_id.is_none() {
             return Ok(None);
         }
         type Kept = (String, Option<String>, String, String, Option<i64>);
@@ -408,7 +408,7 @@ impl Store {
     /// What a member is told of the work when woken: the thread's own; in the main chat, its lead:
     /// every open thread's.
     pub fn work_told(&self, g: &Group, lead: bool) -> Result<Vec<(i64, String, ThreadWork)>> {
-        let threads = match g.project {
+        let threads = match g.project_id {
             Some(_) => vec![g.clone()],
             None if lead => self.threads(g.id)?,
             None => vec![],
@@ -426,7 +426,7 @@ impl Store {
     /// it: they come from one request, and their owners do not see each other. Two that began at
     /// different messages of the boss's do not belong together.
     pub fn opened_with(&self, g: &Group) -> Result<Vec<String>> {
-        if g.project.is_none() {
+        if g.project_id.is_none() {
             return Ok(vec![]);
         }
         let mut st = self.conn.prepare(
@@ -654,7 +654,7 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let from = self.group(source.group_id)?;
         let current = self.message(from.id, source.id)?;
-        if from.project.unwrap_or(from.id) != to.project.unwrap_or(to.id)
+        if from.project_id.unwrap_or(from.id) != to.project_id.unwrap_or(to.id)
             || current.created_at != source.created_at
             || current.sender != BOSS
         {
