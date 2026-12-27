@@ -1233,21 +1233,24 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<Di
         let repo = git2::Repository::open(&repo)?;
         base(&repo, &branch(&repo)?, main)
     };
+    let read_diff = |args: &[&str]| {
+        if file.is_some() { git(&repo, &[&["--literal-pathspecs"][..], args].concat()) } else { git(&repo, args) }
+    };
     let text = match what {
         "working" | "changed" => {
             let from = if what == "changed" { compared()?.1.to_string() } else { "HEAD".into() };
             let untracked = match file {
                 Some(f) => {
-                    !git(&repo, &["status", "--porcelain", "--untracked-files=all", "--", f])?.trim().is_empty()
-                        && git(&repo, &["ls-files", "--error-unmatch", "--", f]).is_err()
+                    !read_diff(&["status", "--porcelain", "--untracked-files=all", "--", f])?.trim().is_empty()
+                        && read_diff(&["ls-files", "--error-unmatch", "--", f]).is_err()
                 }
                 None => false,
             };
             match (file, untracked) {
-                (Some(f), true) => git(&repo, &["diff", "--no-color", "--no-index", "--", null_path(), f])?,
-                (Some(f), false) => git(&repo, &["diff", "--no-color", &from, "--", f])
-                    .or_else(|_| git(&repo, &["diff", "--no-color", "--cached", "--", f]))?,
-                (None, _) => git(&repo, &["diff", "--no-color", &from])?,
+                (Some(f), true) => read_diff(&["diff", "--no-color", "--no-index", "--", null_path(), f])?,
+                (Some(f), false) => read_diff(&["diff", "--no-color", &from, "--", f])
+                    .or_else(|_| read_diff(&["diff", "--no-color", "--cached", "--", f]))?,
+                (None, _) => read_diff(&["diff", "--no-color", &from])?,
             }
         }
         "ahead" => {
@@ -1257,14 +1260,14 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<Di
             if let Some(f) = file {
                 args.extend(["--", f]);
             }
-            git(&repo, &args)?
+            read_diff(&args)?
         }
         sha if sha.len() >= 4 && sha.len() <= 40 && sha.chars().all(|c| c.is_ascii_hexdigit()) => {
             let mut args = vec!["show", "--no-color", "--format=%h %s%n%an · %cr%n", sha];
             if let Some(f) = file {
                 args.extend(["--", f]);
             }
-            git(&repo, &args)?
+            read_diff(&args)?
         }
         _ => bail!("unknown diff {what:?}"),
     };
@@ -1641,6 +1644,39 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "one\n").unwrap();
         run(dir, &["add", "."]);
         run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
+    }
+
+    #[test]
+    fn diffs_use_the_exact_filename() {
+        let home = tempfile::tempdir().unwrap();
+        let main = home.path().join("project");
+        let work = home.path().join("feature");
+        repo(&main);
+        run(&main, &["worktree", "add", "-qb", "work", work.to_str().unwrap()]);
+        let root = crate::app::dunce(&work);
+        let file = "[id].txt";
+        let write = |name, body| std::fs::write(work.join(name), body).unwrap();
+        let commit = || {
+            run(&work, &["add", "."]);
+            run(&work, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "change"]);
+        };
+        write("i.txt", "other\n");
+        commit();
+        write("i.txt", "unrelated\n");
+        write(file, "selected\n");
+        let check = |what, added| {
+            let output = diff(&main, &root, what, Some(file)).unwrap().text;
+            assert!(output.contains(added) && !output.contains("unrelated"), "{output}");
+        };
+        check("working", "+selected");
+        commit();
+        let head = git(&work, &["rev-parse", "HEAD"]).unwrap();
+        check(head.trim(), "+selected");
+        check("ahead", "+selected");
+        write(file, "updated\n");
+        write("i.txt", "unrelated again\n");
+        check("working", "+updated");
+        check("changed", "+updated");
     }
 
     #[test]
