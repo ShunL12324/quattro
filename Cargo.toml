@@ -11,16 +11,76 @@ opt-level = 3
 lto = "thin"
 strip = true
 
-# Shared lints: every crate opts in with `[lints] workspace = true`.
-# The check that gates commits is `cargo clippy --workspace --all-targets -- -D warnings`.
-# Unsafe code is denied, not forbidden, so the few functions that call the OS (setsid, AppKit)
-# can allow it, each with a SAFETY note.
+# Shared lints: every crate opts in with `[lints] workspace = true`; thresholds are in clippy.toml.
+# `node scripts/check.mjs` runs them for Windows and macOS code, and a warning fails it.
+#
+# - Every rule says why it is here. Before a new one: `cargo clippy -- -W clippy::NAME`, and read the
+#   hits. A rule that mostly finds correct code stays out.
+# - An exception stands at its line: `#[expect(clippy::NAME, reason = "…")]`. It complains once it is no
+#   longer needed. Where only one system needs it: `#[cfg_attr(windows, expect(…))]`.
+# - "allow" marks a chosen rule that old code still breaks (#card-1380): `node scripts/check.mjs --waiting`
+#   counts what is left. At none it becomes "warn". No rule goes the other way.
 [workspace.lints.rust]
-unsafe_code = "deny"
-unused_qualifications = "warn"
+# Faults
+unsafe_code = "deny"                   # not "forbid": the few calls into the system are exceptions, each with a SAFETY note
+unused_crate_dependencies = "warn"     # a dependency nobody uses costs build time and is one more to keep safe
+trivial_numeric_casts = "warn"         # a cast to the type it already has hides which cast matters
+unit_bindings = "warn"                 # a name for "nothing" is a value somebody forgot to return
+# One style
+non_ascii_idents = "warn"              # names are English
+unused_qualifications = "warn"         # a path is as short as the imports allow
+unused_import_braces = "warn"
+redundant_imports = "allow"            # imported twice, or already there
+single_use_lifetimes = "allow"         # a lifetime with a name is one that is used twice
+unused_lifetimes = "warn"
+redundant_lifetimes = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-dbg_macro = "warn"
+# Faults: what stops the daemon, or goes wrong unseen
+unwrap_used = "allow"                  # one panic ends a turn, or poisons a lock for everybody
+expect_used = "allow"                  # the same with a text
+panic = "warn"
 todo = "warn"
+string_slice = "allow"                 # a cut inside a Chinese character or an emoji is a panic
+cast_possible_truncation = "allow"     # a number that does not fit becomes another number: `try_from`
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"               # -1 becomes four billion
+unused_result_ok = "allow"             # `.ok();` hides a failure; `let _ =` says that it is meant
+mem_forget = "warn"                    # what is forgotten is never closed
+rc_mutex = "warn"                      # an Rc never needs a lock
+undocumented_unsafe_blocks = "allow"   # each says in a SAFETY note why it is sound
+case_sensitive_file_extension_comparisons = "allow" # PICTURE.PNG is a picture too
+disallowed_methods = "allow"           # clippy.toml names them, with the reason
+unnecessary_wraps = "allow"            # a Result that never fails makes every caller handle nothing
+unused_async = "allow"                 # async without an await holds up its thread and does not say so
+# Exceptions
+allow_attributes = "allow"             # `expect` complains once it is not needed, `allow` stays for ever
+allow_attributes_without_reason = "allow"
+ignore_without_reason = "allow"        # a test that does not run says why
+# Size
+too_many_lines = "allow"
+cognitive_complexity = "allow"         # many branches in few lines
+# One style
+cast_lossless = "allow"                # `from` where nothing can be lost, so that `as` always means care
+cloned_instead_of_copied = "warn"
+dbg_macro = "warn"
+equatable_if_let = "allow"
+explicit_iter_loop = "warn"
+flat_map_option = "warn"
+format_collect = "allow"               # a String per piece; here it is the same hex writer several times over
+ignored_unit_patterns = "allow"        # `()` says that there is nothing in it, `_` hides what there is
+implicit_clone = "warn"
+manual_let_else = "allow"
+manual_string_new = "allow"
+map_unwrap_or = "allow"                # `map_or` is one step
+mod_module_files = "allow"             # `im.rs` beside `im/`, as with store and library: no ten tabs named mod.rs
+needless_continue = "warn"
+needless_for_each = "allow"
+redundant_clone = "allow"
+redundant_closure_for_method_calls = "allow"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "allow"
 uninlined_format_args = "warn"
+unnested_or_patterns = "allow"
+use_self = "allow"                     # a type can be renamed in one place

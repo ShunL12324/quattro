@@ -1,11 +1,11 @@
-# Checks only what a push touches: the daemon, the desktop shell (Tauri's Rust side) and the web UI
-# are separate jobs, each skipped when its files did not change. A newer push to the same branch
-# cancels the run still going.
+# Runs the parts of `node scripts/check.mjs`, the command every member runs too: a new check goes in
+# there, not here. The Rust code (on Windows and macOS) and the web UI are skipped when their files did
+# not change. A newer push to the same branch cancels the run still going.
 name: CI
 
 on:
   push:
-    branches: [master, stable]
+    branches: [threads, stable, master]
   pull_request:
 
 concurrency:
@@ -22,76 +22,66 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      daemon: ${{ steps.filter.outputs.daemon }}
-      shell: ${{ steps.filter.outputs.shell }}
-      gui: ${{ steps.filter.outputs.gui }}
+      rust: ${{ steps.filter.outputs.rust }}
+      frontend: ${{ steps.filter.outputs.frontend }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
         id: filter
         with:
           filters: |
-            rust: &rust
+            rust:
               - Cargo.toml
               - Cargo.lock
-              - rustfmt.toml
-              - .github/workflows/ci.yml
-            daemon:
-              - *rust
+              - clippy.toml
               - crates/**
-            shell:
-              - *rust
               - apps/gui/src-tauri/**
-            gui:
+              - scripts/check.mjs
               - .github/workflows/ci.yml
-              # the web UI: everything under apps/gui except the Rust side
+            frontend:
+              # everything under apps/gui except the Rust side, and what its checks read besides
               - 'apps/gui/*'
               - 'apps/gui/!(src-tauri)/**'
+              - design/**
+              - scripts/**
+              - ux/**
+              - .github/workflows/ci.yml
 
-  daemon:
-    needs: changes
-    if: needs.changes.outputs.daemon == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy -p quattro --all-targets -- -D warnings
-      - run: cargo test -p quattro
-
-  shell:
-    needs: changes
-    if: needs.changes.outputs.shell == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-      # tauri-build checks the frontend output exists
-      - run: mkdir -p apps/gui/dist
-        shell: bash
-      - run: cargo clippy -p quattro-gui --all-targets -- -D warnings
-      - run: cargo test -p quattro-gui
-
-  gui:
-    needs: changes
-    if: needs.changes.outputs.gui == 'true'
+  repo:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/gui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/check.mjs --only repo
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/check.mjs --only rust
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -103,5 +93,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/gui/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      # typecheck, eslint, stylelint and prettier run in parallel (scripts/check.mjs)
-      - run: pnpm check
+        working-directory: apps/gui
+      - run: node scripts/check.mjs --only frontend

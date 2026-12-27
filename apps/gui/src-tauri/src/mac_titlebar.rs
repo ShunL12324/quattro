@@ -147,6 +147,7 @@ pub fn install<R: Runtime>(window: &WebviewWindow<R>) {
                 &block,
             )
         };
+        #[expect(clippy::mem_forget, reason = "dropped, it would stop watching; the window lives as long as the app")]
         std::mem::forget(token);
     }
 }
