@@ -1,3 +1,5 @@
+//! Many documents of the library moved or deleted in one step, and that step taken back.
+
 use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
