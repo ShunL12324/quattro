@@ -538,12 +538,14 @@ export class Names {
       return this.put(`${key}+`, l, [x - w / 2, y, x + w / 2, y + 16 * this.k], near);
     }
     if (o.step !== null || o.h.called) return;
+    const { crew } = o.h.plot.plan;
+    if (crew?.words === 0) return void this.untold.add(o.key);
     const l = this.label(`${key}+`, o);
     // (no wider than the way to the one beside them)
     const [a, b] = [0, apart * o.h.k].map((d) => n.eye.at(o.h.x + d, 0, o.h.z)[0]);
     const w = Math.min(180 * this.k, b - a - 10);
     const x = clamp((box[0] + box[2]) / 2 - w / 2, 4, W - w - 4);
-    const [called, doing] = [this.fit(name, w, 1, 13, 600), this.fit(does, w, 2, 12)];
+    const [called, doing] = [this.fit(name, w, 1, 13, 600), crew?.words === 1 ? "" : this.fit(does, w, 2, 12)];
     if (called === name && doing === does) this.untold.delete(o.key);
     else this.untold.add(o.key);
     // (one or two letters of a name say nothing: it is in the card then)
@@ -552,7 +554,7 @@ export class Names {
       ["b", called],
       ["span", doing, o.one.does === "stuck" ? "bad" : undefined],
     ]);
-    const end = box[3] + 2 + (does ? 54 : 18) * this.k;
+    const end = box[3] + 2 + (doing ? 54 : 18) * this.k;
     if (near > 0.03) this.under.set(o.h, end);
     this.put(`${key}+`, l, [x, box[3] + 2, x + w, end], near);
   }
