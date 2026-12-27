@@ -256,7 +256,7 @@ pub fn machine_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
         let from_cmd = |cmd: &str, args: &[&str]| {
-            std::process::Command::new(cmd)
+            crate::start::blocking(cmd)
                 .args(args)
                 .output()
                 .ok()

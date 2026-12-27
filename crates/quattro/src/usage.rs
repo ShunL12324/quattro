@@ -351,7 +351,7 @@ fn bash(_path: &OsStr) -> Option<PathBuf> {
 async fn print(words: &[String], home: &Path, input: String, limit: Duration) -> Result<Vec<u8>> {
     let path = crate::user_path::get().await;
     let (program, args) = invocation(words, home, &path)?;
-    let mut cmd = tokio::process::Command::new(&program);
+    let mut cmd = crate::start::program(&program);
     cmd.args(&args)
         .current_dir(home)
         .env("PATH", &*path)
@@ -367,8 +367,6 @@ async fn print(words: &[String], home: &Path, input: String, limit: Duration) ->
             cmd.env_remove(k);
         }
     }
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     #[cfg(unix)]
     cmd.process_group(0); // its children are stopped with it
     let mut child = cmd.spawn().map_err(|e| {

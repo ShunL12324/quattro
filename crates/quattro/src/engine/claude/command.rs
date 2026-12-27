@@ -29,8 +29,6 @@ pub(super) async fn claude(cwd: &Path, args: &[String]) -> Result<String> {
     }
     let mut cmd = crate::engine::launch::get("claude").command("claude", args.iter().cloned()).await;
     cmd.current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     let out = tokio::time::timeout(COMMAND, cmd.output())
         .await
         .with_context(|| format!("claude did not answer within {} minutes", COMMAND.as_secs() / 60))?

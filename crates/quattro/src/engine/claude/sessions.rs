@@ -52,7 +52,7 @@ pub(super) fn process_alive(pid: u64) -> bool {
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
+        crate::start::blocking("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
     }
 }
 
