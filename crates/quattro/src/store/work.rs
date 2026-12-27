@@ -221,7 +221,9 @@ impl Store {
             _ if stands()? => "stopped",
             _ => "idle",
         };
-        let to_boss = if matches!(state, "stopped" | "idle") { self.unanswered(g.id)? } else { None };
+        let rests = matches!(state, "stopped" | "idle");
+        let to_boss = if rests { self.unanswered(g.id)? } else { None };
+        let blocked = if rests { self.blocked(g.id)? } else { None };
         let since = if old == state { since } else { now() };
         if old != state {
             self.begin_work(g.id)?;
@@ -256,6 +258,7 @@ impl Store {
             after: after.into_iter().map(|(id, _)| id).collect(),
             waiting_on,
             to_boss,
+            blocked,
         }))
     }
 
@@ -271,6 +274,20 @@ impl Store {
             Ok(ToBoss { message: r.get(0)?, who: r.get(1)?, text: text.chars().take(200).collect() })
         };
         Ok(self.conn.prepare_cached(last)?.query_row(params![thread, BOSS], row).optional()?)
+    }
+
+    /// What holds up the thread's blocked task, of several the one changed last.
+    fn blocked(&self, thread: i64) -> Result<Option<String>> {
+        let last =
+            "SELECT CASE json_extract(open, '$.kind') WHEN 'problem' THEN json_extract(open, '$.text') END, title
+                    FROM cards WHERE group_id = ? AND status != 'done'
+                    AND (json_extract(open, '$.kind') = 'problem' OR instr(flags, 'blocked') > 0)
+                    ORDER BY updated_at DESC, id DESC LIMIT 1";
+        let says = |r: &rusqlite::Row| {
+            let text: Option<String> = r.get(0)?;
+            text.filter(|t| !t.is_empty()).map_or_else(|| r.get(1), Ok)
+        };
+        Ok(self.conn.prepare_cached(last)?.query_row([thread], says).optional()?)
     }
 
     /// Whether nothing happened in a thread after a message that gives its owner a reason to go on:

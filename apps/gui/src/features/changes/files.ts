@@ -1,6 +1,6 @@
 // What the lists of changed files share: a file's status, a branch's commits, and a diff to open.
 import i18n from "../../i18n";
-import { type ChangeRoot, type Commit } from "../../lib/api";
+import { type ChangeRoot, type Commit, type DiffText } from "../../lib/api";
 
 /** An open diff target. Heading getters run on render so they follow a language switch. */
 export interface OpenDiff {
@@ -11,7 +11,7 @@ export interface OpenDiff {
   /** What the title does not say: the folder, the branch, who and when. */
   sub: () => string;
   commits?: Commit[];
-  load: () => Promise<string>;
+  load: () => Promise<DiffText>;
   reveal?: string;
 }
 

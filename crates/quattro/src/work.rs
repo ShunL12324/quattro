@@ -1299,6 +1299,27 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_at_rest_says_what_blocks_it() {
+        let d = demo("blocked");
+        let card = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
+        let says = || (d.work().state, d.work().blocked);
+        d.step("mira", "no access to the server", SaidKind::Problem, Some(card), None).unwrap();
+        assert_eq!(says(), ("working".into(), None), "its owner's turn is about to begin");
+        d.quiet();
+        assert_eq!(says(), ("idle".into(), Some("no access to the server".into())));
+        d.step("kai", "use the copy", SaidKind::SentBack, Some(card), None).unwrap();
+        d.quiet();
+        assert_eq!(says(), ("idle".into(), None), "it can go on");
+
+        let flags = CardPatch { flags: Some(vec!["blocked".into()]), ..Default::default() };
+        d.app.update_card(d.thread, "kai", card, flags).unwrap();
+        d.quiet();
+        assert_eq!(says(), ("idle".into(), Some("Links".into())), "without words, the task");
+        d.app.db().sql(&format!("UPDATE cards SET status = 'done' WHERE id = {card}"));
+        assert_eq!(says(), ("idle".into(), None));
+    }
+
+    #[test]
     fn the_owner_of_a_thread_asks_the_boss_there() {
         let d = demo("owner-asks");
         let ask = |chat: i64, who: &str| {

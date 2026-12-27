@@ -42,7 +42,7 @@ import { isMac } from "./platform";
  *  what is over behind one that opens its window. */
 const GROUPS = [
   ["new", ["new"]],
-  ["needs", ["needs", "failed", "stopped"]],
+  ["needs", ["needs", "failed", "blocked", "stopped"]],
   ["busy", ["busy", "waits"]],
   ["still", ["still"]],
   ["done", ["done"]],
@@ -396,6 +396,7 @@ function ThreadRow({
   const toBoss = toBossOf(g, seen);
   const standing = work ? standingOf(g, seen) : undefined;
   const down = standing === "failed" || standing === "stopped" ? standing : undefined;
+  const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
   const failed = failedOf(g) ?? "";
   const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
   const error = standing === "failed" && run?.error ? runError(run.error).split("\n")[0] : "";
@@ -452,7 +453,7 @@ function ThreadRow({
           <Since
             at={work.since}
             long={state === "asks" || toBoss ? LONG.asks : state === "waits" ? LONG.waits : undefined}
-            hint={`${t(`threads.state.${toBoss ? "asks" : state}`)} · ${fullTime(work.since)}`}
+            hint={`${blocked ?? t(`threads.state.${toBoss ? "asks" : state}`)} · ${fullTime(work.since)}`}
           />
         ) : (
           at && <time>{shortWhen(at)}</time>
@@ -463,7 +464,7 @@ function ThreadRow({
         data-need={
           draft
             ? undefined
-            : down === "failed"
+            : down === "failed" || blocked
               ? "failed"
               : count || toBoss || down || state === "stopped"
                 ? "ask"
@@ -485,11 +486,13 @@ function ThreadRow({
                   ? toBoss.who === work?.owner
                     ? plain(toBoss.text)
                     : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) })
-                  : down || state === "stopped"
-                    ? why || t("threads.stoppedLine")
-                    : waitsOn
-                      ? t("threads.waitsOn", { threads: waitsOn })
-                      : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
+                  : blocked
+                    ? t("threads.line", { who: blocked, text: plain(work!.blocked!) })
+                    : down || state === "stopped"
+                      ? why || t("threads.stoppedLine")
+                      : waitsOn
+                        ? t("threads.waitsOn", { threads: waitsOn })
+                        : (note && plain(note.text)) || preview || (count ? t("rail.decide") : "")}
         </span>
         {(count > 1 || (count > 0 && draft)) && (
           <span className="thread-call" {...tip(t("rail.waiting", { count }))}>

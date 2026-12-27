@@ -744,6 +744,7 @@ mod tests {
             after: vec![],
             waiting_on: vec![7],
             to_boss: None,
+            blocked: None,
         };
         let m = member(true);
         let g = group();

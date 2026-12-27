@@ -25,7 +25,7 @@ export interface Band {
 }
 
 const WORKS: Does[] = ["type", "read", "watch", "talk"];
-const URGENCY: Standing[] = ["asks", "quiet", "failed", "stopped", "working", "waits", "idle", "done"];
+const URGENCY: Standing[] = ["asks", "quiet", "failed", "blocked", "stopped", "working", "waits", "idle", "done"];
 
 /** A thread stands as in the list and the panel; a talk without a task by who is at work there. */
 function standingOf(g: Group, seen: Seen): Standing {

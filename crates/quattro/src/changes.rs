@@ -1168,9 +1168,59 @@ fn collect(dir: &Path) -> Changes {
     collect_with(dir, &mut Memo::new(), |_| {})
 }
 
+/// A diff as it is shown: its text, cut where it is very long, and how many lines all of it adds and
+/// removes (`None` where git's text does not say, as for a merge).
+#[derive(Serialize, Debug, PartialEq, Eq)]
+pub struct DiffText {
+    pub text: String,
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+}
+
+impl DiffText {
+    fn new(text: String) -> Self {
+        let (added, removed) = count_lines(&text).unzip();
+        let text = if text.len() > MAX_DIFF {
+            let mut cut = MAX_DIFF;
+            while !text.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            format!("{}\n… (diff truncated)", &text[..cut])
+        } else {
+            text
+        };
+        Self { text, added, removed }
+    }
+}
+
+/// The lines a unified diff adds and removes. How long each part is, its head says: a removed line that
+/// begins with `-- ` looks like the head of a file.
+fn count_lines(diff: &str) -> Option<(u64, u64)> {
+    let length = |range: &str| range.split_once(',').map_or(Some(1), |(_, n)| n.parse::<u64>().ok());
+    let (mut added, mut removed) = (0, 0);
+    // what is left of the part being read
+    let (mut old, mut new) = (0u64, 0u64);
+    for line in diff.split('\n') {
+        if old > 0 || new > 0 {
+            match line.as_bytes().first() {
+                Some(b'+') => (added, new) = (added + 1, new.saturating_sub(1)),
+                Some(b'-') => (removed, old) = (removed + 1, old.saturating_sub(1)),
+                Some(b'\\') => {}
+                _ => (old, new) = (old.saturating_sub(1), new.saturating_sub(1)),
+            }
+        } else if line.starts_with("@@@") {
+            return None;
+        } else if let Some(head) = line.strip_prefix("@@ -") {
+            let (from, rest) = head.split_once(" +")?;
+            (old, new) = (length(from)?, length(rest.split_once(" @@")?.0)?);
+        }
+    }
+    Some((added, removed))
+}
+
 /// A diff from one root: uncommitted (`working`, optionally one file), a worktree's unmerged commits
 /// (`ahead`), those and what is uncommitted (`changed`), or one commit (its sha). The root must be one of the group's roots.
-pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<String> {
+pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<DiffText> {
     let (roots, _) = discover(dir);
     let checkout = roots
         .into_iter()
@@ -1218,15 +1268,7 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<St
         }
         _ => bail!("unknown diff {what:?}"),
     };
-    Ok(if text.len() > MAX_DIFF {
-        let mut cut = MAX_DIFF;
-        while !text.is_char_boundary(cut) {
-            cut -= 1;
-        }
-        format!("{}\n… (diff truncated)", &text[..cut])
-    } else {
-        text
-    })
+    Ok(DiffText::new(text))
 }
 
 fn null_path() -> &'static str {
@@ -1824,7 +1866,7 @@ mod tests {
         ];
         assert_eq!(changed(), expected);
         let root = crate::app::dunce(&work);
-        let both = diff(&main, &root, "changed", Some("both")).unwrap();
+        let both = diff(&main, &root, "changed", Some("both")).unwrap().text;
         assert!(both.contains("-one") && both.contains("+two") && both.contains("+three"), "{both}");
         assert!(diff(&main, &root, "changed", Some("untracked")).unwrap().contains("+a"));
         // merged: nothing is left of it
@@ -1859,7 +1901,7 @@ mod tests {
             (Some("next"), 1, vec!["draft".into(), "own".into()])
         );
         assert_eq!((next.base.clone(), next.ahead_total, paths(next)), (root_base(&main), 1, vec!["of next".into()]));
-        let ahead = diff(&main, &own.path, "ahead", None).unwrap();
+        let ahead = diff(&main, &own.path, "ahead", None).unwrap().text;
         assert!(ahead.contains("own") && !ahead.contains("of next"), "{ahead}");
         // … and no other branch from there seems to change the same files
         let touched = touched(&main, |b| b.starts_with("q/")).unwrap();
@@ -2017,6 +2059,27 @@ mod tests {
     }
 
     #[test]
+    fn a_long_diff_is_cut_and_counted_whole() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        repo(dir);
+        let lines = |word: &str| (0..7000).map(|n| format!("-- {word} {n} {}\n", "x".repeat(40))).collect::<String>();
+        std::fs::write(dir.join("long"), lines("old")).unwrap();
+        run(dir, &["add", "."]);
+        run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "long"]);
+        std::fs::write(dir.join("long"), lines("new")).unwrap();
+        let root = collect(dir).roots.pop().unwrap();
+        let cut = diff(dir, &root.path, "working", Some("long")).unwrap();
+        assert!(cut.text.ends_with("(diff truncated)") && cut.text.len() < MAX_DIFF + 100);
+        assert_eq!((cut.added, cut.removed), (Some(7000), Some(7000)));
+        // the list says the same
+        assert_eq!((root.files[0].added, root.files[0].removed), (cut.added, cut.removed));
+        // the diff of a merge has a sign for each parent: no number, not a wrong one
+        let merge = DiffText::new("diff --cc a\n@@@ -1,1 -1,1 +1,1 @@@\n- a\n -b\n++c\n".into());
+        assert_eq!((merge.added, merge.removed), (None, None));
+    }
+
+    #[test]
     fn finds_nested_repos_and_their_changes() {
         let base = std::env::temp_dir().join(format!("quattro-changes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -2033,9 +2096,9 @@ mod tests {
         assert_eq!(web.files[0].status, "M");
         let api = roots.iter().find(|r| r.name == "api").unwrap();
         assert_eq!(api.files[0].status, "?");
-        let d = diff(&base, &web.path, "working", Some("a.txt")).unwrap();
+        let d = diff(&base, &web.path, "working", Some("a.txt")).unwrap().text;
         assert!(d.contains("-one") && d.contains("+two"), "{d}");
-        let d = diff(&base, &api.path, "working", Some("new.txt")).unwrap();
+        let d = diff(&base, &api.path, "working", Some("new.txt")).unwrap().text;
         assert!(d.contains("+x"), "{d}");
         assert!(diff(&base, "/somewhere/else", "working", None).is_err());
         let _ = std::fs::remove_dir_all(&base);
@@ -2082,7 +2145,7 @@ mod tests {
         let fe = roots.iter().find(|r| r.name == "fe/1-x").unwrap();
         assert_eq!(fe.base.as_deref(), Some("main"));
         assert_eq!(fe.ahead.len(), 1);
-        let d = diff(&top, &fe.path, "ahead", None).unwrap();
+        let d = diff(&top, &fe.path, "ahead", None).unwrap().text;
         assert!(d.contains("+b"), "{d}");
         let _ = std::fs::remove_dir_all(&base);
     }
