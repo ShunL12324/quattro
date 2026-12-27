@@ -28,7 +28,7 @@ pub async fn run(app: Arc<App>) {
         Ok(followed) => {
             engine::agy::end_left(&app.cfg.home, &followed);
             // no Codex turn to follow on: a Codex server left running has nothing to do
-            if !followed.iter().any(|(e, _)| e == "codex") {
+            if !followed.iter().any(|(e, _)| engine::Engine::parse(e) == Some(engine::Engine::Codex)) {
                 engine::codex::end_left(&app.cfg.home).await;
             }
         }
@@ -515,7 +515,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let log_path = run_dir.join("output.log");
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
     // Antigravity's allowance is asked while its members work and after each turn (crate::quota)
-    let agy = t.member.engine == "agy";
+    let agy = engine::Engine::parse(&t.member.engine) == Some(engine::Engine::Agy);
     if agy {
         app.quota.agy_turn(true);
     }
@@ -526,11 +526,10 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
         std::fs::create_dir_all(crate::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
         let env = member_env(&app, t.group.id, &t.member).await;
-        let member_id = t.member.id;
+        let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
         // the turn's latest steps (a turn followed on goes on from those it had)
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let asides = crate::asides::Asides::new(&app, t.group.id, &t.member.name, t.run.id);
-        let said = |text: &str| asides.said(text);
         let circles = crate::circles::Circles::new(&app, &t.member, &t.run, &cwd);
         let report = |a: engine::Activity| {
             if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
@@ -562,7 +561,6 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
         let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
         let scratch = app.scratch_dir(member_id);
-        let (run_id, group_id) = (t.run.id, t.group.id);
         let upgrade = t.adopt.is_some() && t.run.tokens.is_some() && app.db().needs_counters(run_id).unwrap_or(false);
         if let Some(tokens) = t.run.tokens.filter(|_| upgrade) {
             let (path, engine) = (log_path.clone(), t.run.engine.clone());
@@ -614,8 +612,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let handoff = |state: serde_json::Value| {
             if kept {
                 // (it reports each message it took: no `read_upto`)
-                let kept = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state }));
-                if let Err(e) = kept {
+                if let Err(e) = app.db().set_handoff(run_id, &serde_json::json!({ "engine": state })) {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
@@ -643,7 +640,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             taken: &taken,
             hooks: t.hooks.as_mut(),
             activity: &report,
-            said: &said,
+            said: &|text: &str| asides.said(text),
             posted: &|| app.db().run_posted(group_id, run_id),
             step: &step,
             usage: &usage,
