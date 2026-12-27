@@ -15,7 +15,6 @@ const LONG = {
   "crates/quattro/src/api.rs": 1760,
   "crates/quattro/src/app.rs": 1936,
   "crates/quattro/src/changes.rs": 1640,
-  "crates/quattro/src/cli.rs": 2040,
   "crates/quattro/src/engine/claude.rs": 1690,
   "crates/quattro/src/engine/codex.rs": 956,
   "crates/quattro/src/im/mod.rs": 1487,
@@ -38,6 +37,20 @@ const BORDERS = [
     in: ["engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
+  },
+  {
+    in: ["cli/"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::app",
+      "crate::store",
+      "crate::scheduler",
+      "crate::engine",
+      "crate::im",
+      "crate::remote",
+    ],
+    why: "the command line talks to the daemon over HTTP and builds no daemon state",
   },
 ];
 
