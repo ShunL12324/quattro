@@ -40,6 +40,25 @@ pub(super) const COME_UP: Duration = Duration::from_secs(2 * 60);
 /// after 11 seconds, 80 on a busy computer); one that does not go on within this long is lost.
 const COME_BACK: Duration = Duration::from_secs(3 * 60);
 
+struct Monitor<'a> {
+    session: &'a str,
+    offset: u64,
+    seen: Seen,
+    // Messages that found no process to take them.
+    held: Vec<Mail>,
+    process: Option<u64>,
+    broke: bool,
+    // A process that died and left its status file behind.
+    dead: Option<u64>,
+    checked_alive: Instant,
+    started: Instant,
+    idle_since: Option<Instant>,
+    rewoken: bool,
+    last_handoff: Option<Value>,
+    path: Option<PathBuf>,
+    out: Outcome,
+}
+
 /// Reads the session until its turn ends; messages arriving meanwhile go into its inbox.
 ///
 /// The session tells when the turn is over through its hooks (`Stop`, `StopFailure`; a
@@ -57,57 +76,44 @@ const COME_BACK: Duration = Duration::from_secs(3 * 60);
 ///
 /// So are messages for a process that is only starting: its inbox opens before it takes the message it
 /// was started with, and what lies there would go first.
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_lines,
-    reason = "keep the ordering of transcript updates, cancellation and turn completion visible in one loop"
-)]
 pub(super) async fn follow(
     ctx: &mut TurnCtx<'_>,
     session: &str,
-    mut offset: u64,
+    offset: u64,
     working: bool,
     left: Option<&Value>,
 ) -> Outcome {
-    let mut out = Outcome::default();
     let started = Instant::now();
     let mail = |key: &str| left.map(|a| crate::engine::mail_in(a, key)).unwrap_or_default();
     let left = |key: &str| left.and_then(|a| a.get(key));
-    let mut seen = Seen {
+    let seen = Seen {
         working,
         ended: left("ended").and_then(Value::as_bool) == Some(true),
         starting: left("starting").and_then(Value::as_bool) == Some(true),
         on_the_way: mail("on_the_way"),
         ..Seen::default()
     };
-    // messages that found no process to take them
-    let mut held = mail("held");
-    // the session's process, and whether it went away during the turn
-    let mut process = left("pid").and_then(Value::as_u64).or_else(|| live(session).map(|l| l.pid));
-    let mut broke = left("broke").and_then(Value::as_bool) == Some(true);
-    // one that died and left its status file behind
-    let mut dead: Option<u64> = None;
-    // what the next daemon needs to follow on, reported whenever it changes
-    let handoff = ctx.handoff;
-    let mut last_handoff = None;
-    let mut report = |offset: u64, seen: &Seen, pid: Option<u64>, broke: bool, held: &[Mail]| {
-        let state = json!({
-            "session": session, "offset": offset, "working": seen.working, "ended": seen.ended,
-            "pid": pid, "broke": broke, "held": held, "on_the_way": seen.on_the_way,
-            "starting": seen.starting,
-        });
-        if last_handoff.as_ref() != Some(&state) {
-            last_handoff = Some(state.clone());
-            handoff(state);
-        }
+    let mut monitor = Monitor {
+        session,
+        offset,
+        seen,
+        held: mail("held"),
+        process: left("pid").and_then(Value::as_u64).or_else(|| live(session).map(|l| l.pid)),
+        broke: left("broke").and_then(Value::as_bool) == Some(true),
+        dead: None,
+        checked_alive: started,
+        started,
+        idle_since: None,
+        rewoken: false,
+        last_handoff: None,
+        path: None,
+        out: Outcome::default(),
     };
-    report(offset, &seen, process, broke, &held);
-    let mut idle_since: Option<Instant> = None;
+    monitor.report(ctx);
     let mut progress = Progress::new();
-    let mut path = transcript(session);
+    monitor.path = transcript(session);
     let mut tick = tokio::time::interval(POLL);
-    let mut checked_alive = Instant::now();
-    let mut rewoken = false;
+    monitor.checked_alive = Instant::now();
     let mut live_rx = ctx.live.take();
     let mut hooks_rx = ctx.hooks.take();
     loop {
@@ -126,203 +132,258 @@ pub(super) async fn follow(
         tokio::select! {
             () = ctx.stop.notified() => {
                 let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                out.stopped = true;
-                return out;
+                monitor.out.stopped = true;
+                return monitor.out;
             }
             Some(mail) = incoming => {
-                log(ctx.log, &format!("--- live input ---\n{}", mail.text));
-                // the message belongs to this run now: the session gets it, once it is there again
-                // (after those that wait already)
-                if !seen.starting && held.is_empty() && hand_over(session, &mail.text).await {
-                    seen.on_the_way.push(mail);
-                } else {
-                    log(ctx.log, "--- the session cannot take it yet: the message waits ---");
-                    held.push(mail);
-                }
-                report(offset, &seen, process, broke, &held);
-                idle_since = None;
+                monitor.receive(ctx, mail).await;
                 progress.saw();
             }
             Some(event) = reported => {
-                if str_at(&event, "/session_id") != Some(session) {
-                    continue;
+                if monitor.hook_ends_turn(ctx, &event, &mut live_rx, &mut progress).await {
+                    return monitor.out;
                 }
-                let name = str_at(&event, "/hook_event_name").unwrap_or_default();
-                log(ctx.log, &format!("--- {name} ---"));
-                progress.saw();
-                let failure = match name {
-                    "UserPromptSubmit" => {
-                        seen.working = true;
-                        seen.starting = false;
-                        idle_since = None;
-                        // the model works on it now (until its first step shows)
-                        (ctx.activity)(Activity::thinking());
-                        continue;
-                    }
-                    // background tasks still running: the session goes on; the status file tells
-                    "Stop" if nothing_running(event.get("background_tasks")) => None,
-                    // all of it for the run (the chat shows its first line)
-                    "StopFailure" => {
-                        let why = str_at(&event, "/last_assistant_message")
-                            .or_else(|| str_at(&event, "/error"))
-                            .map(str::trim)
-                            .filter(|e| !e.is_empty())
-                            .unwrap_or("the turn failed");
-                        log(ctx.log, why);
-                        Some(why.to_string())
-                    }
-                    "SessionEnd" if seen.working => Some("the Claude Code session ended during the turn".into()),
-                    _ => continue,
-                };
-                catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
-                if failure.is_none() && seen.starting {
-                    log(ctx.log, "--- not the end of what it was started with ---");
-                    continue;
-                }
-                if failure.is_none() && !seen.on_the_way.is_empty() {
-                    log(ctx.log, "--- a message is still in its inbox: the turn goes on with it ---");
-                    idle_since = None;
-                    continue;
-                }
-                if failure.is_none() {
-                    let more = take_late(ctx, session, &mut live_rx, &mut held, &mut seen).await;
-                    match give_held(ctx, session, &mut held, &mut seen).await {
-                        Ok(gave) if more || gave => {
-                            idle_since = None;
-                            continue;
-                        }
-                        Ok(_) => {}
-                        Err(e) => {
-                            out.error = Some(format!("{e:#}"));
-                            return out;
-                        }
-                    }
-                }
-                out.error = failure.or(seen.error.take());
-                out.ok = out.error.is_none();
-                return out;
             }
             _ = tick.tick() => {
-                // new transcript lines: the run log, and what the agent is doing
-                if path.is_none() {
-                    path = transcript(session);
-                }
-                if catch_up(ctx, &path, &mut offset, &mut out, &mut seen) {
-                    progress.saw();
-                }
-                let mut now = live(session);
-                // now and then, and before the turn counts as over: is the process behind the
-                // status file still there?
-                let settled = idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
-                if checked_alive.elapsed() > if settled { SETTLE } else { Duration::from_secs(5) } {
-                    checked_alive = Instant::now();
-                    dead = now.as_ref().map(|l| l.pid).filter(|pid| !process_alive(*pid));
-                }
-                now = now.filter(|l| dead != Some(l.pid));
-                let pid = now.as_ref().map(|l| l.pid);
-                // (its status file cannot be read for a moment while it is written: not a break)
-                let unread = pid.is_none() && dead != process && process.is_some_and(process_alive);
-                if pid != process && !unread {
-                    // gone, or back: how long it has been quiet counts from here
-                    if let Some(old) = process {
-                        broke = true;
-                        log(ctx.log, &format!("--- the session's process {old} is gone ---"));
-                        // what it had not taken is given again (its last lines may just have come)
-                        catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
-                        if !seen.on_the_way.is_empty() {
-                            log(ctx.log, "--- it had not taken every message: they wait for the session ---");
-                            held.splice(0..0, seen.on_the_way.drain(..));
-                        }
-                    }
-                    (process, idle_since) = (pid, None);
-                }
-                let status = now.map(|l| l.status);
-                // the session runs a shell command (also one started before a handover, whose call
-                // this daemon did not see)
-                let in_shell = status.as_deref() == Some("shell");
-                match status.as_deref() {
-                    Some("busy" | "shell") => {
-                        seen.working = true;
-                        idle_since = None;
-                        // back at work: it takes what was held for it on the way
-                        while let Some(mail) = held.first().filter(|_| !seen.starting) {
-                            if !hand_over(session, &mail.text).await {
-                                break;
-                            }
-                            seen.on_the_way.push(held.remove(0));
-                        }
-                    }
-                    Some("idle") | None if seen.working => {
-                        let quiet = idle_since.get_or_insert_with(Instant::now).elapsed();
-                        if quiet >= SETTLE {
-                            // (its last lines may just have come)
-                            catch_up(ctx, &path, &mut offset, &mut out, &mut seen);
-                        }
-                        // (the job's state lags behind; only `stopped` says it is not coming back)
-                        let there = || pid.is_some() || job_state(session).is_some_and(|s| s != "stopped");
-                        match ending(&seen, quiet, broke, there) {
-                            None => {}
-                            Some(None) => {
-                                // over, unless messages arrived just now: then it goes on with them
-                                let more = take_late(ctx, session, &mut live_rx, &mut held, &mut seen).await;
-                                match give_held(ctx, session, &mut held, &mut seen).await {
-                                    Ok(gave) if more || gave => {
-                                        idle_since = None;
-                                        continue;
-                                    }
-                                    Ok(_) => out.ok = true,
-                                    Err(e) => out.error = Some(format!("{e:#}")),
-                                }
-                                return out;
-                            }
-                            Some(error) => {
-                                // not left to come back later, with nobody following it
-                                if broke {
-                                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                                }
-                                out.error = error;
-                                return out;
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                report(offset, &seen, process, broke, &held);
-                // handed to a session that was going down (stopped just before): wake it with the message
-                if !seen.working && !rewoken && started.elapsed() > REWAKE && process.is_none() {
-                    rewoken = true;
-                    held.retain(|mail| mail.text != ctx.prompt);
-                    log(ctx.log, "--- the session went away before taking the message; waking it ---");
-                    if let Err(e) = wake(ctx, session, ctx.prompt).await {
-                        out.error = Some(format!("{e:#}"));
-                        return out;
-                    }
-                }
-                if !seen.working && started.elapsed() > NO_START {
-                    let mins = NO_START.as_secs() / 60;
-                    let pid = live(session).map(|l| l.pid);
-                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                    let deadline = Instant::now() + Duration::from_secs(15);
-                    while pid.is_some_and(process_alive) && Instant::now() < deadline {
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                    }
-                    out.error = Some(if pid.is_some_and(process_alive) {
-                        format!(
-                            "the Claude Code session did not take the message within {mins} minutes and could not be \
-                             stopped: it may still take it (see its log before retrying)"
-                        )
-                    } else {
-                        format!("the Claude Code session did not take the message within {mins} minutes, so it was stopped")
-                    });
-                    return out;
-                }
-                if progress.stalled() && !still_going(ctx, session, &path, &seen, in_shell, &mut progress).await {
-                    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
-                    out.error = Some(Progress::error());
-                    return out;
+                if monitor.poll_ends_turn(ctx, &mut live_rx, &mut progress).await {
+                    return monitor.out;
                 }
             }
         }
+    }
+}
+
+impl Monitor<'_> {
+    fn report(&mut self, ctx: &TurnCtx<'_>) {
+        let state = json!({
+            "session": self.session, "offset": self.offset, "working": self.seen.working, "ended": self.seen.ended,
+            "pid": self.process, "broke": self.broke, "held": self.held, "on_the_way": self.seen.on_the_way,
+            "starting": self.seen.starting,
+        });
+        if self.last_handoff.as_ref() != Some(&state) {
+            self.last_handoff = Some(state.clone());
+            (ctx.handoff)(state);
+        }
+    }
+
+    async fn receive(&mut self, ctx: &TurnCtx<'_>, mail: Mail) {
+        log(ctx.log, &format!("--- live input ---\n{}", mail.text));
+        // the message belongs to this run now: the session gets it, once it is there again
+        // (after those that wait already)
+        if !self.seen.starting && self.held.is_empty() && hand_over(self.session, &mail.text).await {
+            self.seen.on_the_way.push(mail);
+        } else {
+            log(ctx.log, "--- the session cannot take it yet: the message waits ---");
+            self.held.push(mail);
+        }
+        self.report(ctx);
+        self.idle_since = None;
+    }
+
+    fn catch_up(&mut self, ctx: &TurnCtx<'_>) -> bool {
+        catch_up(ctx, &self.path, &mut self.offset, &mut self.out, &mut self.seen)
+    }
+
+    async fn hook_ends_turn(
+        &mut self,
+        ctx: &TurnCtx<'_>,
+        event: &Value,
+        live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<Mail>>,
+        progress: &mut Progress,
+    ) -> bool {
+        if str_at(event, "/session_id") != Some(self.session) {
+            return false;
+        }
+        let name = str_at(event, "/hook_event_name").unwrap_or_default();
+        log(ctx.log, &format!("--- {name} ---"));
+        progress.saw();
+        let failure = match name {
+            "UserPromptSubmit" => {
+                self.seen.working = true;
+                self.seen.starting = false;
+                self.idle_since = None;
+                // the model works on it now (until its first step shows)
+                (ctx.activity)(Activity::thinking());
+                return false;
+            }
+            // background tasks still running: the session goes on; the status file tells
+            "Stop" if nothing_running(event.get("background_tasks")) => None,
+            // all of it for the run (the chat shows its first line)
+            "StopFailure" => {
+                let why = str_at(event, "/last_assistant_message")
+                    .or_else(|| str_at(event, "/error"))
+                    .map(str::trim)
+                    .filter(|e| !e.is_empty())
+                    .unwrap_or("the turn failed");
+                log(ctx.log, why);
+                Some(why.to_string())
+            }
+            "SessionEnd" if self.seen.working => Some("the Claude Code session ended during the turn".into()),
+            _ => return false,
+        };
+        self.catch_up(ctx);
+        if failure.is_some() {
+            self.out.error = failure;
+            return true;
+        }
+        if self.seen.starting {
+            log(ctx.log, "--- not the end of what it was started with ---");
+            return false;
+        }
+        if !self.seen.on_the_way.is_empty() {
+            log(ctx.log, "--- a message is still in its inbox: the turn goes on with it ---");
+            self.idle_since = None;
+            return false;
+        }
+        self.finish_or_resume(ctx, live_rx).await
+    }
+
+    /// A clean stop only ends the turn if neither late nor held mail starts it again.
+    async fn finish_or_resume(
+        &mut self,
+        ctx: &TurnCtx<'_>,
+        live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<Mail>>,
+    ) -> bool {
+        let more = take_late(ctx, self.session, live_rx, &mut self.held, &mut self.seen).await;
+        match give_held(ctx, self.session, &mut self.held, &mut self.seen).await {
+            Ok(gave) if more || gave => {
+                self.idle_since = None;
+                return false;
+            }
+            Ok(_) => {
+                self.out.error = self.seen.error.take();
+                self.out.ok = self.out.error.is_none();
+            }
+            Err(e) => self.out.error = Some(format!("{e:#}")),
+        }
+        true
+    }
+
+    async fn poll_ends_turn(
+        &mut self,
+        ctx: &TurnCtx<'_>,
+        live_rx: &mut Option<&mut tokio::sync::mpsc::UnboundedReceiver<Mail>>,
+        progress: &mut Progress,
+    ) -> bool {
+        let session = self.session;
+        // new transcript lines: the run log, and what the agent is doing
+        if self.path.is_none() {
+            self.path = transcript(session);
+        }
+        if self.catch_up(ctx) {
+            progress.saw();
+        }
+        let now = self.current_process(ctx);
+        let pid = now.as_ref().map(|l| l.pid);
+        let status = now.map(|l| l.status);
+        // the session runs a shell command (also one started before a handover, whose call
+        // this daemon did not see)
+        let in_shell = status.as_deref() == Some("shell");
+        match status.as_deref() {
+            Some("busy" | "shell") => {
+                self.seen.working = true;
+                self.idle_since = None;
+                // back at work: it takes what was held for it on the way
+                while let Some(mail) = self.held.first().filter(|_| !self.seen.starting) {
+                    if !hand_over(session, &mail.text).await {
+                        break;
+                    }
+                    self.seen.on_the_way.push(self.held.remove(0));
+                }
+            }
+            Some("idle") | None if self.seen.working => {
+                let quiet = self.idle_since.get_or_insert_with(Instant::now).elapsed();
+                if quiet >= SETTLE {
+                    // (its last lines may just have come)
+                    self.catch_up(ctx);
+                }
+                // (the job's state lags behind; only `stopped` says it is not coming back)
+                let there = || pid.is_some() || job_state(session).is_some_and(|s| s != "stopped");
+                match ending(&self.seen, quiet, self.broke, there) {
+                    None => {}
+                    Some(None) => return self.finish_or_resume(ctx, live_rx).await,
+                    Some(error) => {
+                        // not left to come back later, with nobody following it
+                        if self.broke {
+                            let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+                        }
+                        self.out.error = error;
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.report(ctx);
+        // handed to a session that was going down (stopped just before): wake it with the message
+        if !self.seen.working && !self.rewoken && self.started.elapsed() > REWAKE && self.process.is_none() {
+            self.rewoken = true;
+            self.held.retain(|mail| mail.text != ctx.prompt);
+            log(ctx.log, "--- the session went away before taking the message; waking it ---");
+            if let Err(e) = wake(ctx, session, ctx.prompt).await {
+                self.out.error = Some(format!("{e:#}"));
+                return true;
+            }
+        }
+        if !self.seen.working && self.started.elapsed() > NO_START {
+            self.out.error = Some(stop_unstarted(ctx, session).await);
+            return true;
+        }
+        if progress.stalled() && !still_going(ctx, session, &self.path, &self.seen, in_shell, progress).await {
+            let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+            self.out.error = Some(Progress::error());
+            return true;
+        }
+        false
+    }
+
+    fn current_process(&mut self, ctx: &TurnCtx<'_>) -> Option<Live> {
+        let session = self.session;
+        let mut now = live(session);
+        // now and then, and before the turn counts as over: is the process behind the
+        // status file still there?
+        let settled = self.idle_since.is_some_and(|t| t.elapsed() >= SETTLE);
+        if self.checked_alive.elapsed() > if settled { SETTLE } else { Duration::from_secs(5) } {
+            self.checked_alive = Instant::now();
+            self.dead = now.as_ref().map(|l| l.pid).filter(|pid| !process_alive(*pid));
+        }
+        now = now.filter(|l| self.dead != Some(l.pid));
+        let pid = now.as_ref().map(|l| l.pid);
+        // (its status file cannot be read for a moment while it is written: not a break)
+        let unread = pid.is_none() && self.dead != self.process && self.process.is_some_and(process_alive);
+        if pid != self.process && !unread {
+            // gone, or back: how long it has been quiet counts from here
+            if let Some(old) = self.process {
+                self.broke = true;
+                log(ctx.log, &format!("--- the session's process {old} is gone ---"));
+                // what it had not taken is given again (its last lines may just have come)
+                self.catch_up(ctx);
+                if !self.seen.on_the_way.is_empty() {
+                    log(ctx.log, "--- it had not taken every message: they wait for the session ---");
+                    self.held.splice(0..0, self.seen.on_the_way.drain(..));
+                }
+            }
+            (self.process, self.idle_since) = (pid, None);
+        }
+        now
+    }
+}
+
+async fn stop_unstarted(ctx: &TurnCtx<'_>, session: &str) -> String {
+    let mins = NO_START.as_secs() / 60;
+    let pid = live(session).map(|l| l.pid);
+    let _ = claude(ctx.cwd, &["stop".into(), short_id(session)]).await;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while pid.is_some_and(process_alive) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    if pid.is_some_and(process_alive) {
+        format!(
+            "the Claude Code session did not take the message within {mins} minutes and could not be \
+             stopped: it may still take it (see its log before retrying)"
+        )
+    } else {
+        format!("the Claude Code session did not take the message within {mins} minutes, so it was stopped")
     }
 }
 

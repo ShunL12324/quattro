@@ -23,6 +23,21 @@ export interface ParsedDiff {
   truncated: boolean;
 }
 
+interface ParserState {
+  items: DiffItem[];
+  added: number;
+  removed: number;
+  files: number;
+  oldNum: number;
+  newNum: number;
+  oldRem: number;
+  newRem: number;
+  seenDiff: boolean;
+  inHunk: boolean;
+  pendingFile: string | null;
+  emittedFile: boolean;
+}
+
 const FILE_HEAD = /^(index |new file|deleted file|similarity|rename |old mode|new mode)/;
 const DIFF_GIT_RE = /^diff --git a\/(.+?) b\/(.+)$/;
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/;
@@ -34,147 +49,154 @@ function cleanPath(p: string): string {
   return trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1) : trimmed;
 }
 
+function stripTruncated(text: string): { body: string; truncated: boolean } {
+  const body = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  if (body === TRUNCATED_LINE) return { body: "", truncated: true };
+  if (body.endsWith(`\n${TRUNCATED_LINE}`)) {
+    return { body: body.slice(0, -TRUNCATED_LINE.length - 1), truncated: true };
+  }
+  return { body, truncated: false };
+}
+
+function emitFile(st: ParserState, path: string) {
+  st.files++;
+  st.items.push({ type: "file", path });
+  st.emittedFile = true;
+  st.pendingFile = null;
+}
+
+function resetHunk(st: ParserState) {
+  st.inHunk = false;
+  st.oldRem = 0;
+  st.newRem = 0;
+}
+
+function isDiffStart(raw: string): boolean {
+  return (
+    raw.startsWith("diff ") ||
+    raw.startsWith("--- ") ||
+    raw.startsWith("+++ ") ||
+    raw.startsWith("@@") ||
+    raw.startsWith("Binary files ")
+  );
+}
+
+/** Inside a counted hunk, lines beginning with `--- ` or `+++ ` are deleted `-- ` / added `++ `
+ *  content lines, not file headers. Returns true if the line was consumed. */
+function consumeCountedHunkLine(st: ParserState, raw: string): boolean {
+  if (!st.inHunk || (st.oldRem <= 0 && st.newRem <= 0)) return false;
+  if (raw.startsWith("\\")) return true;
+  if (raw.startsWith("+") && st.newRem > 0) {
+    st.added++;
+    st.newRem--;
+    st.items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: st.newNum++, text: raw.slice(1) } });
+  } else if (raw.startsWith("-") && st.oldRem > 0) {
+    st.removed++;
+    st.oldRem--;
+    st.items.push({ type: "line", line: { kind: "del", oldNum: st.oldNum++, newNum: null, text: raw.slice(1) } });
+  } else if ((raw.startsWith(" ") || raw === "") && st.oldRem > 0 && st.newRem > 0) {
+    st.oldRem--;
+    st.newRem--;
+    const content = raw.startsWith(" ") ? raw.slice(1) : raw;
+    st.items.push({ type: "line", line: { kind: "ctx", oldNum: st.oldNum++, newNum: st.newNum++, text: content } });
+  } else {
+    return false;
+  }
+  if (st.oldRem === 0 && st.newRem === 0) st.inHunk = false;
+  return true;
+}
+
+function consumeFileHeader(st: ParserState, raw: string): boolean {
+  if (raw.startsWith("diff ")) {
+    resetHunk(st);
+    st.emittedFile = false;
+    const m = DIFF_GIT_RE.exec(raw);
+    st.pendingFile = m ? cleanPath(m[2] || m[1]) : null;
+    return true;
+  }
+  if (raw.startsWith("--- ")) {
+    resetHunk(st);
+    const p = cleanPath(raw.slice(4));
+    if (p !== "/dev/null") st.pendingFile = p.replace(/^a\//, "");
+    return true;
+  }
+  if (raw.startsWith("+++ ")) {
+    resetHunk(st);
+    const p = cleanPath(raw.slice(4));
+    if (p !== "/dev/null") emitFile(st, p.replace(/^b\//, ""));
+    else if (st.pendingFile) emitFile(st, st.pendingFile);
+    return true;
+  }
+  if (raw.startsWith("Binary files ")) {
+    resetHunk(st);
+    if (!st.emittedFile && st.pendingFile) emitFile(st, st.pendingFile);
+    return true;
+  }
+  return FILE_HEAD.test(raw) || raw.startsWith("\\");
+}
+
+function startHunk(st: ParserState, raw: string) {
+  if (!st.emittedFile && st.pendingFile) emitFile(st, st.pendingFile);
+  const m = HUNK_RE.exec(raw);
+  if (m) {
+    st.oldNum = Number(m[1]);
+    st.oldRem = m[2] !== undefined ? Number(m[2]) : 1;
+    st.newNum = Number(m[3]);
+    st.newRem = m[4] !== undefined ? Number(m[4]) : 1;
+  } else {
+    st.oldRem = 0;
+    st.newRem = 0;
+  }
+  st.inHunk = true;
+  st.items.push({ type: "hunk", header: raw });
+}
+
+function consumeUncountedLine(st: ParserState, raw: string) {
+  if (raw.startsWith("+")) {
+    st.added++;
+    st.items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: st.newNum++, text: raw.slice(1) } });
+  } else if (raw.startsWith("-")) {
+    st.removed++;
+    st.items.push({ type: "line", line: { kind: "del", oldNum: st.oldNum++, newNum: null, text: raw.slice(1) } });
+  } else {
+    const content = raw.startsWith(" ") ? raw.slice(1) : raw;
+    st.items.push({ type: "line", line: { kind: "ctx", oldNum: st.oldNum++, newNum: st.newNum++, text: content } });
+  }
+}
+
 /** Parses a unified diff into file headers, hunk headers and numbered lines; what stands before the first header is left out. */
 export function parseDiff(text: string): ParsedDiff {
-  let truncated = false;
-  let body = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
-  if (body === TRUNCATED_LINE) {
-    truncated = true;
-    body = "";
-  } else if (body.endsWith(`\n${TRUNCATED_LINE}`)) {
-    truncated = true;
-    body = body.slice(0, -TRUNCATED_LINE.length - 1);
-  }
-
-  const items: DiffItem[] = [];
-  let added = 0;
-  let removed = 0;
-  let files = 0;
-  let oldNum = 1;
-  let newNum = 1;
-  let oldRem = 0;
-  let newRem = 0;
-  let seenDiff = false;
-  let inHunk = false;
-  let pendingFile: string | null = null;
-  let emittedFile = false;
-
-  const emitFile = (path: string) => {
-    files++;
-    items.push({ type: "file", path });
-    emittedFile = true;
-    pendingFile = null;
+  const { body, truncated } = stripTruncated(text);
+  const st: ParserState = {
+    items: [],
+    added: 0,
+    removed: 0,
+    files: 0,
+    oldNum: 1,
+    newNum: 1,
+    oldRem: 0,
+    newRem: 0,
+    seenDiff: false,
+    inHunk: false,
+    pendingFile: null,
+    emittedFile: false,
   };
-
-  if (!body) return { items, added, removed, files, truncated };
+  if (!body) return { items: st.items, added: 0, removed: 0, files: 0, truncated };
 
   for (const raw of body.split("\n")) {
-    // Inside a counted hunk, lines beginning with `--- ` or `+++ ` are deleted `-- ` / added `++ `
-    // content lines, not file headers.
-    if (inHunk && (oldRem > 0 || newRem > 0)) {
-      if (raw.startsWith("\\")) continue;
-      if (raw.startsWith("+") && newRem > 0) {
-        added++;
-        newRem--;
-        items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: newNum++, text: raw.slice(1) } });
-        if (oldRem === 0 && newRem === 0) inHunk = false;
-        continue;
-      }
-      if (raw.startsWith("-") && oldRem > 0) {
-        removed++;
-        oldRem--;
-        items.push({ type: "line", line: { kind: "del", oldNum: oldNum++, newNum: null, text: raw.slice(1) } });
-        if (oldRem === 0 && newRem === 0) inHunk = false;
-        continue;
-      }
-      if ((raw.startsWith(" ") || raw === "") && oldRem > 0 && newRem > 0) {
-        oldRem--;
-        newRem--;
-        const content = raw.startsWith(" ") ? raw.slice(1) : raw;
-        items.push({ type: "line", line: { kind: "ctx", oldNum: oldNum++, newNum: newNum++, text: content } });
-        if (oldRem === 0 && newRem === 0) inHunk = false;
-        continue;
-      }
+    if (consumeCountedHunkLine(st, raw)) continue;
+    if (!st.seenDiff) {
+      if (!isDiffStart(raw)) continue;
+      st.seenDiff = true;
     }
-
-    const isDiffStart =
-      raw.startsWith("diff ") ||
-      raw.startsWith("--- ") ||
-      raw.startsWith("+++ ") ||
-      raw.startsWith("@@") ||
-      raw.startsWith("Binary files ");
-
-    if (!seenDiff) {
-      if (!isDiffStart) continue;
-      seenDiff = true;
-    }
-
-    if (raw.startsWith("diff ")) {
-      inHunk = false;
-      oldRem = 0;
-      newRem = 0;
-      emittedFile = false;
-      const m = DIFF_GIT_RE.exec(raw);
-      pendingFile = m ? cleanPath(m[2] || m[1]) : null;
-      continue;
-    }
-    if (raw.startsWith("--- ")) {
-      inHunk = false;
-      oldRem = 0;
-      newRem = 0;
-      const p = cleanPath(raw.slice(4));
-      if (p !== "/dev/null") pendingFile = p.replace(/^a\//, "");
-      continue;
-    }
-    if (raw.startsWith("+++ ")) {
-      inHunk = false;
-      oldRem = 0;
-      newRem = 0;
-      const p = cleanPath(raw.slice(4));
-      if (p !== "/dev/null") emitFile(p.replace(/^b\//, ""));
-      else if (pendingFile) emitFile(pendingFile);
-      continue;
-    }
-    if (raw.startsWith("Binary files ")) {
-      inHunk = false;
-      oldRem = 0;
-      newRem = 0;
-      if (!emittedFile && pendingFile) emitFile(pendingFile);
-      continue;
-    }
-    if (FILE_HEAD.test(raw) || raw.startsWith("\\")) continue;
-
+    if (consumeFileHeader(st, raw)) continue;
     if (raw.startsWith("@@")) {
-      if (!emittedFile && pendingFile) emitFile(pendingFile);
-      const m = HUNK_RE.exec(raw);
-      if (m) {
-        oldNum = Number(m[1]);
-        oldRem = m[2] !== undefined ? Number(m[2]) : 1;
-        newNum = Number(m[3]);
-        newRem = m[4] !== undefined ? Number(m[4]) : 1;
-      } else {
-        oldRem = 0;
-        newRem = 0;
-      }
-      inHunk = true;
-      items.push({ type: "hunk", header: raw });
+      startHunk(st, raw);
       continue;
     }
-
-    if (!inHunk) continue;
-
-    if (raw.startsWith("+")) {
-      added++;
-      items.push({ type: "line", line: { kind: "add", oldNum: null, newNum: newNum++, text: raw.slice(1) } });
-    } else if (raw.startsWith("-")) {
-      removed++;
-      items.push({ type: "line", line: { kind: "del", oldNum: oldNum++, newNum: null, text: raw.slice(1) } });
-    } else {
-      const content = raw.startsWith(" ") ? raw.slice(1) : raw;
-      items.push({ type: "line", line: { kind: "ctx", oldNum: oldNum++, newNum: newNum++, text: content } });
-    }
+    if (st.inHunk) consumeUncountedLine(st, raw);
   }
-  return { items, added, removed, files, truncated };
+  return { items: st.items, added: st.added, removed: st.removed, files: st.files, truncated };
 }
 
 /** Filters parsed diff items for Before/After single-side view while preserving hunk separators. */

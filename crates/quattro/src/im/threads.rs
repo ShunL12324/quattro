@@ -275,47 +275,15 @@ pub async fn receive(
     }
 }
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "the order of reply, choice and routing checks determines which chat receives a message"
-)]
 async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &Inbound, w: Words) -> Result<bool> {
     let text = m.text.trim();
     let asked = app.db().im_asked(ch.id())?;
-    // the answer to "which one?"
-    if let Some(a) = &asked
-        && m.media.is_empty()
-        && !is_quote(m)
-        && let Ok(n) = text.parse::<usize>()
-        && let Some(&(host, group)) = n.checked_sub(1).and_then(|n| a.offered.get(n))
-    {
-        let items = serde_json::from_str(&a.items)?;
-        let open = match chat_at(app, host, group).await? {
-            Some(at) => match project_of(app, &at).await? {
-                Some(of) => chats(app, &of).await?.into_iter().map(|c| c.at).find(|c| c.place() == at.place()),
-                None => None,
-            },
-            None => None,
-        };
-        match open {
-            Some(at) => go(app, ch, &at, items, None, None, vec![], w).await?,
-            None => say(app, ch, &w.chat_gone()).await?,
-        }
+    if choose_chat(app, ch, asked.as_ref(), m, text, w).await? {
         return Ok(true);
     }
     let project = now(app, project.cloned()).await;
     let split = project.as_ref().is_some_and(Target::split);
-    // a quote may be of another project's
-    let mut quote = None;
-    if is_quote(m) {
-        let found = { quoted(&app.db().im_said(ch.id())?, m) };
-        if let [(host, group, message)] = found[..]
-            && let Ok(Some(at)) = chat_at(app, host, group).await
-            && let Ok(Some(of)) = project_of(app, &at).await
-        {
-            quote = Some((at, of, message));
-        }
-    }
+    let quote = quoted_chat(app, ch, m).await?;
     if let Some(p) = project.as_ref().filter(|p| p.has_threads()) {
         if (split || p.tasks()) && m.media.is_empty() && matches!(text, "?" | "？") {
             overview(app, ch, p, None, w).await?;
@@ -358,6 +326,53 @@ async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &In
         (None, None) => return Ok(false),
     }
     Ok(true)
+}
+
+async fn choose_chat(
+    app: &Arc<App>,
+    ch: &dyn Channel,
+    asked: Option<&Asked>,
+    m: &Inbound,
+    text: &str,
+    w: Words,
+) -> Result<bool> {
+    // the answer to "which one?"
+    if let Some(a) = asked
+        && m.media.is_empty()
+        && !is_quote(m)
+        && let Ok(n) = text.parse::<usize>()
+        && let Some(&(host, group)) = n.checked_sub(1).and_then(|n| a.offered.get(n))
+    {
+        let items = serde_json::from_str(&a.items)?;
+        let open = match chat_at(app, host, group).await? {
+            Some(at) => match project_of(app, &at).await? {
+                Some(of) => chats(app, &of).await?.into_iter().map(|c| c.at).find(|c| c.place() == at.place()),
+                None => None,
+            },
+            None => None,
+        };
+        match open {
+            Some(at) => go(app, ch, &at, items, None, None, vec![], w).await?,
+            None => say(app, ch, &w.chat_gone()).await?,
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+async fn quoted_chat(app: &App, ch: &dyn Channel, m: &Inbound) -> Result<Option<(Target, Target, Option<i64>)>> {
+    // a quote may be of another project's
+    let mut quote = None;
+    if is_quote(m) {
+        let found = { quoted(&app.db().im_said(ch.id())?, m) };
+        if let [(host, group, message)] = found[..]
+            && let Ok(Some(at)) = chat_at(app, host, group).await
+            && let Ok(Some(of)) = project_of(app, &at).await
+        {
+            quote = Some((at, of, message));
+        }
+    }
+    Ok(quote)
 }
 
 fn is_quote(m: &Inbound) -> bool {

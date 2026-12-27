@@ -1,4 +1,5 @@
 import { type Message, UNSENT } from "../api";
+import { flushSavedDrafts } from "../savedDrafts";
 import { arrived, without } from "./merge";
 import { type Draft, set, state, type Upload } from "./state";
 
@@ -30,6 +31,7 @@ export async function send(id: number, text: string, mentions: string[]) {
     drafts: { ...s.drafts, [id]: NO_DRAFT },
     replyTo: { ...s.replyTo, [id]: null },
   }));
+  flushSavedDrafts();
   const request = (lastSent.get(id) ?? Promise.resolve())
     .catch(() => {})
     .then(() => api.post(id, text, { reply_to, attachments }));

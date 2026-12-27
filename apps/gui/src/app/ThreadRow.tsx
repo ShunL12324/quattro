@@ -1,0 +1,375 @@
+// One row in the project's thread list and its inline rename form.
+import type { TFunction } from "i18next";
+import { type KeyboardEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../design";
+import { useLastRun } from "../features/runs/format";
+import { errorText, type Group } from "../lib/api";
+import { fullTime, plain, runError, shortWhen, shownName } from "../lib/format";
+import { prepares } from "../lib/prepare";
+import { actions, getState, useStore } from "../lib/store";
+import { failedOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
+import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
+import { Since } from "../ui/Since";
+import { tip } from "../ui/tooltip";
+
+/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity). */
+function stepRow(row: HTMLElement, by: number) {
+  const pane = row.closest(".thread-pane, .thread-pop");
+  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
+  const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
+  next?.focus();
+}
+
+interface ThreadDisplayInput {
+  g: Group;
+  draft: string;
+  count: number;
+  work: Group["work"] | undefined;
+  state: ReturnType<typeof stateOf> | undefined;
+  standing: ReturnType<typeof standingOf> | undefined;
+  toBoss: ReturnType<typeof toBossOf>;
+  blocked: string | undefined;
+  why: string;
+  waitsOn: string;
+  preview: string | undefined;
+  t: TFunction<["app", "common"]>;
+}
+
+function threadCall(opts: ThreadDisplayInput): string | undefined {
+  if (opts.draft) return undefined;
+  if (opts.count || opts.toBoss) return opts.t("threads.needs");
+  if (opts.blocked) return opts.blocked;
+  if (opts.standing === "failed") return opts.t("threads.failed");
+  if (opts.standing === "stopped") return opts.t("threads.stopped");
+  return undefined;
+}
+
+function threadNeed(opts: ThreadDisplayInput): "failed" | "ask" | undefined {
+  if (opts.draft) return undefined;
+  const down = opts.standing === "failed" || opts.standing === "stopped" ? opts.standing : undefined;
+  if (down === "failed" || opts.blocked) return "failed";
+  if (opts.count || opts.toBoss || down || opts.state === "stopped") return "ask";
+  return undefined;
+}
+
+function threadLine(opts: ThreadDisplayInput): string {
+  const { g, draft, count, work, state, standing, toBoss, blocked, why, waitsOn, preview, t } = opts;
+  if (draft) return t("threads.line", { who: t("threads.draft"), text: draft });
+  if (g.closed_at) return g.result || t("threads.closed");
+  if (g.draft) return t("threads.notBegun");
+  if (toBoss) {
+    return toBoss.who === work?.owner
+      ? plain(toBoss.text)
+      : t("threads.line", { who: shownName(toBoss.who), text: plain(toBoss.text) });
+  }
+  if (blocked) return plain(work!.blocked!);
+  if (standing === "failed" || standing === "stopped" || state === "stopped") return why || t("threads.stoppedLine");
+  if (waitsOn) return t("threads.waitsOn", { threads: waitsOn });
+  const note = count ? undefined : work?.note;
+  return (note && plain(note.text)) || preview || "";
+}
+
+function previewText(
+  g: Group,
+  count: number,
+  question: string | undefined,
+  lead: string | undefined,
+  t: TFunction<["app", "common"]>,
+) {
+  if (count && question) return plain(question);
+  const last = g.last_line;
+  if (!last) return undefined;
+  if (count || last.who === lead) return plain(last.text);
+  return t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) });
+}
+
+const STEP_KEYS: Record<string, number> = {
+  ArrowDown: 1,
+  ArrowUp: -1,
+  Home: -Infinity,
+  End: Infinity,
+};
+
+function rowKeyDown(
+  e: KeyboardEvent<HTMLButtonElement>,
+  onRename: () => void,
+  onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void,
+) {
+  if (e.key === "F2") {
+    e.preventDefault();
+    onRename();
+  } else if (e.key in STEP_KEYS) {
+    e.preventDefault();
+    stepRow(e.currentTarget, STEP_KEYS[e.key]);
+  } else if (isContextMenuKey(e)) {
+    e.preventDefault();
+    onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
+  }
+}
+
+function ThreadRowTop({
+  g,
+  standing,
+  at,
+  work,
+  state,
+  stateWord,
+}: {
+  g: Group;
+  standing: ReturnType<typeof standingOf> | undefined;
+  at: string | undefined;
+  work: Group["work"] | undefined;
+  state: ReturnType<typeof stateOf> | undefined;
+  stateWord: string | undefined;
+}) {
+  const { t } = useTranslation("app");
+  const title = threadTitle(g);
+  const sinceHint =
+    at && work && stateWord && state === work.state
+      ? t("threads.lastAt", { at: fullTime(at), state: stateWord, since: fullTime(work.since) })
+      : at
+        ? fullTime(at)
+        : "";
+  return (
+    <span className="thread-top">
+      {g.closed_at && (
+        <span className="thread-done-mark" aria-hidden="true">
+          <Icon name="check" size={14} />
+        </span>
+      )}
+      <span className="clip fill thread-title" {...tip(title, { clipped: true })}>
+        {title}
+      </span>
+      {standing === "working" && <span className="work-dot" aria-label={t("threads.state.working")} role="img" />}
+      {/* the time the list is ordered by */}
+      {at && !g.closed_at && !g.draft ? <Since at={at} hint={sinceHint} /> : at && <time>{shortWhen(at)}</time>}
+    </span>
+  );
+}
+
+function ThreadRowBottom({
+  call,
+  need,
+  line,
+  splitTip,
+  count,
+  draft,
+  unread,
+}: {
+  call: string | undefined;
+  need: "failed" | "ask" | undefined;
+  line: string;
+  splitTip: string | undefined;
+  count: number;
+  draft: string;
+  unread: number;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    <span className="thread-last" data-need={need} aria-description={count ? t("rail.waiting", { count }) : undefined}>
+      {call && <span className="thread-state-word">{call}</span>}
+      <span className="clip fill" {...(splitTip ? tip(splitTip) : {})}>
+        {line}
+      </span>
+      {(count > 1 || (count > 0 && draft)) && (
+        <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
+          {count > 1 ? count : t("rail.decide")}
+        </span>
+      )}
+      {unread > 0 && (
+        <span className="thread-new" {...tip(t("rail.unread", { count: unread }))}>
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function threadRowClass(
+  here: boolean,
+  unread: number,
+  standing: ReturnType<typeof standingOf> | undefined,
+  menuOpen: boolean,
+) {
+  return [
+    "nav-row group-row thread-row",
+    here && "selected chosen",
+    unread && "unread",
+    standing === "idle" && "at-rest",
+    menuOpen && "menu-open",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function failureSummary(
+  standing: ReturnType<typeof standingOf> | undefined,
+  runErrorText: string | undefined,
+  failed: string,
+  owner: string | undefined,
+  t: TFunction<["app", "common"]>,
+) {
+  const error = standing === "failed" && runErrorText ? runError(runErrorText).split("\n")[0] : "";
+  // (a helper is named, the owner is who a thread's line is about)
+  return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
+}
+
+function activeWork(g: Group) {
+  return g.closed_at || g.draft ? undefined : g.work;
+}
+
+export function ThreadRow({
+  g,
+  here,
+  tabStop,
+  menuOpen,
+  lead,
+  onOpen,
+  onMenu,
+  onRename,
+}: {
+  g: Group;
+  here: boolean;
+  /** the list's one Tab stop */
+  tabStop: boolean;
+  /** its menu is open: the row shows which one the menu is for */
+  menuOpen: boolean;
+  lead?: string;
+  onOpen: () => void;
+  onMenu: (pos: { x: number; y: number }, row: HTMLElement) => void;
+  onRename: () => void;
+}) {
+  const { t } = useTranslation(["app", "common"]);
+  const unread = useStore((s) => (here ? 0 : (s.unread[g.id] ?? 0)));
+  const draft = useStore((s) => (here ? "" : (s.drafts[g.id]?.text ?? "").trim()));
+  // Keep the source of a split in the preview tooltip.
+  const from = useStore((s) => s.groups.find((x) => x.id === g.origin?.thread));
+  const count = g.closed_at ? 0 : (g.waiting ?? 0);
+  const question = useStore((s) => {
+    const asks = count ? s.asks[g.id] : undefined;
+    return asks?.[asks.length - 1]?.text;
+  });
+  const seen = useStore((s) => s.seen);
+  // where it stands, in its owner's words
+  const work = activeWork(g);
+  const state = work && stateOf(g);
+  const toBoss = toBossOf(g, seen);
+  const standing = work ? standingOf(g, seen) : undefined;
+  const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
+  const failed = failedOf(g) ?? "";
+  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
+  const waitsOn = useStore((s) =>
+    state === "waits"
+      ? work!.waiting_on
+          .flatMap((id) => s.groups.find((x) => x.id === id) ?? [])
+          .map((x) => threadTitle(x))
+          .join(t("common:listSeparator"))
+      : "",
+  );
+  const input: ThreadDisplayInput = {
+    g,
+    draft,
+    count,
+    work,
+    state,
+    standing,
+    toBoss,
+    blocked,
+    why: failureSummary(standing, run?.error ?? undefined, failed, work?.owner, t),
+    waitsOn,
+    preview: previewText(g, count, question, lead, t),
+    t,
+  };
+  const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
+  const splitTip = from?.project !== undefined ? t("threads.split", { thread: threadTitle(from) }) : undefined;
+
+  return (
+    <button
+      type="button"
+      data-group={g.id}
+      tabIndex={tabStop ? 0 : -1}
+      className={threadRowClass(here, unread, standing, menuOpen)}
+      aria-current={here ? "page" : undefined}
+      {...prepares(() => g.id)}
+      onClick={onOpen}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu({ x: e.clientX, y: e.clientY }, e.currentTarget);
+      }}
+      onKeyDown={(e) => rowKeyDown(e, onRename, onMenu)}
+    >
+      <ThreadRowTop
+        g={g}
+        standing={standing}
+        at={g.closed_at ?? g.last_at ?? undefined}
+        work={work}
+        state={state}
+        stateWord={stateWord}
+      />
+      <ThreadRowBottom
+        call={threadCall(input)}
+        need={threadNeed(input)}
+        line={threadLine(input)}
+        splitTip={splitTip}
+        count={count}
+        draft={draft}
+        unread={unread}
+      />
+    </button>
+  );
+}
+
+/** `line`: the row's second line, kept under the name while it is changed in the list. */
+export function RenameThread({
+  g,
+  line,
+  className,
+  onDone,
+}: {
+  g: Group;
+  line?: string;
+  className?: string;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation("app");
+  const [name, setName] = useState(() => threadTitle(g));
+  const left = useRef(false);
+  const leave = (save: boolean) => {
+    if (left.current) return;
+    left.current = true;
+    const title = name.trim();
+    if (save && title && title !== threadTitle(g))
+      void getState()
+        .api?.updateGroup(g.id, { title })
+        .catch((e: unknown) => actions.fail(errorText(e)));
+    onDone();
+  };
+  return (
+    <form
+      className={className ? `rename ${className}` : "rename"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        leave(true);
+      }}
+    >
+      <input
+        aria-label={t("threads.name")}
+        autoFocus
+        maxLength={80}
+        value={name}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => leave(true)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          e.stopPropagation();
+          leave(false);
+        }}
+      />
+      {line !== undefined && <span className="clip thread-last">{line}</span>}
+    </form>
+  );
+}

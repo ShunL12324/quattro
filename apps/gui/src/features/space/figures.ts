@@ -14,6 +14,7 @@ import {
   RGBAFormat,
   Skeleton,
   SkinnedMesh,
+  Sphere,
   Vector3,
 } from "three";
 
@@ -318,6 +319,9 @@ class Figure {
     this.mesh.bind(skeleton, new Matrix4());
     // (its size is known: nobody has to go through all its points to see whether it is in the picture)
     this.mesh.frustumCulled = false;
+    // Three also uses the centre to sort meshes. Avoid skinning every vertex
+    // on first draw just to locate the middle of a one-unit figure.
+    this.mesh.boundingSphere = new Sphere(new Vector3(0, 0.5, 0), 2);
     this.mesh.castShadow = true;
   }
 

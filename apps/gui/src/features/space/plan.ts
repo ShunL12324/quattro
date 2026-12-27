@@ -1,6 +1,7 @@
 // From tasks to a map: which state a step is in, what holds up the goal, and where everything stands. A step's row
 // follows from its links alone, and what has a place keeps it: so a step that starts or finishes moves no other one.
 import {
+  BROAD,
   type Crew,
   FLOOR,
   type Kept,
@@ -11,10 +12,11 @@ import {
   type Panel,
   place,
   type Plan,
+  ranked,
   SEEN,
   tallAt,
 } from "./plan-place";
-import { GOAL, PAST, type Route } from "./plan-route";
+import { GOAL, LARGE, PAST, type Route } from "./plan-route";
 import type { Point } from "./route";
 
 export { ASIDE, BESIDE, FLOOR, LARGEST, MARGIN, type Need, type Node, type Panel, type Plan } from "./plan-place";
@@ -111,12 +113,56 @@ export interface Before {
   spare: number;
 }
 
+type Measurements = Map<number, ReturnType<Need>>[];
+type SavedFit = Omit<Before, "plan" | "alone">;
+const fits = new Map<string, SavedFit & { measured: Measurements }>();
+
+function matches(measured: Measurements, ids: number[], need: Need) {
+  for (const [i, widths] of measured.entries())
+    for (const [width, old] of widths) {
+      const next = need(ids[i], width);
+      if (old?.w !== next?.w || old?.h !== next?.h) return false;
+    }
+  return true;
+}
+
 /**
  * Of all sizes and scales that fit the panel the one with the largest plates and with rows in one piece. As long as what
  * is there still fits the way it was laid out `before`, it stays that way. `need`: the room
  * for the words by the steps that have some.
  */
 export function arrange(map: Route, need: Need, size: Panel, last?: Before): Before {
+  // Reopening a project gives every room a fresh map. Remember which scale
+  // won the search for the same graph and measured labels. Always build the
+  // winning layout with this room's own IDs and paths.
+  if (last || map.steps.size > LARGE) return fitMap(map, need, size, last);
+  const ids = [...map.steps.keys()];
+  const index = (id: number) => ids.indexOf(id);
+  const measured = ids.map(() => new Map<number, ReturnType<Need>>());
+  const measure: Need = (id, width) => {
+    const widths = measured[index(id)];
+    if (!widths.has(width)) widths.set(width, need(id, width));
+    return widths.get(width);
+  };
+  const steps = [...map.steps.values()].map(({ id, is, rank, waits }) => [
+    id === PAST,
+    is,
+    rank,
+    waits.map(index),
+    measure(id, BROAD),
+  ]);
+  const links = map.ways.map(({ a, b, hot }) => [index(a), index(b), hot]);
+  const key = JSON.stringify([size, map.goal, map.met, steps, links]);
+  const saved = fits.get(key);
+  if (saved && matches(saved.measured, ids, measure)) return fitMap(map, measure, size, undefined, saved);
+  const fit = fitMap(map, measure, size);
+  if (!saved && fits.size >= 32) fits.delete(fits.keys().next().value!);
+  const { s, plate, below, bare, spare } = fit;
+  fits.set(key, { measured, s, plate, below, bare, spare });
+  return fit;
+}
+
+function fitMap(map: Route, need: Need, size: Panel, last?: Before, saved?: SavedFit): Before {
   // (steps that are gone, not just finished, leave a hole: what is left is laid out as if it were new)
   // (so is what comes back out of the stone when a finished one is opened again: it had no place)
   const here = (id: number) => id === GOAL || (id === PAST && map.old.size > 0) || map.steps.has(id) || map.old.has(id);
@@ -146,6 +192,10 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
       was,
       rowsBefore: rowsBefore ?? was?.rank,
     });
+  if (saved) {
+    const { plate, below, bare, s, spare } = saved;
+    return { plan: lay([plate, below, bare], s, spare), plate, below, bare, s, spare };
+  }
   // (a panel with height to spare gives it to the paths)
   const more = (at: Plan, s: number) => {
     const spare = h / (s * SEEN * 1.08) - long(at);
@@ -190,7 +240,8 @@ export function arrange(map: Route, need: Need, size: Panel, last?: Before): Bef
   };
   // (the rows it had stay, unless other ones are much better)
   const fresh = search();
-  const same = was && search(was.rank);
+  const same =
+    was && [...ranked(map, was.rank)].some(([id, row]) => fresh.at.kept.rank.get(id) !== row) && search(was.rank);
   const { way, s, got, at } = same && same.cost < fresh.cost + 2 ? same : fresh;
   // the same order and as near as can be to where it was, at the new scale
   const k = before ? before.s / s : 1;

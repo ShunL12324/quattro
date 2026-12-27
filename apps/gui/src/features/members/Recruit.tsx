@@ -31,6 +31,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const members = useStore((s) => s.members[groupId] ?? EMPTY);
   // an older daemon sends members without a title, and would drop one given here
   const titled = members.every((m) => m.title !== undefined);
+  const canPickFigure = members.every((m) => m.figure !== undefined);
   const [picked, setPicked] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
   const defaultEngine = useDefaultEngine();
@@ -48,6 +49,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const [chosen, setChosen] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const face = chosen ?? (name ? figureFor(`${groupRef(project).id}:${name}`, { taken }) : undefined);
+
   const another = () => {
     setTyped(null);
     setErr("");
@@ -57,6 +59,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       more();
     }
   };
+
   const add = async () => {
     if (!nameOk || busy) return;
     setBusy(true);
@@ -77,6 +80,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       setBusy(false);
     }
   };
+
   const onEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
@@ -84,6 +88,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
     }
   };
   const nameErr = name ? nameProblem(name, takenNames) : null;
+
   return (
     <Dialog
       title={t("recruit.title")}
@@ -96,58 +101,23 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
         />
       }
     >
-      <div className="recruit-heading">
-        <div className="recruit-portrait">
-          {members.every((m) => m.figure !== undefined) ? (
-            <button
-              type="button"
-              className="recruit-figure"
-              aria-expanded={choosing}
-              aria-label={t("figure.choose")}
-              {...tip(t("figure.choose"))}
-              onClick={() => setChoosing(!choosing)}
-            >
-              <Avatar form={face} size="xl" />
-              <Icon name="edit" size={13} />
-            </button>
-          ) : (
-            <Avatar form={face} size="xl" />
-          )}
-        </div>
-        <div className="recruit-name-field">
-          <label className="lbl" htmlFor="recruit-name">
-            {t("recruit.name")}
-            <Help label={t("recruit.name")} text={t("recruit.nameHelp")} />
-          </label>
-          <span className="line">
-            <input
-              id="recruit-name"
-              className="input fill"
-              maxLength={24}
-              value={name}
-              aria-invalid={nameErr ? true : undefined}
-              placeholder={t("recruit.namePlaceholder")}
-              onChange={(e) => {
-                setTyped(e.target.value.toLowerCase());
-                setErr("");
-              }}
-              onKeyDown={onEnter}
-            />
-            {free.length > 0 && (
-              <button type="button" className="btn mini ghost" onClick={another}>
-                <Icon name="retry" size={14} />
-                {t("recruit.anotherName")}
-              </button>
-            )}
-          </span>
-          {!nameErr && !err && advice && <span className="help">{advice}</span>}
-          {(nameErr || err) && (
-            <span className="help error" role="alert">
-              {nameErr ?? err}
-            </span>
-          )}
-        </div>
-      </div>
+      <RecruitHeading
+        face={face}
+        name={name}
+        nameErr={nameErr}
+        err={err}
+        advice={advice}
+        canPickFigure={canPickFigure}
+        choosing={choosing}
+        hasFreeNames={free.length > 0}
+        onToggleChoosing={() => setChoosing(!choosing)}
+        onChangeName={(value) => {
+          setTyped(value.toLowerCase());
+          setErr("");
+        }}
+        onAnother={another}
+        onKeyDown={onEnter}
+      />
       <Unfold open={choosing}>
         <Field label={t("figure.label")}>
           <FigurePicker groupId={groupId} value={face} onChange={setChosen} />
@@ -184,5 +154,86 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
       </Field>
       <SetupFields value={setup} onChange={setPicked} />
     </Dialog>
+  );
+}
+
+function RecruitHeading({
+  face,
+  name,
+  nameErr,
+  err,
+  advice,
+  canPickFigure,
+  choosing,
+  hasFreeNames,
+  onToggleChoosing,
+  onChangeName,
+  onAnother,
+  onKeyDown,
+}: {
+  face?: string;
+  name: string;
+  nameErr: string | null;
+  err: string;
+  advice?: string | null;
+  canPickFigure: boolean;
+  choosing: boolean;
+  hasFreeNames: boolean;
+  onToggleChoosing: () => void;
+  onChangeName: (value: string) => void;
+  onAnother: () => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+}) {
+  const { t } = useTranslation("members");
+  return (
+    <div className="recruit-heading">
+      <div className="recruit-portrait">
+        {canPickFigure ? (
+          <button
+            type="button"
+            className="recruit-figure"
+            aria-expanded={choosing}
+            aria-label={t("figure.choose")}
+            {...tip(t("figure.choose"))}
+            onClick={onToggleChoosing}
+          >
+            <Avatar form={face} size="xl" />
+            <Icon name="edit" size={13} />
+          </button>
+        ) : (
+          <Avatar form={face} size="xl" />
+        )}
+      </div>
+      <div className="recruit-name-field">
+        <label className="lbl" htmlFor="recruit-name">
+          {t("recruit.name")}
+          <Help label={t("recruit.name")} text={t("recruit.nameHelp")} />
+        </label>
+        <span className="line">
+          <input
+            id="recruit-name"
+            className="input fill"
+            maxLength={24}
+            value={name}
+            aria-invalid={nameErr ? true : undefined}
+            placeholder={t("recruit.namePlaceholder")}
+            onChange={(e) => onChangeName(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          {hasFreeNames && (
+            <button type="button" className="btn mini ghost" onClick={onAnother}>
+              <Icon name="retry" size={14} />
+              {t("recruit.anotherName")}
+            </button>
+          )}
+        </span>
+        {!nameErr && !err && advice && <span className="help">{advice}</span>}
+        {(nameErr || err) && (
+          <span className="help error" role="alert">
+            {nameErr ?? err}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }

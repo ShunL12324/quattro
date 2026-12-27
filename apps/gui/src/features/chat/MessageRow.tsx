@@ -1,145 +1,36 @@
 // One row of the conversation (design/js/pages/main.js message(), system()): a member's message with
 // its head line (name, role, time and actions on hover), the boss's bubble with its receipt line, or a
 // quiet centred notice. (A day's divider is a row of its own: ChatView.)
+import type { TFunction } from "i18next";
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon } from "../../design";
+import { Icon } from "../../design";
 import { arrive } from "../../design/motion";
-import { errorText, type Message, sibling, UNSENT } from "../../lib/api";
-import { chatMessageId, focusChatMessage } from "../../lib/focus";
-import { askPrompt, fullTime, hhmm, previewText, shownName } from "../../lib/format";
-import { channelName } from "../../lib/im";
+import { type Api, errorText, type Message, sibling, UNSENT } from "../../lib/api";
+import { chatMessageId } from "../../lib/focus";
+import { askPrompt, fullTime, hhmm } from "../../lib/format";
 import { saveToLibrary } from "../../lib/library";
 import { noticeDetail, noticeIcon, noticeKind, noticeOf, noticeText, noticeTone } from "../../lib/notice";
-import { isPaused } from "../../lib/pause";
 import { actions, useStore } from "../../lib/store";
 import { threadsOn } from "../../lib/threads";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { ChatMessageContext } from "../media/chatMedia";
-import { Quiet } from "./Asides";
-import { Between } from "./Between";
-import { Decision } from "./Decision";
 import { Failure } from "./Failure";
-import { Files } from "./Files";
-import { Forks } from "./Forks";
-import { MarkdownBody } from "./Markdown";
+import {
+  BetweenMessageRow,
+  BossMessageRow,
+  MemberMessageRow,
+  Quote,
+  type Receipt,
+  type RowEl,
+} from "./MessageRowParts";
 import { moveAction } from "./moveAction";
-import { MovedFrom, MovedTo, Where } from "./Moved";
-import { RelayAvatar, RelayFrom, RelayTo } from "./Relay";
-import { betweenMembers, foldsAway, keyOf, toMembers } from "./rows";
-import { useNear, useRun } from "./runs";
-import { Steps } from "./Steps";
+import { betweenMembers, foldsAway, keyOf } from "./rows";
 
-/** Primary hover action (reply) + transient copied confirmation, kept inside the row's own space.
- *  Secondary actions (copy, save to library, view member profile) live in the row's right-click menu. */
-function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; copied: number }) {
-  const { t } = useTranslation("chat");
-  const threads = useStore((s) => threadsOn(s.groups, groupId));
-  return (
-    <span className="actions line" role="toolbar" aria-label={t("message.actions")}>
-      {copied > 0 && (
-        <small className="copied" role="status">
-          {t("message.copied")}
-        </small>
-      )}
-      <button
-        type="button"
-        className="tool mini"
-        {...tip(t("message.reply"))}
-        aria-label={t("message.reply")}
-        onClick={() => actions.reply(groupId, m.id)}
-      >
-        <Icon name="reply" size={15} />
-      </button>
-      {threads && (
-        <button
-          type="button"
-          className="tool mini"
-          {...tip(t("message.fork"))}
-          aria-label={t("message.fork")}
-          onClick={() => actions.fork(groupId, m.id)}
-        >
-          <Icon name="branch" size={15} />
-        </button>
-      )}
-    </span>
-  );
-}
-
-/** Who a boss message reached: those who have picked it up, and those who have not yet (names, comma-joined). */
-export interface Receipt {
-  read: string;
-  unread: string;
-}
-
-/** 已读 in the receipt line: read = the member has taken it into a turn. */
-function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, string>; groupId: number }) {
-  const { t } = useTranslation(["chat", "common"]);
-  const paused = useStore((s) => isPaused(s.pause, s.groups, groupId));
-  const read = r.read ? r.read.split(",") : [];
-  const unread = r.unread ? r.unread.split(",") : [];
-  if (!read.length && !unread.length) return null;
-  const sep = t("common:listSeparator");
-  const waits = paused && t("readMark.waits");
-  return (
-    <span
-      className="read-mark"
-      {...tip(
-        [
-          read.length ? t("readMark.readBy", { names: read.join(sep) }) : "",
-          unread.length ? t("readMark.unreadBy", { names: unread.join(sep) }) : "",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      )}
-    >
-      {read.length > 0 && <Icon name="seen" size={14} />}
-      {read.length > 0 && (
-        <span className="read-avs faces">
-          {read.slice(0, 4).map((n) => (
-            <Avatar key={n} form={forms[n]} seed={`${groupId}:${n}`} size="sm" />
-          ))}
-        </span>
-      )}
-      {read.length > 0 && <span className="seen">{t("readMark.read")}</span>}
-      {unread.length > 0 && (
-        <span>
-          {waits || (read.length ? t("readMark.unreadCount", { count: unread.length }) : t("readMark.unread"))}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** The quoted message a reply answers: a line that jumps to it. */
-function Quote({ quoted, groupId }: { quoted: Message; groupId: number }) {
-  const { t } = useTranslation("common");
-  const text = previewText(quoted).slice(0, 80);
-  const who = quoted.sender === "boss" ? t("role.you") : shownName(quoted.sender);
-  return (
-    <button type="button" className="quote" onClick={() => void focusChatMessage(groupId, quoted.id, "smooth")}>
-      <Icon name="reply" size={14} />
-      <span className="clip">
-        {who}
-        {text ? ` · ${text}` : ""}
-      </span>
-    </button>
-  );
-}
-
-/** The turn that posted a message, read when the row nears the view. */
-function RunSummary({ groupId, runId, member }: { groupId: number; runId: number; member: string }) {
-  const slot = useRef<HTMLDivElement>(null);
-  const near = useNear(slot, true);
-  const run = useRun(groupId, runId, member, near);
-  return <div ref={slot}>{run && <Steps run={run} />}</div>;
-}
-
-/** A row's element: an article, a notice or a folded wake-up note. */
-type RowEl = HTMLDivElement & HTMLDetailsElement;
+export type { Receipt };
 
 /** An event from the app (design .event-line): an icon for its kind and one quiet line; its kind in
  *  words and the whole of it in the tip (also on a click). A failed turn says more (Failure). */
@@ -248,26 +139,58 @@ export function EventGroup({
   );
 }
 
+function buildContextItems(opts: {
+  m: Message;
+  groupId: number;
+  threads: boolean;
+  api: Api | null;
+  menuPos: { x: number; y: number; text?: string } | null;
+  copyMessage: (text?: string) => Promise<void>;
+  t: TFunction<["chat", "common"]>;
+}): Action[] {
+  const { m, groupId, threads, api, menuPos, copyMessage, t } = opts;
+  const items: Action[] = [
+    {
+      id: "reply",
+      label: t("message.reply"),
+      icon: "reply",
+      key: "R",
+      onSelect: () => actions.reply(groupId, m.id),
+    },
+    {
+      id: "copy",
+      label: t("message.copy"),
+      icon: "copy",
+      key: "C",
+      onSelect: () => void copyMessage(menuPos?.text),
+    },
+  ];
+  if (threads) {
+    items.push({
+      id: "fork",
+      label: t("message.fork"),
+      icon: "branch",
+      key: "B",
+      onSelect: () => actions.fork(groupId, m.id),
+    });
+  }
+  if (menuPos) items.push(...moveAction(groupId, m));
+  if (m.attachments.length > 0 && api) {
+    items.push({
+      id: "save",
+      label: t("message.saveToLibrary"),
+      icon: "library",
+      key: "S",
+      onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
+    });
+  }
+  return items;
+}
+
 /** New messages that have arrived on screen, by group and id. */
 const arrived = new Set<string>();
 
-export const MessageRow = memo(function MessageRow({
-  m,
-  forms,
-  role,
-  names,
-  groupId,
-  earlier,
-  waiting,
-  choice,
-  reply,
-  quoted,
-  readBy,
-  unreadBy,
-  fresh,
-  showsRun,
-  findCurrent = false,
-}: {
+interface MessageRowProps {
   m: Message;
   forms: Record<string, string>;
   /** The sender's title or role (members only). */
@@ -292,7 +215,25 @@ export const MessageRow = memo(function MessageRow({
   showsRun: boolean;
   /** Active match of the in-conversation find bar (design/css/find.css .find-current). */
   findCurrent?: boolean;
-}) {
+}
+
+export const MessageRow = memo(function MessageRow({
+  m,
+  forms,
+  role,
+  names,
+  groupId,
+  earlier,
+  waiting,
+  choice,
+  reply,
+  quoted,
+  readBy,
+  unreadBy,
+  fresh,
+  showsRun,
+  findCurrent = false,
+}: MessageRowProps) {
   // memo'd: the hook re-renders it when the language changes
   const { t } = useTranslation(["chat", "common"]);
   const threads = useStore((s) => threadsOn(s.groups, groupId));
@@ -300,11 +241,13 @@ export const MessageRow = memo(function MessageRow({
   const row = useRef<RowEl>(null);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number; text?: string } | null>(null);
   const [copied, setCopied] = useState(0);
+
   useEffect(() => {
     if (!copied) return;
     const timer = window.setTimeout(() => setCopied(0), 1200);
     return () => clearTimeout(timer);
   }, [copied]);
+
   useLayoutEffect(() => {
     // once: a row drawn again as it scrolls back into view does not arrive again
     if (fresh && !arrived.has(`${groupId}:${keyOf(m)}`)) {
@@ -313,7 +256,7 @@ export const MessageRow = memo(function MessageRow({
       arrive(row.current, 0, m.sender === "boss" ? 12 : 4);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- arrival animation runs once on mount for fresh messages
-  const from = m.meta?.from;
+
   const quote = quoted && <Quote groupId={groupId} quoted={quoted} />;
   const time = (
     <time dateTime={m.created_at} {...tip(fullTime(m.created_at))}>
@@ -341,7 +284,6 @@ export const MessageRow = memo(function MessageRow({
     const text = sel && !sel.isCollapsed && row.current?.contains(sel.anchorNode) ? sel.toString().trim() : "";
     setMenuPos({ x: e.clientX, y: e.clientY, text });
   };
-
   const keyContext = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!isContextMenuKey(e)) return;
     if ((e.target as HTMLElement).closest("input, textarea")) return;
@@ -349,43 +291,7 @@ export const MessageRow = memo(function MessageRow({
     if (!unsent) setMenuPos(anchorFromElement(e.currentTarget));
   };
 
-  const contextItems: Action[] = [
-    {
-      id: "reply",
-      label: t("message.reply"),
-      icon: "reply",
-      key: "R",
-      onSelect: () => actions.reply(groupId, m.id),
-    },
-    {
-      id: "copy",
-      label: t("message.copy"),
-      icon: "copy",
-      key: "C",
-      onSelect: () => void copyMessage(menuPos?.text),
-    },
-  ];
-  if (threads)
-    contextItems.push({
-      id: "fork",
-      label: t("message.fork"),
-      icon: "branch",
-      key: "B",
-      onSelect: () => actions.fork(groupId, m.id),
-    });
-  if (menuPos) contextItems.push(...moveAction(groupId, m));
-  if (m.attachments.length > 0 && api) {
-    contextItems.push({
-      id: "save",
-      label: t("message.saveToLibrary"),
-      icon: "library",
-      key: "S",
-      onSelect: () => void saveToLibrary(api, groupId, m.attachments).catch((e) => actions.fail(errorText(e))),
-    });
-  }
-  // the sender's portrait and name open its details (a member still in the group)
-  const openMember = m.sender !== "boss" && !from && forms[m.sender] ? () => actions.openMember(m.sender) : null;
-
+  const contextItems = buildContextItems({ m, groupId, threads, api, menuPos, copyMessage, t });
   const contextMenu = menuPos && (
     <ContextMenu
       label={t("message.actions")}
@@ -398,160 +304,73 @@ export const MessageRow = memo(function MessageRow({
     />
   );
 
-  // said between members, not to the boss
-  const between = betweenMembers(m, names);
-  let body;
+  // the sender's portrait and name open its details (a member still in the group)
+  const openMember =
+    m.sender !== "boss" && !m.meta?.from && forms[m.sender] ? () => actions.openMember(m.sender) : null;
+
+  let body: ReactNode;
   if (m.kind === "system") {
     body = <Notice m={m} groupId={groupId} rowRef={row} />;
   } else if (m.sender === "boss") {
     body = (
-      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
-      <article
-        ref={row}
-        className={`message own${earlier ? " earlier" : ""}${findCurrent ? " find-current" : ""}`}
-        tabIndex={-1}
-        id={chatMessageId(groupId, m.id)}
+      <BossMessageRow
+        m={m}
+        groupId={groupId}
+        forms={forms}
+        names={names}
+        rowRef={row}
+        earlier={earlier}
+        findCurrent={findCurrent}
+        unsent={unsent}
+        copied={copied}
+        quote={quote}
+        time={time}
+        readBy={readBy}
+        unreadBy={unreadBy}
+        contextMenu={contextMenu}
         onContextMenu={openContext}
         onKeyDown={keyContext}
-      >
-        <div className="message-in">
-          {quote}
-          <div className="own-row">
-            {!unsent && <MessageActions m={m} groupId={groupId} copied={copied} />}
-            <div className="own-content">
-              {m.text && (
-                <div className="text bubble">
-                  <MarkdownBody text={m.text} names={names} />
-                </div>
-              )}
-              <Files
-                paths={m.attachments}
-                groupId={groupId}
-                messageId={m.id}
-                sender={m.sender}
-                createdAt={m.created_at}
-              />
-              <RelayTo m={m} groupId={groupId} />
-              <Forks
-                id={m.id}
-                groupId={groupId}
-                except={m.meta?.moved_to && sibling(groupId, m.meta.moved_to.thread)}
-              />
-            </div>
-            <Avatar form="you" title={t("common:role.you")} />
-          </div>
-          <div className="receipt" data-moved={m.meta?.where ? "ask" : m.meta?.moved_to ? "" : undefined}>
-            {m.meta?.via && (
-              <span className="im-tag">
-                {m.meta.voice
-                  ? t("message.viaVoice", { channel: channelName(m.meta.via) })
-                  : t("message.via", { channel: channelName(m.meta.via) })}
-              </span>
-            )}
-            <MovedFrom m={m} groupId={groupId} />
-            {time}
-            {m.meta?.moved_to && <MovedTo m={m} groupId={groupId} />}
-            {m.meta?.where && <Where m={m} groupId={groupId} />}
-            {readBy !== undefined && !m.meta?.moved_to && !m.meta?.where && (
-              <ReadMark r={{ read: readBy, unread: unreadBy ?? "" }} forms={forms} groupId={groupId} />
-            )}
-          </div>
-        </div>
-        {contextMenu}
-      </article>
+      />
     );
   } else if (foldsAway(m, names)) {
     // one of a folded stretch (Talk)
     body = (
-      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
-      <article
-        ref={row}
-        className={findCurrent ? "rp-between find-current" : "rp-between"}
-        tabIndex={-1}
-        id={chatMessageId(groupId, m.id)}
+      <BetweenMessageRow
+        m={m}
+        groupId={groupId}
+        forms={forms}
+        names={names}
+        rowRef={row}
+        findCurrent={findCurrent}
+        quote={quote}
+        contextMenu={contextMenu}
         onContextMenu={openContext}
         onKeyDown={keyContext}
-      >
-        <Between m={m} to={toMembers(m, names)} groupId={groupId} form={forms[m.sender]}>
-          {quote}
-          {m.text && (
-            <Quiet text={m.text} whole={findCurrent}>
-              <MarkdownBody text={m.text} names={names} />
-            </Quiet>
-          )}
-          <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
-          <RelayTo m={m} groupId={groupId} />
-          <Forks id={m.id} groupId={groupId} />
-        </Between>
-        {contextMenu}
-      </article>
+      />
     );
   } else {
     body = (
-      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- message article exposes context menu on right-click and ContextMenu/Shift+F10 when focused
-      <article
-        ref={row}
-        className={findCurrent ? "message find-current" : "message"}
-        tabIndex={-1}
-        id={chatMessageId(groupId, m.id)}
+      <MemberMessageRow
+        m={m}
+        groupId={groupId}
+        forms={forms}
+        role={role}
+        names={names}
+        rowRef={row}
+        waiting={waiting}
+        choice={choice}
+        reply={reply}
+        between={betweenMembers(m, names)}
+        showsRun={showsRun}
+        findCurrent={findCurrent}
+        copied={copied}
+        quote={quote}
+        time={time}
+        openMember={openMember}
+        contextMenu={contextMenu}
         onContextMenu={openContext}
         onKeyDown={keyContext}
-      >
-        {/* another group's lead: that group's mark, its lead's own name, where it came from */}
-        {from ? (
-          <RelayAvatar from={from} groupId={groupId} />
-        ) : openMember ? (
-          // the name beside it is the keyboard's way in: one tab stop per message
-          <button type="button" className="message-who" tabIndex={-1} aria-hidden onClick={openMember}>
-            <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} />
-          </button>
-        ) : (
-          <Avatar form={forms[m.sender]} seed={`${groupId}:${m.sender}`} title={shownName(m.sender)} />
-        )}
-        <div className="message-in">
-          <div className="by">
-            {openMember ? (
-              <button
-                type="button"
-                className="message-name"
-                aria-label={t("message.viewMember", { name: shownName(m.sender) })}
-                onClick={openMember}
-              >
-                <b>{shownName(m.sender)}</b>
-              </button>
-            ) : (
-              <b>{from ? from.lead : shownName(m.sender)}</b>
-            )}
-            {!from && role && <small className="clip sender-role">{role}</small>}
-            <RelayFrom m={m} groupId={groupId} />
-            {m.meta?.im && <span className="im-tag">{t("message.pushedTo", { channel: channelName(m.meta.im) })}</span>}
-            {time}
-            <MessageActions m={m} groupId={groupId} copied={copied} />
-          </div>
-          {quote}
-          {m.kind === "ask" ? (
-            <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} reply={reply} names={names} />
-          ) : (
-            m.text &&
-            (between ? (
-              <Quiet text={m.text} whole={findCurrent}>
-                <MarkdownBody text={m.text} names={names} />
-              </Quiet>
-            ) : (
-              <div className="text">
-                <MarkdownBody text={m.text} names={names} />
-              </div>
-            ))
-          )}
-          <Files paths={m.attachments} groupId={groupId} messageId={m.id} sender={m.sender} createdAt={m.created_at} />
-          <RelayTo m={m} groupId={groupId} />
-          <Forks id={m.id} groupId={groupId} />
-          {showsRun && m.run_id != null && m.run_id > 0 && (
-            <RunSummary groupId={groupId} runId={m.run_id} member={m.sender} />
-          )}
-        </div>
-        {contextMenu}
-      </article>
+      />
     );
   }
   return <ChatMessageContext value={m.id}>{body}</ChatMessageContext>;

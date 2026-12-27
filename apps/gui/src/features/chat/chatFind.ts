@@ -277,9 +277,11 @@ export function applyFindHighlights(
 
 // ------------------------------------------------------------------ navigation & fetching
 
-async function jumpToHit(groupId: number, hit: Message, term: string) {
-  const seq = ++jumpSeq;
-  const alive = () => seq === jumpSeq && state.groupId === groupId && getState().active === groupId;
+async function loadAndRevealHit(
+  groupId: number,
+  hit: Message,
+  alive: () => boolean,
+): Promise<{ row: HTMLElement; scroller: HTMLElement | null } | null> {
   const loaded = getState().messages[groupId] ?? [];
   const oldestLoaded = loaded[0]?.id ?? Infinity;
   // If a folded answer matched without its parent decision in `hits`, ensure the parent decision is loaded too.
@@ -289,50 +291,55 @@ async function jumpToHit(groupId: number, hit: Message, term: string) {
       await actions.loadThrough(groupId, loadTarget, alive);
     } catch (err) {
       if (alive()) actions.fail(errorText(err));
-      return;
+      return null;
     }
-    if (!alive()) return;
+    if (!alive()) return null;
   }
 
   const ctrl = controllers.get(groupId);
-  if (!ctrl) return;
+  if (!ctrl) return null;
   let row = await ctrl.reveal(hit.id, alive);
   // If loadThrough just committed new rows to the store, wait a frame for React to commit them.
   if (!row && alive()) {
     await new Promise<void>((r) => {
       requestAnimationFrame(() => r());
     });
-    if (!alive()) return;
+    if (!alive()) return null;
     row = await ctrl.reveal(hit.id, alive);
   }
-  if (!row || !alive()) return;
+  if (!row || !alive()) return null;
+  return { row, scroller: ctrl.scroller() };
+}
 
-  const lower = term.trim().toLowerCase();
-  if (lower) {
-    // Open a collapsed answered decision if the match lives inside its folded body.
-    const details = row.querySelector<HTMLDetailsElement>("details.decision.answered:not([open])");
-    if (details) {
-      const summary = details.querySelector("summary");
-      const inSummary = summary ? (summary.textContent ?? "").toLowerCase().includes(lower) : false;
-      if (!inSummary && (details.textContent ?? "").toLowerCase().includes(lower)) details.open = true;
-    }
-    // Centre the first matched text range when the message is tall.
-    const scroller = ctrl.scroller();
-    const ranges = findTextRanges(row, lower);
-    if (scroller && ranges.length) {
-      const target = ranges[0].getBoundingClientRect();
-      const box = scroller.getBoundingClientRect();
-      if (target.height > 0 && box.height > 0) {
-        const delta = target.top + target.height / 2 - box.top - box.height / 2;
-        if (Math.abs(delta) > 4) {
-          scroller.scrollTop = Math.max(
-            0,
-            Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + delta),
-          );
-        }
-      }
-    }
+function revealMatchInRow(row: HTMLElement, scroller: HTMLElement | null, lower: string) {
+  // Open a collapsed answered decision if the match lives inside its folded body.
+  const details = row.querySelector<HTMLDetailsElement>("details.decision.answered:not([open])");
+  if (details) {
+    const summary = details.querySelector("summary");
+    const inSummary = summary ? (summary.textContent ?? "").toLowerCase().includes(lower) : false;
+    if (!inSummary && (details.textContent ?? "").toLowerCase().includes(lower)) details.open = true;
   }
+  // Centre the first matched text range when the message is tall.
+  const ranges = findTextRanges(row, lower);
+  if (!scroller || !ranges.length) return;
+  const target = ranges[0].getBoundingClientRect();
+  const box = scroller.getBoundingClientRect();
+  if (target.height <= 0 || box.height <= 0) return;
+  const delta = target.top + target.height / 2 - box.top - box.height / 2;
+  if (Math.abs(delta) > 4) {
+    scroller.scrollTop = Math.max(
+      0,
+      Math.min(scroller.scrollHeight - scroller.clientHeight, scroller.scrollTop + delta),
+    );
+  }
+}
+
+async function jumpToHit(groupId: number, hit: Message, term: string) {
+  const seq = ++jumpSeq;
+  const alive = () => seq === jumpSeq && state.groupId === groupId && getState().active === groupId;
+  const revealed = await loadAndRevealHit(groupId, hit, alive);
+  const lower = term.trim().toLowerCase();
+  if (revealed && lower) revealMatchInRow(revealed.row, revealed.scroller, lower);
 }
 
 async function fetchInitial(groupId: number, term: string, sender: string, seq: number) {

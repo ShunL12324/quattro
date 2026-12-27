@@ -57,10 +57,11 @@ describe("layout/daemon.mjs", () => {
     expect(messages[0]).toMatch(/EBUSY/);
   });
 
+  // Stopping lists every process of the computer through PowerShell: 5 to 10 s when it is busy.
   it("closes log fd and removes temp home when the daemon exits immediately", async () => {
     const before = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("quattro-layout-")));
     await expect(startDaemon(process.execPath, { timeoutMs: 2000 })).rejects.toThrow(/daemon exited/);
     const after = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("quattro-layout-") && !before.has(n));
     expect(after).toEqual([]);
-  });
+  }, 30_000);
 });

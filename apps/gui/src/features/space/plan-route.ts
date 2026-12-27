@@ -5,7 +5,7 @@ export const GOAL = 0;
 /** Finished steps that nothing unfinished comes directly after: they are one stone at the near end. */
 export const PAST = -1;
 /** With more steps than this every finished one is in that stone. */
-const LARGE = 24;
+export const LARGE = 24;
 
 export type Is = "done" | "run" | "handed" | "wait" | "free" | "bad" | "ask";
 export interface Step extends Job {
@@ -125,7 +125,9 @@ function foldPast(steps: Map<number, Step>, old: number[], goal: boolean, open: 
   // (finished work that nothing came after: what goes on from the beginning goes on from there)
   const there = [...steps.values()];
   const over = goal && !open && there.find((s) => s.is === "done" && !there.some((o) => o.waits.includes(s.id)));
-  if (over && there.filter((s) => s.is === "done").length === 1) {
+  // A prerequisite may have been reopened. Putting its finished successor
+  // before the first row would create a cycle and leave the room undrawable.
+  if (over && !over.waits.length && there.filter((s) => s.is === "done").length === 1) {
     over.rank = -1;
     for (const s of there) if (s !== over && !s.waits.length) s.waits = [over.id];
   }

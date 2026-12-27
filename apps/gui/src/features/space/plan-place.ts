@@ -15,7 +15,8 @@ export interface Panel {
 /** How much room the words of a step take when they are this wide, in pixels; undefined: it has none of its own. */
 export type Need = (id: number, width: number) => { w: number; h: number } | undefined;
 /** How wide those words are: never less, never more. They stand right of the plate, this far from it. */
-const [NARROW, BROAD] = [112, 230];
+const NARROW = 112;
+export const BROAD = 230;
 export const BESIDE = 8;
 /** Under the plate they stand this far beside the path. */
 export const ASIDE = 12;
@@ -156,7 +157,7 @@ const meanOf = (list: Node[], k: "x" | "i") => list.reduce((a, n) => a + n[k], 0
  * The row of each step, from its links. What can be done now stands in one row, as far as what waits for it allows; and
  * whatever had a row keeps it, so that nothing moves when a step begins or ends.
  */
-function ranked({ steps }: Route, was?: Map<number, number>) {
+export function ranked({ steps }: Route, was?: Map<number, number>) {
   const all = [...steps.values()].sort((a, b) => b.rank - a.rank);
   const front = Math.max(-1, ...all.filter((s) => FRONT.has(s.is)).map((s) => s.rank));
   const out = new Map<number, number>();
@@ -328,18 +329,27 @@ function orderGridRows(grid: Node[][], hot: Node[][], width: number, was?: Kept)
   grid.forEach(number);
   let best = Infinity;
   let found = grid;
+  let unchanged = 0;
   for (let turn = 0; turn < 30; turn++) {
     const down = turn % 2 === 0;
+    let changed = false;
     for (const r of down ? grid : [...grid].reverse()) {
       for (const n of r) {
         const by = down ? n.down : n.up;
         n.want = by.length ? meanOf(by, "i") : n.i;
       }
       r.sort((a, b) => a.want - b.want);
-      number(r);
+      r.forEach((n, i) => {
+        const next = i - (r.length - 1) / 2;
+        if (n.i !== next) changed = true;
+        n.i = next;
+      });
     }
     const c = gridCrossings(grid, hot);
     if (c < best) [best, found] = [c, grid.map((r) => [...r])];
+    // Zero is optimal. Two unchanged passes have tried both directions.
+    unchanged = changed ? 0 : unchanged + 1;
+    if (!best || unchanged === 2) break;
   }
   found.forEach((r, i) => (grid[i] = r));
   grid.forEach(number);
@@ -404,21 +414,34 @@ function straightenLanes(grid: Node[][], edges: Way[], lines: Map<Way, Node[]>, 
     });
 }
 
+function alignGridPhase(grid: Node[][], width: number, start: number, end: number) {
+  let steady = 0;
+  for (let turn = start; turn < end; turn++) {
+    let changed = false;
+    for (const r of turn % 2 ? [...grid].reverse() : grid) {
+      for (const n of r) {
+        const by = turn > 44 ? [...n.up, ...n.down] : turn % 2 ? n.up : n.down;
+        // (a long path is to be straight before anything else)
+        const straight = n.lane ? by.filter((o) => o.lane) : [];
+        n.want = by.length ? meanOf(straight.length ? straight : by, "x") : n.x;
+      }
+      const prior = changed ? null : r.map((n) => n.x);
+      spreadRow(r, width);
+      if (prior && r.some((n, i) => n.x !== prior[i])) changed = true;
+    }
+    steady = changed ? 0 : steady + 1;
+    if (steady === 2) break;
+  }
+}
+
 function layoutGridX(built: BuiltGrid, edges: Way[], lines: Map<Way, Node[]>, width: number, was?: Kept) {
   const { grid, nodes } = built;
   if (was) {
     for (const r of grid) spreadRow(r, width);
   } else {
-    for (let turn = 0; turn < 60; turn++)
-      for (const r of turn % 2 ? [...grid].reverse() : grid) {
-        for (const n of r) {
-          const by = turn > 44 ? [...n.up, ...n.down] : turn % 2 ? n.up : n.down;
-          // (a long path is to be straight before anything else)
-          const straight = n.lane ? by.filter((o) => o.lane) : [];
-          n.want = by.length ? meanOf(straight.length ? straight : by, "x") : n.x;
-        }
-        spreadRow(r, width);
-      }
+    // Both directions must settle in each phase. The last 15 passes use both sets of links.
+    alignGridPhase(grid, width, 0, 45);
+    alignGridPhase(grid, width, 45, 60);
   }
   straightenLanes(grid, edges, lines, was);
   // the goal stands in the middle

@@ -18,6 +18,8 @@ import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "./Markdown";
 
+type Ask = NonNullable<Message["ask"]>;
+
 /** Visual length of a note: CJK characters count double so English and Chinese wrap at the same threshold. */
 const proseLength = (text: string) => [...text].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 2 : 1), 0);
 
@@ -67,6 +69,299 @@ class Settle extends Component<{ answered: boolean; card: RefObject<HTMLElement 
   }
 }
 
+function AnsweredDecision({
+  m,
+  choice,
+  reply,
+  names,
+  heading,
+  cardRef,
+}: {
+  m: Message;
+  choice?: string;
+  reply?: string;
+  names: Set<string>;
+  heading: "h2" | "h3";
+  cardRef: RefObject<(HTMLElement & HTMLDetailsElement) | null>;
+}) {
+  const { t } = useTranslation("chat");
+  const ask = m.ask;
+  const Heading = heading;
+  const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
+  const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
+  const summaryQuestion = ask ? plain(question, true) : plain(m.text).split("\n")[0]?.trim();
+  const answerText = answer ? plain(answer) : "";
+
+  // the question, its options and the whole answer stay one click away
+  return (
+    <details className="decision answered" ref={cardRef}>
+      <summary>
+        <span className="decision-done">
+          <span className="decision-done-icon">
+            <Icon name="done" size={16} />
+          </span>
+          {summaryQuestion ? (
+            <span className="decision-done-copy">
+              <span className="decision-done-q clip">{summaryQuestion}</span>
+              <span className="decision-done-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="decision-done-a clip">{answerText || t("decision.answered")}</span>
+            </span>
+          ) : (
+            <span className="clip">
+              {answerText ? t("decision.answeredWith", { choice: answerText }) : t("decision.answered")}
+            </span>
+          )}
+        </span>
+        <Icon name="chevron-right" size={14} />
+      </summary>
+      <div className="decision-body answer-body">
+        {ask ? (
+          <>
+            <Heading className="md-block">{plain(question, true)}</Heading>
+            {context && <MarkdownBody text={context} names={names} />}
+            <ol className="md-block answer-options" type="A">
+              {ask.options.map((o) => (
+                <li key={o.id}>
+                  {o.label}
+                  {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <MarkdownBody text={m.text} names={names} />
+        )}
+        {answer && (
+          <div className="answer-given">
+            <small>{t("decision.yourAnswer")}</small>
+            <MarkdownBody text={answer} names={names} />
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function DecisionFooter({
+  ask,
+  entryRef,
+  text,
+  busy,
+  ready,
+  words,
+  onTextChange,
+  onConfirm,
+}: {
+  ask: Ask | null | undefined;
+  entryRef: RefObject<HTMLTextAreaElement | null>;
+  text: string;
+  busy: boolean;
+  ready: boolean;
+  words: string;
+  onTextChange: (nextText: string) => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation("chat");
+  return (
+    <div className="decision-foot" inert={busy}>
+      <label className="decision-entry">
+        <textarea
+          ref={entryRef}
+          className="decision-reply"
+          rows={1}
+          value={text}
+          placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
+          aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
+          onChange={(e) => onTextChange(e.target.value)}
+          onKeyDown={(e) => {
+            // a decision cannot be taken back: Enter is a new line, Ctrl/⌘+Enter confirms (never
+            // while an input method is choosing a word)
+            if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (words) onConfirm();
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={!ready}
+        onClick={onConfirm}
+        {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
+      >
+        {busy && <Icon name="stage-active" size={15} />}
+        {busy ? t("decision.sending") : t("decision.confirm")}
+      </button>
+    </div>
+  );
+}
+
+function DecisionChoices({
+  ask,
+  picked,
+  busy,
+  onPick,
+}: {
+  ask: Ask;
+  picked: string | null;
+  busy: boolean;
+  onPick: (id: string) => void;
+}) {
+  const { t } = useTranslation("chat");
+  const useGrid = ask.options.length === 2 && ask.options.every((o) => o.label.length <= 16);
+  return (
+    <div
+      className={`choices${useGrid ? " choices--grid" : ""}`}
+      inert={busy}
+      role="radiogroup"
+      aria-label={t("decision.options")}
+    >
+      {ask.options.map((o, i) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          className="choice"
+          aria-checked={picked === o.id}
+          onClick={() => onPick(o.id)}
+        >
+          <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+          <span className="choice-label">{o.label}</span>
+          {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+          <span className="choice-mark" aria-hidden="true">
+            <Icon name="check" size={14} />
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function OpenDecision({
+  m,
+  groupId,
+  names,
+  heading,
+  cardRef,
+  onAnswered,
+}: {
+  m: Message;
+  groupId: number;
+  names: Set<string>;
+  heading: "h2" | "h3";
+  cardRef: RefObject<(HTMLElement & HTMLDetailsElement) | null>;
+  onAnswered?: (choice?: string, reply?: string) => void;
+}) {
+  const { t } = useTranslation("chat");
+  const api = useStore((s) => s.api);
+  const [{ picked, text }, setDraft] = useDecisionDraft(groupId, m.id);
+  const [busy, setBusy] = useState(false);
+  const [showContext, setShowContext] = useState(false);
+  const entry = useRef<HTMLTextAreaElement>(null);
+  const ask = m.ask;
+  const Heading = heading;
+
+  // Keep textarea height in sync with restored or shared text where field-sizing is not supported.
+  useLayoutEffect(() => {
+    if (sizesItself) return;
+    const el = entry.current;
+    if (!el) return;
+    if (!text) {
+      el.style.removeProperty("height");
+      return;
+    }
+    el.style.height = "";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+
+  // the answer: the words typed in the card, else the option picked (each clears the other)
+  const words = text.trim();
+  const ready = !!words || !!picked;
+  const confirm = async () => {
+    if (!api || !ready || busy) return;
+    setBusy(true);
+    try {
+      // typed words go out as a reply to the decision, as the composer's reply mode sent them
+      await (words
+        ? api.post(groupId, words, { reply_to: m.id })
+        : api.post(groupId, "", { reply_to: m.id, choice: picked! }));
+      clearDecisionDraft(groupId, m.id);
+      onAnswered?.(words ? undefined : (picked ?? undefined), words || undefined);
+    } catch (e) {
+      actions.fail(errorText(e));
+      setBusy(false);
+    }
+  };
+
+  const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
+  const canFold = !!ask && !!context && foldable(context);
+  const foot = (
+    <DecisionFooter
+      ask={ask}
+      entryRef={entry}
+      text={text}
+      busy={busy}
+      ready={ready}
+      words={words}
+      onTextChange={(nextText) => setDraft({ text: nextText, picked: nextText ? null : picked })}
+      onConfirm={() => void confirm()}
+    />
+  );
+
+  return (
+    <section className="decision open" ref={cardRef} aria-busy={busy} aria-label={t("decision.label")}>
+      <div className="decision-heading">
+        <span className="decision-status">
+          <Icon name="beacon" size={16} />
+          {t("decision.waiting")}
+        </span>
+        {canFold && (
+          <button
+            type="button"
+            className="decision-explain"
+            aria-expanded={showContext}
+            onClick={() => setShowContext((v) => !v)}
+          >
+            {t("decision.more")}
+            <Icon name="chevron-down" size={12} />
+          </button>
+        )}
+      </div>
+      {ask ? (
+        <>
+          <Heading>{plain(question, true)}</Heading>
+          {context && (!canFold || showContext) && (
+            <div className="decision-body">
+              <MarkdownBody text={context} names={names} />
+            </div>
+          )}
+          <div className="decision-answers">
+            <DecisionChoices
+              ask={ask}
+              picked={picked}
+              busy={busy}
+              onPick={(id) => {
+                setDraft({ picked: id, text: "" });
+                entry.current?.style.removeProperty("height");
+              }}
+            />
+            {foot}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="decision-text">
+            <MarkdownBody text={m.text} names={names} />
+          </div>
+          <div className="decision-answers">{foot}</div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Decision({
   m,
   groupId,
@@ -91,222 +386,21 @@ export function Decision({
   /** Optional hook called right after the boss's answer is posted. */
   onAnswered?: (choice?: string, reply?: string) => void;
 }) {
-  const { t } = useTranslation("chat");
-  const api = useStore((s) => s.api);
-  const [{ picked, text }, setDraft] = useDecisionDraft(groupId, m.id);
-  const [busy, setBusy] = useState(false);
-  const [showContext, setShowContext] = useState(false);
   const card = useRef<HTMLElement & HTMLDetailsElement>(null);
-  const entry = useRef<HTMLTextAreaElement>(null);
-  const ask = m.ask;
   const answered = !waiting || choice !== undefined;
-  const Heading = heading;
 
   useEffect(() => {
     if (answered) clearDecisionDraft(groupId, m.id);
   }, [answered, groupId, m.id]);
 
-  // Keep textarea height in sync with restored or shared text where field-sizing is not supported.
-  useLayoutEffect(() => {
-    if (answered || sizesItself) return;
-    const el = entry.current;
-    if (!el) return;
-    if (!text) {
-      el.style.removeProperty("height");
-      return;
-    }
-    el.style.height = "";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [answered, text]);
-
-  if (answered) {
-    const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
-    const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
-    const summaryQuestion = ask ? plain(question, true) : plain(m.text).split("\n")[0]?.trim();
-    const answerText = answer ? plain(answer) : "";
-    const line = (
-      <span className="decision-done">
-        <span className="decision-done-icon">
-          <Icon name="done" size={16} />
-        </span>
-        {summaryQuestion ? (
-          <span className="decision-done-copy">
-            <span className="decision-done-q clip">{summaryQuestion}</span>
-            <span className="decision-done-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="decision-done-a clip">{answerText || t("decision.answered")}</span>
-          </span>
-        ) : (
-          <span className="clip">
-            {answerText ? t("decision.answeredWith", { choice: answerText }) : t("decision.answered")}
-          </span>
-        )}
-      </span>
-    );
-    // the question, its options and the whole answer stay one click away
-    return (
-      <>
-        <details className="decision answered" ref={card}>
-          <summary>
-            {line}
-            <Icon name="chevron-right" size={14} />
-          </summary>
-          <div className="decision-body answer-body">
-            {ask ? (
-              <>
-                <Heading className="md-block">{plain(question, true)}</Heading>
-                {context && <MarkdownBody text={context} names={names} />}
-                <ol className="md-block answer-options" type="A">
-                  {ask.options.map((o) => (
-                    <li key={o.id}>
-                      {o.label}
-                      {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <MarkdownBody text={m.text} names={names} />
-            )}
-            {answer && (
-              <div className="answer-given">
-                <small>{t("decision.yourAnswer")}</small>
-                <MarkdownBody text={answer} names={names} />
-              </div>
-            )}
-          </div>
-        </details>
-        <Settle answered card={card} />
-      </>
-    );
-  }
-
-  // the answer: the words typed in the card, else the option picked (each clears the other)
-  const words = text.trim();
-  const ready = !!words || !!picked;
-  const confirm = async () => {
-    if (!api || !ready || busy) return;
-    setBusy(true);
-    try {
-      // typed words go out as a reply to the decision, as the composer's reply mode sent them
-      await (words
-        ? api.post(groupId, words, { reply_to: m.id })
-        : api.post(groupId, "", { reply_to: m.id, choice: picked! }));
-      clearDecisionDraft(groupId, m.id);
-      onAnswered?.(words ? undefined : (picked ?? undefined), words || undefined);
-    } catch (e) {
-      actions.fail(errorText(e));
-      setBusy(false);
-    }
-  };
-  const foot = (
-    <div className="decision-foot" inert={busy}>
-      <label className="decision-entry">
-        <textarea
-          ref={entry}
-          className="decision-reply"
-          rows={1}
-          value={text}
-          placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
-          aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
-          onChange={(e) => {
-            const nextText = e.target.value;
-            setDraft({ text: nextText, picked: nextText ? null : picked });
-          }}
-          onKeyDown={(e) => {
-            // a decision cannot be taken back: Enter is a new line, Ctrl/⌘+Enter confirms (never
-            // while an input method is choosing a word)
-            if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            if (words) void confirm();
-          }}
-        />
-      </label>
-      <button
-        type="button"
-        className="btn primary"
-        disabled={!ready}
-        onClick={() => void confirm()}
-        {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
-      >
-        {busy && <Icon name="stage-active" size={15} />}
-        {busy ? t("decision.sending") : t("decision.confirm")}
-      </button>
-    </div>
-  );
-  const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
-  const canFold = !!ask && !!context && foldable(context);
-  const useGrid = !!ask && ask.options.length === 2 && ask.options.every((o) => o.label.length <= 16);
   return (
     <>
-      <section className="decision open" ref={card} aria-busy={busy} aria-label={t("decision.label")}>
-        <div className="decision-heading">
-          <span className="decision-status">
-            <Icon name="beacon" size={16} />
-            {t("decision.waiting")}
-          </span>
-          {canFold && (
-            <button
-              type="button"
-              className="decision-explain"
-              aria-expanded={showContext}
-              onClick={() => setShowContext((v) => !v)}
-            >
-              {t("decision.more")}
-              <Icon name="chevron-down" size={12} />
-            </button>
-          )}
-        </div>
-        {ask ? (
-          <>
-            <Heading>{plain(question, true)}</Heading>
-            {context && (!canFold || showContext) && (
-              <div className="decision-body">
-                <MarkdownBody text={context} names={names} />
-              </div>
-            )}
-            <div className="decision-answers">
-              <div
-                className={`choices${useGrid ? " choices--grid" : ""}`}
-                inert={busy}
-                role="radiogroup"
-                aria-label={t("decision.options")}
-              >
-                {ask.options.map((o, i) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    role="radio"
-                    className="choice"
-                    aria-checked={picked === o.id}
-                    onClick={() => {
-                      setDraft({ picked: o.id, text: "" });
-                      entry.current?.style.removeProperty("height");
-                    }}
-                  >
-                    <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
-                    <span className="choice-label">{o.label}</span>
-                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                    <span className="choice-mark" aria-hidden="true">
-                      <Icon name="check" size={14} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {foot}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="decision-text">
-              <MarkdownBody text={m.text} names={names} />
-            </div>
-            <div className="decision-answers">{foot}</div>
-          </>
-        )}
-      </section>
-      <Settle answered={false} card={card} />
+      {answered ? (
+        <AnsweredDecision m={m} choice={choice} reply={reply} names={names} heading={heading} cardRef={card} />
+      ) : (
+        <OpenDecision m={m} groupId={groupId} names={names} heading={heading} cardRef={card} onAnswered={onAnswered} />
+      )}
+      <Settle answered={answered} card={card} />
     </>
   );
 }
