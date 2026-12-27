@@ -543,10 +543,6 @@ fn on_local_network(ip: std::net::IpAddr, nets: &[(std::net::Ipv4Addr, std::net:
 // ---------------------------------------------------------------- the proxy
 
 /// `ANY /api/r/{host}/{*rest}` → the host's `/api/{rest}` with this computer's device token.
-#[expect(
-    clippy::too_many_lines,
-    reason = "check routing, forwarding and response handling together for the same paired request"
-)]
 pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, String)>, req: Request) -> Response {
     let (Some(h), Some(client)) =
         (app.remote.entry(id), app.remote.guest_rt().hosts.get(&id).and_then(|l| l.client.clone()))
@@ -554,101 +550,132 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         return refuse(StatusCode::NOT_FOUND, "not_found", "no such computer");
     };
     let (parts, body) = req.into_parts();
-    // the local token is for this daemon only
-    let query: Vec<&str> =
-        parts.uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
-    let mut url = format!("https://{}/api/{rest}", h.address);
-    if !query.is_empty() {
-        url = format!("{url}?{}", query.join("&"));
-    }
-    let request = || {
-        let mut req = client.request(parts.method.clone(), &url).bearer_auth(&h.token);
-        // (a range: a video or audio element seeking in a file on the other computer)
-        for name in [header::CONTENT_TYPE, header::RANGE] {
-            if let Some(v) = parts.headers.get(&name) {
-                req = req.header(name, v);
-            }
-        }
-        req
-    };
+    let url = proxy_url(&h.address, &rest, parts.uri.query());
+    let make_req = || proxy_request(&client, &parts.method, &url, &h.token, &parts.headers);
     let group_post = rest
         .strip_prefix("groups/")
         .and_then(|s| s.split_once('/'))
         .filter(|_| parts.method == axum::http::Method::POST)
         .map(|(_, tail)| tail);
-    let upload = matches!(group_post, Some("attachments" | "library/doc"));
-    // (the host turns away connections over its quotas without a word: it may be busy)
-    let offline = || {
-        refuse(
-            StatusCode::BAD_GATEWAY,
-            "remote_offline",
-            "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
-        )
-    };
-    let res = if upload {
-        // Uploads may run longer than the ordinary header timeout. Backpressure from the host
-        // reaches the webview, and a consumed stream cannot be replayed.
-        use axum::body::HttpBody;
-        use futures_util::StreamExt;
-        use std::sync::atomic::{AtomicBool, Ordering};
-        let library = group_post == Some("library/doc");
-        let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
-        if library && body.size_hint().lower() > crate::library::MAX_WRITE {
-            crate::uploads::discard_rejected_body(body.into_data_stream()).await;
-            return too_large();
-        }
-        let exceeded = Arc::new(AtomicBool::new(false));
-        let stream = futures_util::stream::try_unfold(
-            (body.into_data_stream(), 0u64, exceeded.clone()),
-            move |(mut incoming, size, exceeded)| async move {
-                let Some(chunk) = incoming.next().await.transpose()? else { return Ok(None) };
-                let size = size + chunk.len() as u64;
-                if library && size > crate::library::MAX_WRITE {
-                    crate::uploads::discard_rejected_body(incoming).await;
-                    exceeded.store(true, Ordering::Relaxed);
-                    return Err(axum::Error::new(crate::library::too_large()));
-                }
-                Ok(Some((chunk, (incoming, size, exceeded))))
-            },
-        );
-        let mut req = request().body(reqwest::Body::wrap_stream(stream));
-        if let Some(len) = parts.headers.get(header::CONTENT_LENGTH) {
-            req = req.header(header::CONTENT_LENGTH, len);
-        }
-        let res = req.send().await;
-        if exceeded.load(Ordering::Relaxed) {
-            return too_large();
-        }
-        match res {
-            Ok(r) => r,
-            Err(_) => return offline(),
-        }
+    let forwarded = if matches!(group_post, Some("attachments" | "library/doc")) {
+        forward_upload(make_req(), parts.headers.get(header::CONTENT_LENGTH), body, group_post == Some("library/doc"))
+            .await
     } else {
-        let message = group_post == Some("messages");
-        let limit = if message { crate::api::MESSAGE_LIMIT } else { 64 << 20 };
-        let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
-            if message {
-                return crate::api::message_too_large();
-            }
-            return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large");
-        };
-        // The host may turn away a burst of connections before a request was sent.
-        let mut tries = 0;
-        loop {
-            match tokio::time::timeout(Duration::from_secs(120), request().body(bytes.clone()).send()).await {
-                Ok(Ok(r)) => break r,
-                Ok(Err(e)) if e.is_connect() && tries < 4 => {
-                    tries += 1;
-                    tokio::time::sleep(Duration::from_millis(100 << tries)).await;
-                }
-                _ => return offline(),
-            }
-        }
+        forward_buffered(make_req, body, group_post == Some("messages")).await
     };
+    match forwarded {
+        Ok(res) => proxy_response(&app, id, res),
+        Err(resp) => resp,
+    }
+}
+
+fn proxy_url(address: &str, rest: &str, query: Option<&str>) -> String {
+    // the local token is for this daemon only
+    let params: Vec<&str> =
+        query.unwrap_or("").split('&').filter(|kv| !kv.is_empty() && !kv.starts_with("token=")).collect();
+    let url = format!("https://{address}/api/{rest}");
+    if params.is_empty() { url } else { format!("{url}?{}", params.join("&")) }
+}
+
+fn proxy_request(
+    client: &reqwest::Client,
+    method: &axum::http::Method,
+    url: &str,
+    token: &str,
+    headers: &axum::http::HeaderMap,
+) -> reqwest::RequestBuilder {
+    let mut req = client.request(method.clone(), url).bearer_auth(token);
+    // (a range: a video or audio element seeking in a file on the other computer)
+    for name in [header::CONTENT_TYPE, header::RANGE] {
+        if let Some(v) = headers.get(&name) {
+            req = req.header(name, v);
+        }
+    }
+    req
+}
+
+/// The host turns away connections over its quotas without a word: it may be busy.
+fn offline_response() -> Response {
+    refuse(
+        StatusCode::BAD_GATEWAY,
+        "remote_offline",
+        "the other computer cannot be reached right now (it may be off, or busy); try again in a moment",
+    )
+}
+
+/// Uploads may run longer than the ordinary header timeout. Backpressure from the host reaches the
+/// webview, and a consumed stream cannot be replayed.
+async fn forward_upload(
+    mut req: reqwest::RequestBuilder,
+    content_length: Option<&axum::http::HeaderValue>,
+    body: axum::body::Body,
+    library: bool,
+) -> Result<reqwest::Response, Response> {
+    use axum::body::HttpBody;
+    use futures_util::StreamExt;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
+    if library && body.size_hint().lower() > crate::library::MAX_WRITE {
+        crate::uploads::discard_rejected_body(body.into_data_stream()).await;
+        return Err(too_large());
+    }
+    let exceeded = Arc::new(AtomicBool::new(false));
+    let stream = futures_util::stream::try_unfold(
+        (body.into_data_stream(), 0u64, exceeded.clone()),
+        move |(mut incoming, size, exceeded)| async move {
+            let Some(chunk) = incoming.next().await.transpose()? else { return Ok(None) };
+            let size = size + chunk.len() as u64;
+            if library && size > crate::library::MAX_WRITE {
+                crate::uploads::discard_rejected_body(incoming).await;
+                exceeded.store(true, Ordering::Relaxed);
+                return Err(axum::Error::new(crate::library::too_large()));
+            }
+            Ok(Some((chunk, (incoming, size, exceeded))))
+        },
+    );
+    req = req.body(reqwest::Body::wrap_stream(stream));
+    if let Some(len) = content_length {
+        req = req.header(header::CONTENT_LENGTH, len);
+    }
+    let res = req.send().await;
+    if exceeded.load(Ordering::Relaxed) {
+        return Err(too_large());
+    }
+    res.map_err(|_| offline_response())
+}
+
+async fn forward_buffered(
+    make_req: impl Fn() -> reqwest::RequestBuilder,
+    body: axum::body::Body,
+    message: bool,
+) -> Result<reqwest::Response, Response> {
+    let limit = if message { crate::api::MESSAGE_LIMIT } else { 64 << 20 };
+    let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
+        if message {
+            return Err(crate::api::message_too_large());
+        }
+        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "request too large"));
+    };
+    // The host may turn away a burst of connections before a request was sent.
+    let mut tries = 0;
+    loop {
+        match tokio::time::timeout(Duration::from_secs(120), make_req().body(bytes.clone()).send()).await {
+            Ok(Ok(r)) => return Ok(r),
+            Ok(Err(e)) if e.is_connect() && tries < 4 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(100 << tries)).await;
+            }
+            _ => return Err(offline_response()),
+        }
+    }
+}
+
+fn proxy_response(app: &App, id: i64, res: reqwest::Response) -> Response {
     let status = res.status();
     if status == StatusCode::UNAUTHORIZED {
         // the host removed this computer (a 401 here would read as the local token being wrong)
-        set(&app, id, "failed", Some("revoked"), |_| {});
+        set(app, id, "failed", Some("revoked"), |_| {});
         return refuse(StatusCode::FORBIDDEN, "revoked", "the other computer removed this one; pair again");
     }
     let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
