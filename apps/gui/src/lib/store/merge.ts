@@ -1,5 +1,5 @@
 import type { Card, Group, Member, Message, Run } from "../api";
-import type { State } from "../store";
+import type { State } from "./state";
 
 /** The key of a member's running turn in `liveRuns`. */
 export const liveKey = (groupId: number, member: string) => `${groupId}:${member}`;
