@@ -358,6 +358,8 @@ fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> 
         app.ask_desk_notes(&group, had)?;
     }
     let memory = crate::desk::told(app, &group, &member, &shown)?;
+    let kept = crate::kept::at_start(&app.db(), &member)?;
+    let memory = (memory.is_some() || kept.is_some()).then(|| memory.unwrap_or_default() + &kept.unwrap_or_default());
 
     let scratch_dir = app.scratch_dir(member.id);
     std::fs::create_dir_all(&scratch_dir)?;
@@ -600,6 +602,12 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
             crate::alerts::retried(&app, &t.member, n, error);
         };
+        let kept_note = || {
+            crate::kept::after_shortening(&app.db(), &t.member).unwrap_or_else(|e| {
+                eprintln!("quattro: the note {} kept: {e:#}", t.member.name);
+                None
+            })
+        };
         let failed = || app.fork_lost(group_id, &t.member, crate::fork::Why::Failed);
         let started = |session: &str| {
             if let Err(e) = app.db().set_session(member_id, Some(session)) {
@@ -645,6 +653,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             step: &step,
             usage: &usage,
             quota: &quota,
+            kept: &kept_note,
             retried: &retried,
             started: &started,
             handoff: &handoff,

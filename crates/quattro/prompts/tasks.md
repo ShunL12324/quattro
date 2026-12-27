@@ -13,6 +13,7 @@ quattro answer MESSAGE "…"                       # wakes who asked
 quattro problem "WHAT, WHY, WHAT YOU SUGGEST" [--card N]   # stuck, or the goal will be missed: wakes the thread owner
 quattro back CARD "WHAT TO CHANGE"               # thread owner only: back to whoever did it
 quattro note "…"                                 # progress: wakes nobody
+quattro note --keep "KNOWN, DECIDED, NEXT STEP" [--card N]   # your own note on the task, instead of the last one: comes back when your memory is shortened or you start afresh on it
 ```
 
 People see three things of a task at first sight: its line `Outcome: …`, its checkpoints (`- [ ] …` lines), and, once it is handed in, the first line of `done`. So that line says what they have now, in one plain sentence; details go below it.
