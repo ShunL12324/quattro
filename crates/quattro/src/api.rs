@@ -1754,7 +1754,7 @@ async fn cancel_wakeup(
 mod tests {
     #[test]
     fn unknown_engine_in_a_launch_request_keeps_its_error() {
-        assert_eq!(super::known_engine("other").unwrap_err().to_string(), "unknown engine other");
+        assert_eq!(known_engine("other").unwrap_err().to_string(), "unknown engine other");
     }
 
     use super::*;
