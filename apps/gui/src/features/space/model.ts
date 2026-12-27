@@ -67,7 +67,7 @@ export interface Zone {
   /** Those of them seen while all threads are in view: who works, is stuck or asks the boss; when nobody does, who
    *  waits; else who rests. */
   front: Zone["people"];
-  /** What is to come out of it; null: loose tasks, which lead nowhere. */
+  /** What is to come out of it, in one line; null: loose tasks, which lead nowhere. */
   goal: string | null;
   /** Null when nothing does. */
   held: Held | null;
@@ -365,7 +365,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   return {
     ...{ id: g.id, name: threadTitle(g), standing, steps, people, front: people, held },
     ...{ done: work.filter((x) => x.state === "done").length, total: work.length },
-    goal: home ? null : (g.work?.goal ?? ""),
+    goal: home ? null : aimOf(g.work),
   };
 }
 
@@ -383,6 +383,9 @@ function toldOf({ status, outcome, checkpoints, result }: Card): Pick<Job, "outc
 const words = (l: string) => plain(l).replace(/^\s*(@[\w-]+[\s,:，：]*)+/, "");
 /** The first line somebody wrote. */
 const line = (text: string) => text.split(/\r?\n/).map(words).find(Boolean) ?? "";
+/** A thread's outcome as the daemon reads it out of the goal, else the goal's first line without that label. */
+const aimOf = (work: Group["work"]) =>
+  line(work?.outcome ?? "") || line((work?.goal ?? "").replace(/^[\s*]*outcome[ \t*]*:[ \t*]*/i, ""));
 /** The question in what somebody wrote to the boss: its first sentence with a question mark, else the first line. */
 const asked = (text: string) =>
   text
