@@ -1868,7 +1868,7 @@ mod tests {
         let root = crate::app::dunce(&work);
         let both = diff(&main, &root, "changed", Some("both")).unwrap().text;
         assert!(both.contains("-one") && both.contains("+two") && both.contains("+three"), "{both}");
-        assert!(diff(&main, &root, "changed", Some("untracked")).unwrap().contains("+a"));
+        assert!(diff(&main, &root, "changed", Some("untracked")).unwrap().text.contains("+a"));
         // merged: nothing is left of it
         commit(&work);
         run(&main, &["-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "work"]);
