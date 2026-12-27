@@ -1,17 +1,16 @@
 // App state: a small external store fed by the daemon's event stream.
-import i18n from "../i18n";
-import { type Api, errorText, type Group, type RemoteHostStatus } from "./api";
+import { type Api, errorText, type RemoteHostStatus } from "./api";
 import { batched } from "./batch";
 import { followAppLanguage, syncImLang } from "./im";
 import { readChanges } from "./store/changes";
-import { draftOf, NO_DRAFT, reply, send, updateDraft, upload } from "./store/composer";
+import { reply, send, updateDraft, upload } from "./store/composer";
 import { groupReads, prepareGroup, select } from "./store/conversations";
 import { applyEvent } from "./store/events";
 import { loadOlder, loadThrough, rememberTails } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, runShown, showMemberLog } from "./store/members";
-import { lineOf, upsert } from "./store/merge";
+import { beginThread, fork, newThread, open } from "./store/navigation";
 import { reload } from "./store/projects";
-import { type Draft, fail, getState, set, state, together } from "./store/state";
+import { fail, getState, set, state, together } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards } from "./store/tasks";
 import {
   appSettings,
@@ -31,9 +30,9 @@ import {
   viewChatMedia,
   viewImages,
 } from "./store/views";
-import { draftThread, mainOf, projectOf, threadsOf } from "./threads";
 
 export { liveKey } from "./store/merge";
+export { threadToOpen } from "./store/navigation";
 export {
   EMPTY,
   findCard,
@@ -62,14 +61,6 @@ export {
   useTeam,
   type ViewerImage,
 } from "./store/state";
-
-/** The thread each project was left on: opening the project goes back to it. */
-const lastThread = new Map<number, number>();
-/** What a project opens on: the thread it was left on, else main. */
-export function threadToOpen(project: number) {
-  const last = lastThread.get(project);
-  return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
-}
 
 function start(api: Api) {
   rememberTails();
@@ -121,60 +112,6 @@ function start(api: Api) {
   );
   refresh();
   return close;
-}
-
-/** User opened a group (rail, palette, new group): always land in its conversation. */
-function open(id: number) {
-  const g = state.groups.find((x) => x.id === id);
-  if (g) lastThread.set(projectOf(g), id);
-  const left = state.groups.find((x) => x.id === state.active);
-  set({ member: null });
-  const opened = select(id);
-  // a new thread left before anything was written in it: nothing stays of it
-  if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
-    applyEvent({ kind: "group_removed", group_id: left.id });
-  return opened;
-}
-
-/** A new thread of the project, open and empty; `origin`: split off there. (One like it that has not
- *  begun is opened again.) */
-function newThread(project: number, origin: Group["origin"] = null) {
-  const main = state.groups.find((g) => g.id === project);
-  if (!main) return;
-  const same = (g: Group) => g.origin?.thread === origin?.thread && g.origin?.message === origin?.message;
-  let draft = state.groups.find((g) => g.draft && g.project === project && same(g));
-  for (let n = 0; !draft; n++) {
-    const next = draftThread(main, i18n.t("app:threads.new"), origin, n);
-    if (!state.groups.some((g) => g.id === next.id)) draft = next;
-  }
-  const { id } = draft;
-  if (!state.groups.includes(draft)) set((s) => ({ groups: upsert(s.groups, draft) }));
-  void open(id);
-}
-
-/** Splits a thread off a chat, at a message or as it is now. */
-function fork(groupId: number, message: number | null = null) {
-  newThread(mainOf(state.groups, groupId), { thread: groupId, message });
-}
-
-/** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
-async function beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
-  const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
-  updateDraft(draft.id, left);
-  const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
-  const { [draft.id]: team, ...members } = state.members;
-  const here = state.active === draft.id;
-  set((s) => ({
-    drafts: { ...drafts, [group.id]: rest },
-    groups: upsert(
-      s.groups.filter((g) => g.id !== draft.id),
-      // (its row shows them at once, whichever comes first: this answer or the message's event)
-      { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
-    ),
-    members: { ...members, [group.id]: members[group.id] ?? team },
-    messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
-  }));
-  if (here) await open(group.id);
 }
 
 /** Reads which usage scripts are set (an older daemon knows of none). */
