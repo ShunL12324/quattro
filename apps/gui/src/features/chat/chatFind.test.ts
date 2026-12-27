@@ -37,11 +37,13 @@ describe("filterSearchHits", () => {
     msg(5, "kai", "原图和尺寸说明已上传"), // i18n-ignore: CJK search fixture
     msg(6, "kai", "FIXED the search"),
     msg(6, "kai", "FIXED the search"),
+    msg(7, "kai", "fixed in an aside", "aside"),
+    msg(8, "lead", "fixed: pick an option", "ask"),
   ];
 
-  it("deduplicates by id, drops system notices, and orders newest first", () => {
+  it("deduplicates by id, keeps chat and ask, drops system and aside, and orders newest first", () => {
     const hits = filterSearchHits(sample, "fixed", "");
-    expect(hits.map((m) => m.id)).toEqual([6, 3, 2, 1]);
+    expect(hits.map((m) => m.id)).toEqual([8, 6, 3, 2, 1]);
   });
 
   it("applies exact case-sensitive sender filtering alongside a query", () => {

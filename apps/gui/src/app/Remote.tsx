@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { errorText, type RemoteHost, type RemoteRequest } from "../lib/api";
+import { errorText, type NearbyHost, type RemoteHost, type RemoteRequest } from "../lib/api";
 import { hhmm, timeAgo } from "../lib/format";
 import { actions, useStore } from "../lib/store";
 import { confirmAction } from "../ui/confirmAction";
@@ -210,7 +210,7 @@ function GuestPart() {
   const { busy, run } = useRun();
   const [code, setCode] = useState("");
   const [address, setAddress] = useState("");
-  const [nearby, setNearby] = useState<{ name: string; address: string }[] | null>(null);
+  const [nearby, setNearby] = useState<NearbyHost[] | null>(null);
   useEffect(() => {
     if (!api) return;
     let live = true;

@@ -126,16 +126,7 @@
     }
   },
   "src/app/Settings.tsx": {
-    "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    },
     "jsx-a11y-x/interactive-supports-focus": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -167,6 +158,11 @@
   "src/app/TitleBar.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 5
+    }
+  },
+  "src/app/settings/ChannelsSection.tsx": {
+    "@eslint-react/dom-no-dangerously-set-innerhtml": {
+      "count": 1
     }
   },
   "src/design/helpers.ts": {
@@ -245,13 +241,13 @@
   },
   "src/features/chat/ChatView.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 2
+      "count": 1
     },
     "@eslint-react/dom-no-flush-sync": {
       "count": 1
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 1
@@ -273,16 +269,10 @@
     },
     "max-lines-per-function": {
       "count": 2
-    },
-    "quattro/layer-borders": {
-      "count": 1
     }
   },
   "src/features/chat/Composer.tsx": {
     "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    },
-    "@typescript-eslint/consistent-type-definitions": {
       "count": 1
     },
     "@typescript-eslint/no-floating-promises": {
@@ -295,9 +285,6 @@
       "count": 1
     },
     "complexity": {
-      "count": 1
-    },
-    "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
@@ -462,13 +449,7 @@
     }
   },
   "src/features/library/LibraryTab.tsx": {
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
@@ -483,9 +464,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
@@ -616,11 +594,6 @@
       "count": 1
     },
     "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 1
-    }
-  },
-  "src/features/panel/TabPane.tsx": {
-    "quattro/no-import-cycle": {
       "count": 1
     }
   },
@@ -835,19 +808,12 @@
     "complexity": {
       "count": 1
     },
-    "jsx-a11y-x/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-static-element-interactions": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskEditor.tsx": {
+    "jsx-a11y-x/no-noninteractive-element-interactions": {
       "count": 1
     }
   },
@@ -858,6 +824,14 @@
   },
   "src/features/tasks/TaskLinks.tsx": {
     "@eslint-react/no-unstable-default-props": {
+      "count": 1
+    }
+  },
+  "src/features/tasks/TaskReader.tsx": {
+    "jsx-a11y-x/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y-x/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -875,9 +849,6 @@
     }
   },
   "src/features/tasks/tasks.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
     "@typescript-eslint/no-unsafe-return": {
       "count": 9
     },
@@ -896,9 +867,6 @@
     }
   },
   "src/lib/api.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 2
-    },
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -912,12 +880,6 @@
       "count": 3
     },
     "@typescript-eslint/prefer-promise-reject-errors": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
       "count": 1
     }
   },
@@ -952,11 +914,6 @@
       "count": 2
     }
   },
-  "src/lib/im.ts": {
-    "quattro/no-import-cycle": {
-      "count": 1
-    }
-  },
   "src/lib/runlog.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -965,15 +922,28 @@
       "count": 1
     }
   },
-  "src/lib/store.ts": {
-    "@eslint-react/naming-convention-context-name": {
+  "src/lib/store/events.ts": {
+    "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
     },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "quattro/layer-borders": {
+      "count": 1
+    }
+  },
+  "src/lib/store/projects.ts": {
     "@typescript-eslint/await-thenable": {
       "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+    }
+  },
+  "src/lib/store/state.ts": {
+    "@eslint-react/naming-convention-context-name": {
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -983,24 +953,6 @@
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 3
-    },
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
-      "count": 1
-    },
-    "quattro/no-import-cycle": {
-      "count": 1
     }
   },
   "src/lib/updater.test.ts": {

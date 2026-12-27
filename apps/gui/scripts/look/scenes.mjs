@@ -260,7 +260,7 @@ export const SCREENS = [
     async go(w) {
       await w.click(at(w, ".rail [aria-label=Settings]"));
       await w.run(0.5);
-      await w.click(at(w, ".settings-nav button", "Notifications"));
+      await w.click(at(w, '.settings-nav [role=tab][data-section="notifications"]'));
     },
   },
   {

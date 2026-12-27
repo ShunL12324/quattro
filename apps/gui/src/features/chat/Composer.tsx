@@ -1,30 +1,31 @@
 // The composer (design/js/pages/main.js composer(), picker(), fileChip()): staged files on top, the
 // draft (@ mentions and # task refs highlighted in place through a mirror layer), attach / mention,
 // who it goes to, send. A reply bar says what this answers; @ and # open a picker above it.
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon, Pips } from "../../design";
-import { STATUS_STAGE } from "../../design/helpers";
+import { Icon } from "../../design";
 import { animate } from "../../design/motion";
 import { type Card, errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
 import { focusComposer } from "../../lib/focus";
-import { besideName, fileSize, previewText, shownName, titleMatches } from "../../lib/format";
+import { previewText, shownName } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload, useStore } from "../../lib/store";
-import { KindIcon } from "../../ui/KindIcon";
-import { leavesAsCopy } from "../../ui/leaveMenu";
 import { tip } from "../../ui/tooltip";
-import { codeParts } from "./tokenize";
-
-type MenuItem = { key: string; word: string; node: ReactNode };
+import { ComposerPicker } from "./ComposerPicker";
+import {
+  draftMentions,
+  matchPickerEntries,
+  mentionBackspaceStart,
+  type PickerMenu,
+  renderDraftMirror,
+  tokenBeforeCaret,
+} from "./composerTokens";
+import { uploadDraftFiles } from "./composerUploads";
+import { StagedFiles } from "./StagedFiles";
 
 const NO_FILES: Upload[] = [];
-/** Upload ids, unique across groups and remounts (a draft outlives its composer). */
-let nextUpload = 0;
-
-const esc = (t: string) => t.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
 export function Composer({
   groupId,
@@ -63,7 +64,7 @@ export function Composer({
   // a group on this computer: files pasted from Explorer / Finder go in as their paths
   const local = useStore((s) => s.groups.find((g) => g.id === groupId)?.host === undefined);
   const setFiles = (change: (fs: Upload[]) => Upload[]) => actions.draft(groupId, (d) => ({ files: change(d.files) }));
-  const [menu, setMenu] = useState<{ kind: "@" | "#"; q: string; start: number; sel: number } | null>(null);
+  const [menu, setMenu] = useState<PickerMenu | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const [drop, setDrop] = useState(false);
@@ -76,7 +77,6 @@ export function Composer({
   const input = useRef<HTMLTextAreaElement>(null);
   const mirrorLayer = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const sendBtn = useRef<HTMLButtonElement>(null);
   const replyBar = useRef<HTMLDivElement>(null);
 
@@ -86,7 +86,6 @@ export function Composer({
     return low === "all" ? "all" : namesByLower.get(low);
   };
   const ids = new Set(cards.map((c) => c.id));
-  const [pickerMoreBelow, setPickerMoreBelow] = useState(false);
   // entering a group puts the caret here (a dialog that is still open keeps it)
   useEffect(() => {
     const frame = requestAnimationFrame(focusComposer);
@@ -156,109 +155,20 @@ export function Composer({
     };
   }, [text]);
 
-  const mirror =
-    codeParts(text)
-      .map(({ text: part, code }) => {
-        if (code) return esc(part);
-        const tokenRe = /(^|[^\w/])@([a-zA-Z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
-        let out = "",
-          last = 0,
-          m: RegExpExecArray | null;
-        while ((m = tokenRe.exec(part))) {
-          out += esc(part.slice(last, m.index));
-          if (m[2] !== undefined) {
-            const pre = m[1],
-              name = m[2];
-            out += esc(pre) + (canonicalName(name) ? `<span class="tok-at">@${esc(name)}</span>` : `@${esc(name)}`);
-          } else {
-            const pre = m[3],
-              id = m[4],
-              raw = m[0].slice(pre.length);
-            out += esc(pre) + (ids.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
-          }
-          last = m.index + m[0].length;
-        }
-        return out + esc(part.slice(last));
-      })
-      .join("") + (text.endsWith("\n") ? " " : "");
+  const mirror = renderDraftMirror(text, canonicalName, ids);
 
   // ------------------------------------------------------------ @ / # menus
   const tokenBefore = () => {
     const el = input.current;
     if (!el || el !== document.activeElement || el.selectionStart !== el.selectionEnd) return null;
-    const head = el.value.slice(0, el.selectionStart);
-    const at = /(^|[^\w/])@([\p{L}\p{N}_-]*)$/u.exec(head);
-    if (at) return { kind: "@" as const, q: at[2].toLowerCase(), start: el.selectionStart - at[2].length };
-    const hash = /(^|[^\w&/#])#([^\s@#]*)$/.exec(head);
-    return hash ? { kind: "#" as const, q: hash[2].toLowerCase(), start: el.selectionStart - hash[2].length } : null;
+    return tokenBeforeCaret(el.value, el.selectionStart);
   };
-  const byCardId = menu?.kind === "#" && /^(?:card-?)?\d*$/.test(menu.q);
-  const items: MenuItem[] = !menu
-    ? []
-    : menu.kind === "@"
-      ? [...members, { name: "all", role: t("composer.everyone"), id: -1 } as unknown as Teammate]
-          // (a title finds everyone who has it; what goes into the text is the member's own name)
-          .filter((m) => m.name.toLowerCase().includes(menu.q) || titleMatches(m, menu.q))
-          .sort(
-            (a, b) => Number(b.name.toLowerCase().startsWith(menu.q)) - Number(a.name.toLowerCase().startsWith(menu.q)),
-          )
-          .map((m) => ({
-            key: m.name,
-            word: m.name,
-            node: (
-              <>
-                {m.id > 0 ? (
-                  <Avatar form={forms[m.name]} seed={`${groupId}:${m.name}`} size="sm" />
-                ) : (
-                  <span className="av av--sm av--all">
-                    <Icon name="team" size={14} />
-                  </span>
-                )}
-                <b>{shownName(m.name)}</b>
-                <small className="clip">{besideName(m)}</small>
-                {m.status === "working" && <small className="picker-right picker-busy">{t("composer.busy")}</small>}
-              </>
-            ),
-          }))
-      : cards
-          .filter(
-            (c) =>
-              c.status !== "done" &&
-              ((byCardId && String(c.id).startsWith(menu.q.replace(/^card-?/, ""))) ||
-                c.title.toLowerCase().includes(menu.q)),
-          )
-          .map((c) => ({
-            key: String(c.id),
-            word: String(c.id),
-            node: (
-              <>
-                <small className="picker-id">#{c.id}</small>
-                <b className="clip">{c.title}</b>
-                <span className="picker-right">
-                  <Pips stage={STATUS_STAGE[c.status]} bare />
-                </span>
-              </>
-            ),
-          }));
+  const items = matchPickerEntries(menu, members, cards, t("composer.everyone"));
   const refreshMenu = () => {
     const t = tokenBefore();
     setMenu((old) => (t ? { ...t, sel: old && old.kind === t.kind && old.q === t.q ? old.sel : 0 } : null));
   };
   const menuSel = menu ? Math.min(menu.sel, items.length - 1) : -1;
-  // the selected row stays in view while the arrows move through a long list; a menu that just
-  // opened shows its first row already, and scrolling it into view then forced a layout (#card-498)
-  const shownSel = useRef(-1);
-  const syncPickerFade = () => {
-    const el = list.current;
-    const more = !!el && el.scrollHeight - el.clientHeight - el.scrollTop > 2;
-    setPickerMoreBelow((prev) => (prev === more ? prev : more));
-  };
-  useLayoutEffect(() => {
-    const opened = shownSel.current < 0;
-    shownSel.current = menuSel;
-    if (!opened) list.current?.children[menuSel]?.scrollIntoView({ block: "nearest" });
-    syncPickerFade();
-  }, [menuSel, items.length]);
   const pick = (i: number) => {
     const it = items[Math.min(i, items.length - 1)];
     if (!it || !menu) return;
@@ -276,31 +186,7 @@ export function Composer({
   };
 
   // ------------------------------------------------------------ attachments
-  const addFiles = (list: FileList | File[]) => {
-    for (const f of Array.from(list)) {
-      const id = ++nextUpload;
-      const controller = new AbortController();
-      const u: Upload = {
-        id,
-        cancel: () => controller.abort(),
-        progress: 0,
-        name: f.name || t("composer.pastedImage"),
-        size: f.size,
-        image: f.type.startsWith("image/"),
-        preview: f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined,
-      };
-      setFiles((fs) => [...fs, u]);
-      const update = (patch: Partial<Upload>) => {
-        if (!controller.signal.aborted) actions.upload(id, patch);
-      };
-      api
-        .upload(groupId, f, (progress) => update({ progress }), controller.signal)
-        .then(
-          (r) => update({ path: r.path, cancel: undefined }),
-          (e: Error) => update({ error: e.message, cancel: undefined }),
-        );
-    }
-  };
+  const addFiles = (list: FileList | File[]) => uploadDraftFiles(api, groupId, list, t("composer.pastedImage"));
 
   // ------------------------------------------------------------ send
   const ready = !sending && !offline && (text.trim().length > 0 || files.length > 0) && files.every((f) => f.path);
@@ -352,14 +238,8 @@ export function Composer({
 
   // who it wakes, as the daemon routes it: the @ in the text and the member replied to, else the lead
   const draft = text.trim().length > 0 || files.length > 0;
-  const mentioned = new Set(
-    codeParts(text)
-      .flatMap((p) => (p.code ? [] : [...p.text.matchAll(/(^|[^\w/])@([a-zA-Z][\w-]*)/g)]))
-      .map((x) => canonicalName(x[2]))
-      .filter((n): n is string => n !== undefined),
-  );
   const replyCanonical = replyMsg ? namesByLower.get(replyMsg.sender.toLowerCase()) : undefined;
-  if (replyCanonical) mentioned.add(replyCanonical);
+  const mentioned = draftMentions(text, canonicalName, replyCanonical);
   const lead = members.find((m) => m.is_lead)?.name;
   const to = mentioned.has("all")
     ? t("composer.everyoneShort")
@@ -422,61 +302,7 @@ export function Composer({
               </div>
             </div>
           )}
-          {files.length > 0 && (
-            <div className="staged">
-              {files.map((f) => (
-                <span
-                  className={`file-chip ${f.error ? "error" : f.path ? "" : "uploading"}`}
-                  key={f.id}
-                  {...tip(f.error || f.path)}
-                  style={{ "--progress": `${f.progress ?? 0}%` } as CSSProperties}
-                >
-                  {f.preview ? (
-                    <button
-                      type="button"
-                      className="chip-thumb"
-                      aria-label={t("composer.viewImage", { name: f.name })}
-                      onClick={() => actions.viewImages([{ src: f.preview!, name: f.name }])}
-                    >
-                      <img src={f.preview} alt="" />
-                    </button>
-                  ) : (
-                    <span className="chip-icon">
-                      <KindIcon name={f.name} size={18} />
-                    </span>
-                  )}
-                  <span className="file-chip-meta">
-                    <span className="file-chip-name clip">{f.name}</span>
-                    {f.error ? (
-                      <small className="clip">{t("composer.uploadFailed", { error: f.error })}</small>
-                    ) : f.path ? (
-                      <small className="clip">{fileSize(f.size)}</small>
-                    ) : (
-                      <span
-                        className="chip-progress"
-                        role="progressbar"
-                        aria-valuenow={f.progress ?? 0}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={t("composer.uploading", { percent: f.progress ?? 0 })}
-                      >
-                        <span className="chip-progress-fill" />
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="tool mini"
-                    {...tip(t("composer.remove"))}
-                    aria-label={t("composer.remove")}
-                    onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))}
-                  >
-                    <Icon name="close" size={14} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
+          <StagedFiles files={files} onRemove={(id) => setFiles((fs) => fs.filter((x) => x.id !== id))} />
           <div className="composer-edit">
             <div
               ref={mirrorLayer}
@@ -563,11 +389,9 @@ export function Composer({
                 if (e.key === "Backspace") {
                   const el = e.currentTarget;
                   if (el.selectionStart === el.selectionEnd) {
-                    const before = el.value.slice(0, el.selectionStart),
-                      m = /(^|[^\w/])@([a-zA-Z][\w-]*) ?$/.exec(before);
-                    if (m && canonicalName(m[2])) {
+                    const cut = mentionBackspaceStart(el.value, el.selectionStart, canonicalName);
+                    if (cut !== null) {
                       e.preventDefault();
-                      const cut = before.length - m[0].length + m[1].length;
                       setText(el.value.slice(0, cut) + el.value.slice(el.selectionStart));
                       requestAnimationFrame(() => el.setSelectionRange(cut, cut));
                       return;
@@ -654,36 +478,15 @@ export function Composer({
           </div>
         </div>
         {menu && items.length > 0 && (
-          <div className="picker" ref={leavesAsCopy}>
-            <div className="picker-head" aria-hidden>
-              {menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
-            </div>
-            <div
-              className="picker-list"
-              role="listbox"
-              aria-label={menu.kind === "@" ? t("composer.menuMention") : t("composer.menuCard")}
-              data-more-below={pickerMoreBelow || undefined}
-              onScroll={syncPickerFade}
-              ref={list}
-            >
-              {items.map((it, i) => (
-                <div
-                  key={it.key}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === menuSel}
-                  className={`picker-item ${i === menuSel ? "on" : ""}`}
-                  onMouseEnter={() => setMenu({ ...menu, sel: i })}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    pick(i);
-                  }}
-                >
-                  {it.node}
-                </div>
-              ))}
-            </div>
-          </div>
+          <ComposerPicker
+            kind={menu.kind}
+            items={items}
+            forms={forms}
+            groupId={groupId}
+            sel={menuSel}
+            onHover={(i) => setMenu({ ...menu, sel: i })}
+            onPick={pick}
+          />
         )}
       </div>
     </div>

@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ms, reduced } from "../../design/motion";
 import { currentLocale } from "../../i18n";
 import { ENGINES } from "../../lib/api";
+import { type EngineStats, type StatsBucket, type TokenStats } from "../../lib/api";
 import {
   bezierAreaPath,
   bezierLinePath,
@@ -32,7 +33,6 @@ import {
   sampledLinePath,
   sampleStackedWave,
 } from "./math";
-import { type EngineStats, type StatsBucket, type TokenStats } from "./types";
 
 const SAMPLES = 128;
 const CHART_H = 140;
