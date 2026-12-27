@@ -8,7 +8,7 @@ use super::Store;
 use crate::model::now;
 
 /// `pauses.project` 0: everything on this computer.
-pub(super) const SCHEMA: &str = "
+pub(super) const PAUSE_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS pauses (
     project INTEGER PRIMARY KEY,
     since TEXT NOT NULL

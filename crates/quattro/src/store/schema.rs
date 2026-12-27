@@ -5,7 +5,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
-use super::{CHAIN_BUDGET, Store, figures, pause, work};
+use super::pause::PAUSE_SCHEMA;
+use super::work::{WORK_COLUMNS, WORK_SCHEMA};
+use super::{CHAIN_BUDGET, Store, figures};
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS groups (
@@ -434,9 +436,9 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch("UPDATE groups SET threads = 1 WHERE project IS NULL; PRAGMA user_version = 2;")?;
     }
     // what a thread is for (store/work.rs): only added to, so an older version still opens it
-    conn.execute_batch(work::SCHEMA)?;
-    conn.execute_batch(pause::SCHEMA)?;
-    for (table, column, kind) in work::COLUMNS {
+    conn.execute_batch(WORK_SCHEMA)?;
+    conn.execute_batch(PAUSE_SCHEMA)?;
+    for (table, column, kind) in WORK_COLUMNS {
         if !conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
         }
@@ -715,7 +717,7 @@ mod tests {
                  VALUES (1, 'One', 'Outcome: x' || char(10) || '- [x] y', 'doing', 'kai', 'lead', '', ''), (2, 'Two', '', 'done', NULL, 'lead', '', '');",
             );
             s.route(lead.id, 1).unwrap();
-            for (table, column, _) in work::COLUMNS {
+            for (table, column, _) in WORK_COLUMNS {
                 s.sql(&format!("ALTER TABLE {table} DROP COLUMN {column}"));
             }
             s.sql("DROP TABLE thread_work; DROP TABLE thread_deps; PRAGMA user_version = 2;");
