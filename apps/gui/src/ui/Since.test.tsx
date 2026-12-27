@@ -26,10 +26,14 @@ it("goes on by the minute with one timer for all, and hints when it lasts long",
   const shown = () => [...host.querySelectorAll("time")].map((x) => x.textContent);
   expect(shown()).toEqual(["13 min", "3 days"]);
   expect(vi.getTimerCount()).toBe(1);
-  act(() => vi.advanceTimersByTime(60_000));
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
   expect(shown()).toEqual(["14 min", "1 min", "3 days"]);
   expect(host.querySelector("[data-long]")).toBeNull();
-  act(() => vi.advanceTimersByTime(60_000));
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
   expect(host.querySelector("[data-long]")?.textContent).toBe("15 min");
   act(() => root.unmount());
   expect(vi.getTimerCount()).toBe(0);

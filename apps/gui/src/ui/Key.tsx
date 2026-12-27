@@ -44,10 +44,15 @@ export type KeyName = keyof typeof KEY_GLYPHS;
 
 /** One keycap with a hand-drawn glyph. */
 export function Key({ k }: { k: KeyName }) {
-  const glyphs = KEY_GLYPHS[k].map((g) => GLYPH[g]);
-  const offsets = glyphs.map((_, i) => glyphs.slice(0, i).reduce((sum, g) => sum + g.w, 0));
+  const glyphs = KEY_GLYPHS[k].map((name) => ({ name, ...GLYPH[name] }));
+  const placed = glyphs.map((g, i) => ({
+    ...g,
+    offset: glyphs.slice(0, i).reduce((sum, prev) => sum + prev.w, 0),
+  }));
   const x = glyphs.reduce((sum, g) => sum + g.w, 0);
-  const parts = glyphs.map((g, i) => <path key={i} transform={`translate(${offsets[i]} 0)`} d={g.d} />);
+  const parts = placed.map((g) => (
+    <path key={`${g.name}-${g.offset}`} transform={`translate(${g.offset} 0)`} d={g.d} />
+  ));
   return (
     <span className="kbd" aria-label={k}>
       <svg className="kbd-glyph" viewBox={`0 0 ${x} 12`} width={x} height={12} aria-hidden>

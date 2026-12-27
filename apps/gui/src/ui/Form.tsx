@@ -72,9 +72,9 @@ export function Field({
         {help && <Help label={label} text={help} />}
       </span>
       {children}
-      {(note || error) && (
+      {Boolean(note || error) && (
         <span className="help line">
-          {note && <span>{note}</span>}
+          {Boolean(note) && <span>{note}</span>}
           {error && (
             <span role="alert" className="alert">
               {error}

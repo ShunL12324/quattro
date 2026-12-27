@@ -134,6 +134,7 @@ describe("eslint rule quattro/no-native-title", () => {
   const config = [
     {
       languageOptions: { ecmaVersion: 2022, parserOptions: { ecmaFeatures: { jsx: true } } },
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- untyped .mjs ESLint rule module imported without .d.ts
       plugins: { quattro: { rules: { "no-native-title": noNativeTitle } } },
       rules: { "quattro/no-native-title": "error" as const },
     },
