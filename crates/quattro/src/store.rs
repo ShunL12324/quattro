@@ -469,6 +469,30 @@ fn copy_before(conn: &Connection, path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    Ok(conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])?)
+}
+
+/// Applies each missing column in one transaction, checking columns individually so a database left
+/// half-upgraded by an earlier version recovers and new upgrades never stop halfway.
+fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
+    let mut missing = Vec::new();
+    for &(table, column, kind) in cols {
+        if !has_column(conn, table, column)? {
+            missing.push((table, column, kind));
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    for (table, column, kind) in missing {
+        tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
@@ -492,14 +516,10 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_effort {
         conn.execute_batch("ALTER TABLE members ADD COLUMN effort TEXT;")?;
     }
-    let has_attachments =
-        conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'attachments'")?.exists([])?;
-    if !has_attachments {
-        conn.execute_batch(
-            "ALTER TABLE messages ADD COLUMN reply_to INTEGER;
-             ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]';",
-        )?;
-    }
+    add_columns(
+        conn,
+        &[("messages", "reply_to", "INTEGER"), ("messages", "attachments", "TEXT NOT NULL DEFAULT '[]'")],
+    )?;
     let has_im = conn.prepare("SELECT 1 FROM pragma_table_info('groups') WHERE name = 'im_channel'")?.exists([])?;
     if !has_im {
         conn.execute_batch("ALTER TABLE groups ADD COLUMN im_channel TEXT;")?;
@@ -512,21 +532,11 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_parent {
         conn.execute_batch("ALTER TABLE cards ADD COLUMN parent INTEGER REFERENCES cards(id) ON DELETE SET NULL;")?;
     }
-    let has_removed_at =
-        conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'removed_at'")?.exists([])?;
-    if !has_removed_at {
-        conn.execute_batch(
-            "ALTER TABLE members ADD COLUMN removed_at TEXT;
-             ALTER TABLE members ADD COLUMN removed_by TEXT;",
-        )?;
-    }
-    let has_steps = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'steps'")?.exists([])?;
-    if !has_steps {
-        conn.execute_batch(
-            "ALTER TABLE runs ADD COLUMN steps INTEGER NOT NULL DEFAULT 0;
-             ALTER TABLE runs ADD COLUMN files TEXT NOT NULL DEFAULT '[]';",
-        )?;
-    }
+    add_columns(conn, &[("members", "removed_at", "TEXT"), ("members", "removed_by", "TEXT")])?;
+    add_columns(
+        conn,
+        &[("runs", "steps", "INTEGER NOT NULL DEFAULT 0"), ("runs", "files", "TEXT NOT NULL DEFAULT '[]'")],
+    )?;
     let has_reload = conn.prepare("SELECT 1 FROM pragma_table_info('members') WHERE name = 'reload'")?.exists([])?;
     if !has_reload {
         conn.execute_batch("ALTER TABLE members ADD COLUMN reload INTEGER NOT NULL DEFAULT 0;")?;
@@ -536,25 +546,22 @@ fn migrate(conn: &Connection) -> Result<()> {
     if !has_library_seen {
         conn.execute_batch("ALTER TABLE members ADD COLUMN library_seen INTEGER;")?;
     }
-    let has_tokens = conn.prepare("SELECT 1 FROM pragma_table_info('runs') WHERE name = 'tokens'")?.exists([])?;
-    if !has_tokens {
-        conn.execute_batch("ALTER TABLE runs ADD COLUMN tokens TEXT; ALTER TABLE runs ADD COLUMN context TEXT;")?;
-    }
+    add_columns(conn, &[("runs", "tokens", "TEXT"), ("runs", "context", "TEXT")])?;
     let has_meta = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'meta'")?.exists([])?;
     if !has_meta {
         conn.execute_batch("ALTER TABLE messages ADD COLUMN meta TEXT;")?;
     }
-    let has_run_id = conn.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'run_id'")?.exists([])?;
-    if !has_run_id {
-        conn.execute_batch(
-            "ALTER TABLE messages ADD COLUMN run_id INTEGER;
-             ALTER TABLE messages ADD COLUMN ask TEXT;
-             ALTER TABLE messages ADD COLUMN answer TEXT;
-             ALTER TABLE runs ADD COLUMN card_id INTEGER;
-             ALTER TABLE runs ADD COLUMN recent TEXT NOT NULL DEFAULT '[]';
-             ALTER TABLE members ADD COLUMN action TEXT;",
-        )?;
-    }
+    add_columns(
+        conn,
+        &[
+            ("messages", "run_id", "INTEGER"),
+            ("messages", "ask", "TEXT"),
+            ("messages", "answer", "TEXT"),
+            ("runs", "card_id", "INTEGER"),
+            ("runs", "recent", "TEXT NOT NULL DEFAULT '[]'"),
+            ("members", "action", "TEXT"),
+        ],
+    )?;
     let has_focus_remote =
         conn.prepare("SELECT 1 FROM pragma_table_info('im_channels') WHERE name = 'focus_remote'")?.exists([])?;
     if !has_focus_remote {
@@ -621,10 +628,12 @@ fn migrate(conn: &Connection) -> Result<()> {
         ["负责人", "Team lead: triages the boss's requests, plans, assigns and integrates work"],
     )?;
     if !has_flags {
-        conn.execute_batch(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
             "ALTER TABLE cards ADD COLUMN flags TEXT NOT NULL DEFAULT '';
              UPDATE cards SET status = 'doing' WHERE status = 'review';",
         )?;
+        tx.commit()?;
     }
     // the review flag is gone: a card waiting for the lead is simply `doing`
     conn.execute(
@@ -2884,6 +2893,68 @@ mod tests {
         let next = s.set_activity(kai.id, "Bash: cargo test", Some(&next)).unwrap().action.unwrap();
         assert_ne!(next.since, again.since);
         assert_eq!(s.set_status(kai.id, "idle", "").unwrap().action, None, "a new status clears it");
+    }
+
+    #[test]
+    fn interrupted_column_upgrades_recover_and_are_atomic() {
+        // Each partial state leaves the first column of a multi-column upgrade batch in place
+        // while dropping the rest, as an interrupted upgrade from today's code could leave behind.
+        type UpgradeCase<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+        let cases: &[UpgradeCase<'_>] = &[
+            (
+                "reply_to without attachments",
+                "ALTER TABLE messages DROP COLUMN attachments;",
+                &[("messages", "reply_to"), ("messages", "attachments")],
+            ),
+            (
+                "removed_at without removed_by",
+                "ALTER TABLE members DROP COLUMN removed_by;",
+                &[("members", "removed_at"), ("members", "removed_by")],
+            ),
+            ("steps without files", "ALTER TABLE runs DROP COLUMN files;", &[("runs", "steps"), ("runs", "files")]),
+            (
+                "tokens without context",
+                "ALTER TABLE runs DROP COLUMN context;",
+                &[("runs", "tokens"), ("runs", "context")],
+            ),
+            (
+                "run_id without the rest of its batch",
+                "ALTER TABLE messages DROP COLUMN ask;
+                 ALTER TABLE messages DROP COLUMN answer;
+                 ALTER TABLE runs DROP COLUMN card_id;
+                 ALTER TABLE runs DROP COLUMN recent;
+                 ALTER TABLE members DROP COLUMN action;",
+                &[
+                    ("messages", "run_id"),
+                    ("messages", "ask"),
+                    ("messages", "answer"),
+                    ("runs", "card_id"),
+                    ("runs", "recent"),
+                    ("members", "action"),
+                ],
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for (idx, &(label, drop_sql, expected)) in cases.iter().enumerate() {
+            let path = dir.path().join(format!("partial-{idx}.db"));
+            {
+                let conn = Connection::open(&path).unwrap();
+                conn.execute_batch(SCHEMA).unwrap();
+                conn.execute_batch(drop_sql).unwrap();
+            }
+            let s = Store::open(&path).unwrap_or_else(|e| panic!("{label}: Store::open failed: {e:#}"));
+            for &(table, col) in expected {
+                assert!(has_column(&s.conn, table, col).unwrap(), "{label}: missing {table}.{col}");
+            }
+        }
+
+        // A failing multi-column batch rolls back its earlier ALTERs instead of leaving partial columns.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        conn.execute_batch("ALTER TABLE runs DROP COLUMN tokens; ALTER TABLE runs DROP COLUMN context;").unwrap();
+        let err = add_columns(&conn, &[("runs", "tokens", "TEXT"), ("no_such_table", "context", "TEXT")]);
+        assert!(err.is_err());
+        assert!(!has_column(&conn, "runs", "tokens").unwrap(), "failed batch must roll back earlier ALTER");
     }
 
     #[test]
