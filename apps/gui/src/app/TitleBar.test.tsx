@@ -14,7 +14,7 @@ vi.mock("../lib/store", () => ({
     select({ draining: false, connected: true, waitsFor: [], api: null }),
   actions: {},
 }));
-vi.mock("./platform", () => ({ isMac: false, win: winMock }));
+vi.mock("../lib/platform", () => ({ isMac: false, win: winMock }));
 
 import { TitleBar } from "./TitleBar";
 

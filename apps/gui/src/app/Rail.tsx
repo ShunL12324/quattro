@@ -9,6 +9,7 @@ import { animate } from "../design/motion";
 import { QuotaChip } from "../features/quota/Quota";
 import { errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
+import { isMac } from "../lib/platform";
 import { prepares } from "../lib/prepare";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
@@ -20,7 +21,6 @@ import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
 import { PauseRow } from "./PauseRow";
-import { isMac } from "./platform";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
