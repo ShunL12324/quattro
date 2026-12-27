@@ -344,8 +344,8 @@
         <div class="task-messages" data-id="${num}"></div></details>
       <details class="extra-info"><summary class="line">${i("chevron-right", 14)}${usage ? "记录与用量" : "任务记录"}</summary>
         <div class="stack">${usage}
-      <dl class="task-facts"><dt>建卡</dt><dd>lead · 10:15</dd>
-        <dt>${done ? "完成" : "更新"}</dt><dd>${done ? "14:26" : "14:25"}</dd></dl></div></details>
+          <small class="task-facts-line">建卡 ${Q.shownName("lead")} 10:15 · ${done ? "完成 14:26" : "更新 14:25"}</small>
+        </div></details>
       <div class="task-actions spread wrap">
         ${btn("引用", "cite", "hash", "", `data-id="${num}"`)}
         ${children ? "" :
