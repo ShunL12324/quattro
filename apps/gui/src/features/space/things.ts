@@ -357,7 +357,7 @@ export class Things {
   }
   /** How far apart those on the floor stand. */
   apart(h: Thread) {
-    return apart(this.free(h));
+    return h.plot.plan.crew?.gap ?? apart(this.free(h));
   }
   /** Where somebody stands: at their step, at the goal, or on the floor; `off`: how many places from the middle. */
   private spot({ h, step }: Person, off: number): { at: Spot; k: number } {
@@ -368,6 +368,15 @@ export class Things {
     const goal = plan.nodes.get(GOAL);
     if (step === GOAL && end && goal)
       return { at: world(end.x + off * PAIR * goal.k, end.look.top, end.z + 4), k: goal.k };
+    if (plan.crew) {
+      const { cols, gap, line, first, size } = plan.crew;
+      const n = this.free(h);
+      const i = Math.round(off + (n - 1) / 2);
+      const row = Math.floor(i / cols);
+      const here = Math.min(cols, n - row * cols);
+      const x = (i - row * cols - (here - 1) / 2) * gap;
+      return { at: world(x, 0, first + row * line), k: (size / FIGURE) ** (1 / 0.8) };
+    }
     return { at: world(off * this.apart(h), 0, 8), k: 1 };
   }
 
