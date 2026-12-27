@@ -33,6 +33,7 @@ jobs:
             rust:
               - Cargo.toml
               - Cargo.lock
+              - rust-toolchain.toml
               - clippy.toml
               - crates/**
               - apps/gui/src-tauri/**
@@ -51,9 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - name: Select repository Rust toolchain
+        run: rustc --version
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -69,9 +69,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - name: Select repository Rust toolchain
+        run: rustc --version
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v5
         with:
