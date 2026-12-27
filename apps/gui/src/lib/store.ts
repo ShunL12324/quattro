@@ -31,6 +31,7 @@ import { cardIndex, stageCards } from "./cards";
 import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
 import { alertsBoss, countsAsUnread, updatesLastAt, updatesLastLine } from "./model/messages";
+import { PANEL_TAB_SPECS, type PanelTab, SETTINGS_SECTIONS, type SettingsSection } from "./model/navigation";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
@@ -41,10 +42,7 @@ export const CACHED_VIEWS = 4;
 export const ChatGroup = createContext<number | null>(null);
 
 /** The side panel's tabs: the project's, the same in all its threads. */
-export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
-
-export type SettingsSection =
-  "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines" | "statistics";
+export type { PanelTab, SettingsSection };
 
 export interface State {
   api: Api | null;
@@ -985,7 +983,7 @@ export const actions = {
   },
   /** A tab of the side panel, shown. */
   showTab(panelTab: PanelTab) {
-    if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
+    if (PANEL_TAB_SPECS[panelTab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
     actions.showView("project");
     set({ panelOpen: true, panelTab });
   },
@@ -1065,7 +1063,7 @@ export const actions = {
     if (usageSettings) set({ usageSettings });
   },
   appSettings(open: boolean | SettingsSection) {
-    set({ appSettings: open === false ? null : open === true ? "appearance" : open });
+    set({ appSettings: open === false ? null : open === true ? SETTINGS_SECTIONS[0] : open });
   },
   newGroup(open: boolean) {
     set({ creating: open });
