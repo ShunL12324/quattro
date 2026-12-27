@@ -27,6 +27,7 @@ function deferred<T>() {
 // Use the real event stream callbacks and control when each daemon response arrives.
 async function start() {
   vi.resetModules();
+  localStorage.removeItem("quattro.seen");
   const { actions, getState } = await import("./store");
   let emit!: (event: DaemonEvent) => void;
   let connect!: (online: boolean) => void;
@@ -80,4 +81,51 @@ it("keeps older history reachable when a live message hides a gap in an inactive
   await actions.loadOlder(2);
   expect(api.messages).toHaveBeenLastCalledWith(2, { before: 12, limit: 100 });
   expect(getState().messages[2].map((m) => m.id)).toEqual(Array.from({ length: 202 }, (_, i) => i + 10));
+});
+
+const host: RemoteHost = { id: 8, address: "", name: "Laptop", state: "online", since: "", error: null };
+
+it("preserves live changes and still imports missed messages while a paired computer responds", async () => {
+  const { actions, api, emit, getState } = await start();
+  const remote = deferred<Group[]>();
+  api.remoteHosts.mockResolvedValue([host]);
+  api.groups
+    .mockResolvedValueOnce([group(1), { ...group(2), last_message_id: 9, unread_ids: [8, 9], title: "Renamed" }])
+    .mockReturnValueOnce(remote.promise);
+  const reload = actions.reload();
+  await vi.waitFor(() => expect(api.groups).toHaveBeenCalledWith(host.id, 100));
+  emit({ kind: "shares", group_id: 2, shares: [{ threads: [2, 3], files: 5 }] });
+  emit({ kind: "message", group_id: 2, message: message(10) });
+  emit({ kind: "group", group: group(3) });
+  remote.resolve([]);
+  await reload;
+  expect(getState().groups.map((g) => g.id)).toEqual([1, 2, 3]);
+  expect(getState().groups[1]).toMatchObject({ shares: [{ files: 5 }], last_message_id: 10, title: "Renamed" });
+  expect(getState().unread[2]).toBe(3);
+});
+
+it("deduplicates fallback unread IDs and preserves a new thread while an older host is counting", async () => {
+  const { actions, api, emit, getState } = await start();
+  const pending = deferred<Message[]>();
+  api.messages.mockReturnValueOnce(pending.promise);
+  api.groups.mockResolvedValueOnce([group(1), { ...group(2), last_message_id: 10 }]);
+  await actions.reload();
+  emit({ kind: "message", group_id: 2, message: message(11) });
+  emit({ kind: "message", group_id: 2, message: message(12) });
+  emit({ kind: "group", group: group(3) });
+  emit({ kind: "message", group_id: 3, message: message(13, 3) });
+  pending.resolve([message(10), message(11)]);
+  await vi.waitFor(() => expect(getState().unread[2]).toBe(3));
+  expect(getState().unread[3]).toBe(1);
+});
+
+it("ignores an older reload finishing after a newer one", async () => {
+  const { actions, api, getState } = await start();
+  const slow = deferred<Group[]>();
+  api.groups.mockReturnValueOnce(slow.promise);
+  const first = actions.reload();
+  await actions.reload();
+  slow.resolve([group(1)]);
+  await first;
+  expect(getState().groups.map((g) => g.id)).toEqual([1, 2]);
 });
