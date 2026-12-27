@@ -71,6 +71,7 @@ pub(super) const COLUMNS: &[(&str, &str, &str)] = &[
     ("cards", "result", "TEXT"),
     ("inbox", "not_before", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
+    ("im_channels", "unsent", "TEXT NOT NULL DEFAULT '[]'"),
 ];
 
 /// A merged task's checkout, still to be removed.

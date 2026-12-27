@@ -796,7 +796,7 @@ mod tests {
     impl Phone {
         /// A project with a lead on the channel; `split`: it has begun a thread already, done since.
         fn new(split: bool) -> (Self, i64) {
-            let ch = Arc::new(Fake { refuse: "never", sent: Default::default() });
+            let ch = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
             TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![ch.clone() as Arc<dyn Channel>]));
             let home = tempfile::tempdir().unwrap();
             let cfg = Config {
@@ -1155,7 +1155,7 @@ mod tests {
     /// The same with the project on a paired computer.
     #[test]
     fn threads_on_a_paired_computer() {
-        let ch = Arc::new(Fake { refuse: "never", sent: Default::default() });
+        let ch = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![ch.clone() as Arc<dyn Channel>]));
         crate::remote::host::tests::with_pair(async |pair| {
             let (host, guest) = (pair.host.clone(), pair.guest.clone());

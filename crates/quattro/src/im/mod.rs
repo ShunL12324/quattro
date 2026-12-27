@@ -1129,7 +1129,8 @@ fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &Channel
 
 /// Sends the text, then up to two of `files` while the budget allows; the text says how many are
 /// not sent (`missing`: those not at hand). False when the channel refused the text (the push is
-/// held).
+/// held). Once the text is out the push is sent, whatever becomes of its files: the boss is told
+/// which did not come ([`tell_unsent`]).
 async fn send_with_media(
     app: &App,
     ch: &dyn Channel,
@@ -1164,29 +1165,72 @@ async fn send_with_media(
                 refused = true;
             }
         }
+        let mut unsent = vec![];
         if !refused {
+            let mut closed = false;
             for path in media {
-                let Ok(bytes) = std::fs::read(&path) else { continue };
                 let name = crate::attachments::display_name(&path);
-                let item = if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name, bytes } };
-                match ch.send(&auth, &token, item).await {
-                    Ok(()) => sent += 1,
-                    Err(e) => {
-                        note_refusal(app, cid, e)?;
-                        break;
+                let Some(bytes) = std::fs::read(&path).ok().filter(|_| !closed) else {
+                    unsent.push(name);
+                    continue;
+                };
+                let file = name.clone();
+                let item =
+                    if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name: file, bytes } };
+                if let Err(e) = ch.send(&auth, &token, item).await {
+                    closed = !matches!(e, SendError::Other(_));
+                    if let Err(e) = note_refusal(app, cid, e) {
+                        eprintln!("quattro: {cid}: sending {name}: {e:#}");
                     }
+                    unsent.push(name);
+                } else {
+                    sent += 1;
                 }
             }
         }
         let db = app.db();
+        if !unsent.is_empty() {
+            let mut all = db.im_unsent(cid)?;
+            all.append(&mut unsent);
+            db.set_im_unsent(cid, &all)?;
+        }
         let mut st = db.channel_state(cid)?;
         st.sent += sent;
         db.save_channel_state(&st)?;
         anyhow::Ok(!refused)
     }
     .await;
+    if matches!(result, Ok(true))
+        && let Err(e) = tell_unsent(app, ch).await
+    {
+        eprintln!("quattro: {cid}: {e:#}");
+    }
     app.im.sending.fetch_sub(1, Ordering::SeqCst);
     result
+}
+
+/// Tells the boss which files did not come with their message, as soon as the channel takes a
+/// message (under the send lock). True: told.
+async fn tell_unsent(app: &App, ch: &dyn Channel) -> Result<bool> {
+    let cid = ch.id();
+    let (st, names) = {
+        let db = app.db();
+        (db.channel_state(cid)?, db.im_unsent(cid)?)
+    };
+    if names.is_empty() || !can_push(&st, ch) {
+        return Ok(false);
+    }
+    let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(false) };
+    if let Err(e) = ch.send(&auth, &token, Outbound::Text(Words::new(&st.lang).files_failed(&names))).await {
+        note_refusal(app, cid, e)?;
+        return Ok(false);
+    }
+    let db = app.db();
+    db.set_im_unsent(cid, &[])?;
+    let mut st = db.channel_state(cid)?;
+    st.sent += 1;
+    db.save_channel_state(&st)?;
+    Ok(true)
 }
 
 fn note_refusal(app: &App, cid: &str, e: SendError) -> Result<()> {
@@ -1243,6 +1287,12 @@ fn media_of(g: &Group, ms: &[Message]) -> Vec<PathBuf> {
 /// many messages were held.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
+    {
+        let _guard = app.im.send_lock.lock().await;
+        if let Err(e) = tell_unsent(app, ch).await {
+            eprintln!("quattro: {cid}: {e:#}");
+        }
+    }
     // (a held push leaves the outbox once it went out, or is no longer to send: one the channel
     // refuses again, or a failure on the way, keeps it and every one after it for next time)
     let held = app.db().outbox(cid)?;
@@ -1428,11 +1478,14 @@ pub(super) mod tests {
     use crate::app::Config;
     use crate::store::{MessageExtra, Store};
     use futures_util::future::BoxFuture;
+    use std::collections::VecDeque;
 
     /// A channel that takes every push except those for one group (its window closed for it).
     pub(in crate::im) struct Fake {
         pub refuse: &'static str,
         pub sent: Mutex<Vec<String>>,
+        /// What becomes of the next files; those after them arrive.
+        pub files: Mutex<VecDeque<SendError>>,
     }
 
     impl Channel for Fake {
@@ -1463,7 +1516,9 @@ pub(super) mod tests {
         }
         fn send<'a>(&'a self, _: &'a Auth, _: &'a str, item: Outbound) -> BoxFuture<'a, Result<(), SendError>> {
             Box::pin(async move {
-                let Outbound::Text(t) = item else { return Ok(()) };
+                let Outbound::Text(t) = item else {
+                    return self.files.lock().unwrap().pop_front().map_or(Ok(()), Err);
+                };
                 if t.contains(self.refuse) {
                     return Err(SendError::WindowClosed);
                 }
@@ -1505,7 +1560,7 @@ pub(super) mod tests {
                 db.outbox_add("wechat", g.id, m.unwrap().id).unwrap();
             }
         }
-        let ch = Fake { refuse: "bravo", sent: Default::default() };
+        let ch = Fake { refuse: "bravo", sent: Default::default(), files: Default::default() };
         assert_eq!(flush(&app, &ch).await.unwrap(), 3);
         let sent = ch.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);
@@ -1513,6 +1568,60 @@ pub(super) mod tests {
         let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
         std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// A file that fails after its text went out: the text is not sent again, what is held after it
+    /// goes on, and the boss is told, at once or when the channel takes something again.
+    #[tokio::test]
+    async fn a_failed_file_does_not_send_its_text_again() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let hold = |name: &str, file: bool| {
+            let db = app.db();
+            let g = db.create_group(name, &home.path().to_string_lossy()).unwrap();
+            let path = home.path().join(format!("{name}.txt"));
+            std::fs::write(&path, "x").unwrap();
+            let attachments = if file { vec![path.to_string_lossy().into_owned()] } else { vec![] };
+            let extra = MessageExtra { attachments, ..Default::default() };
+            let m = db.insert_message(g.id, "lead", &format!("news from {name}"), &[], "chat", &extra).unwrap();
+            db.outbox_add("wechat", g.id, m.id).unwrap();
+        };
+        {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+        }
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
+        let sent = || std::mem::take(&mut *ch.sent.lock().unwrap());
+        hold("alpha", true);
+        hold("bravo", false);
+        ch.files.lock().unwrap().push_back(SendError::Other(anyhow::anyhow!("upload failed")));
+        flush(&app, &ch).await.unwrap();
+        let out = sent();
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(out[0].contains("news from alpha") && out[2].contains("news from bravo"), "{out:?}");
+        assert_eq!(out[1], "Could not be sent here: alpha.txt. See it in the Quattro app.");
+        assert_eq!(app.db().channel_state("wechat").unwrap().sent, 3);
+        flush(&app, &ch).await.unwrap();
+        assert!(sent().is_empty(), "once");
+
+        // the channel closes at the file: told when the boss writes again
+        hold("charlie", true);
+        ch.files.lock().unwrap().push_back(SendError::WindowClosed);
+        flush(&app, &ch).await.unwrap();
+        assert_eq!(sent().len(), 1);
+        assert_eq!(app.db().outbox_count("wechat").unwrap(), 0);
+        let mut st = app.db().channel_state("wechat").unwrap();
+        st.window_closed = false;
+        app.db().save_channel_state(&st).unwrap();
+        flush(&app, &ch).await.unwrap();
+        assert_eq!(sent(), ["Could not be sent here: charlie.txt. See it in the Quattro app."]);
     }
 
     /// The files that go with a push: those the channel takes, at most two and the pushes left;
@@ -1553,7 +1662,7 @@ pub(super) mod tests {
             db.save_channel_state(&st).unwrap();
             db.create_group("work", &home.path().to_string_lossy()).unwrap()
         };
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let m = Inbound { id: "1".into(), from: "boss".into(), text: "look at this".into(), ..Default::default() };
         let file = channel::MediaRef { kind: MediaKind::File, name: None, data: serde_json::json!({}) };
         let cut = receive(&app, &ch, Inbound { media: vec![file], ..m.clone() });
@@ -1585,7 +1694,7 @@ pub(super) mod tests {
             db.create_group("other", &cwd).unwrap();
             db.create_group("work", &cwd).unwrap()
         };
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let inbound = |id: &str, text: &str| Inbound {
             id: id.into(),
             from: "boss".into(),
@@ -1640,7 +1749,7 @@ pub(super) mod tests {
             ..Default::default()
         };
         let asked = app.post(g.id, "lead", "发吗？", &ask).unwrap();
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let inbound = |id: &str, text: &str| Inbound {
             id: id.into(),
             from: "boss".into(),
@@ -1669,7 +1778,7 @@ pub(super) mod tests {
     /// relayed back and pushed here, then taken off the host's queue.
     #[test]
     fn groups_on_a_paired_computer() {
-        let fake = Arc::new(Fake { refuse: "never", sent: Default::default() });
+        let fake = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![fake.clone() as Arc<dyn Channel>]));
         crate::remote::host::tests::with_pair(async |pair| {
             let (host, guest) = (pair.host.clone(), pair.guest.clone());
@@ -1845,7 +1954,7 @@ pub(super) mod tests {
             db.outbox_remote_add("wechat", &f, &m).unwrap();
             assert_eq!(db.outbox_count("wechat").unwrap(), 1);
         }
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         assert_eq!(flush(&app, &ch).await.unwrap(), 1);
         let sent = ch.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);
