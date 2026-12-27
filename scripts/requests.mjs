@@ -11,6 +11,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(QUATTRO_|CLAUDE|CODEX_|AGY_)/i.test(k)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +58,7 @@ function fill(file) {
   db.close();
 }
 
-async function measure(bin) {
+export async function measure(bin) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-requests-"));
   const port = await new Promise((ok) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
@@ -66,6 +67,7 @@ async function measure(bin) {
     });
   });
   let child;
+  let spawnErr;
   const api = async (p, body) => {
     const t = performance.now();
     const r = await fetch(`http://127.0.0.1:${port}/api${p}`, {
@@ -78,16 +80,28 @@ async function measure(bin) {
     return { ms: performance.now() - t, bytes: got.length };
   };
   const start = async () => {
+    spawnErr = null;
+    child = undefined;
     child = spawn(bin, ["daemon", "--port", String(port)], { env: { ...env, QUATTRO_HOME: home }, stdio: "ignore" });
+    child.on("error", (err) => {
+      spawnErr = err;
+    });
     for (let i = 0; ; i++) {
+      if (spawnErr) throw new Error(`the daemon failed to start: ${spawnErr.message}`);
       if (await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false)) return;
+      if (spawnErr) throw new Error(`the daemon failed to start: ${spawnErr.message}`);
       if (i > 100 || child.exitCode !== null) throw new Error("the daemon did not start");
       await sleep(100);
     }
   };
   const stop = async () => {
-    child.kill("SIGKILL");
-    while (child.exitCode === null && child.signalCode === null) await sleep(50);
+    if (!child || !child.pid || spawnErr || child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      return;
+    }
+    for (let i = 0; i < 100 && child.exitCode === null && child.signalCode === null; i++) await sleep(50);
   };
   try {
     await start();
@@ -132,4 +146,10 @@ async function measure(bin) {
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 }
-for (const bin of process.argv.slice(2)) await measure(path.resolve(bin));
+const isMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+
+if (isMain) {
+  for (const bin of process.argv.slice(2)) await measure(path.resolve(bin));
+}
