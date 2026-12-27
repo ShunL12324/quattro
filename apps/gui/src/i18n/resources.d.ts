@@ -44,7 +44,7 @@ export interface Resources {
     "header": {
       "togglePanel": "Show / hide the side panel ({{keys}})";
       "decisions": "Waiting for you · {{count}}";
-      "decisionList": "Questions waiting on you";
+      "decisionList": "Questions waiting for you";
       "find": "Search in this chat";
       "more": "More";
       "openFolder": "Open working folder";
@@ -80,8 +80,8 @@ export interface Resources {
       "machineList": "Projects by computer";
       "newGroup": "New project ({{keys}})";
       "newGroupHere": "New project on {{where}}";
-      "waiting_one": "{{count}} decision waiting on you";
-      "waiting_other": "{{count}} decisions waiting on you";
+      "waiting_one": "{{count}} decision waiting for you";
+      "waiting_other": "{{count}} decisions waiting for you";
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
@@ -588,7 +588,7 @@ export interface Resources {
       };
     };
     "decision": {
-      "label": "A decision waiting on you";
+      "label": "A decision waiting for you";
       "waiting": "Waiting for you";
       "options": "Options";
       "recommended": "Recommended";
@@ -904,7 +904,7 @@ export interface Resources {
       "resting": "Resting";
     };
     "waiting": {
-      "card": "Waiting on #{{card}} {{what}}";
+      "card": "Waiting for #{{card}} {{what}}";
       "other": "Waits for {{what}}";
       "wakeup": "Waits for a wake-up";
       "review": "Waiting for lead review";
@@ -1075,7 +1075,7 @@ export interface Resources {
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
     "thread_ready": "The thread “{{title}}” is done, so this one can go on";
-    "thread_gone": "The thread “{{title}}”, which this one waited on, was deleted before it was done";
+    "thread_gone": "The thread “{{title}}”, which this one waited for, was deleted before it was done";
     "thread_still": "Nothing goes on here and there is no result yet: {{owner}} takes a look";
     "same_files_one": "The thread “{{title}}” changes the same file";
     "same_files_other": "The thread “{{title}}” changes {{count}} of the same files";
@@ -1097,10 +1097,10 @@ export interface Resources {
     "resume_command": "Last reported command: {{command}}";
     "turn_failed": "{{member}}'s turn failed: {{error}}. Pending messages are kept; send a message or retry on the member page to continue.";
     "card_ready": "#card-{{done}} is done; {{member}} can start #card-{{card}} ({{title}})";
-    "card_free": "#card-{{done}} is done; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
+    "card_free": "#card-{{done}} is done; #card-{{card}} ({{title}}), which {{member}} has begun, waits for nothing now";
     "card_ready_nobody": "#card-{{done}} is done; #card-{{card}} ({{title}}) is ready to assign";
     "card_ready_dropped": "#card-{{done}} is dropped; {{member}} can start #card-{{card}} ({{title}})";
-    "card_free_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}), which {{member}} has begun, waits on nothing now";
+    "card_free_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}), which {{member}} has begun, waits for nothing now";
     "card_ready_nobody_dropped": "#card-{{done}} is dropped; #card-{{card}} ({{title}}) is ready to assign";
     "card_dropped": "{{by}} dropped #card-{{card}} ({{title}}): {{reason}}";
     "card_reopened": "{{by}} reopened #card-{{card}} ({{title}}); {{member}} is told";
