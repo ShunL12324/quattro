@@ -19,9 +19,10 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::channel::Channel;
+use super::login::emit_status;
 use super::text::Words;
 use super::threads::{note, went_on};
-use super::{Pushed, Sent, Target, can_push, compose, emit_status, send_with_media};
+use super::{Pushed, Sent, Target, can_push, compose, send_with_media};
 use crate::app::App;
 use crate::model::{Member, Message};
 use crate::remote::guest::{self, HostApi};
