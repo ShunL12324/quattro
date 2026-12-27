@@ -682,7 +682,7 @@ export const actions = {
   start(api: Api) {
     rememberTails();
     set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
-    followAppLanguage();
+    followAppLanguage(getState);
     const refresh = () => {
       void actions.reload().catch((e) => actions.fail(errorText(e)));
       // a daemon that started handing over before this connection (the app asked it at launch)
@@ -709,7 +709,7 @@ export const actions = {
         (im) => {
           if (api !== state.api) return;
           set({ im });
-          syncImLang(api);
+          syncImLang(api, state.im);
         },
         () => undefined,
       );

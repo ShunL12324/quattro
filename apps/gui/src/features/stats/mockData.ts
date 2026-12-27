@@ -1,6 +1,5 @@
 // Deterministic, internally consistent made-up datasets for unit tests and visual scripts.
 // NEVER imported by the production app bundle.
-import { addUsage, newTokens, zeroUsage } from "./math";
 import {
   type EngineStats,
   type ModelStats,
@@ -9,7 +8,8 @@ import {
   type ThreadStats,
   type TokenStats,
   type Usage,
-} from "./types";
+} from "../../lib/api";
+import { addUsage, newTokens, zeroUsage } from "./math";
 
 export type StatsPreset = "much" | "little" | "empty" | "loading" | "error";
 
