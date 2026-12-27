@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -20,25 +21,28 @@ import { ms, reduced, token } from "../design/motion";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
+import { tellRoom } from "../features/office/live/acts";
+import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri } from "../lib/api";
 import { showWaiting } from "../lib/attention";
-import { followClicks } from "../lib/clicked";
+import { registerPageCloser } from "../lib/focus";
+import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, useStore } from "../lib/store";
+import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
 import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
+import { followClicks } from "./clicked";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 import { NewGroup } from "./NewGroup";
 import { PaintWarmup } from "./PaintWarmup";
-import { isMac } from "./platform";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
@@ -182,7 +186,7 @@ function useRailMotion(compact: boolean, root: () => HTMLElement | null) {
     if (!snap) return;
     snapRef.current = snap;
     setFlying(true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- root is a stable ref getter; snapshot reads DOM on demand
 
   useLayoutEffect(() => {
     runRef.current?.forEach((a) => a.cancel());
@@ -288,7 +292,7 @@ function useRailMotion(compact: boolean, root: () => HTMLElement | null) {
     return () => {
       live = false;
     };
-  }, [compact, flying]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [compact, flying]); // eslint-disable-line react-hooks/exhaustive-deps -- FLIP transition runs only on compact/flying changes; root is a stable ref getter
 
   useEffect(() => () => runRef.current?.forEach((a) => a.cancel()), []);
 
@@ -343,7 +347,7 @@ function usePanelMotion(
     return () => {
       live = false;
     };
-  }, [flying, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [flying, open]); // eslint-disable-line react-hooks/exhaustive-deps -- panel flight animates only on flying/open transitions; DOM getters are read on demand
 
   useEffect(() => () => run.current?.anims.forEach((a) => a.cancel()), []);
 
@@ -428,7 +432,7 @@ export default function App() {
       localStorage.setItem(RAIL_KEY, next ? "1" : "0");
       return next;
     });
-  }, [narrow, rail.snapshot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [narrow, rail.snapshot]); // eslint-disable-line react-hooks/exhaustive-deps -- rail.snapshot is memoized with useCallback; depending on the rail object would churn on every render
 
   // Resizable right dock (252–560 px), saved to localStorage.
   const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
@@ -512,6 +516,8 @@ export default function App() {
   const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
   useEffect(() => void showWaiting(waiting), [waiting]);
   useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
+  useEffect(() => registerPageCloser(closePages), []);
+  useEffect(() => observeEvents(tellRoom), []);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
@@ -536,6 +542,8 @@ export default function App() {
   const hasCaption = inTauri && !isMac;
   const lights = useTrafficLightInset();
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
+  const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
+  const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
     <div
@@ -562,7 +570,7 @@ export default function App() {
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
       {head && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
-      <MachineContext.Provider value={active === null ? null : groupRef(active).host}>
+      <MachineContext value={activeHostId}>
         <div className={`columns ${head ? "" : "single"}`} data-tauri-drag-region>
           <Rail onOpenInbox={handleOpenInbox} />
           {!head ? (
@@ -603,11 +611,13 @@ export default function App() {
                 />
               </div>
               {panelOpen && (
+                // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- WAI-ARIA window splitter (role="separator") supports pointer drag and arrow keys
                 <div
                   className="dock-resize"
                   role="separator"
                   aria-label={t("header.resizePanel")}
                   aria-orientation="vertical"
+                  // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- WAI-ARIA window splitter is intentionally keyboard-focusable
                   tabIndex={0}
                   onPointerDown={startResize}
                   onKeyDown={onResizeKeyDown}
@@ -616,7 +626,7 @@ export default function App() {
             </>
           )}
         </div>
-      </MachineContext.Provider>
+      </MachineContext>
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
       {error && (
         <div ref={toastRef} className="failure" role="alert">
@@ -641,9 +651,9 @@ export default function App() {
         </ChatGroup>
       )}
       {head && member && (
-        <MachineContext.Provider value={groupRef(member.group).host}>
+        <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
-        </MachineContext.Provider>
+        </MachineContext>
       )}
       {creating && <NewGroup onClose={() => actions.newGroup(false)} />}
       {appSettings && <Settings />}

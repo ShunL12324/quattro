@@ -6,11 +6,11 @@
 import { type CSSProperties, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isMac } from "../../app/platform";
 import { Icon } from "../../design";
 import { errorText, type FilePreview, inTauri, isRemote, type TreeEntry } from "../../lib/api";
 import { isImageFile, isVideoFile } from "../../lib/fileKind";
 import { fileSize } from "../../lib/format";
+import { isMac } from "../../lib/platform";
 import { openDownload, openLocal, reveal } from "../../lib/reveal";
 import { actions, useStore } from "../../lib/store";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";

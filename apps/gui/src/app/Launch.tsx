@@ -71,6 +71,7 @@ export function BootFailure({
         <div className="boot-reason">
           <Icon name="warning" size={16} />
           {/* the whole reason, selectable, to copy into a report */}
+          {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- scrollable error log is keyboard-focusable for scrolling and copying */}
           <pre tabIndex={0} aria-label={t("shell.bootDetail")}>
             {detail}
           </pre>

@@ -1,10 +1,1 @@
-[
-  "dep:package.json:motion",
-  "export:src/i18n/index.ts:NAMESPACES",
-  "export:src/lib/api.ts:unreachableError",
-  "export:src/lib/format.ts:INTERRUPTED",
-  "type:src/i18n/index.ts:Namespace",
-  "type:src/lib/notice.ts:NoticeCode",
-  "type:src/lib/prefs.ts:MotionPref",
-  "type:src/lib/threads.ts:Part"
-]
+[]

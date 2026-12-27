@@ -28,6 +28,7 @@ import {
   viewImages,
 } from "./store/views";
 
+export { observeEvents } from "./store/events";
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
 export {

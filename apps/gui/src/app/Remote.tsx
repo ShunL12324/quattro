@@ -167,16 +167,15 @@ function HostPart() {
                     type="button"
                     className="btn mini ghost"
                     disabled={busy}
-                    onClick={async () => {
-                      if (
-                        await confirmAction({
-                          title: t("remote.host.revokeTitle", { name: d.name }),
-                          body: t("remote.host.revokeBody"),
-                          action: t("remote.host.revoke"),
-                          danger: true,
-                        })
-                      )
-                        void run(() => api.remoteRevoke(d.id));
+                    onClick={() => {
+                      void confirmAction({
+                        title: t("remote.host.revokeTitle", { name: d.name }),
+                        body: t("remote.host.revokeBody"),
+                        action: t("remote.host.revoke"),
+                        danger: true,
+                      }).then((ok) => {
+                        if (ok) void run(() => api.remoteRevoke(d.id));
+                      });
                     }}
                   >
                     {t("remote.host.revoke")}

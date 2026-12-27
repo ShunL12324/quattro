@@ -4,7 +4,7 @@
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { isMac } from "../app/platform";
+import { isMac } from "../lib/platform";
 import { Key } from "./Key";
 
 /** The "?" next to a label: its text shows on hover, keyboard focus and click (ui/tooltip.ts). */

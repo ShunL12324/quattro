@@ -1,9 +1,9 @@
 // A click on a desktop notification (src-tauri/src/notify.rs) opens its thread at the message. The app
 // has brought the window up by then, or was started by the click.
+import { inTauri } from "../lib/api";
+import { jumpToMessage } from "../lib/focus";
+import { actions, getState } from "../lib/store";
 import { closeDialogs } from "../ui/dialogLayers";
-import { inTauri } from "./api";
-import { jumpToMessage } from "./focus";
-import { actions, getState } from "./store";
 
 async function follow() {
   const { invoke } = await import("@tauri-apps/api/core");

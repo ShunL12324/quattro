@@ -105,7 +105,12 @@ it("keeps a shown update in place during a quiet check, also when that fails", a
   const known = old();
   await shown(known);
   let fail = (_: Error) => {};
-  check.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  check.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  );
   const quiet = updater.checkForUpdate(true);
   await vi.advanceTimersByTimeAsync(0);
   expect(updater.updateState()).toEqual({ kind: "ready", update: known });
@@ -118,7 +123,12 @@ it("lets a click win over a quiet check that answers later", async () => {
   const known = old();
   await shown(known);
   let answer = (_: unknown) => {};
-  check.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  check.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
   const quiet = updater.checkForUpdate(true);
   await vi.advanceTimersByTimeAsync(0);
   check.mockResolvedValueOnce(known);

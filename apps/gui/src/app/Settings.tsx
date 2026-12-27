@@ -97,6 +97,7 @@ export function Settings() {
           <aside className="settings-nav" aria-label={t("sections.nav")}>
             <h1>{t("title")}</h1>
             {/* one Tab stop: the arrows move between sections, as in a tab list */}
+            {/* eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA tablist delegates focus to its child role="tab" buttons via roving tabindex */}
             <div
               className="settings-tabs"
               role="tablist"

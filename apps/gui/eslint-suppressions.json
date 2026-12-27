@@ -1,32 +1,9 @@
 {
   "src/app/App.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 4
-    },
-    "@eslint-react/no-context-provider": {
-      "count": 2
-    },
-    "@eslint-react/no-unstable-context-value": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/GroupHeader.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
       "count": 1
     }
   },
@@ -38,28 +15,7 @@
       "count": 1
     }
   },
-  "src/app/Inbox.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
-  "src/app/Launch.tsx": {
-    "jsx-a11y-x/no-noninteractive-tabindex": {
-      "count": 1
-    }
-  },
-  "src/app/NewGroup.tsx": {
-    "@eslint-react/use-state": {
-      "count": 1
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "src/app/Palette.tsx": {
-    "@typescript-eslint/no-unnecessary-type-conversion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -71,39 +27,17 @@
     "complexity": {
       "count": 1
     },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/app/Remote.tsx": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/app/Settings.tsx": {
-    "jsx-a11y-x/interactive-supports-focus": {
-      "count": 1
-    }
-  },
-  "src/app/SettingsRow.tsx": {
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    }
-  },
   "src/app/Threads.tsx": {
-    "@eslint-react/use-state": {
-      "count": 1
-    },
     "complexity": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-static-element-interactions": {
       "count": 1
     },
     "max-lines": {
@@ -113,22 +47,9 @@
       "count": 1
     }
   },
-  "src/app/TitleBar.tsx": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 5
-    }
-  },
-  "src/app/settings/ChannelsSection.tsx": {
-    "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    }
-  },
   "src/features/changes/ChangesList.tsx": {
     "max-lines-per-function": {
       "count": 2
-    },
-    "quattro/layer-borders": {
-      "count": 1
     }
   },
   "src/features/changes/Diff.tsx": {
@@ -138,9 +59,6 @@
   },
   "src/features/changes/DiffReader.tsx": {
     "complexity": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
       "count": 1
     }
   },
@@ -173,9 +91,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
       "count": 1
     }
   },
@@ -217,11 +132,6 @@
       "count": 1
     }
   },
-  "src/features/chat/fileMenu.ts": {
-    "quattro/layer-borders": {
-      "count": 1
-    }
-  },
   "src/features/engines/LaunchEditor.tsx": {
     "@eslint-react/no-array-index-key": {
       "count": 2
@@ -241,9 +151,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
       "count": 1
     }
   },
@@ -447,117 +354,26 @@
       "count": 1
     }
   },
-  "src/i18n/i18n.test.ts": {
-    "no-promise-executor-return": {
-      "count": 2
-    }
-  },
   "src/i18n/resources.d.ts": {
     "max-lines": {
       "count": 1
     }
   },
-  "src/lib/api.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
-    "@typescript-eslint/prefer-promise-reject-errors": {
-      "count": 1
-    }
-  },
-  "src/lib/batch.ts": {
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    }
-  },
-  "src/lib/clicked.ts": {
-    "quattro/layer-borders": {
-      "count": 1
-    }
-  },
-  "src/lib/fileKind.ts": {
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    }
-  },
-  "src/lib/focus.ts": {
-    "@typescript-eslint/no-meaningless-void-operator": {
-      "count": 1
-    },
-    "no-promise-executor-return": {
-      "count": 1
-    },
-    "quattro/layer-borders": {
-      "count": 1
-    }
-  },
   "src/lib/runlog.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
   },
   "src/lib/store/events.ts": {
-    "@typescript-eslint/switch-exhaustiveness-check": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "quattro/layer-borders": {
-      "count": 1
-    }
-  },
-  "src/lib/store/projects.ts": {
-    "@typescript-eslint/await-thenable": {
-      "count": 1
-    }
-  },
-  "src/lib/store/state.ts": {
-    "@eslint-react/naming-convention-context-name": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 3
-    }
-  },
-  "src/lib/updater.test.ts": {
-    "no-promise-executor-return": {
-      "count": 2
-    }
-  },
-  "src/lib/updater.ts": {
-    "@typescript-eslint/no-unnecessary-type-conversion": {
-      "count": 1
     }
   },
   "src/ui/Actions.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Form.tsx": {
-    "quattro/layer-borders": {
       "count": 1
     }
   },
