@@ -85,6 +85,8 @@ beforeEach(() => {
       disconnect() {}
     },
   );
+  HTMLElement.prototype.showPopover ??= () => {};
+  HTMLElement.prototype.hidePopover ??= () => {};
   graphSpy.mockReset();
   diffSpy.mockReset();
   const groups = [{ id: 1, name: "app", cwd: "/repo-a" } as Group];
@@ -169,5 +171,45 @@ describe("GraphTab pagination and errors (G10)", () => {
     });
     expect(subjects()).toEqual(["C-1", "C-2", "C-3"]);
     expect(host.querySelector(".graph-foot")).toBeNull();
+  });
+});
+
+describe("GraphTab worktree navigation (G16)", () => {
+  it("opens a worktree HEAD commit by SHA even when it is beyond the loaded pages", async () => {
+    const unloadedSha = "deadbeef1234567890abcdef1234567890abcdef";
+    graphSpy.mockResolvedValueOnce(
+      makeGraph("/repo-a", "repo-a", [commit("11110001", "Latest commit")], {
+        worktrees: [
+          { path: "/repo-a", branch: "main", head: "11110001" },
+          { path: "/repo-a.wt/old", branch: "q/old-branch", owner: "bruno", head: unloadedSha },
+        ],
+      }),
+    );
+    diffSpy.mockResolvedValueOnce({ text: "diff --git a/a.ts b/a.ts\n" });
+
+    await act(async () => {
+      root.render(<GraphTab groupId={1} />);
+    });
+
+    // Open the header Actions menu and select the worktree whose HEAD is not in `commits`.
+    const moreBtn = host.querySelector<HTMLButtonElement>('button[aria-label="graph.more"]')!;
+    await act(async () => {
+      moreBtn.click();
+    });
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    const wtItem = items.find((el) => el.textContent?.includes("q/old-branch"))!;
+    expect(wtItem).toBeTruthy();
+
+    await act(async () => {
+      wtItem.click();
+    });
+
+    expect(diffSpy).toHaveBeenCalledWith(1, "/repo-a", unloadedSha);
+    const diffPage = host.querySelector<HTMLElement>('[data-testid="diff-page"]')!;
+    expect(diffPage).not.toBeNull();
+    expect(diffPage.dataset.shows).toBe(unloadedSha);
+    expect(diffPage.dataset.title).toBe("q/old-branch");
+    expect(diffPage.dataset.sub).toContain("bruno");
+    expect(diffPage.dataset.sub).toContain("deadbee");
   });
 });

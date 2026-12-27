@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Graph, type GraphCommit, type Member } from "../../lib/api";
+import { type Graph, type GraphCommit, type GraphWorktree, type Member } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { commitWebUrl, webHostName } from "../../lib/gitWeb";
 import { openExternalUrl } from "../../lib/reveal";
@@ -301,12 +301,24 @@ export function GraphTab({ groupId }: { groupId: number }) {
           next: openAt < commits.length - 1 ? () => goTo(openAt + 1) : undefined,
         };
 
-  const jumpToWorktree = (headSha: string) => {
-    const idx = commits.findIndex((c) => c.sha === headSha);
+  const jumpToWorktree = (wt: GraphWorktree) => {
+    const idx = commits.findIndex((c) => c.sha === wt.head);
     if (idx >= 0) {
       virtualizer.scrollToIndex(idx, { align: "center" });
       setOpen(commits[idx]);
+      return;
     }
+    if (!wt.head) return;
+    const short = wt.head.slice(0, 7);
+    setOpen({
+      sha: wt.head,
+      short,
+      parents: [],
+      subject: wt.branch || short,
+      author: wt.owner ?? "",
+      committed_at: "",
+      refs: [],
+    });
   };
 
   const linkedWorktrees = useMemo(() => {
@@ -326,7 +338,7 @@ export function GraphTab({ groupId }: { groupId: number }) {
       label: wt.branch,
       icon: "branch",
       meta: wt.owner ?? undefined,
-      onSelect: () => jumpToWorktree(wt.head),
+      onSelect: () => jumpToWorktree(wt),
     })),
     {
       id: "refresh",
