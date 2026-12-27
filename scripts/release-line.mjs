@@ -1,5 +1,5 @@
-// What a release must be. The boss's app (0.1.x) reads GitHub's "latest" release to update itself, so
-// only the `stable` branch may publish one; `master` is the next version (Quattro Next) and never does.
+// What a release must be. Installed apps (0.1.x) read GitHub's "latest" release to update
+// themselves, so only the `stable` branch may publish one; development branches never do.
 export const LINE = { branch: "stable", version: /^0\.1\.\d+$/ };
 
 /** Why this may not be released, or null. `behind`: commits of origin/stable not in it. */

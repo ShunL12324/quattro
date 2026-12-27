@@ -11,7 +11,7 @@ test("only 0.1.x from stable, up to date, is released", () => {
     { branch: "q/1-x", version: "0.1.79" },
     { branch: "HEAD", version: "0.1.79" },
     { branch: "stable", version: "0.2.0" },
-    { branch: "stable", version: "0.1.79-next.1" },
+    { branch: "stable", version: "0.1.79-rc.1" },
     { branch: "stable", version: "0.1.79", behind: 2 },
   ])
     assert.ok(refusal(no), JSON.stringify(no));

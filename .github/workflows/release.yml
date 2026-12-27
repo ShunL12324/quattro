@@ -1,10 +1,10 @@
 # Builds the desktop app (Windows x64, macOS Apple silicon) for a tag vX.Y.Z and publishes a GitHub release.
 # The release carries latest.json, which installed apps read to update.
 #
-# scripts/release.mjs pushes the tag, then starts this workflow on stable:
+# scripts/release.mjs pushes the tag on stable; pass --github to start this workflow:
 #   gh workflow run release.yml --ref stable -f tag=vX.Y.Z
-# Only the stable line is released: installed apps update to GitHub's latest release, and master is
-# the next version (Quattro Next), which must never reach them.
+# Only the stable branch is released: installed apps update to GitHub's latest release, while
+# day-to-day work lands on threads / master.
 # It runs on the branch, not on the tag push, because GitHub scopes caches to the ref that saved them: a
 # cache saved by a tag run can never be read by the next tag, so every release compiled Rust from
 # scratch. Runs on stable save and restore the same Rust cache.
