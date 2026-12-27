@@ -8,12 +8,10 @@ import {
   type Group,
   groupRef,
   inTauri,
-  type Member,
   type Message,
   remoteEvent,
   type RemoteHost,
   type RemoteHostStatus,
-  type Run,
   UNSENT,
 } from "./api";
 import { atWindow, requestAttention, whenBack } from "./attention";
@@ -26,12 +24,12 @@ import { renamed } from "./rename";
 import { inProject, readChanges, refreshChanges } from "./store/changes";
 import { groupReads, loadGroup, lookedAt, markSeen, prepareGroup, reading, select } from "./store/conversations";
 import { loadOlder, loadThrough, olderInFlight, rememberTails, unjoined } from "./store/history";
+import { closeMember, liveRun, loadOffice, openMember, runShown, showMemberLog } from "./store/members";
 import {
   arrived,
   lineOf,
   listed,
   liveKey,
-  readMembers,
   sortMembers,
   upsert,
   waitsOn,
@@ -102,11 +100,6 @@ const lastThread = new Map<number, number>();
 export function threadToOpen(project: number) {
   const last = lastThread.get(project);
   return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
-}
-
-/** A running turn read from the daemon (the member list opening before any run event came). */
-function liveRun(run: Run) {
-  set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
 }
 
 function start(api: Api) {
@@ -265,52 +258,6 @@ async function beginThread(draft: Group, text: string, attachments: string[], le
   if (here) await open(group.id);
 }
 
-/** Opens a member's window over what is shown; `group`: the thread it is meant in (the open one). */
-function openMember(name: string, group = state.active) {
-  if (group === null) return;
-  set({ member: { name, group }, runToOpen: null });
-  // a thread not opened yet: who is in it is still to be read
-  if (!state.members[group]) loadGroup(group, true).catch((e) => fail(errorText(e)));
-}
-
-function closeMember() {
-  set({ member: null, runToOpen: null });
-}
-
-/** Reads who is where in a project. What changed while that was read is newer and stays. */
-async function loadOffice(project: number) {
-  const { api, members: before } = state;
-  if (!api) return;
-  const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
-  const ids = [project, ...threads];
-  let read: Member[];
-  try {
-    // (a paired computer with an older version has no office: thread by thread)
-    read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
-  } catch (e) {
-    fail(errorText(e));
-    return;
-  }
-  if (state.api !== api) return;
-  set((s) => ({
-    members: {
-      ...s.members,
-      ...Object.fromEntries(
-        ids.map((id) => {
-          const [was, is] = [before[id] ?? [], s.members[id] ?? []];
-          const list = read
-            .filter((m) => m.group_id === id)
-            .map((m) => {
-              const known = is.find((x) => x.id === m.id);
-              return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
-            });
-          return [id, list.length ? readMembers(list, was, is) : is];
-        }),
-      ),
-    },
-  }));
-}
-
 /** A tab of the side panel, shown. */
 function showTab(panelTab: PanelTab) {
   if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
@@ -393,16 +340,6 @@ function appSettings(open: boolean | SettingsSection) {
 
 function newGroup(open: boolean) {
   set({ creating: open });
-}
-
-/** A member's window with a run's log open: the one named, or its newest. */
-function showMemberLog(name: string, run: number | "latest" = "latest", group = state.active) {
-  openMember(name, group);
-  set({ runToOpen: run });
-}
-
-function runShown() {
-  set({ runToOpen: null });
 }
 
 function togglePanel() {
