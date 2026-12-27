@@ -631,6 +631,93 @@ index 81c0f4a..5d11e90 100644
       Object.assign(g.work, { goal: `Outcome: ${goal}\n\nThe old pages stay until then.`, outcome: goal });
   }
 
+  // `--threads few|many`: the list of a project with few threads, or with fifteen open ones in every state
+  if (window.lookThreads) {
+    const many = window.lookThreads === "many";
+    const open = [
+      // id, title, state, minutes since the last message, minutes in this state, who spoke, the words, more
+      [
+        6,
+        "Product page loads slowly on a phone",
+        "working",
+        2,
+        41,
+        "Bo",
+        "Measuring the product page on the small phone.",
+      ],
+      [OPEN, "Checkout on one page", "asks", 6, 6, "Xiaoyu", "Who pays the fee when an order is refunded?"],
+      [4, "Shop in Dutch and German", "idle", 74, 70, "Chen", "The cart is done, help pages come next week."],
+      ...(many
+        ? [
+            [3, "Search feels slow", "working", 9, 130, "Hao", "Down to 180 ms, the ranking is next."],
+            [9, "Gift cards", "working", 14, 22, "Mei", "The card shows its balance in the cart."],
+            [
+              7,
+              "Mails about late parcels",
+              "idle",
+              38,
+              35,
+              "Dawei",
+              "",
+              { blocked: "The parcel service refuses our key." },
+            ],
+            [10, "Orders by phone", "waits", 52, 50, "Tao", "", { waiting_on: [9] }],
+            [11, "Stock at the door", "working", 65, 180, "Rui", "Counting the shelves in the second hall."],
+            [8, "What do people search for and not find?", "idle", 210, 205, "Dawei", "", { failed: true }],
+            [12, "Faster start page", "idle", 260, 255, "Hao", "The first picture comes after 0.9 seconds."],
+            [13, "Returns without paper", "idle", 400, 390, "Fang", "The code replaces the slip in the parcel."],
+            [14, "Weekly numbers for the shop owner", "idle", 1500, 1490, "Tao", "The first mail went out on Monday."],
+            [
+              15,
+              "A drawing for the empty cart",
+              "idle",
+              1900,
+              1890,
+              "Rui",
+              "Three drawings are in the knowledge base.",
+            ],
+            [16, "Opening hours on the map", "idle", 3100, 3000, "Mei", "The map reads the hours from the settings."],
+            [17, "Shorter words on the buttons", "idle", 4500, 4400, "Chen", "The list of words is agreed."],
+          ]
+        : []),
+    ].map(([id, title, state, last, since, who, text, more = {}]) => {
+      const owner = who === "Xiaoyu" ? "Lin" : who;
+      const g = group(id, title, {
+        last_at: ago(last),
+        last_line: { who, text: text || "I look at it again tomorrow." },
+        waiting: state === "asks" ? 1 : 0,
+        at_work: state === "working" ? [who] : [],
+        failed: more.failed ? [who] : [],
+      });
+      const { failed: _, ...rest } = more;
+      g.work = { goal: title, owner, state, since: ago(since), note: null, steps: { done: 1, total: 3 }, after: [] };
+      Object.assign(g.work, { waiting_on: [], ...rest });
+      return g;
+    });
+    // one was split off another
+    if (many) open.find((g) => g.id === 9).origin = { thread: OPEN, message: 1 };
+    const closed = [
+      ["Prices with tax", "Both prices show in the cart", 51],
+      ["Larger buttons in the cart", "Live since Monday", 190],
+      ["Help page for changed orders", "Published in three languages", 1500],
+      ["Vouchers from the newsletter", "Every voucher works once", 2900],
+      ["Photos of the new season", "All 140 photos are in the shop", 4400],
+      ["Post code finds the town", "Works for five countries", 5800],
+      ["Mail after an order", "One mail, with the bill in it", 7300],
+      ["Dark colours at night", "Follows the phone", 8700],
+      ["Older orders in the account", "Three years back", 10200],
+      ["Cookie question", "One line at the bottom", 11600],
+      ["Names of the sizes", "The same on every page", 13000],
+    ].map(([title, result, min], i) => {
+      const g = group(20 + i, title, { closed_at: ago(min), result, last_at: ago(min) });
+      g.work = { goal: title, owner: "Lin", state: "done", since: ago(min), note: null };
+      Object.assign(g.work, { steps: { done: 1, total: 1 }, after: [], waiting_on: [] });
+      return g;
+    });
+    const others = groups.filter((g) => g.id !== MAIN && g.project !== MAIN);
+    groups.splice(1, groups.length, ...open, ...closed, ...others);
+  }
+
   let send = () => {};
   /** Threads stand still: the owner of one failed, one was stopped, nobody goes on with the third; and in
    *  Headquarters the lead failed. */

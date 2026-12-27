@@ -244,7 +244,41 @@ fn file_name(p: &str) -> Option<String> {
     Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
-/// Into a group on this computer: its files copied over under the same names.
+fn same_path(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+fn publish_copy(from: &Path, dir: &Path, preferred: &str) -> Result<PathBuf> {
+    let (mut dst, mut temp) = tempfile::NamedTempFile::new_in(dir)?.into_parts();
+    let mut src = std::fs::File::open(from).with_context(|| format!("opening {}", from.display()))?;
+    std::io::copy(&mut src, &mut dst).with_context(|| format!("copying {}", from.display()))?;
+    drop(dst);
+    let shown = crate::attachments::display_name(Path::new(preferred));
+    let mut candidate = preferred.to_owned();
+    loop {
+        let to = dir.join(&candidate);
+        match temp.persist_noclobber(&to) {
+            Ok(()) => return Ok(to),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                temp = e.path;
+                let next = crate::attachments::stored_name(&shown);
+                if next == candidate {
+                    std::thread::sleep(Duration::from_millis(1));
+                    candidate = crate::attachments::stored_name(&shown);
+                } else {
+                    candidate = next;
+                }
+            }
+            Err(e) => return Err(e.error).with_context(|| format!("publishing {}", from.display())),
+        }
+    }
+}
+
+/// Into a group on this computer: reuses stored files when both share one attachments folder,
+/// or publishes them without overwriting existing files and updates links to any renamed copy.
 fn here(
     app: &App,
     g: &Group,
@@ -257,20 +291,58 @@ fn here(
     let dir = crate::attachments::dir(Path::new(&g.cwd));
     std::fs::create_dir_all(&dir)?;
     let src = crate::attachments::dir(own);
+    if same_path(&src, &dir) {
+        let mut paths = Vec::with_capacity(files.len());
+        for f in files {
+            let name = file_name(f).context("an attachment without a name")?;
+            let to = dir.join(&name);
+            let kept = if same_path(Path::new(f), &to) { to } else { publish_copy(Path::new(f), &dir, &name)? };
+            paths.push(kept.to_string_lossy().replace('\\', "/"));
+        }
+        return app.relay_in(g.id, from, text, paths, None);
+    }
+    let mut rollback = Vec::new();
+    let mut copied: HashMap<String, PathBuf> = HashMap::new();
     for name in linked {
-        let from = src.join(name);
-        if from.is_file() {
-            std::fs::copy(&from, dir.join(name))?;
+        if copied.contains_key(name) {
+            continue;
+        }
+        let from_path = src.join(name);
+        if from_path.is_file() {
+            let to = publish_copy(&from_path, &dir, name)?;
+            rollback.push(tempfile::TempPath::try_from_path(to.clone())?);
+            copied.insert(name.clone(), to);
         }
     }
-    let mut paths = vec![];
+    let mut paths = Vec::with_capacity(files.len());
     for f in files {
         let name = file_name(f).context("an attachment without a name")?;
-        let to = dir.join(&name);
-        std::fs::copy(f, &to)?;
+        let to = if same_path(&src.join(&name), Path::new(f))
+            && let Some(existing) = copied.get(&name)
+        {
+            existing.clone()
+        } else {
+            let to = publish_copy(Path::new(f), &dir, &name)?;
+            rollback.push(tempfile::TempPath::try_from_path(to.clone())?);
+            if same_path(&src.join(&name), Path::new(f)) {
+                copied.insert(name, to.clone());
+            }
+            to
+        };
         paths.push(to.to_string_lossy().replace('\\', "/"));
     }
-    app.relay_in(g.id, from, text, paths, None)
+    let text = crate::attachments::rewrite_links(text, |target| {
+        Ok(target
+            .strip_prefix("attachment:")
+            .and_then(|name| copied.get(name))
+            .and_then(|p| p.file_name())
+            .map(|n| format!("attachment:{}", n.to_string_lossy())))
+    })?;
+    let msg = app.relay_in(g.id, from, &text, paths, None)?;
+    for path in rollback {
+        path.keep()?;
+    }
+    Ok(msg)
 }
 
 /// Into a group on a host: files uploaded there first under their own names (the host stamps them
@@ -624,6 +696,100 @@ mod tests {
         let member = Out { by: "kai".into(), text: "hi".into(), attachments: vec![], to: vec!["web".into()] };
         assert!(send(&app, a, member).await.is_err());
         let _ = b;
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[tokio::test]
+    async fn same_folder_and_colliding_names_keep_files_whole() {
+        use crate::app::Config;
+        use crate::store::{MemberConfig, Store};
+        let home = std::env::temp_dir().join(format!("quattro-relay-same-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let (a_dir, b_dir) = (home.join("a"), home.join("b"));
+        std::fs::create_dir_all(&a_dir).unwrap();
+        std::fs::create_dir_all(&b_dir).unwrap();
+        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let (a, thread, a_lead, b_lead) = {
+            let db = app.db();
+            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            let a = db.create_group("app", &a_dir.to_string_lossy()).unwrap();
+            let b = db.create_group("web", &b_dir.to_string_lossy()).unwrap();
+            let al = db.create_member(a.id, "lead", true, &claude).unwrap();
+            let bl = db.create_member(b.id, "lead", true, &claude).unwrap();
+            let thread = db.begin_thread(a.id, "lint", true, None).unwrap();
+            (a, thread, al, bl)
+        };
+
+        let att_a = crate::attachments::dir(&a_dir);
+        std::fs::create_dir_all(&att_a).unwrap();
+        std::fs::write(a_dir.join("note.txt"), "full note contents").unwrap();
+        let spec_a = att_a.join("20260101-000000000-spec.md");
+        std::fs::write(&spec_a, "full spec contents").unwrap();
+
+        // A thread shares `cwd` with its parent project: relaying reuses the stored files intact.
+        let v = send(
+            &app,
+            thread,
+            Out {
+                by: "lead".into(),
+                text: "See [note](note.txt)".into(),
+                attachments: vec![spec_a.to_string_lossy().into_owned()],
+                to: vec!["app".into()],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["to"][0]["state"], "delivered", "{v}");
+        assert_eq!(std::fs::read_to_string(&spec_a).unwrap(), "full spec contents");
+        let got_a = app.db().pending(a_lead.id).unwrap();
+        assert_eq!(got_a.len(), 1);
+        assert_eq!(std::fs::read_to_string(&got_a[0].attachments[0]).unwrap(), "full spec contents");
+        let linked_a = crate::attachments::linked_names(&got_a[0].text);
+        assert_eq!(linked_a.len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(crate::attachments::named(&a_dir, &linked_a[0]).unwrap()).unwrap(),
+            "full note contents"
+        );
+
+        // Between distinct folders: an existing file with the same stored name is not overwritten.
+        let chart_a = att_a.join("20260101-000000000-chart.png");
+        std::fs::write(&chart_a, "app chart").unwrap();
+        let att_b = crate::attachments::dir(&b_dir);
+        std::fs::create_dir_all(&att_b).unwrap();
+        let spec_b = att_b.join("20260101-000000000-spec.md");
+        let chart_b = att_b.join("20260101-000000000-chart.png");
+        std::fs::write(&spec_b, "existing web spec").unwrap();
+        std::fs::write(&chart_b, "existing web chart").unwrap();
+
+        let v = send(
+            &app,
+            a,
+            Out {
+                by: "lead".into(),
+                text: "![chart](attachment:20260101-000000000-chart.png) `![code](attachment:20260101-000000000-chart.png)`"
+                    .into(),
+                attachments: vec![spec_a.to_string_lossy().into_owned()],
+                to: vec!["web".into()],
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["to"][0]["state"], "delivered", "{v}");
+        assert_eq!(std::fs::read_to_string(&spec_b).unwrap(), "existing web spec");
+        assert_eq!(std::fs::read_to_string(&chart_b).unwrap(), "existing web chart");
+        let got_b = app.db().pending(b_lead.id).unwrap();
+        assert_eq!(got_b.len(), 1);
+        assert_ne!(Path::new(&got_b[0].attachments[0]), spec_b);
+        assert_eq!(std::fs::read_to_string(&got_b[0].attachments[0]).unwrap(), "full spec contents");
+        let linked_b = crate::attachments::linked_names(&got_b[0].text);
+        assert_eq!(linked_b.len(), 1);
+        assert_ne!(linked_b[0], "20260101-000000000-chart.png");
+        assert_eq!(
+            std::fs::read_to_string(crate::attachments::named(&b_dir, &linked_b[0]).unwrap()).unwrap(),
+            "app chart"
+        );
+        assert!(got_b[0].text.contains("`![code](attachment:20260101-000000000-chart.png)`"));
         std::fs::remove_dir_all(&home).ok();
     }
 
