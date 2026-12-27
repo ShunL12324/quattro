@@ -11,11 +11,11 @@ import { figureFor, headOf } from "./figures";
 export type Lib = { [k: string]: (...a: never[]) => string } & Record<string, unknown>;
 export const lib = (name: string) => (window as unknown as Record<string, Lib>)[name];
 
-export type Avatars = {
+export interface Avatars {
   assign: (id: string, o: { lead?: boolean; taken?: string[] }) => { form: string };
   portrait: (form: string) => string;
   pulsePhase: (name: string) => number;
-};
+}
 export const avatars = () => lib("QAvatars") as unknown as Avatars;
 
 export function iconMotion(svg: Element | null | undefined, on: boolean) {
@@ -46,17 +46,6 @@ export const stageName = (stage: number) => i18n.t(`common:stage.${STAGES[Math.m
 
 export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
 
-/** Group mark: two letters on a small tile. */
-export const groupMark = (name: string) => {
-  const parts = name
-    .trim()
-    .split(/[-_\s.]+/)
-    .filter(Boolean);
-  const s =
-    parts.length > 1 ? ([...parts[0]][0] ?? "") + ([...parts[1]][0] ?? "") : [...name.trim()].slice(0, 2).join("");
-  return s.toUpperCase();
-};
-
 /**
  * Portraits for a team, the same object for as long as the team is the same people: a member's
  * status or activity changing (every step it takes) must not re-render everything that draws faces.
@@ -68,7 +57,7 @@ export function useForms(members: Seat[]): Record<string, string> {
     return g ? projectOf(g) : members[0]?.group_id;
   });
   const key = JSON.stringify(
-    members.map((m): Seat => ({ id: m.id, group_id: team!, name: m.name, is_lead: m.is_lead, figure: m.figure })),
+    members.map((m): Seat => ({ id: m.id, group_id: team, name: m.name, is_lead: m.is_lead, figure: m.figure })),
   );
   return useMemo(() => formsFor(JSON.parse(key) as Seat[]), [key]);
 }
