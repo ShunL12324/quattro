@@ -5,9 +5,7 @@ const files = import.meta.glob<string>("../../../../design/figures/*.webp", {
   query: "?url&no-inline",
   import: "default",
 });
-const heads = Object.fromEntries(
-  Object.entries(files).map(([file, url]) => [file.replace(/^.*\/|\.webp$/g, ""), url]),
-);
+const heads = Object.fromEntries(Object.entries(files).map(([file, url]) => [file.replace(/^.*\/|\.webp$/g, ""), url]));
 
 export const headOf = (figure: string) => heads[figure];
 
