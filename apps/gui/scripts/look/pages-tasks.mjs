@@ -101,10 +101,10 @@ export const TASK_SCREENS = [
   {
     name: "tasks page handed in",
     async go(w) {
-      const text = "The three steps are on one page.";
+      const text = "Answers come in 80 ms, with the same results.";
       const at = "2026-01-15T09:52:00Z";
-      await change(w, 42, { ...left("finished", "Mei", text), result: { text, message: 1, by: "Mei", at } });
-      await open("Put address, delivery")(w);
+      await change(w, 46, { ...left("finished", "Hao", text), result: { text, message: 1, by: "Hao", at } });
+      await open("Search answers before")(w);
     },
   },
   {
