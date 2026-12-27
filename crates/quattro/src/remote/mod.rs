@@ -43,7 +43,7 @@ pub const DEFAULT_PORT: u16 = 47822;
 pub const SERVICE: &str = "_quattro._tcp.local.";
 
 /// What is kept in `state.json`.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 struct Saved {
     /// This computer lets others in (host).
     enabled: bool,
@@ -123,12 +123,15 @@ impl Remote {
         Ok(self.update_if(|s| Some(f(s)))?.expect("update closure always returns Some"))
     }
 
-    /// Changes what is kept and writes it when `f` returns `Some`.
+    /// Changes what is kept and writes it when `f` returns `Some`; leaves memory unchanged on error.
     fn update_if<T>(&self, f: impl FnOnce(&mut Saved) -> Option<T>) -> Result<Option<T>> {
         let mut s = self.saved();
-        let Some(out) = f(&mut s) else { return Ok(None) };
+        let mut next = s.clone();
+        let Some(out) = f(&mut next) else { return Ok(None) };
+        let bytes = serde_json::to_vec_pretty(&next)?;
         std::fs::create_dir_all(&self.dir)?;
-        crate::auth::write_private(&self.dir.join("state.json"), &serde_json::to_vec_pretty(&*s)?)?;
+        crate::auth::write_private(&self.dir.join("state.json"), &bytes)?;
+        *s = next;
         Ok(Some(out))
     }
 
@@ -242,5 +245,39 @@ mod tests {
         for bad in ["8.8.8.8", "100.85.238.49", "172.32.0.1", "2001:db8::1", "::ffff:8.8.8.8"] {
             assert!(!lan(bad.parse().unwrap()), "{bad}");
         }
+    }
+
+    #[test]
+    fn failed_save_leaves_in_memory_state_unchanged() {
+        let home = tempfile::tempdir().unwrap();
+        let remote = Remote::new(home.path());
+        remote
+            .update(|s| {
+                s.hosts.push(HostEntry {
+                    id: 1,
+                    name: "studio".into(),
+                    address: "192.168.1.10:47822".into(),
+                    fingerprint: "aa".repeat(32),
+                    token: "tok".into(),
+                });
+            })
+            .unwrap();
+
+        // Block state.tmp so write_private fails cleanly on every OS.
+        let blocker = home.path().join("remote").join("state.tmp");
+        std::fs::create_dir(&blocker).unwrap();
+
+        assert!(remote.update(|s| s.hosts.retain(|h| h.id != 1)).is_err());
+        assert_eq!(remote.saved().hosts.len(), 1);
+        assert_eq!(remote.saved().hosts[0].id, 1);
+
+        // Once saving works again, an unrelated update must not persist the failed removal.
+        std::fs::remove_dir(&blocker).unwrap();
+        remote.update(|s| s.enabled = true).unwrap();
+
+        let reloaded = Remote::new(home.path());
+        assert!(reloaded.saved().enabled);
+        assert_eq!(reloaded.saved().hosts.len(), 1);
+        assert_eq!(reloaded.saved().hosts[0].id, 1);
     }
 }
