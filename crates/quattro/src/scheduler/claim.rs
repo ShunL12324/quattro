@@ -12,10 +12,6 @@ use std::sync::Arc;
 const AMBIENT_LIMIT: i64 = 30;
 
 /// [`super::prepare`]'s work; `claimed` is the turn from the moment its run exists.
-#[expect(
-    clippy::too_many_lines,
-    reason = "keep the point of claiming a turn visible beside the setup steps that can still fail"
-)]
 pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
     let db = app.db();
     // it was chosen a moment ago: its thread may be closed since, or it has left
@@ -39,34 +35,8 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
     turn.member = member.clone();
 
     let cards = db.cards(m.group_id)?;
-    let my_cards: Vec<_> = cards
-        .iter()
-        .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != CardStatus::Done)
-        .cloned()
-        .collect();
-    // the turn works on the card it was woken for, else on the member's one card in progress, if it
-    // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
-    let doing: Vec<_> =
-        my_cards.iter().filter(|c| c.status == CardStatus::Doing && c.children.is_empty() && !c.handed_in()).collect();
-    let only = if let [one] = doing[..] { Some(one.id) } else { None };
-    if let Some(card) = woken_for(&pending, &my_cards).or(only) {
-        db.set_run_card(run.id, Some(card))?;
-    }
-
-    // Routed messages always; recent unrouted chat as context, capped.
-    let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
-    // unseen messages left out are all older than the window (routed ones older still are shown)
-    let window = ambient.first().map_or(0, |x| x.id);
-    let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
-    for x in ambient {
-        if !messages.iter().any(|(y, _)| y.id == x.id) {
-            messages.push((x, false));
-        }
-    }
-    messages.sort_by_key(|(x, _)| x.id);
-    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count();
-    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - i64::try_from(shown)?).max(0);
-
+    let my_cards = cards_for_run(&db, m, run.id, &cards, &pending)?;
+    let WakeMessages { messages, window, omitted } = wake_messages(&db, m, pending)?;
     let team = db.members(m.group_id)?;
     let came = came_from(&db, &group, &member);
     let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
@@ -133,6 +103,52 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
         app.fork_lost(group.id, &member, why);
     }
     Ok(())
+}
+
+fn cards_for_run(
+    db: &crate::store::Store,
+    m: &Member,
+    run_id: i64,
+    cards: &[Card],
+    pending: &[Message],
+) -> Result<Vec<Card>> {
+    let my_cards: Vec<_> = cards
+        .iter()
+        .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != CardStatus::Done)
+        .cloned()
+        .collect();
+    // the turn works on the card it was woken for, else on the member's one card in progress, if it
+    // has exactly one (not a parent, not handed in). Known from the start: a turn can fail before it begins the card
+    let doing: Vec<_> =
+        my_cards.iter().filter(|c| c.status == CardStatus::Doing && c.children.is_empty() && !c.handed_in()).collect();
+    let only = if let [one] = doing[..] { Some(one.id) } else { None };
+    if let Some(card) = woken_for(pending, &my_cards).or(only) {
+        db.set_run_card(run_id, Some(card))?;
+    }
+    Ok(my_cards)
+}
+
+struct WakeMessages {
+    messages: Vec<(Message, bool)>,
+    window: i64,
+    omitted: i64,
+}
+
+fn wake_messages(db: &crate::store::Store, m: &Member, pending: Vec<Message>) -> Result<WakeMessages> {
+    // Routed messages always; recent unrouted chat as context, capped.
+    let ambient = db.unseen(m.group_id, m.cursor, &m.name, AMBIENT_LIMIT, usize::MAX)?;
+    // unseen messages left out are all older than the window (routed ones older still are shown)
+    let window = ambient.first().map_or(0, |x| x.id);
+    let mut messages: Vec<(Message, bool)> = pending.into_iter().map(|x| (x, true)).collect();
+    for x in ambient {
+        if !messages.iter().any(|(y, _)| y.id == x.id) {
+            messages.push((x, false));
+        }
+    }
+    messages.sort_by_key(|(x, _)| x.id);
+    let shown = messages.iter().filter(|(x, _)| x.id > m.cursor && x.sender != m.name).count();
+    let omitted = (db.count_unseen(m.group_id, m.cursor, &m.name)? - i64::try_from(shown)?).max(0);
+    Ok(WakeMessages { messages, window, omitted })
 }
 
 /// How many times members have woken each other since the boss last spoke, when one of them wakes
