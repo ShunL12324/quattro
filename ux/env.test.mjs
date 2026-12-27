@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { LOCAL_STATE } from "../apps/gui/scripts/browser.mjs";
+import { gone } from "../scripts/gone.mjs";
 import { browserConfig, daemonEnv, detached, killTree, withPidCleanup } from "./env.mjs";
 
 function withTempDir(fn) {
@@ -14,15 +15,6 @@ function withTempDir(fn) {
     .finally(() => {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     });
-}
-
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 test("daemonEnv strips inherited QUATTRO_* variables and sets only the isolated home", () => {
@@ -71,7 +63,7 @@ test("withPidCleanup stops all detached children and detached closes its log fd 
     );
     assert.equal(pids.length, 2);
     for (const pid of pids) {
-      assert.equal(isAlive(pid), false, `pid ${pid} should have been terminated on failure`);
+      assert.ok(await gone(pid), `pid ${pid} should have been terminated on failure`);
     }
     // Removing both log files immediately also proves the parent closed the fds on Windows.
     fs.unlinkSync(path.join(dir, "a.log"));
