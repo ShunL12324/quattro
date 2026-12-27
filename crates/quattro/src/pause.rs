@@ -295,7 +295,7 @@ fn end_started(app: &App, members: &[Member]) -> Vec<(Member, Vec<String>)> {
         let found = crate::leftovers::to_end(&procs, m.group_id, &kept);
         let mut found = app.by_current_name(m.group_id, found);
         let theirs = found.remove(&m.name).unwrap_or_default();
-        let pids: Vec<u32> = theirs.iter().map(|f| f.pid).collect();
+        let pids: Vec<_> = theirs.iter().map(|f| (f.pid, f.start)).collect();
         if !pids.is_empty() {
             crate::leftovers::end_trees(&procs, &pids);
             ended.extend(theirs.into_iter().map(|f| f.brief));
@@ -536,6 +536,12 @@ mod tests {
         panic!("the shell started nothing");
     }
 
+    fn end_shells(home: &Path, shells: &[u32]) {
+        let procs = crate::leftovers::processes(home);
+        let roots: Vec<_> = procs.iter().filter(|p| shells.contains(&p.pid)).map(|p| (p.pid, p.start)).collect();
+        crate::leftovers::end_trees(&procs, &roots);
+    }
+
     #[tokio::test]
     async fn resume_drains_a_delayed_sweep_before_new_work_can_start() {
         let d = desk();
@@ -551,7 +557,7 @@ mod tests {
         sweep(&d.app, &mut pending);
         let alive = shell.try_wait().unwrap().is_none();
         let home = d.home.path();
-        crate::leftovers::end_trees(&crate::leftovers::processes(home), &[shell.id()]);
+        end_shells(home, &[shell.id()]);
         shell.wait().unwrap();
         assert!(drained && alive);
     }
@@ -560,7 +566,7 @@ mod tests {
     /// `leftover stop` in one end nothing of the other, nor what cannot be told whose it is.
     #[tokio::test]
     async fn what_another_quattro_runs_is_left_alone() {
-        use crate::leftovers::{end_trees, processes, stop, to_end};
+        use crate::leftovers::{processes, stop, to_end};
         let (a, b) = (desk(), desk());
         assert_eq!((a.group, &a.kai.name), (b.group, &b.kai.name));
         let env_a = crate::scheduler::member_env(&a.app, a.group, &a.kai).await;
@@ -605,7 +611,7 @@ mod tests {
         let live = [theirs, unknown].map(|pid| processes(a.home.path()).iter().any(|p| p.pid == pid));
 
         let shells: Vec<u32> = others.iter().chain(&own).map(|c| c.id()).collect();
-        end_trees(&processes(a.home.path()), &shells);
+        end_shells(a.home.path(), &shells);
         for c in others.iter_mut().chain(&mut own) {
             let _ = c.wait();
         }
