@@ -4,22 +4,20 @@
 // anchored to its end: it opens at the newest message and follows new ones while the reader is there;
 // older pages arriving above and rows growing out of view keep the reader's rows where they are.
 import { measureElement, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
-import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, errorText, type Member, type Message } from "../../lib/api";
+import { errorText, type Member, type Message } from "../../lib/api";
 import { chatMessageId, focusComposer, registerReveal } from "../../lib/focus";
 import { besideName, dayLabel, hhmm } from "../../lib/format";
-import { isPaused } from "../../lib/pause";
+import { alertsBoss, callsBoss, canGroupAsFollowup, showsRunSummary } from "../../lib/model/messages";
 import { usePrefs } from "../../lib/prefs";
-import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
-import { projectOf, threadTitle } from "../../lib/threads";
+import { actions, EMPTY, useStore } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { Asides } from "./Asides";
+import { ChatComposer, JumpLatest } from "./ChatDock";
 import {
   applyFindHighlights,
   AT_END_THRESHOLD_PX,
@@ -36,7 +34,8 @@ import {
   useChatFind,
 } from "./chatFind";
 import { chatKeys } from "./chatKeys";
-import { Composer } from "./Composer";
+import { ChatLoading, EmptyGroup } from "./ChatStates";
+import { linkDecisionAnswers } from "./decisionLinks";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow, type Receipt } from "./MessageRow";
 import { messageOf, PART_AHEAD, PART_MAX_ROWS, PART_ROWS, partFrom, stepBack } from "./part";
@@ -91,57 +90,6 @@ function seatsOf(members: Member[]) {
   return json;
 }
 
-/**
- * Links boss answers to decisions the same way the daemon closes them (`store::open_asks`):
- * an option pick (`m.answer`), an explicit reply (`reply_to`), or a plain boss message that
- * reaches the asker (no `@`, `@all`, or `@asker`) for that asker's latest open question.
- */
-// eslint-disable-next-line react-refresh/only-export-components
-export function linkDecisionAnswers(
-  messages: readonly Message[],
-  byId: { get(id: number): Message | undefined },
-): { choices: Map<number, string>; replies: Map<number, string> } {
-  const choices = new Map<number, string>();
-  const replies = new Map<number, string>();
-  const openByAsker = new Map<string, number>();
-  const closeIfLatest = (askId: number) => {
-    const asker = byId.get(askId)?.sender;
-    if (asker && openByAsker.get(asker) === askId) {
-      openByAsker.delete(asker);
-      return;
-    }
-    for (const [sender, id] of openByAsker) {
-      if (id === askId) {
-        openByAsker.delete(sender);
-        break;
-      }
-    }
-  };
-  for (const m of messages) {
-    if (m.kind === "ask") {
-      openByAsker.set(m.sender, m.id);
-      continue;
-    }
-    if (m.answer) {
-      choices.set(m.answer.ask, m.answer.choice);
-      closeIfLatest(m.answer.ask);
-    } else if (m.sender === "boss" && m.reply_to && byId.get(m.reply_to)?.kind === "ask") {
-      if (m.text.trim() && !replies.has(m.reply_to) && !choices.has(m.reply_to)) replies.set(m.reply_to, m.text);
-      closeIfLatest(m.reply_to);
-    } else if (m.sender === "boss" && !m.reply_to && m.kind !== "system" && openByAsker.size) {
-      const mentions = m.mentions ?? [];
-      const toAll = mentions.length === 0 || mentions.includes("all");
-      for (const [asker, askId] of [...openByAsker]) {
-        if (toAll || mentions.includes(asker)) {
-          if (m.text.trim() && !replies.has(askId) && !choices.has(askId)) replies.set(askId, m.text);
-          openByAsker.delete(asker);
-        }
-      }
-    }
-  }
-  return { choices, replies };
-}
-
 export function ChatView({ groupId }: { groupId: number }) {
   const { t } = useTranslation("chat");
   const { uiSize, chatSize } = usePrefs();
@@ -188,8 +136,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           foldedToAsk.set(m.id, askId);
         }
       }
-      if (m.run_id && m.sender !== "boss" && m.kind !== "system" && m.kind !== "aside" && !foldsAway(m, names))
-        runs.set(m.run_id, m.id);
+      if (m.run_id && showsRunSummary(m) && !foldsAway(m, names)) runs.set(m.run_id, m.id);
     }
     const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
     return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
@@ -846,9 +793,9 @@ export function ChatView({ groupId }: { groupId: number }) {
     let mentioned = false;
     for (let i = shown.length - 1; i >= 0 && shown[i].id > prev; i--) {
       const m = shown[i];
-      if (m.kind === "system" || m.kind === "aside" || m.sender === "boss") continue;
+      if (!alertsBoss(m)) continue;
       added += 1;
-      if (m.mentions.includes("boss") || m.kind === "ask") mentioned = true;
+      if (callsBoss(m)) mentioned = true;
     }
     if (added > 0) {
       awayUnreadRef.current += added;
@@ -981,10 +928,8 @@ export function ChatView({ groupId }: { groupId: number }) {
             const continued =
               r.kind === "message" &&
               prev?.kind === "message" &&
-              r.m.kind !== "system" &&
-              prev.m.kind !== "system" &&
-              r.m.kind !== "ask" &&
-              prev.m.kind !== "ask" &&
+              canGroupAsFollowup(r.m) &&
+              canGroupAsFollowup(prev.m) &&
               r.m.sender === prev.m.sender &&
               !prev.m.meta?.from &&
               !r.m.meta?.from &&
@@ -1013,33 +958,6 @@ export function ChatView({ groupId }: { groupId: number }) {
         }
       />
     </div>
-  );
-}
-
-/** Floating shortcut above the composer's top-right to jump back to the newest message (design/css/find.css). */
-function JumpLatest({
-  show,
-  unread,
-  mention,
-  onClick,
-}: {
-  show: boolean;
-  unread: number;
-  mention: boolean;
-  onClick: () => void;
-}) {
-  const { t } = useTranslation("chat");
-  const ariaLabel = unread
-    ? mention
-      ? t("latest.ariaNewMention", { count: unread })
-      : t("latest.ariaNew", { count: unread })
-    : t("latest.label");
-  return (
-    <button type="button" className="jump-latest" hidden={!show} aria-label={ariaLabel} onClick={onClick}>
-      <Icon name="end" size={16} />
-      {unread > 0 ? <span>{t("latest.newCount", { count: unread })}</span> : t("latest.label")}
-      {unread > 0 && mention && <span className="latest-mention">{t("latest.mention")}</span>}
-    </button>
   );
 }
 
@@ -1104,113 +1022,4 @@ function reveal(
     };
     attempt(3);
   });
-}
-
-/** A closed thread takes no messages: in the composer's place, that it is done and the way to open it again. */
-function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean }) {
-  const { t } = useTranslation("chat");
-  const api = useStore((s) => s.api);
-  const [busy, setBusy] = useState(false);
-  // where the line that says it is done stands: the thread it was split off, else main
-  const told = useStore((s) => {
-    const g = s.groups.find((x) => x.id === groupId);
-    const from = s.groups.find((x) => x.id === g?.origin?.thread && !x.closed_at);
-    return from ?? s.groups.find((x) => x.id === g?.project);
-  });
-  const reopen = () => {
-    setBusy(true);
-    void api
-      ?.closeThread(groupId, false)
-      .catch((e) => actions.fail(errorText(e)))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className="closed-thread">
-      <Icon name="done" size={16} />
-      <span className="fill">{t("closedThread.text")}</span>
-      {told && (
-        <button type="button" className="btn ghost mini" onClick={() => void actions.open(told.id)}>
-          <span className="clip">{t("closedThread.back", { thread: threadTitle(told) })}</span>
-        </button>
-      )}
-      <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>
-        <Icon name="restore" size={14} />
-        {t("closedThread.reopen")}
-      </button>
-    </div>
-  );
-}
-
-/** Above the composer while the boss has paused this project or everything: what is written waits. */
-function PausedNote({ groupId }: { groupId: number }) {
-  const { t } = useTranslation("chat");
-  const all = useStore((s) => !!s.pause.all);
-  const project = useStore((s) => {
-    const g = s.groups.find((x) => x.id === groupId);
-    return g ? projectOf(g) : groupId;
-  });
-  return (
-    <div className="composer-notice">
-      <Icon name="pause" size={14} />
-      <span className="fill">{t(all ? "byBoss.all" : "byBoss.project")}</span>
-      <button type="button" className="btn mini" onClick={() => void actions.goOn(all ? null : project)}>
-        <Icon name="play" size={14} />
-        {t("byBoss.goOn")}
-      </button>
-    </div>
-  );
-}
-
-/** The composer with what it reads of the group (members, cards, paused, remote offline), so their changes render it alone. */
-function ChatComposer({ groupId, jumpLatest }: { groupId: number; jumpLatest?: ReactNode }) {
-  const { t } = useTranslation(["chat", "common"]);
-  const members = useTeam(groupId);
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
-  const forms = useForms(members);
-  const byBoss = useStore((s) => isPaused(s.pause, s.groups, groupId));
-  const offlineHost = useStore((s) => {
-    const h = s.groups.find((g) => g.id === groupId)?.host;
-    if (h === undefined) return undefined;
-    const host = s.hosts.find((x) => x.id === h);
-    return host && host.state !== "online" ? host : undefined;
-  });
-  const working = workingMembers(members);
-  const closed = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.closed_at);
-  // opened again here: who was stopped when it closed stays so until spoken to, which is said once
-  const [reopened, setReopened] = useState(false);
-  if (closed && !reopened) setReopened(true);
-  const stopped = reopened ? members.filter((m) => m.status === "stopped").map((m) => m.name) : [];
-  const still = stopped.length
-    ? t("closedThread.stopped", { count: stopped.length, names: stopped.join(t("common:listSeparator")) })
-    : null;
-  if (closed)
-    return (
-      <div className="compose-area">
-        {offlineHost && <OfflineBanner host={offlineHost} />}
-        <div className="dock">
-          {jumpLatest}
-          <ClosedThread groupId={groupId} offline={!!offlineHost} />
-        </div>
-      </div>
-    );
-  return (
-    <div className="compose-area">
-      {offlineHost && <OfflineBanner host={offlineHost} />}
-      <Composer
-        groupId={groupId}
-        members={members}
-        cards={cards}
-        forms={forms}
-        before={jumpLatest}
-        remoteHost={offlineHost}
-        notice={
-          byBoss ? (
-            <PausedNote groupId={groupId} />
-          ) : still && !working.length && !offlineHost ? (
-            <div className="composer-notice">{still}</div>
-          ) : null
-        }
-      />
-    </div>
-  );
 }

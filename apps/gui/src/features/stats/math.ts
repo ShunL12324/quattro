@@ -2,7 +2,7 @@
 // Fritsch-Carlson monotone stacked Bezier curves (never < 0, never overshoots, never crosses),
 // and normalized resampling for smooth, interruptible range-change morphing.
 import { currentLocale } from "../../i18n";
-import { type StatsBucket, type StatsRange, type TokenStats, type Usage } from "./types";
+import { type StatsBucket, type StatsRange, type TokenStats, type Usage } from "../../lib/api";
 
 /** New tokens billed/generated on a turn (cache reads are kept strictly separate). */
 export const newTokens = (u: Usage): number => u.input + u.cache_write + u.output;

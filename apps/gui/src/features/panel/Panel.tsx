@@ -7,15 +7,8 @@
 import { Activity, memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  actions,
-  ChatGroup,
-  groupChanges,
-  PANEL_VIEWS,
-  type PanelTab,
-  type PanelView,
-  useStore,
-} from "../../lib/store";
+import { visiblePanelTabs } from "../../lib/model/navigation";
+import { actions, ChatGroup, groupChanges, PANEL_VIEWS, type PanelView, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
 import { Counts } from "../space/Counts";
@@ -25,9 +18,6 @@ import { MemberList } from "./MemberList";
 import { PanelSplit } from "./PanelSplit";
 import { usePanelShares } from "./shares";
 import { TabPane } from "./TabPane";
-
-/** The tabs, by their words alone (`panel:tabs.<value>`); the open one is underlined. */
-const TABS: PanelTab[] = ["changes", "graph", "files", "library", "settings"];
 
 /** `tasks`: the open thread's (App keeps those of the last threads). */
 export function Panel({ project, active, tasks }: { project: number; active: number; tasks: ReactNode }) {
@@ -84,13 +74,13 @@ const WorkList = memo(function WorkList({ project }: { project: number }) {
   const { t } = useTranslation("panel");
   const hasChanges = useStore((s) => !!groupChanges(s, project)?.roots.length);
   // (a first read that failed: the tab says why)
-  const unread = useStore((s) => {
+  const firstChangesReadFailed = useStore((s) => {
     const changes = groupChanges(s, project);
     return !!changes?.partial && !!changes.error;
   });
   const selected = useStore((s) => s.panelTab);
   const changesSeq = useStore((s) => s.changesSeq);
-  const shown = TABS.filter((v) => hasChanges || (v === "changes" ? unread : v !== "graph"));
+  const shown = visiblePanelTabs({ hasChanges, firstChangesReadFailed });
   const tab = shown.includes(selected) ? selected : shown[0];
   return (
     <ChatGroup value={project}>
