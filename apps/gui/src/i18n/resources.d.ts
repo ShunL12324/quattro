@@ -172,8 +172,8 @@ export interface Resources {
       "restarting": "Restarting";
     };
     "offline": {
-      "readonly": "{{host}} is {{state}} · Read-only";
-      "since": "Since {{time}}";
+      "readonly": "{{host}} is {{state}} · read-only";
+      "readonlySince": "{{host}} is {{state}} since {{time}} · read-only";
     };
     "viewer": {
       "previous": "Previous";
