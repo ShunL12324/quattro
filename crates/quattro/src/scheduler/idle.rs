@@ -109,6 +109,12 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    /// An hour from now: on Windows an `Instant` cannot lie before the computer's start, and the tests
+    /// look back from here.
+    fn later() -> Instant {
+        Instant::now() + Duration::from_secs(3600)
+    }
+
     fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
         Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap(), live: true }
     }
@@ -120,7 +126,7 @@ mod tests {
 
     #[test]
     fn each_engine_is_put_away_after_its_own_idle_time() {
-        let now = Instant::now();
+        let now = later();
         let idle: HashMap<i64, Idle> = [
             (1, idle_for(now, "agy", 1)),
             (2, idle_for(now, "agy", 2)),
@@ -141,7 +147,7 @@ mod tests {
 
     #[test]
     fn a_shared_process_waits_for_its_most_recently_idle_member() {
-        let now = Instant::now();
+        let now = later();
         // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
@@ -153,7 +159,7 @@ mod tests {
 
     #[test]
     fn paused_members_are_put_away_at_once() {
-        let now = Instant::now();
+        let now = later();
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "claude", 0)), (2, idle_for(now, "codex", 0)), (3, idle_for(now, "codex", 0))].into();
         // codex member 3 of another project has just worked: the process they share stays
