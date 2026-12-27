@@ -50,7 +50,7 @@ impl Vars<'_> {
 /// `<parent>/<repo>.worktrees` next to the project directory.
 pub fn worktrees_dir(cwd: &str) -> String {
     let p = Path::new(cwd);
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
+    let name = p.file_name().map_or_else(|| "project".into(), |n| n.to_string_lossy().into_owned());
     let parent = p.parent().unwrap_or(p);
     parent.join(format!("{name}.worktrees")).to_string_lossy().replace('\\', "/")
 }
@@ -186,7 +186,9 @@ pub fn format_team_with(team: &[Member], more: impl Fn(&Member) -> (String, Stri
 /// The team without what each is doing.
 fn format_roster(team: &[Member]) -> String {
     let mut s = format!("- {BOSS}: the human boss\n");
-    team.iter().for_each(|m| s.push_str(&format!("- {}\n", member_head(m))));
+    for m in team {
+        s.push_str(&format!("- {}\n", member_head(m)));
+    }
     s
 }
 
@@ -272,7 +274,11 @@ pub fn stage(c: &Card) -> &str {
 /// `#card-N [status +flags] title (assignee)`.
 pub fn card_head(c: &Card) -> String {
     let who = c.assignee.as_deref().unwrap_or("unassigned");
-    let flags: String = c.flags.iter().map(|f| format!(" +{f}")).collect();
+    let mut flags = String::new();
+    for flag in &c.flags {
+        flags.push_str(" +");
+        flags.push_str(flag);
+    }
     format!("#card-{} [{}{flags}] {} ({who})", c.id, stage(c), c.title)
 }
 
@@ -422,7 +428,12 @@ fn work(w: &Wake) -> String {
         let mut threads: Vec<_> = w.work.iter().collect();
         threads.sort_by_key(|(id, _, k)| (turn(&k.state), *id));
         let shown = threads.iter().take(OPEN_THREADS);
-        let mut list: String = shown.map(|(id, t, k)| format!("- {}\n", format_work(*id, t, k))).collect();
+        let mut list = String::new();
+        for (id, t, k) in shown {
+            list.push_str("- ");
+            list.push_str(&format_work(*id, t, k));
+            list.push('\n');
+        }
         if threads.len() > OPEN_THREADS {
             list.push_str(&format!("- … and {} more: `quattro now`\n", threads.len() - OPEN_THREADS));
         }
@@ -495,7 +506,7 @@ pub fn wake(w: &Wake) -> String {
             && message.sender == crate::model::SYSTEM
             && let Some(ids) = message.meta.as_ref().and_then(|m| m["replayed"].as_array())
         {
-            replayed.extend(ids.iter().filter_map(|id| id.as_i64()));
+            replayed.extend(ids.iter().filter_map(serde_json::Value::as_i64));
         }
     }
     if !replayed.is_empty() {
@@ -529,9 +540,9 @@ pub fn wake(w: &Wake) -> String {
             s.push_str(&format!("- {}\n", format_card(c, w.cards)));
             // (as `quattro tick` counts them, on what can be worked on now)
             if c.waiting_on.is_empty() && !c.handed_in() {
-                crate::tasks::checkpoints::numbered(&c.checkpoints)
-                    .iter()
-                    .for_each(|p| s.push_str(&format!("  {p}\n")));
+                for p in crate::tasks::checkpoints::numbered(&c.checkpoints) {
+                    s.push_str(&format!("  {p}\n"));
+                }
                 if c.checkpoints.iter().any(|p| !p.done) {
                     s.push_str("  (`quattro tick N` as soon as one is true, before you begin the next)\n");
                 }

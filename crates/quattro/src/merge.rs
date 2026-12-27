@@ -152,7 +152,10 @@ fn empty_staged(tree: &Path) -> Result<()> {
                     if !perms.readonly() {
                         return Err(e);
                     }
-                    #[allow(clippy::permissions_set_readonly_false)]
+                    #[expect(
+                        clippy::permissions_set_readonly_false,
+                        reason = "this Windows-only cleanup clears the read-only attribute on a regular file"
+                    )]
                     perms.set_readonly(false);
                     std::fs::set_permissions(&path, perms)?;
                     std::fs::remove_file(&path)
@@ -258,7 +261,7 @@ pub fn branch_name(id: i64, title: &str) -> String {
 
 /// Where a card branch is checked out: `<repo>.worktrees/<card>-<slug>` beside the primary checkout.
 pub fn worktree_dir(primary: &Path, branch: &str) -> PathBuf {
-    let name = primary.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
+    let name = primary.file_name().map_or_else(|| "repo".into(), |n| n.to_string_lossy().into_owned());
     let leaf = branch.strip_prefix("q/").unwrap_or(branch);
     primary.with_file_name(format!("{name}.worktrees")).join(leaf)
 }

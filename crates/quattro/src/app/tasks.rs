@@ -2,6 +2,7 @@
 
 use anyhow::{Result, bail};
 use serde_json::json;
+use std::sync::PoisonError;
 
 use super::App;
 use crate::coded::coded;
@@ -10,7 +11,10 @@ use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
 
 impl App {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "keep the optional parent and prerequisites explicit alongside the new card fields"
+    )]
     pub fn create_card(
         &self,
         group_id: i64,
@@ -124,7 +128,7 @@ impl App {
             && let Some(owner) = card.assignee.as_deref()
         {
             let member = self.member(group_id, owner)?;
-            let run = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&member.id).map(|h| h.run_id);
+            let run = self.running.lock().unwrap_or_else(PoisonError::into_inner).get(&member.id).map(|h| h.run_id);
             if let Some(run) = run.filter(|r| *r > 0) {
                 self.db().set_run_card(run, Some(card.id))?;
             }
@@ -204,9 +208,9 @@ impl App {
                     // At work, or handed in: news. (A turn that ends with the card still open is
                     // reminded of it: Store::remind_ready.)
                     let busy = c.open.is_some()
-                        || self
-                            .member(group_id, who)
-                            .is_ok_and(|m| self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
+                        || self.member(group_id, who).is_ok_and(|m| {
+                            self.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id)
+                        });
                     let notice = crate::coded::Notice::card_free(done, c.id, &c.title, who);
                     self.notify(group_id, notice, if busy { &[] } else { std::slice::from_ref(&who) });
                     continue;

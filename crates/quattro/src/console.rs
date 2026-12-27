@@ -20,7 +20,7 @@ pub fn text(bytes: &[u8]) -> Cow<'_, str> {
 }
 
 /// Each line as UTF-8 when it is, else as `other` reads it.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 fn by_line(bytes: &[u8], other: impl Fn(&[u8]) -> Option<String>) -> String {
     bytes
         .split_inclusive(|b| *b == b'\n')
@@ -37,14 +37,14 @@ mod code_page {
 
     pub fn oem() -> u32 {
         // SAFETY: no arguments; it only reads the system's setting.
-        #[allow(unsafe_code)]
+        #[expect(unsafe_code, reason = "Windows exposes its OEM code page through GetOEMCP")]
         unsafe {
             GetOEMCP()
         }
     }
 
     /// `bytes` in code page `cp`; None when Windows cannot read them so.
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "Windows decodes legacy console output through MultiByteToWideChar")]
     pub fn decode(bytes: &[u8], cp: u32) -> Option<String> {
         let len = i32::try_from(bytes.len()).ok()?;
         if len == 0 {

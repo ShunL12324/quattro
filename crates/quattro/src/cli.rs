@@ -24,7 +24,7 @@ pub(crate) use args::{Cli, Cmd, card_id};
 use client::{Client, Ctx, urlencode};
 
 pub(crate) fn run(cli: Cli) -> Result<()> {
-    if let Cmd::Group(GroupCmd::List) = cli.cmd {
+    if matches!(cli.cmd, Cmd::Group(GroupCmd::List)) {
         let groups: Vec<Group> = Client::new().json("GET", "/api/groups", None)?;
         for g in groups {
             println!("{}  {}  {}", g.id, g.name, g.cwd);

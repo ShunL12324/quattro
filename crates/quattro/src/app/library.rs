@@ -1,6 +1,7 @@
 //! Group library actions: writing, batch editing, removing, restoring and wake-up snapshots.
 
 use std::path::PathBuf;
+use std::sync::PoisonError;
 
 use anyhow::{Result, bail};
 
@@ -33,7 +34,7 @@ impl App {
     ) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
         let root = self.library_dir(group_id);
-        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let _edit = self.library_edit.lock().unwrap_or_else(PoisonError::into_inner);
         let (doc, change) = crate::library::write(&root, name, body, summary, by, mode)?;
         let action = match change {
             crate::library::Change::Added => "added",
@@ -58,7 +59,7 @@ impl App {
         batch: crate::library::batch::Batch,
     ) -> Result<crate::library::batch::Batch> {
         self.check_writer(group_id, by)?;
-        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let _edit = self.library_edit.lock().unwrap_or_else(PoisonError::into_inner);
         let undo = crate::library::batch::apply(&self.library_dir(group_id), batch)
             .map_err(crate::coded::library_batch_error)?;
         self.system_message(group_id, crate::coded::Notice::library_batch(by, &undo));
@@ -68,7 +69,7 @@ impl App {
 
     pub fn library_remove(&self, group_id: i64, name: &str, by: &str) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
-        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let _edit = self.library_edit.lock().unwrap_or_else(PoisonError::into_inner);
         let doc = crate::library::remove(&self.library_dir(group_id), name)?;
         self.library_changed(group_id, by, "removed", &doc);
         Ok(doc)
@@ -76,7 +77,7 @@ impl App {
 
     pub fn library_restore(&self, group_id: i64, name: &str, version: &str, by: &str) -> Result<crate::library::Doc> {
         self.check_writer(group_id, by)?;
-        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let _edit = self.library_edit.lock().unwrap_or_else(PoisonError::into_inner);
         let (doc, _) = crate::library::restore(&self.library_dir(group_id), name, version, by)?;
         self.library_changed(group_id, by, "restored", &doc);
         Ok(doc)
@@ -91,7 +92,7 @@ impl App {
     /// the directory so concurrent edits are never swallowed by a post-index cursor.
     pub fn library_index_snapshot(&self, group_id: i64) -> Result<(i64, Vec<crate::library::Doc>)> {
         let root = self.library_dir(group_id);
-        let _edit = self.library_edit.lock().unwrap_or_else(|e| e.into_inner());
+        let _edit = self.library_edit.lock().unwrap_or_else(PoisonError::into_inner);
         let before = chrono::Utc::now().timestamp_millis();
         let docs = crate::library::index(&root)?;
         Ok((before, docs))

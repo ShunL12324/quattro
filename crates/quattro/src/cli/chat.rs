@@ -90,7 +90,9 @@ pub(super) fn tick(ctx: &Ctx, points: Vec<usize>, off: bool, add: Option<String>
     let body = json!({ "by": ctx.me, "card": card, "points": tick.points, "off": off, "add": tick.add });
     let card: Card = ctx.client.json("POST", &ctx.path("/tick"), Some(body))?;
     println!("#card-{} {}", card.id, card.title);
-    crate::tasks::checkpoints::numbered(&card.checkpoints).iter().for_each(|l| println!("  {l}"));
+    for l in crate::tasks::checkpoints::numbered(&card.checkpoints) {
+        println!("  {l}");
+    }
     Ok(())
 }
 
@@ -175,7 +177,7 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
         .iter()
         .map(|f| {
             let file = std::fs::File::open(f).with_context(|| format!("reading {}", f.display()))?;
-            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            let name = f.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
             let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), file)?;
             v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
         })
@@ -409,8 +411,9 @@ mod tests {
 
     #[test]
     fn a_name_before_the_text_needs_no_at_sign() {
-        let split =
-            |words: &[&str], file| split_name(&["petra", "will"], words.iter().map(|w| w.to_string()).collect(), file);
+        let split = |words: &[&str], file| {
+            split_name(&["petra", "will"], words.iter().map(ToString::to_string).collect(), file)
+        };
         assert_eq!(split(&["petra", "Which colour?"], false), (Some("petra".into()), vec!["Which colour?".into()]));
         assert_eq!(split(&["@petra", "Which colour?"], false).0.as_deref(), Some("petra"));
         assert_eq!(split(&["petra"], true), (Some("petra".into()), vec![]));

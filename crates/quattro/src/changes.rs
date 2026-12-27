@@ -243,7 +243,7 @@ fn web_of(url: &str) -> Option<Web> {
         return None;
     }
     // an ssh port is not the web server's
-    let host = if http { host_port.clone() } else { host_port.split(':').next().unwrap_or("").to_string() };
+    let host = if http { host_port } else { host_port.split(':').next().unwrap_or("").to_string() };
     let name = host.split(':').next().unwrap_or("");
     // `github.com-work`: an ssh config alias for github.com
     let (kind, host) = match name {
@@ -448,8 +448,7 @@ fn age(committed_at: &str) -> String {
         [(31536000, "year"), (2592000, "month"), (86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")]
             .into_iter()
             .find(|(span, _)| age >= *span)
-            .map(|(span, unit)| (age / span, unit))
-            .unwrap_or((0, "second"));
+            .map_or((0, "second"), |(span, unit)| (age / span, unit));
     format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
 }
 
@@ -698,8 +697,7 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
             Ok(_) => dir
                 .file_name()
                 .or_else(|| r.path.file_name())
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| crate::app::dunce(&r.path)),
+                .map_or_else(|| crate::app::dunce(&r.path), |n| n.to_string_lossy().into_owned()),
             Err(_) => crate::app::dunce(&r.path),
         }
     };
@@ -745,7 +743,7 @@ pub(crate) fn branch_card_id(branch: &str) -> Option<i64> {
 
 /// The card's id at the start of `606-git-graph` (its branch without `q/`, or its worktree's folder).
 fn card_id(rest: &str) -> Option<i64> {
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
     if digits.is_empty() {
         return None;
     }
@@ -759,6 +757,7 @@ fn card_id(rest: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, HashSet};
+    use std::fmt::Write as _;
 
     use super::cache::{Memo, collect, collect_with};
     use super::*;
@@ -917,7 +916,10 @@ mod tests {
             run(dir, &["add", "."]);
             run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]);
         };
-        let text: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        let mut text = String::new();
+        for n in 0..20 {
+            writeln!(text, "line {n}").unwrap();
+        }
         for (name, data) in [("both", "one\n"), ("back", "same\n"), ("gone", "one\ntwo\n"), ("old", &text)] {
             std::fs::write(main.join(name), data).unwrap();
         }

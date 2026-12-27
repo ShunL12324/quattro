@@ -58,7 +58,7 @@ pub fn fingerprint(der: &[u8]) -> Fingerprint {
 }
 
 pub fn hex(fp: &Fingerprint) -> String {
-    fp.iter().map(|b| format!("{b:02x}")).collect()
+    crate::text::hex(fp)
 }
 
 pub fn unhex(s: &str) -> Option<Fingerprint> {

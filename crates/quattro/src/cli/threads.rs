@@ -57,7 +57,7 @@ pub(super) fn thread(ctx: &Ctx, cmd: Option<ThreadCmd>) -> Result<()> {
         }
         Some(ThreadCmd::Goal { goal, thread }) => thread_work(ctx, thread, json!({ "goal": goal.join(" ") }))?,
         Some(ThreadCmd::Owner { name, thread }) => {
-            thread_work(ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?
+            thread_work(ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?;
         }
         Some(ThreadCmd::After { after, thread }) => thread_work(ctx, thread, json!({ "after": after }))?,
         Some(ThreadCmd::Close { result, force }) => {

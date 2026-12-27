@@ -261,7 +261,7 @@ fn doc(root: &Path, path: &Path) -> Result<Doc> {
     let (summary, by) = match head(path) {
         Some(t) if is_markdown(&name) => {
             let (fields, body) = split(&t);
-            let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
+            let summary = field(&fields, "summary").map_or_else(|| first_line(body), String::from);
             (summary, field(&fields, "by").map(String::from))
         }
         Some(t) => (first_line(&t), None),
@@ -559,7 +559,7 @@ pub fn versions(root: &Path, name: &str) -> Result<Vec<Version>> {
         Ok(entries) => entries
             .flatten()
             .filter_map(|e| {
-                let meta = e.metadata().ok().filter(|m| m.is_file())?;
+                let meta = e.metadata().ok().filter(std::fs::Metadata::is_file)?;
                 Some(Version {
                     id: e.file_name().to_string_lossy().into_owned(),
                     saved_at: modified(&meta).0,
@@ -792,6 +792,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::cognitive_complexity,
+        reason = "exercise both siblings in the same directory so a collision cannot pass unnoticed"
+    )]
     fn extensionless_files_are_searched_and_kept_apart_from_markdown_siblings() {
         let dir = tempfile::tempdir().unwrap();
         let r = dir.path();

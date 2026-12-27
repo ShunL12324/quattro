@@ -219,7 +219,7 @@ mod tests {
     fn a_message_knows_whom_it_wakes() {
         let d = demo("whom");
         let whom = |m: Message| d.app.db().wakes_whom(m.id).unwrap();
-        let names = |n: &[&str]| n.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let names = |n: &[&str]| n.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert_eq!(whom(d.say("kai", "@mira please commit")), (names(&["mira"]), vec![]), "the owner's words");
         assert_eq!(whom(d.say("mira", "@june look")), (vec![], names(&["june"])), "held");
         assert_eq!(whom(d.say("kai", "please commit")), (vec![], vec![]));
@@ -239,7 +239,7 @@ mod tests {
         let line = format!("The links work{}.", ", also the long ones".repeat(9));
         assert!(line.len() > OPENING);
         let done = d.step("mira", &format!("**@kai {line}**\n\nmore"), SaidKind::Finished, None, None).unwrap();
-        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at.clone() };
+        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at };
         assert_eq!(result(), Some(is.clone()));
         moved("done");
         assert_eq!(result(), Some(is), "closing it takes nothing away");

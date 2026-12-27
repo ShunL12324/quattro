@@ -12,7 +12,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
@@ -78,7 +78,7 @@ type Slot = tokio::sync::Mutex<Option<Arc<Agent>>>;
 /// Init and cleanup serialize for the same member while other members can start independently.
 fn agent_slot(member: i64) -> Arc<Slot> {
     static SLOTS: OnceLock<Mutex<HashMap<i64, Arc<Slot>>>> = OnceLock::new();
-    let mut slots = SLOTS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let mut slots = SLOTS.get_or_init(Default::default).lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = slots.get(&member) {
         return slot.clone();
     }
@@ -93,7 +93,7 @@ fn hash(parts: &[&str]) -> String {
         h.update(p.as_bytes());
         h.update([0]);
     }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    crate::text::hex(&h.finalize())
 }
 
 /// The agent's arguments: Quattro's, then the launch setting's extra ones.
@@ -187,9 +187,9 @@ async fn rejoin(
     let (a, out) = Agent::new(left.holder.clone(), left.started_with.clone(), &link);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t)).unwrap_or_default();
     let setup = str_at(&saved, "/setup").unwrap_or_default().to_string();
-    *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((left.session.clone(), setup));
+    *a.open.lock().unwrap_or_else(PoisonError::into_inner) = Some((left.session.clone(), setup));
     let (answer_tx, answer) = oneshot::channel();
-    a.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(left.prompt, answer_tx);
+    a.answers.lock().unwrap_or_else(PoisonError::into_inner).insert(left.prompt, answer_tx);
     let updates = a.updates(&left.session);
     a.read.store(left.after, Ordering::SeqCst);
     a.turns.fetch_add(1, Ordering::SeqCst);
@@ -241,8 +241,8 @@ impl Agent {
             })
             .await;
             a.alive.store(false, Ordering::SeqCst);
-            a.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            a.sessions.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            a.answers.lock().unwrap_or_else(PoisonError::into_inner).clear();
+            a.sessions.lock().unwrap_or_else(PoisonError::into_inner).clear();
         });
     }
 
@@ -254,7 +254,7 @@ impl Agent {
     /// What comes about a session from now on.
     fn updates(&self, session: &str) -> mpsc::UnboundedReceiver<Update> {
         let (tx, rx) = mpsc::unbounded_channel();
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.to_string(), tx);
+        self.sessions.lock().unwrap_or_else(PoisonError::into_inner).insert(session.to_string(), tx);
         rx
     }
 
@@ -262,7 +262,7 @@ impl Agent {
         let id = v.get("id").and_then(Value::as_i64);
         match (id, v.get("method").and_then(Value::as_str)) {
             (Some(id), None) => {
-                if let Some(tx) = self.answers.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+                if let Some(tx) = self.answers.lock().unwrap_or_else(PoisonError::into_inner).remove(&id) {
                     let r = match v.get("error") {
                         Some(e) => Err(str_at(e, "/message").unwrap_or("error").to_string()),
                         None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
@@ -293,7 +293,7 @@ impl Agent {
             }
             (None, Some(_)) => {
                 if let Some(s) = v.pointer("/params/sessionId").and_then(Value::as_str)
-                    && let Some(tx) = self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(s)
+                    && let Some(tx) = self.sessions.lock().unwrap_or_else(PoisonError::into_inner).get(s)
                 {
                     let _ = tx.send((n, v));
                 }
@@ -309,7 +309,7 @@ impl Agent {
 
     fn request_as(&self, id: i64, method: &str, params: Value) -> Result<oneshot::Receiver<Answer>> {
         let (tx, rx) = oneshot::channel();
-        self.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
+        self.answers.lock().unwrap_or_else(PoisonError::into_inner).insert(id, tx);
         self.out
             .send(Out::Line(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }).to_string()))
             .map_err(|_| anyhow!("agy acp is not running"))?;
@@ -382,7 +382,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
     let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
     let mine = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
-    let open = a.open.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let open = a.open.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
     let id = match (mine, open) {
@@ -406,7 +406,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
         }
         (None, _) => new_session(a, ctx, &cwd, &meta).await?,
     };
-    *a.open.lock().unwrap_or_else(|e| e.into_inner()) = Some((id.clone(), setup.clone()));
+    *a.open.lock().unwrap_or_else(PoisonError::into_inner) = Some((id.clone(), setup.clone()));
     save_state(ctx, &id)?;
     Ok(id)
 }
@@ -482,7 +482,7 @@ async fn finish(
     mut updates: mpsc::UnboundedReceiver<Update>,
 ) -> Result<Outcome> {
     let out = turn.follow(a, ctx, answer, &mut updates).await;
-    a.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.left.session);
+    a.sessions.lock().unwrap_or_else(PoisonError::into_inner).remove(&turn.left.session);
     a.turns.fetch_sub(1, Ordering::SeqCst);
     let mut out = out?;
     out.session = Some(turn.left.session);
@@ -679,7 +679,7 @@ impl Turn {
                 }
             };
             tokio::select! {
-                _ = ctx.stop.notified(), if !stopping => {
+                () = ctx.stop.notified(), if !stopping => {
                     stopping = true;
                     a.cancel(&self.left.session);
                 }
@@ -738,7 +738,7 @@ impl Turn {
                     }
                     return Ok(out);
                 }
-                _ = tokio::time::sleep_until(progress.deadline()) => {
+                () = tokio::time::sleep_until(progress.deadline()) => {
                     // quiet, but a tool call still runs a command of the member: it goes on
                     if !self.left.tools.is_empty() && command_running(ctx.home, ctx.member, None).await {
                         progress.saw();
@@ -854,7 +854,9 @@ mod tests {
             let answer = async {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
-                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap());
+                for (_, tx) in answers {
+                    tx.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+                }
             };
             let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
             let asked = turn.prompt(&a, &ctx, "go").unwrap();
@@ -1030,7 +1032,9 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 let answers: Vec<_> = a.answers.lock().unwrap().drain().collect();
                 assert_eq!(answers.len(), 1, "prompted while being stopped");
-                answers.into_iter().for_each(|(_, tx)| tx.send(Ok(json!({ "stopReason": "cancelled" }))).unwrap());
+                for (_, tx) in answers {
+                    tx.send(Ok(json!({ "stopReason": "cancelled" }))).unwrap();
+                }
             };
             let both = async { tokio::join!(turn.follow(&a, &mut ctx, asked, &mut updates), agent) };
             let (out, ()) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();

@@ -443,6 +443,10 @@ mod thread_tests {
     /// A thread from its first message to its end, from a window here and from a paired computer;
     /// what does not ask for threads (an older window, an older paired computer) goes on with main.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the same thread and its messages must survive the entire close and reopen sequence"
+    )]
     fn a_thread_is_begun_closed_and_opened_again() {
         crate::remote::host::tests::with_pair(async |pair| {
             for (app, root, paired) in [(&pair.guest, "", false), (&pair.host, "/r/1", true)] {

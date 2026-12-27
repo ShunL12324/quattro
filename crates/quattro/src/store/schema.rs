@@ -414,6 +414,7 @@ fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
 }
 
 /// Brings an older database up to the current schema.
+#[expect(clippy::too_many_lines, reason = "migration steps must remain in version order on the same connection")]
 pub(super) fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
@@ -723,7 +724,7 @@ mod tests {
     #[test]
     fn every_project_gets_threads_once() {
         let dir = tempfile::tempdir().unwrap();
-        let copies = |at: &Path| std::fs::read_dir(at.join("backups")).map_or(0, |d| d.count());
+        let copies = |at: &Path| std::fs::read_dir(at.join("backups")).map_or(0, Iterator::count);
         // 0.1.79 knows no threads; 0.1.81 had a switch
         for (n, switch) in [false, true].into_iter().enumerate() {
             let home = dir.path().join(n.to_string());
@@ -847,7 +848,7 @@ mod tests {
     fn every_project_gets_headquarters_and_keeps_what_it_has() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("quattro.db");
-        let copies = || std::fs::read_dir(home.path().join("backups")).map_or(0, |d| d.count());
+        let copies = || std::fs::read_dir(home.path().join("backups")).map_or(0, Iterator::count);
         let rows = |s: &Store| -> Vec<String> {
             let of = |table: &str, columns: &str| {
                 let sql = format!(

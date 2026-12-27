@@ -255,7 +255,7 @@ pub struct Waiting {
 
 impl Waiting {
     /// The same thing waited on (its `since` aside).
-    pub fn same(&self, o: &Waiting) -> bool {
+    pub fn same(&self, o: &Self) -> bool {
         (self.kind.as_str(), self.wakeup, self.card, self.pid) == (o.kind.as_str(), o.wakeup, o.card, o.pid)
     }
 }
@@ -279,7 +279,7 @@ impl Action {
     }
 
     /// The same step (its `since` aside).
-    pub fn same(&self, o: &Action) -> bool {
+    pub fn same(&self, o: &Self) -> bool {
         (&self.kind, &self.target) == (&o.kind, &o.target)
     }
 
@@ -515,7 +515,7 @@ impl Usage {
         self.input + self.cache_read + self.cache_write + self.output
     }
 
-    pub fn add(&mut self, o: &Usage) {
+    pub fn add(&mut self, o: &Self) {
         self.input += o.input;
         self.cache_read += o.cache_read;
         self.cache_write += o.cache_write;
@@ -523,8 +523,8 @@ impl Usage {
     }
 
     /// What `self` has beyond `before`, field by field (a total reported again, grown).
-    pub fn since(&self, before: &Usage) -> Usage {
-        Usage {
+    pub fn since(&self, before: &Self) -> Self {
+        Self {
             input: (self.input - before.input).max(0),
             cache_read: (self.cache_read - before.cache_read).max(0),
             cache_write: (self.cache_write - before.cache_write).max(0),
@@ -654,18 +654,18 @@ impl Event {
     /// The group (a project or a thread) it is about.
     pub fn group_id(&self) -> Option<i64> {
         match self {
-            Event::Group { group } => Some(group.id),
-            Event::GroupRemoved { group_id }
-            | Event::Work { group_id, .. }
-            | Event::Shares { group_id, .. }
-            | Event::Message { group_id, .. }
-            | Event::Aside { group_id, .. }
-            | Event::Member { group_id, .. }
-            | Event::MemberRemoved { group_id, .. }
-            | Event::Card { group_id, .. }
-            | Event::HandedBack { group_id, .. }
-            | Event::Run { group_id, .. }
-            | Event::Library { group_id } => Some(*group_id),
+            Self::Group { group } => Some(group.id),
+            Self::GroupRemoved { group_id }
+            | Self::Work { group_id, .. }
+            | Self::Shares { group_id, .. }
+            | Self::Message { group_id, .. }
+            | Self::Aside { group_id, .. }
+            | Self::Member { group_id, .. }
+            | Self::MemberRemoved { group_id, .. }
+            | Self::Card { group_id, .. }
+            | Self::HandedBack { group_id, .. }
+            | Self::Run { group_id, .. }
+            | Self::Library { group_id } => Some(*group_id),
             _ => None,
         }
     }

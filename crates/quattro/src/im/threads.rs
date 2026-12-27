@@ -51,24 +51,24 @@ impl Target {
     /// (paired computer or 0, project, chat)
     fn place(&self) -> (i64, i64, i64) {
         match self {
-            Target::Here(g) => (0, g.project_id.unwrap_or(g.id), g.id),
-            Target::There(f) => (f.host, f.project_id.unwrap_or(f.group), f.group),
+            Self::Here(g) => (0, g.project_id.unwrap_or(g.id), g.id),
+            Self::There(f) => (f.host, f.project_id.unwrap_or(f.group), f.group),
         }
     }
 
     /// A project that can have threads: not one on a paired computer with an older version.
     pub fn has_threads(&self) -> bool {
         match self {
-            Target::Here(g) => g.project_id.is_none(),
-            Target::There(f) => f.threads,
+            Self::Here(g) => g.project_id.is_none(),
+            Self::There(f) => f.threads,
         }
     }
 
     /// A project with threads beside its main chat.
     pub fn split(&self) -> bool {
         match self {
-            Target::Here(g) => g.split,
-            Target::There(f) => f.split,
+            Self::Here(g) => g.split,
+            Self::There(f) => f.split,
         }
     }
 
@@ -77,16 +77,16 @@ impl Target {
     pub fn tasks(&self) -> bool {
         match self {
             // (off only in the tests, which stand in for an older version that way)
-            Target::Here(g) => g.thread_tasks,
-            Target::There(f) => f.tasks,
+            Self::Here(g) => g.thread_tasks,
+            Self::There(f) => f.tasks,
         }
     }
 
     /// Project and thread, as the boss reads them.
     pub fn name(&self, w: Words) -> String {
         match self {
-            Target::Here(g) => name(g, w),
-            Target::There(f) => remote::name(f, w),
+            Self::Here(g) => name(g, w),
+            Self::There(f) => remote::name(f, w),
         }
     }
 }
@@ -275,6 +275,10 @@ pub async fn receive(
     }
 }
 
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "the order of reply, choice and routing checks determines which chat receives a message"
+)]
 async fn take(app: &Arc<App>, ch: &dyn Channel, project: Option<&Target>, m: &Inbound, w: Words) -> Result<bool> {
     let text = m.text.trim();
     let asked = app.db().im_asked(ch.id())?;
@@ -584,7 +588,10 @@ pub async fn went_on(app: &App, ch: &dyn Channel, at: &Target, new: bool) -> Res
 
 /// Sends them into a chat and says so in one line, unless that is plain (the one chat of the project
 /// last used, or its Headquarters); `about`: see [`deliver`]. Its project is the one last used from now on.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one routing decision carries the inbound batch, reply context and pending notices"
+)]
 async fn go(
     app: &Arc<App>,
     ch: &dyn Channel,
@@ -852,7 +859,7 @@ mod tests {
 
         /// A lead pushes; how it stands on the phone.
         async fn pushes(&self, g: i64, text: &str, options: &[&str]) -> String {
-            let options: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+            let options: Vec<String> = options.iter().map(ToString::to_string).collect();
             let extra = MessageExtra { im: true, ask: !options.is_empty(), options, ..Default::default() };
             let m = self.app.post(g, "lead", text, &extra).unwrap();
             push(&self.app, g, &m).await.unwrap();
@@ -1124,7 +1131,7 @@ mod tests {
         let open = || p.app.db().open_asks(footer).unwrap().len();
         let ask = |options: &[&str]| MessageExtra {
             ask: true,
-            options: options.iter().map(|o| o.to_string()).collect(),
+            options: options.iter().map(ToString::to_string).collect(),
             ..Default::default()
         };
 

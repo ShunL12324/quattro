@@ -318,7 +318,7 @@ pub fn woke_each_other(times: i64, pairs: &[(String, String, i64)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Card, CardOpen, Waiting};
+    use crate::model::{CardOpen, Waiting};
     use crate::store::MemberConfig;
 
     struct Board {

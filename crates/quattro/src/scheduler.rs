@@ -12,6 +12,7 @@ mod idle;
 use claim::set_up;
 pub(crate) use idle::Idle;
 use idle::{idle_from_start, park_idle};
+use std::sync::PoisonError;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -58,8 +59,8 @@ pub async fn run(app: Arc<App>) {
         // handing over: look again soon (an engine reports its handoff moments after it starts)
         let pause = if app.draining() { Duration::from_millis(300) } else { Duration::from_secs(5) };
         tokio::select! {
-            _ = app.wake.notified() => {}
-            _ = tokio::time::sleep(pause) => {}
+            () = app.wake.notified() => {}
+            () = tokio::time::sleep(pause) => {}
         }
     }
 }
@@ -114,7 +115,7 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
     park_idle(app);
     let mut candidates = app.db().members_to_wake()?;
     // one that was dismissed and came back while its turn still stops waits for the end of that
-    candidates.retain(|m| !app.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id));
+    candidates.retain(|m| !app.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id));
     places::give(app, candidates, begin)
 }
 
@@ -194,8 +195,8 @@ fn register(
         pausing: Arc::default(),
         dismissed: Arc::default(),
     };
-    let there = app.idle.lock().unwrap_or_else(|e| e.into_inner()).remove(&turn.member.id).is_some_and(|i| i.live);
-    app.running.lock().unwrap_or_else(|e| e.into_inner()).insert(
+    let there = app.idle.lock().unwrap_or_else(PoisonError::into_inner).remove(&turn.member.id).is_some_and(|i| i.live);
+    app.running.lock().unwrap_or_else(PoisonError::into_inner).insert(
         turn.member.id,
         RunHandle {
             stop: turn.stop.clone(),
@@ -239,6 +240,10 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
     }
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the order of starting, stopping and closing a turn determines when its member is free"
+)]
 async fn execute(app: Arc<App>, mut t: Turn) {
     let run_dir = app.runs_dir().join(t.run.id.to_string());
     let log_path = run_dir.join("output.log");
@@ -276,7 +281,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             }
             if a.action.is_step() {
                 let steps = {
-                    let mut r = recent.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut r = recent.lock().unwrap_or_else(PoisonError::into_inner);
                     r.push(a.action);
                     let over = r.len().saturating_sub(crate::model::RECENT_STEPS);
                     r.drain(..over);
@@ -305,7 +310,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
             t.pausing.safe_point(&t.stop);
             circles.changed(&files);
             let (steps, files) = {
-                let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
+                let mut s = stats.lock().unwrap_or_else(PoisonError::into_inner);
                 s.add(files, &cwd, &scratch);
                 (s.steps, s.files.clone())
             };
@@ -351,7 +356,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
                     eprintln!("quattro: keeping how to follow run {run_id} on: {e:#}");
                 }
             }
-            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(state);
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(state);
         };
         let taken = |mail: &engine::Mail| {
             // (dismissed: the turn ends without a word, and what it took goes back)
@@ -409,14 +414,14 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     // (looked up before another turn of the member can begin: that one's builds are its own)
     let builds = crate::heavy::builds_of(&app.cfg.home, &t.group.id.to_string(), &t.member.name);
     {
-        let mut running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let mut running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         if running.get(&t.member.id).is_some_and(|h| h.run_id == t.run.id) {
             running.remove(&t.member.id);
         }
     }
     let gone = app.db().active_member(t.member.id).is_err();
     let dismissed = gone || t.dismissed.load(std::sync::atomic::Ordering::SeqCst);
-    app.idle.lock().unwrap_or_else(|e| e.into_inner()).insert(t.member.id, Idle::now(&t.member.engine, true));
+    app.idle.lock().unwrap_or_else(PoisonError::into_inner).insert(t.member.id, Idle::now(&t.member.engine, true));
     // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
     if let Some((since, crate::pause::Cause::Update)) = &paused
@@ -1137,7 +1142,9 @@ mod tests {
             let db = app.db();
             let g = db.create_group(name, &home.path().to_string_lossy()).unwrap().id;
             db.create_member(g, "lead", true, &claude).unwrap();
-            members.iter().for_each(|m| drop(db.create_member(g, m, false, &claude).unwrap()));
+            for m in members {
+                db.create_member(g, m, false, &claude).unwrap();
+            }
             g
         };
         let (one, two) = (project("one", &["a", "b", "c", "d", "e", "f"]), project("two", &["a", "b"]));
@@ -1287,7 +1294,7 @@ mod tests {
         assert!(b.origin.as_ref().unwrap().whole && b.titled);
         let t = turn(b.id, "lead");
         let (from, without) = t.fork.as_ref().expect("a copy");
-        assert_eq!((from.session.as_str(), from.at.to_rfc3339()), ("a-lead", at.created_at.clone()));
+        assert_eq!((from.session.as_str(), from.at.to_rfc3339()), ("a-lead", at.created_at));
         assert!(t.prompt.contains("You are a copy") && !t.prompt.contains("LATER"));
         assert!(without.contains("You do not remember") && without.contains("LATER"));
         assert_eq!(app.member(a.id, "lead").unwrap().session_id.as_deref(), Some("a-lead"));

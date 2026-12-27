@@ -215,7 +215,7 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
         queue(home, |_| save(home, &ticket))
     })?;
     if let Some(check) = check {
-        let (member, what) = (member.into(), ticket.what.clone());
+        let (member, what) = (member.into(), ticket.what);
         let ran = Pass {
             member,
             what,
@@ -348,7 +348,7 @@ mod tests {
 
     fn sh(script: &str) -> Vec<String> {
         let shell = if cfg!(windows) { ["cmd", "/c"] } else { ["sh", "-c"] };
-        shell.iter().chain([&script]).map(|s| s.to_string()).collect()
+        shell.iter().chain([&script]).map(ToString::to_string).collect()
     }
 
     /// The exit code comes back, the ticket is gone after, and one whose process is gone blocks nobody.
@@ -370,7 +370,7 @@ mod tests {
     fn a_check_that_passed_is_not_run_again() {
         let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let git = |args: &[&str]| {
-            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success())
+            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success());
         };
         git(&["init", "-q"]);
         std::fs::create_dir(dir.path().join(".quattro")).unwrap();

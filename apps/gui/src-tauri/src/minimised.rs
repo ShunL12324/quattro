@@ -5,9 +5,6 @@
 //! Only that property is set. Tauri's own `Webview::hide` and `show` also hide and show the child
 //! window, which flickers when the window comes back (tauri#9465).
 
-// (WebView2 is COM; the calls are kept to this file)
-#![allow(unsafe_code)]
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Manager, Window, WindowEvent};
@@ -28,6 +25,7 @@ pub fn follow(window: &Window, event: &WindowEvent) {
     if let Some(webview) = window.get_webview_window(window.label()) {
         let _ = webview.with_webview(move |w| {
             // SAFETY: the controller is this window's own, used on the main thread, where this runs.
+            #[expect(unsafe_code, reason = "WebView2 only exposes visibility through its COM controller")]
             let _ = unsafe { w.controller().SetIsVisible(shown) };
         });
     }

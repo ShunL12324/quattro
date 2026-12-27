@@ -56,7 +56,7 @@ impl Code {
 
 impl std::fmt::Display for Code {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let v = (self.secret as u64) << BITS | self.check as u64;
+        let v = u64::from(self.secret) << BITS | u64::from(self.check);
         for i in 0..12 {
             if i > 0 && i % 4 == 0 {
                 f.write_str("-")?;

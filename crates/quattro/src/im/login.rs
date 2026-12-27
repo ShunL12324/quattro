@@ -129,7 +129,7 @@ pub fn begin_login(app: &Arc<App>, id: &str) -> Result<()> {
     tokio::spawn(async move {
         let result = tokio::select! {
             r = ch.login(steps_tx, code_rx) => Some(r),
-            _ = cancel.cancelled() => None,
+            () = cancel.cancelled() => None,
         };
         let Some(result) = result else { return };
         let error = match result {

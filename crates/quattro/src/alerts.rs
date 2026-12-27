@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::PoisonError;
 
 use crate::app::App;
 use crate::model::Member;
@@ -26,7 +27,7 @@ pub struct Told(Mutex<HashMap<String, String>>);
 impl Told {
     /// Whether `what` is new for `key` (and remembers it).
     fn first(&self, key: &str, what: &str) -> bool {
-        let mut told = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut told = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if told.get(key).is_some_and(|w| w == what) {
             return false;
         }
@@ -35,7 +36,7 @@ impl Told {
     }
 
     fn clear(&self, key: &str) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(key);
     }
 }
 

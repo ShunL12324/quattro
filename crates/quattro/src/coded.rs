@@ -561,7 +561,12 @@ impl Notice {
 
     /// A message somebody is at work on went to another thread.
     pub fn message_moved(members: &[&str], id: i64, title: &str) -> Self {
-        let to: String = members.iter().map(|m| format!("@{m} ")).collect();
+        let mut to = String::new();
+        for member in members {
+            to.push('@');
+            to.push_str(member);
+            to.push(' ');
+        }
         Self {
             code: "message_moved",
             params: json!({ "id": id, "title": title }),

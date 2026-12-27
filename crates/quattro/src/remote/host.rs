@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -91,11 +92,11 @@ pub struct Conn {
 
 impl Conn {
     fn known(&self) {
-        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.unauth.lock().unwrap_or_else(PoisonError::into_inner).take();
     }
 
     fn unknown(&self) -> bool {
-        self.unauth.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+        self.unauth.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 }
 
@@ -315,7 +316,7 @@ async fn serve(
     let per_ip: Arc<std::sync::Mutex<HashMap<IpAddr, usize>>> = Arc::default();
     loop {
         let (tcp, addr) = tokio::select! {
-            _ = cancel.cancelled() => return,
+            () = cancel.cancelled() => return,
             r = listener.accept() => match r {
                 Ok(v) => v,
                 Err(_) => {
@@ -342,8 +343,8 @@ async fn serve(
         let watch = conn.clone();
         tokio::spawn(async move {
             tokio::select! {
-                _ = watch.token.cancelled() => {}
-                _ = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
+                () = watch.token.cancelled() => {}
+                () = tokio::time::sleep(UNKNOWN_FOR) => if watch.unknown() {
                     watch.token.cancel();
                 },
             }
@@ -361,7 +362,7 @@ async fn serve(
                 .serve_connection(hyper_util::rt::TokioIo::new(tls), svc);
             tokio::select! {
                 _ = http => {}
-                _ = conn.token.cancelled() => {}
+                () = conn.token.cancelled() => {}
             }
             conn.token.cancel();
             conn.known(); // its place is free again
@@ -398,7 +399,7 @@ struct IpSlot(Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, IpAddr);
 
 impl IpSlot {
     fn take(map: &Arc<std::sync::Mutex<HashMap<IpAddr, usize>>>, ip: IpAddr, cap: usize) -> Option<Self> {
-        let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = map.lock().unwrap_or_else(PoisonError::into_inner);
         let n = m.entry(ip).or_default();
         if *n >= cap {
             return None;
@@ -410,7 +411,7 @@ impl IpSlot {
 
 impl Drop for IpSlot {
     fn drop(&mut self) {
-        let mut m = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut m = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(n) = m.get_mut(&self.1) {
             *n -= 1;
             if *n == 0 {
@@ -980,7 +981,7 @@ pub(crate) mod tests {
                     }
                 })
                 .await
-                .unwrap()
+                .unwrap();
             };
             wait_for(true).await;
             std::fs::rename(source, &missing).unwrap();
@@ -1040,6 +1041,7 @@ pub(crate) mod tests {
     /// The device router on a local port, with one paired device: what it may do, and that it is
     /// the boss whatever it claims.
     #[tokio::test]
+    #[expect(clippy::too_many_lines, reason = "compare permitted and denied requests under the same paired identity")]
     async fn a_device_is_the_boss_and_no_more() {
         use crate::app::Config;
         use crate::store::{MemberConfig, Store};
@@ -1067,7 +1069,7 @@ pub(crate) mod tests {
                     token_hash: super::super::hash("devtok"),
                     paired_at: now(),
                     last_seen: None,
-                })
+                });
             })
             .unwrap();
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -1258,7 +1260,7 @@ soft, flat"
                     token_hash: hashed.clone(),
                     paired_at: now(),
                     last_seen: None,
-                })
+                });
             })
             .unwrap();
 

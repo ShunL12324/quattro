@@ -4,5 +4,5 @@
 #![expect(unused_crate_dependencies, reason = "the library uses them; this file only starts it")]
 
 fn main() {
-    quattro_gui_lib::run()
+    quattro_gui_lib::run();
 }

@@ -16,7 +16,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -105,7 +105,7 @@ pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
 static RUNNING: Mutex<Option<HashSet<i64>>> = Mutex::new(None);
 
 fn running(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
-    let mut r = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
     f(r.get_or_insert_with(HashSet::new))
 }
 
@@ -114,7 +114,7 @@ static STOPPED: Mutex<Option<HashMap<i64, u32>>> = Mutex::new(None);
 
 /// Counts a stopped check (`true`) or clears the count (`false`); returns the checks stopped in a row.
 fn stopped_in_a_row(id: i64, stopped: bool) -> u32 {
-    let mut s = STOPPED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = STOPPED.lock().unwrap_or_else(PoisonError::into_inner);
     let s = s.get_or_insert_with(HashMap::new);
     if !stopped {
         s.remove(&id);
@@ -134,7 +134,7 @@ static FAILING: Mutex<Option<HashMap<i64, Failure>>> = Mutex::new(None);
 /// Counts a failed check that says why (or could not find its program); clears the count for any
 /// other outcome (`None`). Returns how many in a row failed the same way.
 fn failing_in_a_row(id: i64, failed: Option<(i32, &str)>) -> u32 {
-    let mut f = FAILING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut f = FAILING.lock().unwrap_or_else(PoisonError::into_inner);
     let f = f.get_or_insert_with(HashMap::new);
     let Some((code, out)) = failed.filter(|(code, out)| matches!(code, 126 | 127) || !out.is_empty()) else {
         f.remove(&id);
@@ -158,7 +158,7 @@ fn short_timer(set: DateTime<Local>, due: DateTime<Local>) -> bool {
 }
 
 fn hm(t: &str) -> String {
-    parse(t).map(|d| d.format("%H:%M").to_string()).unwrap_or_else(|| t.to_string())
+    parse(t).map_or_else(|| t.to_string(), |d| d.format("%H:%M").to_string())
 }
 
 // ---------------------------------------------------------------- the loop
@@ -333,7 +333,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
             if n == 0 {
                 break;
             }
-            let mut k = kept.lock().unwrap_or_else(|e| e.into_inner());
+            let mut k = kept.lock().unwrap_or_else(PoisonError::into_inner);
             k.extend_from_slice(&buf[..n]);
             if k.len() > TAIL_BYTES {
                 let cut = k.len() - TAIL_BYTES;
@@ -359,7 +359,7 @@ pub async fn check(cmd: &[String], cwd: &str, limit: Duration) -> Result<(Option
             abort.abort();
         }
     }
-    let bytes = kept.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let bytes = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let text = crate::console::text(&bytes);
     let lines: Vec<&str> = text.lines().collect();
     let mut tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");

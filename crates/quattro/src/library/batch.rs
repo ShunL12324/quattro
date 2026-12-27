@@ -84,7 +84,7 @@ fn revision(path: &Path, name: &str, expected: Option<&str>) -> Result<String> {
     })?;
     ensure!(meta.is_file(), coded("library_not_document", json!({ "name": name }), format!("not a document: {name}")));
     let stamp = |time: std::io::Result<std::time::SystemTime>| {
-        time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|t| t.as_nanos()).unwrap_or(0)
+        time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |t| t.as_nanos())
     };
     let key = format!("{}-{}-{}", meta.len(), stamp(meta.modified()), stamp(meta.created()));
     ensure!(
@@ -114,7 +114,7 @@ fn rename(from: &Path, to: &Path) -> Result<()> {
         let (from, to) = (wide(from)?, wide(to)?);
         // SAFETY: both buffers are NUL-terminated and live through the call. Zero flags
         // preserves file attributes and refuses to overwrite any existing destination.
-        #[allow(unsafe_code)]
+        #[expect(unsafe_code, reason = "MoveFileExW can preserve attributes without replacing the destination")]
         let moved = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
         if moved == 0 {
             return Err(std::io::Error::last_os_error().into());
@@ -146,6 +146,7 @@ fn history_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+#[expect(clippy::too_many_lines, reason = "review validation, changes and rollback together for a single batch")]
 pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     ensure!(!batch.ops.is_empty(), coded("library_selection_empty", json!({}), "no documents selected"));
     let mut renames = Vec::new();
@@ -233,7 +234,7 @@ pub fn apply(root: &Path, batch: Batch) -> Result<Batch> {
     }
     for (i, r) in renames.iter().enumerate() {
         let dest = r.to.parent().context("missing destination directory")?;
-        if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|_| rename(&r.from, &r.to)) {
+        if let Err(e) = fs::create_dir_all(dest).map_err(anyhow::Error::from).and_then(|()| rename(&r.from, &r.to)) {
             for prior in renames[..i].iter().rev() {
                 rename(&prior.to, &prior.from).map_err(|rollback| {
                     coded(

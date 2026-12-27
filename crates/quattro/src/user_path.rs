@@ -156,7 +156,7 @@ pub fn quote(word: &str) -> String {
 
 /// The shell's PATH, the daemon's own, then the install folders: also those that do not exist
 /// yet, as an installer may create them later.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg(any(not(windows), test))]
 fn unix_path(shell: Option<&OsStr>, current: Option<&OsStr>, home: Option<&Path>) -> OsString {
     merge(shell, current, &install_dirs(home))
 }
@@ -174,7 +174,7 @@ fn merge(shell: Option<&OsStr>, current: Option<&OsStr>, extra: &[PathBuf]) -> O
 }
 
 /// Where CLIs are commonly installed on macOS and Linux, for when the login shell does not tell.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg(any(not(windows), test))]
 fn install_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> =
         ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
@@ -238,7 +238,7 @@ fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
 /// terminal the daemon was started from (`pnpm tauri dev`, `quattro daemon`) and, killed, leaves
 /// it to a process that is gone.
 #[cfg(unix)]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "setsid must run in the child between fork and exec")]
 fn own_session(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: only setsid runs between fork and exec, and it is async-signal-safe.
@@ -291,7 +291,7 @@ mod registry {
     }
 
     /// `Path` under `key\sub`, its %VARIABLES% expanded.
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "the Windows registry API fills caller-provided buffers")]
     fn value(key: HKEY, sub: &str) -> Option<OsString> {
         let wide = |s: &str| OsStr::new(s).encode_wide().chain([0]).collect::<Vec<u16>>();
         let (sub, name) = (wide(sub), wide("Path"));

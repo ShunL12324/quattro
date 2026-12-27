@@ -170,9 +170,8 @@ pub(super) async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
 
 #[cfg(test)]
 mod tests {
-    use super::command::launch;
-    use super::jobs::{wake, wake_within};
-    use super::monitor::{POLL, follow};
+    use super::jobs::wake_within;
+    use super::monitor::POLL;
     use super::*;
 
     /// A session is the member's once it has the message, whether new or a copy woken with it.

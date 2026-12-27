@@ -3,8 +3,6 @@
 //! files, it writes their paths instead of uploading copies. An image without a file behind it (a
 //! screenshot, an image copied from a page) has none, and is uploaded as before.
 
-#![allow(unsafe_code)]
-
 /// The absolute paths of the files and folders on the clipboard (empty when it holds none).
 #[tauri::command]
 pub fn clipboard_files() -> Vec<String> {
@@ -12,6 +10,7 @@ pub fn clipboard_files() -> Vec<String> {
 }
 
 #[cfg(windows)]
+#[expect(unsafe_code, reason = "the Windows clipboard exposes a borrowed file drop handle")]
 fn files() -> Vec<String> {
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
@@ -55,6 +54,7 @@ fn files() -> Vec<String> {
 }
 
 #[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "AppKit requires a class filter and pasteboard reading options")]
 fn files() -> Vec<String> {
     use objc2::ClassType;
     use objc2::runtime::AnyObject;

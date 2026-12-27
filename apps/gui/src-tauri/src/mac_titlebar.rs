@@ -7,8 +7,6 @@
 //! notifications). Where the last button really ends is sent to the web UI, which starts the header
 //! content after it.
 
-#![allow(unsafe_code)]
-
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -47,6 +45,7 @@ pub fn titlebar_inset() -> f64 {
 }
 
 /// The NSWindow behind Tauri's raw handle.
+#[expect(unsafe_code, reason = "Tauri supplies an unretained native window pointer")]
 fn ns_window(handle: tauri::Result<*mut c_void>) -> Option<Retained<NSWindow>> {
     let ptr = handle.ok()?.cast::<NSWindow>();
     // SAFETY: Tauri hands out the window's live NSWindow; retaining it keeps it valid here.
@@ -54,6 +53,7 @@ fn ns_window(handle: tauri::Result<*mut c_void>) -> Option<Retained<NSWindow>> {
 }
 
 /// Places the buttons (only where they are not already) and returns where the last one ends.
+#[expect(unsafe_code, reason = "positioning the window buttons requires traversing AppKit superviews")]
 fn place(window: &NSWindow) -> f64 {
     let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton]
         .map(|b| window.standardWindowButton(b));
@@ -117,6 +117,7 @@ fn apply<R: Runtime>(app: &AppHandle<R>, window: &NSWindow) {
 }
 
 /// Puts the traffic lights in the header and keeps them there. Call once, on the main thread.
+#[expect(unsafe_code, reason = "observe title bar layout changes through the native view hierarchy")]
 pub fn install<R: Runtime>(window: &WebviewWindow<R>) {
     let Some(ns) = ns_window(window.ns_window()) else { return };
     apply(window.app_handle(), &ns);

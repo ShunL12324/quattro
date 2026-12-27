@@ -7,6 +7,7 @@ use crate::model::{ContextUse, TokenReport, Usage};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
@@ -34,7 +35,7 @@ async fn start_turn(srv: &Server, ctx: &TurnCtx<'_>, thread: &str, text: &str) -
     let turn = str_at(&r, "/turn/id").context("turn/start returned no turn id")?.to_string();
     // A loaded thread may change models on an accepted turn/start without another resume.
     if let Some(m) = str_at(&r, "/turn/model").or(ctx.member.model.as_deref()) {
-        srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string(), Some(m.to_string()));
+        srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).insert(thread.to_string(), Some(m.to_string()));
     }
     leave(ctx, thread, &turn, &[]);
     Ok(turn)
@@ -62,9 +63,9 @@ async fn turn(srv: &Server, ctx: &mut TurnCtx<'_>) -> Result<Outcome> {
     let thread = thread(srv, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let (tx, mut events) = mpsc::unbounded_channel();
-    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
+    srv.threads.lock().unwrap_or_else(PoisonError::into_inner).insert(thread.clone(), tx);
     let out = follow(srv, ctx, &thread, &mut events, None, vec![]).await;
-    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
+    srv.threads.lock().unwrap_or_else(PoisonError::into_inner).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
     Ok(out)
@@ -77,9 +78,9 @@ async fn adopted(srv: &Server, ctx: &mut TurnCtx<'_>, left: &Value) -> Result<Ou
     log(ctx.log, "--- followed on by a new daemon ---");
     // listening before rejoining: nothing the turn does from then on is missed
     let (tx, mut events) = mpsc::unbounded_channel();
-    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.clone(), tx);
+    srv.threads.lock().unwrap_or_else(PoisonError::into_inner).insert(thread.clone(), tx);
     let out = rejoin(srv, ctx, &thread, &mut events, crate::engine::mail_in(left, "on_the_way")).await;
-    srv.threads.lock().unwrap_or_else(|e| e.into_inner()).remove(&thread);
+    srv.threads.lock().unwrap_or_else(PoisonError::into_inner).remove(&thread);
     let mut out = out?;
     out.session = Some(thread);
     Ok(out)
@@ -150,6 +151,11 @@ fn failed_post(item: &Value) -> bool {
 
 /// Follows a turn on the thread to its end: `turn` when it runs already, else one started with
 /// the prompt.
+#[expect(
+    clippy::cognitive_complexity,
+    clippy::too_many_lines,
+    reason = "all server events for one turn share the same completion and cancellation state"
+)]
 async fn follow(
     srv: &Server,
     ctx: &mut TurnCtx<'_>,
@@ -186,7 +192,7 @@ async fn follow(
             }
         };
         tokio::select! {
-            _ = ctx.stop.notified(), if !stopping => {
+            () = ctx.stop.notified(), if !stopping => {
                 stopping = true;
                 if srv.call("turn/interrupt", json!({ "threadId": thread, "turnId": turn })).await.is_err() {
                     out.stopped = true;
@@ -269,7 +275,7 @@ async fn follow(
                         && str_at(p, "/turnId").is_none_or(|t| t == turn) => {
                         if let Some((total, last, context)) = token_usage(&p["tokenUsage"]) {
                             let model = rerouted.as_ref().filter(|(id, _)| *id == turn).map(|(_, m)| m.clone())
-                                .or_else(|| srv.loaded.lock().unwrap_or_else(|e| e.into_inner()).get(thread).cloned().flatten());
+                                .or_else(|| srv.loaded.lock().unwrap_or_else(PoisonError::into_inner).get(thread).cloned().flatten());
                             let report = TokenReport { counter: thread, total, first: last, model: model.as_deref() };
                             (ctx.usage)(Some(report), context);
                         }
@@ -318,7 +324,7 @@ async fn follow(
                     _ => {}
                 }
             }
-            _ = tokio::time::sleep_until(progress.deadline()) => {
+            () = tokio::time::sleep_until(progress.deadline()) => {
                 // quiet, but a step still runs a command of the member: it goes on
                 if (unseen_step || !open_steps.is_empty()) && command_running(ctx.home, ctx.member, None).await {
                     progress.saw();

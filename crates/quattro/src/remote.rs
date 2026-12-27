@@ -26,7 +26,7 @@ mod windns;
 use std::net::IpAddr;
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -140,7 +140,7 @@ impl Remote {
     }
 
     fn saved(&self) -> MutexGuard<'_, State> {
-        self.saved.lock().unwrap_or_else(|e| e.into_inner())
+        self.saved.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Retries loading `state.json` if an earlier load failed. Returns `Ok(true)` when a failed
@@ -168,11 +168,11 @@ impl Remote {
     }
 
     fn host_rt(&self) -> MutexGuard<'_, host::Runtime> {
-        self.host.lock().unwrap_or_else(|e| e.into_inner())
+        self.host.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn guest_rt(&self) -> MutexGuard<'_, guest::Runtime> {
-        self.guest.lock().unwrap_or_else(|e| e.into_inner())
+        self.guest.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Changes what is kept and writes it.

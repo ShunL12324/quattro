@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use serde_json::json;
+use std::sync::PoisonError;
 
 use super::{App, forget_session};
 use crate::coded::coded;
@@ -92,7 +93,7 @@ impl App {
         }
         let _ = std::fs::remove_dir_all(crate::leftovers::temp_dir(&self.cfg.home, m.id));
         // a turn it is on ends without a word: not a failure, not its state (it may come back)
-        if let Some(h) = self.running.lock().unwrap_or_else(|e| e.into_inner()).get(&m.id) {
+        if let Some(h) = self.running.lock().unwrap_or_else(PoisonError::into_inner).get(&m.id) {
             h.dismissed.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         self.stop(m.id);
@@ -260,7 +261,7 @@ impl App {
         let own = name.is_none();
         self.db().request_reload(m.id, own)?;
         // asked outside a turn of its own: woken now
-        let running = self.running.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&m.id);
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id);
         if own && !running && self.db().take_reload_wake(m.id)? {
             self.notify(group_id, crate::coded::Notice::reloaded(&m.name), &[&m.name]);
         }
@@ -269,7 +270,7 @@ impl App {
 
     /// Asks a running turn to stop; no-op when the member is not running.
     pub fn stop(&self, member_id: i64) -> bool {
-        let running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         match running.get(&member_id) {
             Some(h) => {
                 h.stop.notify_one();

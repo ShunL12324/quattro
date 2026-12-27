@@ -217,6 +217,10 @@ pub fn read(path: &Path, range: Range) -> Result<Statistics> {
     summarize(&tx, range, Local::now())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "time buckets, totals and breakdowns must use one snapshot and the same range"
+)]
 fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<Statistics> {
     let earliest = |sql| -> Result<Option<DateTime<Local>>> {
         let t: Option<i64> = conn.query_row(sql, [], |r| r.get(0))?;

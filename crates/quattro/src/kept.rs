@@ -71,7 +71,9 @@ fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
             continue;
         }
         s.push_str(&format!("#card-{} {}\n", c.id, c.title));
-        crate::tasks::checkpoints::numbered(&c.checkpoints).iter().for_each(|p| s.push_str(&format!("  {p}\n")));
+        for p in crate::tasks::checkpoints::numbered(&c.checkpoints) {
+            s.push_str(&format!("  {p}\n"));
+        }
         s.push_str(&format!("{}\n{}\n\n", head(&k), k.text));
     }
     Ok((!s.is_empty()).then_some(s))

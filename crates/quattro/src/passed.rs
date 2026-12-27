@@ -60,7 +60,7 @@ impl Check {
             h.update(part.as_bytes());
             h.update([0]);
         }
-        let key: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let key: String = crate::text::hex(&h.finalize());
         let branch = git(dir, &[], &["symbolic-ref", "--short", "-q", "HEAD"]).unwrap_or_default();
         Some(Self { file: runs(home).join(key), tree, branch })
     }
@@ -182,7 +182,7 @@ fn is_check(cmd: &[String]) -> bool {
     if !stays_inside(&args) {
         return false;
     }
-    let rest = |from: usize| -> Vec<String> { args[from..].iter().map(|a| a.to_string()).collect() };
+    let rest = |from: usize| -> Vec<String> { args[from..].iter().map(ToString::to_string).collect() };
     let first = args.iter().position(|a| !a.starts_with(['-', '+']));
     let word = first.map_or("", |i| args[i]);
     match program.as_str() {

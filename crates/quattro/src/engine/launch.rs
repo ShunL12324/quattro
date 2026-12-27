@@ -19,7 +19,7 @@ use super::Engine;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -146,12 +146,12 @@ pub fn load(home: &Path) {
         .ok()
         .and_then(|t| serde_json::from_str::<BTreeMap<String, Launch>>(&t).ok())
         .unwrap_or_default();
-    *store().write().unwrap_or_else(|e| e.into_inner()) = Settings { home: Some(home.to_path_buf()), all };
+    *store().write().unwrap_or_else(PoisonError::into_inner) = Settings { home: Some(home.to_path_buf()), all };
 }
 
 /// The engine's setting (the default when none is saved).
 pub fn get(engine: &str) -> Launch {
-    store().read().unwrap_or_else(|e| e.into_inner()).all.get(engine).cloned().unwrap_or_default()
+    store().read().unwrap_or_else(PoisonError::into_inner).all.get(engine).cloned().unwrap_or_default()
 }
 
 impl Settings {
@@ -310,7 +310,7 @@ pub enum Args {
 
 impl Default for Args {
     fn default() -> Self {
-        Args::List(vec![])
+        Self::List(vec![])
     }
 }
 
@@ -471,7 +471,7 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
 pub async fn change(app: &crate::app::App, engine: Engine, change: Change) -> Result<serde_json::Value> {
     let launch = validate(engine, change)?;
     let version = check(engine.name(), &launch).await?;
-    store().write().unwrap_or_else(|e| e.into_inner()).save(engine.name(), launch)?;
+    store().write().unwrap_or_else(PoisonError::into_inner).save(engine.name(), launch)?;
     let probe = crate::engine::catalog::reprobe(engine).await;
     let mut v = show(app, engine).await;
     v["version"] = version.into();
@@ -550,8 +550,8 @@ pub struct Note {
 }
 
 impl Note {
-    pub fn new(code: &'static str, text: &'static str) -> Note {
-        Note { code, params: BTreeMap::new(), text }
+    pub fn new(code: &'static str, text: &'static str) -> Self {
+        Self { code, params: BTreeMap::new(), text }
     }
 }
 
@@ -619,7 +619,7 @@ fn mark(engine: Engine, parts: &Parts, user: &Launch) -> Vec<Arg> {
         }
     };
     let users = |argv: &mut Vec<Arg>| {
-        argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }))
+        argv.extend(user.args.iter().map(|a| Arg { value: a.clone(), from: "user", required: false }));
     };
     let mut argv = Vec::new();
     if let Some((program, rest)) = parts.before.split_first() {
@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn the_preview_marks_each_argument() {
-        let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let list = |l: &[&str]| l.iter().map(ToString::to_string).collect::<Vec<_>>();
         let parts = Parts {
             before: list(&[
                 "claude",

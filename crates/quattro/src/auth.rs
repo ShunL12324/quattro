@@ -37,7 +37,7 @@ pub fn load_or_create(home: &Path) -> Result<String> {
     }
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the API token: {e}"))?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let token: String = crate::text::hex(&bytes);
     write_private(&token_file(home), token.as_bytes()).context("writing the API token")?;
     Ok(token)
 }

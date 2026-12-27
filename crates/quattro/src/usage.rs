@@ -12,7 +12,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
@@ -87,11 +87,11 @@ impl Store {
     }
 
     fn read(&self) -> std::sync::MutexGuard<'_, Read> {
-        self.read.lock().unwrap_or_else(|e| e.into_inner())
+        self.read.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn turn(&self, engine: &str) -> Arc<tokio::sync::Mutex<()>> {
-        self.turns.lock().unwrap_or_else(|e| e.into_inner()).entry(engine.to_string()).or_default().clone()
+        self.turns.lock().unwrap_or_else(PoisonError::into_inner).entry(engine.to_string()).or_default().clone()
     }
 }
 
@@ -572,6 +572,7 @@ mod tests {
     use super::*;
     use crate::app::Config;
     use crate::store::MemberConfig;
+    use std::fmt::Write as _;
 
     fn read_of(limits: Value) -> Result<Quota> {
         parse("claude", &[], json!({ "version": 1, "limits": limits }).to_string().as_bytes())
@@ -675,7 +676,7 @@ mod tests {
             ..Default::default()
         };
         let (a, b) = (Some("a".to_string()), Some("b".to_string()));
-        let both = [a.clone(), b.clone()];
+        let both = [a.clone(), b];
         // the whole engine, whatever the models have left
         assert_eq!(used_up(&[w(None, 100, 5), w(None, 100, 9), w(Some("a"), 0, 1)], &both), (true, at(9)));
         assert_eq!(used_up(&[w(None, 99, 5)], &both), (false, None));
@@ -713,7 +714,10 @@ mod tests {
 
     #[test]
     fn a_long_error_output_keeps_both_ends() {
-        let long: String = (0..40).map(|i| format!("line {i}\n\n")).collect();
+        let mut long = String::new();
+        for i in 0..40 {
+            writeln!(long, "line {i}\n").unwrap();
+        }
         let s = said(&long);
         assert!(s.starts_with("line 0\nline 1\n") && s.ends_with("…\nline 38\nline 39"), "{s}");
         assert_eq!(said("one\n\ntwo\n"), "one\ntwo");
@@ -772,7 +776,7 @@ mod tests {
             std::fs::write(dir.path().join(f), "").unwrap();
         }
         let of = |words: &[&str]| {
-            let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+            let words: Vec<String> = words.iter().map(ToString::to_string).collect();
             invocation(&words, dir.path(), bin.as_os_str())
         };
         let file = |f: &str| dir.path().join(f).to_string_lossy().into_owned();

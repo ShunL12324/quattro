@@ -39,6 +39,7 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     Ok(())
 }
 
+#[expect(clippy::too_many_lines, reason = "one exhaustive match maps each card subcommand to its request and output")]
 pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
     let c = &ctx.client;
     let patch = |id: i64, mut body: Value| -> Result<Card> {
@@ -71,7 +72,9 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             list("subtask of", &card.parent.into_iter().collect::<Vec<_>>());
             list("subtasks", &card.children);
             list("waits on", &card.after);
-            not_finished(card, &cards).iter().for_each(|l| println!("{l}"));
+            for l in not_finished(card, &cards) {
+                println!("{l}");
+            }
             list("waited on by", &card.unblocks);
             if !card.checkpoints.is_empty() {
                 println!("checkpoints:\n  {}", crate::tasks::checkpoints::numbered(&card.checkpoints).join("\n  "));
@@ -104,7 +107,9 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
                 println!("{} gave you this card and is not told that it is closed", card.created_by);
             }
             if card.status == CardStatus::Doing {
-                not_finished(&card, &all()?).iter().for_each(|l| println!("{l}"));
+                for l in not_finished(&card, &all()?) {
+                    println!("{l}");
+                }
             }
             card
         }

@@ -8,7 +8,7 @@
 //! `quattro heavy` asks no daemon, so what is paused is also in a file it reads ([`paused_in`]).
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -69,7 +69,7 @@ struct Asked {
 
 impl Pausing {
     fn lock(&self) -> std::sync::MutexGuard<'_, Asked> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `false`: it was asked before. (What the boss says counts more than an update.)
@@ -118,7 +118,7 @@ pub fn state(app: &App) -> Result<Paused> {
 
 /// Pauses a project (`None`: everything on this computer).
 pub fn pause(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
-    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(PoisonError::into_inner);
     {
         let db = app.db();
         if let Some(id) = project_id
@@ -131,7 +131,7 @@ pub fn pause(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
     }
     changed(app)?;
     let running: Vec<(i64, i64)> = {
-        let r = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let r = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         r.iter().map(|(id, h)| (*id, h.group)).collect()
     };
     for (member, group) in &running {
@@ -160,7 +160,7 @@ pub fn ask(app: &Arc<App>, member: i64, group: i64) {
     if matches!(app.db().paused_since(group), Ok(None)) {
         return;
     }
-    let _guard = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    let _guard = app.pause_sweeps.lock().unwrap_or_else(PoisonError::into_inner);
     ask_locked(app, member, group);
 }
 
@@ -178,7 +178,7 @@ pub fn stop_soon(app: &Arc<App>, member: i64, since: String, cause: Cause) {
     // between two steps now (thinking, writing): at once
     let between = app.db().member(member).is_ok_and(|m| m.action.is_some_and(|a| !a.is_step()));
     let Some((pausing, stop)) = ({
-        let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         running.get(&member).map(|h| (h.pausing.clone(), h.stop.clone()))
     }) else {
         return;
@@ -197,7 +197,7 @@ pub fn stop_soon(app: &Arc<App>, member: i64, since: String, cause: Cause) {
 
 /// Ends a pause (`None`: that of everything; a project paused on its own stays so).
 pub fn go_on(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
-    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(PoisonError::into_inner);
     sweep(app, &mut pending);
     let project_id = project_id.unwrap_or(0);
     let before = app.db().paused_groups()?;
@@ -206,7 +206,7 @@ pub fn go_on(app: &Arc<App>, project_id: Option<i64>) -> Result<()> {
     let free: Vec<i64> = before.into_iter().filter(|g| !still.contains(g)).collect();
     crate::wakeups::after_pause(app, &free)?;
     {
-        let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+        let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         for h in running.values().filter(|h| free.contains(&h.group)) {
             h.pausing.take_back();
         }
@@ -251,7 +251,7 @@ pub fn settled(app: &Arc<App>, m: &Member, interrupted: Option<&str>) {
     if interrupted.is_none() && matches!(app.db().paused_since(m.group_id), Ok(None)) {
         return;
     }
-    let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pending = app.pause_sweeps.lock().unwrap_or_else(PoisonError::into_inner);
     if interrupted.is_some() {
         cut(app, m, interrupted, &[]);
     }
@@ -264,7 +264,7 @@ pub fn settled(app: &Arc<App>, m: &Member, interrupted: Option<&str>) {
 fn schedule_sweep(app: &Arc<App>) {
     let app = app.clone();
     tokio::task::spawn_blocking(move || {
-        let mut pending = app.pause_sweeps.lock().unwrap_or_else(|e| e.into_inner());
+        let mut pending = app.pause_sweeps.lock().unwrap_or_else(PoisonError::into_inner);
         sweep(&app, &mut pending);
     });
 }
@@ -655,7 +655,7 @@ mod tests {
         }
         let live = [theirs, unknown].map(|pid| a.app.processes().iter().any(|p| p.pid == pid));
 
-        let shells: Vec<u32> = others.iter().chain(&own).map(|c| c.id()).collect();
+        let shells: Vec<u32> = others.iter().chain(&own).map(std::process::Child::id).collect();
         end_shells(a.home.path(), &shells);
         for c in others.iter_mut().chain(&mut own) {
             let _ = c.wait();

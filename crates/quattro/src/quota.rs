@@ -16,6 +16,7 @@
 use crate::engine::Engine;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -91,8 +92,8 @@ impl Quota {
     }
 
     /// The same apart from when it was observed.
-    fn same(&self, other: &Quota) -> bool {
-        Quota { observed_at: other.observed_at, ..self.clone() } == *other
+    fn same(&self, other: &Self) -> bool {
+        Self { observed_at: other.observed_at, ..self.clone() } == *other
     }
 }
 
@@ -110,7 +111,7 @@ pub struct Store {
 
 impl Store {
     pub fn list(&self) -> Vec<Quota> {
-        self.quotas.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+        self.quotas.lock().unwrap_or_else(PoisonError::into_inner).values().cloned().collect()
     }
 
     /// Takes a report; the app hears of it when more than its time changed. `partial`: the report
@@ -139,20 +140,20 @@ impl Store {
 
     /// The engine's snapshot.
     pub fn of(&self, engine: &str) -> Option<Quota> {
-        self.quotas.lock().unwrap_or_else(|e| e.into_inner()).get(engine).cloned()
+        self.quotas.lock().unwrap_or_else(PoisonError::into_inner).get(engine).cloned()
     }
 
     /// Nothing is known of the engine any more (its script came or went).
     pub fn forget(&self, app: &App, engine: &str) {
         if self.of(engine).is_some() {
             self.take(app, Quota::new(engine, vec![]), false);
-            self.quotas.lock().unwrap_or_else(|e| e.into_inner()).remove(engine);
+            self.quotas.lock().unwrap_or_else(PoisonError::into_inner).remove(engine);
         }
     }
 
     fn take(&self, app: &App, mut q: Quota, partial: bool) {
         let changed = {
-            let mut quotas = self.quotas.lock().unwrap_or_else(|e| e.into_inner());
+            let mut quotas = self.quotas.lock().unwrap_or_else(PoisonError::into_inner);
             if partial && let Some(old) = quotas.get(&q.engine) {
                 let mut windows: Vec<Window> =
                     old.windows.iter().filter(|w| !q.windows.iter().any(|n| n.group == w.group)).cloned().collect();
@@ -183,22 +184,20 @@ impl Store {
         if running {
             self.agy_running.fetch_add(1, Ordering::SeqCst);
         } else {
-            // newer Rust calls this `try_update`, which 1.93 does not have yet
-            #[allow(deprecated)]
             let _ = self.agy_running.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
         }
-        *self.agy_seen.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        *self.agy_seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     }
 
     /// Whether Antigravity members worked within the last tick.
     fn agy_active(&self) -> bool {
         self.agy_running.load(Ordering::SeqCst) > 0
-            || self.agy_seen.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < TICK)
+            || self.agy_seen.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|t| t.elapsed() < TICK)
     }
 
     /// Whether Antigravity was asked less than `every` ago; else notes that it is asked now.
     fn agy_asked_within(&self, every: Duration) -> bool {
-        let mut asked = self.agy_asked.lock().unwrap_or_else(|e| e.into_inner());
+        let mut asked = self.agy_asked.lock().unwrap_or_else(PoisonError::into_inner);
         if asked.is_some_and(|t| t.elapsed() < every) {
             return true;
         }
@@ -249,7 +248,7 @@ fn codex_windows(s: &Value) -> Vec<Window> {
             let w = s.get(*k).filter(|w| w.is_object())?;
             Some(Window {
                 group: group.clone(),
-                window: w["windowDurationMins"].as_i64().map(window_name).unwrap_or_else(|| (*k).to_string()),
+                window: w["windowDurationMins"].as_i64().map_or_else(|| (*k).to_string(), window_name),
                 used_pct: Some(w["usedPercent"].as_i64()?.clamp(0, 100)),
                 resets_at: w["resetsAt"].as_i64().and_then(at),
                 ..Default::default()
@@ -348,10 +347,10 @@ async fn ask_once(app: &App, engine: &str, query: impl Future<Output = Result<Qu
     struct Asking<'a>(&'a Store, &'a str);
     impl Drop for Asking<'_> {
         fn drop(&mut self) {
-            self.0.asking.lock().unwrap_or_else(|e| e.into_inner()).remove(self.1);
+            self.0.asking.lock().unwrap_or_else(PoisonError::into_inner).remove(self.1);
         }
     }
-    if !app.quota.asking.lock().unwrap_or_else(|e| e.into_inner()).insert(engine.to_string()) {
+    if !app.quota.asking.lock().unwrap_or_else(PoisonError::into_inner).insert(engine.to_string()) {
         return;
     }
     let _asking = Asking(&app.quota, engine);

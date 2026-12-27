@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::PoisonError;
 use std::time::Instant;
 
 use crate::app::App;
@@ -31,8 +32,8 @@ pub(super) fn idle_from_start(app: &Arc<App>) {
         let groups = db.groups().unwrap_or_default();
         groups.iter().flat_map(|g| db.members(g.id).unwrap_or_default()).collect()
     };
-    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
-    let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+    let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
     for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
         idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, false));
     }
@@ -73,8 +74,8 @@ pub(super) fn park_idle(app: &Arc<App>) {
     let short = places::short(app);
     let paused = app.db().paused_members().unwrap_or_default();
     let due: Vec<i64> = {
-        let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
-        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+        let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
         let due = due_to_park(&idle, |id| running.contains_key(&id), |id| paused.contains(&id), Instant::now(), short);
         for id in &due {
             idle.remove(id);
@@ -97,9 +98,9 @@ pub(super) fn park_idle(app: &Arc<App>) {
 /// An idle member's engine could not be put away yet: it is looked at again after a while, unless a
 /// turn has begun meanwhile (its end counts then).
 pub(super) fn still_there(app: &App, m: &Member) {
-    let running = app.running.lock().unwrap_or_else(|e| e.into_inner());
+    let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
     if !running.contains_key(&m.id) {
-        let mut idle = app.idle.lock().unwrap_or_else(|e| e.into_inner());
+        let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
         idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, true));
     }
 }

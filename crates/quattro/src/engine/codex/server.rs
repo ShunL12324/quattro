@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
@@ -89,7 +89,7 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no randomness for the codex token: {e}"))?;
-    let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let token: String = crate::text::hex(&bytes);
     crate::auth::write_private(&token_file(home), token.as_bytes())?;
     let log = std::fs::File::create(home.join("codex-server.log"))?;
     let launch = crate::engine::launch::get("codex");
@@ -199,8 +199,8 @@ async fn connect(home: &Path, process: ServerProcess, port: u16, token: &str) ->
         }
         // the connection is gone: everyone waiting learns it
         reader.alive.store(false, Ordering::SeqCst);
-        reader.answers.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        reader.threads.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        reader.answers.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        reader.threads.lock().unwrap_or_else(PoisonError::into_inner).clear();
     });
     srv.call(
         "initialize",
@@ -263,7 +263,7 @@ impl Server {
         match (id, v.get("method").and_then(Value::as_str)) {
             // an answer to one of our requests
             (Some(id), None) => {
-                if let Some(tx) = self.answers.lock().unwrap_or_else(|e| e.into_inner()).remove(&id) {
+                if let Some(tx) = self.answers.lock().unwrap_or_else(PoisonError::into_inner).remove(&id) {
                     let r = match v.get("error") {
                         Some(e) => Err(str_at(e, "/message").unwrap_or("error").to_string()),
                         None => Ok(v.get("result").cloned().unwrap_or(Value::Null)),
@@ -280,7 +280,7 @@ impl Server {
             // the account's usage allowance (pushed after each model response, with no thread):
             // to every turn followed, which reports it (crate::quota)
             (None, Some("account/rateLimits/updated")) => {
-                for tx in self.threads.lock().unwrap_or_else(|e| e.into_inner()).values() {
+                for tx in self.threads.lock().unwrap_or_else(PoisonError::into_inner).values() {
                     let _ = tx.send(v.clone());
                 }
             }
@@ -288,7 +288,7 @@ impl Server {
             (None, Some(_)) => {
                 let thread = v.pointer("/params/threadId").and_then(Value::as_str).map(String::from);
                 if let Some(t) = thread
-                    && let Some(tx) = self.threads.lock().unwrap_or_else(|e| e.into_inner()).get(&t)
+                    && let Some(tx) = self.threads.lock().unwrap_or_else(PoisonError::into_inner).get(&t)
                 {
                     let _ = tx.send(v);
                 }
@@ -300,7 +300,7 @@ impl Server {
     pub(super) async fn call(&self, method: &str, params: Value) -> Result<Value> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
-        self.answers.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
+        self.answers.lock().unwrap_or_else(PoisonError::into_inner).insert(id, tx);
         self.out
             .send(json!({ "id": id, "method": method, "params": params }).to_string())
             .map_err(|_| anyhow!("codex app-server is not running"))?;
@@ -309,7 +309,7 @@ impl Server {
             Ok(Ok(Err(e))) => Err(anyhow!("codex {method}: {e}")),
             Ok(Err(_)) => Err(anyhow!("codex app-server stopped while answering {method}")),
             Err(_) => {
-                self.answers.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                self.answers.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
                 Err(anyhow!("codex app-server did not answer {method}"))
             }
         }
@@ -317,7 +317,7 @@ impl Server {
 
     pub(super) fn loaded_thread(&self, thread: &str, response: &Value) {
         let model = str_at(response, "/model").map(String::from);
-        self.loaded.lock().unwrap_or_else(|e| e.into_inner()).insert(thread.to_string(), model);
+        self.loaded.lock().unwrap_or_else(PoisonError::into_inner).insert(thread.to_string(), model);
     }
 
     pub(super) fn notify(&self, method: &str, params: Value) {
@@ -361,12 +361,6 @@ async fn put_away(s: &Server) {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use crate::engine::parse_json;
-    use serde_json::Value;
-    use std::path::{Path, PathBuf};
-    use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize};
-    use tokio::sync::mpsc;
 
     #[test]
     fn a_pid_alone_cannot_identify_a_server_after_timeout_or_disconnect() {

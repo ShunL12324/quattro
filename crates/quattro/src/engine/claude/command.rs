@@ -3,9 +3,10 @@
 #[cfg(test)]
 use super::PRINTS;
 use super::monitor::COME_UP;
-use super::settings::{config_dir, hex, provider_env, save_state, setup_of, write_settings};
+use super::settings::{config_dir, provider_env, save_state, setup_of, write_settings};
 use super::trust::trust_files;
 use crate::engine::{TurnCtx, log, parse_json, str_at};
+use crate::text::hex;
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};

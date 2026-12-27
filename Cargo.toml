@@ -18,8 +18,6 @@ strip = true
 #   hits. A rule that mostly finds correct code stays out.
 # - An exception stands at its line: `#[expect(clippy::NAME, reason = "…")]`. It complains once it is no
 #   longer needed. Where only one system needs it: `#[cfg_attr(windows, expect(…))]`.
-# - "allow" marks a chosen rule that old code still breaks (#card-1380): `node scripts/check.mjs --waiting`
-#   counts what is left. At none it becomes "warn". No rule goes the other way.
 [workspace.lints.rust]
 # Faults
 unsafe_code = "deny"                   # not "forbid": the few calls into the system are exceptions, each with a SAFETY note
@@ -30,8 +28,7 @@ unit_bindings = "warn"                 # a name for "nothing" is a value somebod
 non_ascii_idents = "warn"              # names are English
 unused_qualifications = "warn"         # a path is as short as the imports allow
 unused_import_braces = "warn"
-redundant_imports = "allow"            # imported twice, or already there
-single_use_lifetimes = "allow"         # a lifetime with a name is one that is used twice
+redundant_imports = "warn"             # imported twice, or already there
 unused_lifetimes = "warn"
 redundant_lifetimes = "warn"
 
@@ -55,32 +52,32 @@ disallowed_methods = "warn"            # clippy.toml names them, with the reason
 unnecessary_wraps = "warn"             # a Result that never fails makes every caller handle nothing
 unused_async = "warn"                  # async without an await holds up its thread and does not say so
 # Exceptions
-allow_attributes = "allow"             # `expect` complains once it is not needed, `allow` stays for ever
-allow_attributes_without_reason = "allow"
-ignore_without_reason = "allow"        # a test that does not run says why
+allow_attributes = "warn"              # `expect` complains once it is not needed, `allow` stays for ever
+allow_attributes_without_reason = "warn" # record why each exception is necessary for the next review
+ignore_without_reason = "warn"         # a test that does not run says why
 # Size
-too_many_lines = "allow"
-cognitive_complexity = "allow"         # many branches in few lines
+too_many_lines = "warn"                # keep a routine short enough to follow in one reading
+cognitive_complexity = "warn"          # many branches in few lines
 # One style
-cast_lossless = "allow"                # `from` where nothing can be lost, so that `as` always means care
+cast_lossless = "warn"                 # `from` where nothing can be lost, so that `as` always means care
 cloned_instead_of_copied = "warn"
 dbg_macro = "warn"
-equatable_if_let = "allow"
+equatable_if_let = "warn"              # use equality when the pattern only tests a value
 explicit_iter_loop = "warn"
 flat_map_option = "warn"
-format_collect = "allow"               # a String per piece; here it is the same hex writer several times over
-ignored_unit_patterns = "allow"        # `()` says that there is nothing in it, `_` hides what there is
+format_collect = "warn"                # write directly to the output instead of allocating a String for each piece
+ignored_unit_patterns = "warn"         # `()` says that there is nothing in it, `_` hides what there is
 implicit_clone = "warn"
-manual_let_else = "allow"
-manual_string_new = "allow"
-map_unwrap_or = "allow"                # `map_or` is one step
-mod_module_files = "allow"             # `im.rs` beside `im/`, as with store and library: no ten tabs named mod.rs
+manual_let_else = "warn"               # keep the successful binding beside its early exit
+manual_string_new = "warn"             # spell an empty owned string as String::new()
+map_unwrap_or = "warn"                 # `map_or` is one step
+mod_module_files = "warn"              # `im.rs` beside `im/`, as with store and library: no ten tabs named mod.rs
 needless_continue = "warn"
-needless_for_each = "allow"
-redundant_clone = "allow"
-redundant_closure_for_method_calls = "allow"
+needless_for_each = "warn"             # use a for loop for side effects and early exits
+redundant_clone = "warn"               # move at the last use to avoid a copy
+redundant_closure_for_method_calls = "warn" # pass the method directly when no arguments change
 redundant_else = "warn"
-semicolon_if_nothing_returned = "allow"
+semicolon_if_nothing_returned = "warn" # distinguish side effects from a returned value
 uninlined_format_args = "warn"
-unnested_or_patterns = "allow"
-use_self = "allow"                     # a type can be renamed in one place
+unnested_or_patterns = "warn"          # keep the common part of alternatives in one place
+use_self = "warn"                      # a type can be renamed in one place
