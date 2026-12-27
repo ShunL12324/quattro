@@ -32,9 +32,27 @@ import { pruneDecisionDrafts } from "./decisionDrafts";
 import { followAppLanguage, syncImLang } from "./im";
 import { initialPrefs, shouldNotifyMessage } from "./prefs";
 import { renamed } from "./rename";
+import {
+  arrived,
+  keepBodies,
+  lineOf,
+  listed,
+  liveKey,
+  mergeMessages,
+  readMembers,
+  reconcileGroups,
+  sortMembers,
+  upsert,
+  waitsOn,
+  whole,
+  withName,
+  without,
+  withRun,
+} from "./store/merge";
 import { EMPTY, findCard, groupChanges, projectCards, type Teammate } from "./store/selectors";
 import { chatName, draftThread, mainOf, projectOf, threadsOf } from "./threads";
 
+export { liveKey } from "./store/merge";
 export {
   EMPTY,
   findCard,
@@ -308,78 +326,9 @@ export function useStore<T>(select: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => select(state));
 }
 
-/** The key of a member's running turn in `liveRuns`. */
-export const liveKey = (groupId: number, member: string) => `${groupId}:${member}`;
-
-/** liveRuns with a run in it while it runs, and without it once it ended. */
-function withRun(runs: Record<string, Run>, run: Run): Record<string, Run> {
-  const key = liveKey(run.group_id, run.member);
-  if (run.status === "running") return { ...runs, [key]: run };
-  if (runs[key]?.id !== run.id) return runs;
-  const { [key]: _ended, ...rest } = runs;
-  return rest;
-}
-
-/** Replaces or inserts by id, keeping id order. */
-function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
-  const i = list.findIndex((x) => x.id === item.id);
-  if (i >= 0) return list.map((x) => (x.id === item.id ? { ...x, ...item } : x));
-  return [...list, item].sort((a, b) => a.id - b.id);
-}
-
-/** A group as the daemon has it now: what it leaves out of the group is not so any more (a thread open again). */
-const whole = (g: Group): Group => ({ closed_at: undefined, result: undefined, ...g });
-
-/** The cards as read, each done one with the body it was already given (the list leaves them out). */
-function keepBodies(before: Card[] = [], read: Card[]) {
-  const known = new Map(before.filter((c) => !c.body_left_out).map((c) => [c.id, c]));
-  return read.map((c) => {
-    const had = c.body_left_out ? known.get(c.id) : undefined;
-    return had?.updated_at === c.updated_at ? { ...c, body: had.body, body_left_out: false } : c;
-  });
-}
-
-const sortMembers = (list: Member[]) => [...list].sort((a, b) => Number(b.is_lead) - Number(a.is_lead) || a.id - b.id);
-
-/** Keep recruitments, edits and dismissals that arrived while the roster was being read. */
-function readMembers(read: Member[], before: Member[] = [], now: Member[] = []) {
-  const was = new Map(before.map((m) => [m.id, m]));
-  const result = new Map(read.map((m) => [m.id, m]));
-  for (const m of now) {
-    if (m !== was.get(m.id)) result.set(m.id, m);
-    was.delete(m.id);
-  }
-  for (const id of was.keys()) result.delete(id);
-  return sortMembers([...result.values()]);
-}
-
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
 const UNREAD_CAP = 100;
 let reloadSeq = 0;
-
-// A paired computer can keep the whole list waiting. Keep fields updated by events during
-// that wait, while still taking changes to other fields that we missed while disconnected.
-function keepUpdates(read: Group, before: Group | undefined, now: Group) {
-  if (now === before) return read;
-  const changed = (Object.keys(now) as (keyof Group)[]).filter((key) => now[key] !== before?.[key]);
-  return { ...read, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
-}
-
-function reconcileGroups(read: Group[], before: Group[], currentGroups: Group[]) {
-  const was = new Map(before.map((g) => [g.id, g]));
-  const now = new Map(currentGroups.map((g) => [g.id, g]));
-  const groups: Group[] = [];
-  for (const g of read) {
-    const current = now.get(g.id);
-    if (current) groups.push(keepUpdates(g, was.get(g.id), current));
-    else if (!was.has(g.id)) groups.push(g);
-    now.delete(g.id);
-  }
-  // Threads created during the request are absent from the response. Keep drafts with their project.
-  for (const g of now.values()) if (!g.draft && !was.has(g.id)) groups.push(g);
-  for (const g of now.values()) if (g.draft && groups.some((p) => p.id === g.project)) groups.push(g);
-  return groups;
-}
 
 /** Counts each group's unread messages from others since the boss last saw it. */
 async function countUnread(api: Api, groups: Group[], seq: number) {
@@ -454,17 +403,6 @@ const lastThread = new Map<number, number>();
 export function threadToOpen(project: number) {
   const last = lastThread.get(project);
   return threadsOf(state.groups, project).some((g) => g.id === last) ? last! : project;
-}
-
-/** Keeps what the thread list says of a group up to date between two reads of the list. The same list
- *  while that says nothing new: a member's step draws no group again. */
-function listed(groups: Group[], id: number, patch: (g: Group) => Partial<Group>) {
-  const g = groups.find((x) => x.id === id);
-  if (!g) return groups;
-  const next = { ...g, ...patch(g) };
-  return (Object.keys(next) as (keyof Group)[]).every((k) => next[k] === g[k])
-    ? groups
-    : groups.map((x) => (x === g ? next : x));
 }
 
 async function loadCards(ids: number[]) {
@@ -625,12 +563,6 @@ function joinPage(id: number, current: Message[] = [], page: Message[]) {
     return page.concat(current.filter((m) => m.id > page[page.length - 1].id));
   }
   return mergeMessages(current, page);
-}
-
-function mergeMessages(current: Message[] = [], incoming: Message[]) {
-  const byId = new Map(current.map((m) => [m.id, m]));
-  for (const m of incoming) byId.set(m.id, m);
-  return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
 export const actions = {
@@ -1140,32 +1072,9 @@ export const actions = {
   },
 };
 
-/** The list's last line and its time after `m` (words said while working do not count as a message). */
-const lineOf = (m: Message, g: Group): Partial<Group> => ({
-  last_line: { who: m.sender, text: m.text },
-  last_at: m.kind === "aside" ? g.last_at : m.created_at,
-});
-const withName = (list: string[] = [], name: string, on: boolean) =>
-  list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);
-
-/** Waits for something other than the boss (what waits for the boss is counted on its own). */
-const waitsOn = (m: Member) => m.status !== "working" && !!m.waiting && m.waiting.kind !== "boss";
-
 let nextUnsent = UNSENT;
 /** The newest message on its way, by group: the next one waits for it, so they arrive in order. */
 const lastSent = new Map<number, Promise<unknown>>();
-const without = (list: Message[] = [], m: Message) => list.filter((x) => x.id !== m.id);
-/** With a message, new or changed. One that comes in is nearly always the newest: added at the end, however
- *  long the chat. */
-const withMessage = (list: Message[] = [], m: Message) =>
-  list.length && list[list.length - 1].id < m.id ? [...list, m] : upsert(list, m);
-/** Takes in a message from the daemon; `mine`: the row shown for it until now, which it takes over. */
-function arrived(s: State, id: number, m: Message, mine?: Message): Pick<State, "messages" | "sending"> {
-  return {
-    messages: { ...s.messages, [id]: withMessage(s.messages[id], mine ? { ...m, local: mine.id } : m) },
-    sending: mine ? { ...s.sending, [id]: without(s.sending[id], mine) } : s.sending,
-  };
-}
 
 const draftOf = (groupId: number): Draft => state.drafts[groupId] ?? NO_DRAFT;
 /** At most one in-flight `loadOlder` page request per group, shared by concurrent `loadThrough` callers. */
