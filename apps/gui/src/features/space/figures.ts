@@ -79,6 +79,13 @@ const WAVE = 2.4;
 export const CHEER = 1.9;
 /** So long the hands go on after a new step; then nothing moves, and nothing is drawn, until the next one. */
 const BEAT = 5;
+/** One calm breath of a sleeper, in seconds; varied slightly per person so sleepers drift apart. */
+const BREATH = 4.2;
+/** One Z rising from a sleeper and shrinking away, in seconds. */
+const DRIFT = 3.6;
+
+/** How often another picture is needed: `fast` for work and walks, `slow` for breathing sleepers, `false` at rest. */
+export type Pace = false | "slow" | "fast";
 
 type Face = "eyes" | "glad" | "shut" | "worried";
 interface Doing {
@@ -88,6 +95,8 @@ interface Doing {
   move?: (p: Pose, t: number) => void;
   /** For how long it moves; without it as long as they do it. */
   lasts?: number;
+  /** Moves slowly, so far fewer pictures a second are enough. */
+  slow?: boolean;
 }
 const DOING: Record<Act, Doing> = {
   stand: { pose: {}, face: "eyes" },
@@ -224,6 +233,15 @@ const DOING: Record<Act, Doing> = {
       zed: 1,
     },
     face: "shut",
+    slow: true,
+    move(p, t) {
+      const b = Math.sin(t * ((Math.PI * 2) / BREATH));
+      p.up += 0.015 * b;
+      p.flat -= 0.026 * b;
+      p.nod -= 0.055 * b;
+      p.tilt += 0.024 * b;
+      p.lean -= 0.022 * b;
+    },
   },
   walk: {
     // (`t` counts hops here, not seconds: the feet leave the ground as often as the way is long)
@@ -255,6 +273,8 @@ const soft = (k: number) => k * k * (3 - 2 * k);
 const DOWN = new Vector3(0, -1, 0);
 const reach = new Vector3();
 const place = new Matrix4();
+/** Low-discrepancy phase in [0, 1) so even two sleepers side by side never move in step. */
+let spread = 0;
 
 class Figure {
   readonly mesh: SkinnedMesh;
@@ -270,8 +290,10 @@ class Figure {
   private stepped = 0;
   private born = true;
   private size: number;
-  /** Not everybody blinks at the same moment. */
-  private odd = Math.random() * 4;
+  /** Not everybody blinks or breathes at the same moment. */
+  private odd = (spread = (spread + 0.61803398875) % 1);
+  /** Where the drifting Zs are in their loop, or -1 at rest. */
+  private zPhase = -1;
   private air = { value: 0 };
   who!: Someone;
 
@@ -299,8 +321,8 @@ class Figure {
     this.mesh.castShadow = true;
   }
 
-  /** One step; true while they move. */
-  draw(now: number, still: boolean): boolean {
+  /** One step; how often another picture is needed while they move. */
+  draw(now: number, still: boolean): Pace {
     const { act, beat, dim = 1 } = this.who;
     this.air.value = (1 - dim) * 0.85;
     if (act !== this.act) {
@@ -315,9 +337,10 @@ class Figure {
     }
     this.born = false;
     const doing = DOING[act];
-    const t = now - this.since;
+    const t = Math.max(0, now - this.since);
     const works = act === "write" || act === "read" || act === "run";
     const over = works ? now - this.stepped >= BEAT : doing.lasts !== undefined && t >= doing.lasts;
+    const rate = 0.92 + this.odd * 0.16;
     const p: Pose = { ...REST, ...(act === "cheer" && (over || still) ? {} : doing.pose) };
     if (this.who.turn) p.turn = this.who.turn;
     if (doing.move && !still) {
@@ -328,7 +351,8 @@ class Figure {
         const k = over ? 0 : soft(Math.min(1, s * 3, (BEAT - s) * 2));
         doing.move(p, t);
         for (const i of PARTS) p[i] = rest[i] + (p[i] - rest[i]) * k;
-      } else if (!over) doing.move(p, act === "walk" ? (this.who.hops ?? 0) : t);
+      } else if (!over)
+        doing.move(p, act === "walk" ? (this.who.hops ?? 0) : act === "sleep" ? t * rate + this.odd * BREATH : t);
     }
     // (the end of cheering goes softly back to standing)
     if (act === "cheer" && !still && !over) {
@@ -346,18 +370,27 @@ class Figure {
       p.flat += 0.06 * Math.sin(Math.PI * k);
     }
     this.now = p;
-    this.put(p, act === "cheer" && !still && !over ? t : -1, works ? this.wheel(act, now, still || over) : 0);
+    if (act === "sleep" && !still) this.zPhase = (t * rate) / DRIFT + this.odd;
+    else if (still || p.zed <= 0.001) this.zPhase = -1;
+    this.put(
+      p,
+      act === "cheer" && !still && !over ? t : -1,
+      works ? this.wheel(act, now, still || over) : 0,
+      this.zPhase,
+    );
     const cheered = act === "cheer" && (over || still);
     this.face(k < 0.5 ? undefined : cheered ? "eyes" : doing.face);
     // a blink now and then, and only at work: whoever is still stays still
     // (and one between two poses: behind it the look changes)
-    const blinks = works && !still && !over && (t + this.odd) % 4.3 < 0.14;
+    const blinks = works && !still && !over && (t + this.odd * 4.3) % 4.3 < 0.14;
     const lid = blinks ? 0.12 : k < 1 ? Math.min(1, 0.12 + Math.abs(k - 0.5) * 5) : 1;
     const { eyes, glad, shut } = this.joints;
     for (const e of [eyes, glad, shut])
       if (e.scale.x === 1) e.scale.y = e === eyes ? lid : Math.max(lid, k < 1 ? 0.12 : 1);
     eyes.position.set(p.ex, FACE + p.ey + EYE[1] * (1 - lid), 0);
-    return !still && (k < 1 || (!!doing.move && !over));
+    if (still) return false;
+    if (k < 1) return "fast";
+    return doing.move && !over ? (doing.slow ? "slow" : "fast") : false;
   }
 
   /** How far the wheel has turned: it stops where it is. */
@@ -379,7 +412,7 @@ class Figure {
     show(brows, f === "worried");
   }
 
-  private put(p: Pose, party: number, wheel: number) {
+  private put(p: Pose, party: number, wheel: number, snooze: number) {
     const j = this.joints;
     const { x, y, z, h } = this.who;
     this.mesh.position.set(x, y, z);
@@ -415,9 +448,26 @@ class Figure {
     at("mark", 0.45, 1.04, 0.1);
     at("folder", 0, LAP + 0.13 + p.up, 0.3);
     at("glass", 0.43, 0.22, 0.2);
-    at("zed", -0.46, 0.94, 0.1);
-    at("zed2", -0.64, 1.18, 0.1);
-    j.zed.rotation.z = j.zed2.rotation.z = 0.15;
+    if (snooze >= 0) {
+      // two Zs rise from near the tilted head, staggered by half a cycle, shrinking to nothing before they wrap
+      for (const [k, lag, boost] of [
+        ["zed", 0, 1],
+        ["zed2", 0.5, 1.05],
+      ] as const) {
+        const u = (snooze + lag) % 1;
+        const grow = soft(Math.min(1, u / 0.22));
+        const fade = soft(Math.min(1, Math.max(0, (0.94 - u) / 0.28)));
+        const scale = p.zed * (LARGER[k] ?? 1) * boost * grow * fade;
+        const drift = u * (0.85 + 0.15 * u);
+        j[k].position.set(-0.38 - 0.3 * drift + 0.04 * Math.sin(u * Math.PI * 2), 0.8 + 0.46 * drift, 0.1);
+        j[k].scale.setScalar(Math.max(0.0001, scale));
+        j[k].rotation.z = 0.15 + 0.14 * Math.sin(u * Math.PI * 2);
+      }
+    } else {
+      at("zed", -0.46, 0.94, 0.1);
+      at("zed2", -0.64, 1.18, 0.1);
+      j.zed.rotation.z = j.zed2.rotation.z = 0.15;
+    }
     for (let i = 0; i < 8; i++) {
       const bit = j[`bit${i}` as Joint];
       const t = party - 0.12;
@@ -533,12 +583,14 @@ export class People {
     }
   }
 
-  /** One step, `now` in seconds. True: somebody moves, and another picture is needed. */
-  draw(now: number, still = false): boolean {
-    let moves = false;
+  /** One step, `now` in seconds. Says how often another picture is needed: `fast`, `slow`, or `false`. */
+  draw(now: number, still = false): Pace {
+    let pace: Pace = false;
     let n = 0;
     for (const f of this.all.values()) {
-      if (f.draw(now, still)) moves = true;
+      const p = f.draw(now, still);
+      if (p === "fast") pace = "fast";
+      else if (p === "slow" && !pace) pace = "slow";
       if (n < MOST) {
         const { x, y, z, h, dim = 1 } = f.who;
         this.shade.setMatrixAt(
@@ -549,7 +601,19 @@ export class People {
     }
     this.shade.count = n;
     this.shade.instanceMatrix.needsUpdate = true;
-    return moves;
+    return pace;
+  }
+
+  /** Only sleepers advance, while nobody else moves and their shadows stay put. */
+  breathe(now: number, still = false): Pace {
+    let pace: Pace = false;
+    for (const f of this.all.values()) {
+      if (f.who.act !== "sleep") continue;
+      const p = f.draw(now, still);
+      if (p === "fast") pace = "fast";
+      else if (p === "slow" && !pace) pace = "slow";
+    }
+    return pace;
   }
 
   /** The shade under their feet: its colour, and how strong it is. */

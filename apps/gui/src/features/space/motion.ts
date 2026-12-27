@@ -6,6 +6,7 @@ let clock = 0;
 let step = 0;
 let busy = false;
 let alive = false;
+let gentle = false;
 let cut = false;
 // (asked once per picture: it reads the page, and every spring wants to know)
 let off = reduced();
@@ -13,10 +14,13 @@ const speeds = new WeakMap<object, Record<string, number>>();
 
 export const time = () => clock;
 export const moving = () => busy || alive;
+export const drifting = () => gentle;
 /** Something moves that is not a spring: keep drawing. */
 export const stir = () => void (busy = true);
 /** Somebody moves in their place. */
 export const live = () => void (alive = true);
+/** Somebody breathes or drifts slowly: another picture is needed, but less often. */
+export const drift = () => void (gentle = true);
 /** Without movement everything is at its end at once. */
 export const still = () => cut || off;
 /** Still waiting for its moment; without movement nothing waits. */
@@ -26,7 +30,7 @@ export function tick(seconds: number) {
   step = seconds;
   clock += seconds;
   off = reduced();
-  busy = alive = false;
+  busy = alive = gentle = false;
 }
 /** Runs `f` without the way there. */
 export function instantly(f: () => void) {

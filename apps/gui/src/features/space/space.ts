@@ -9,7 +9,7 @@ import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import { Loop } from "./loop";
 import type { Model } from "./model";
-import { ease, instantly, moving, put, still, tick } from "./motion";
+import { drifting, ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, named, Names, type Say } from "./names";
 import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
@@ -127,17 +127,32 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   // ------------------------------------------------------------------------------------------------- the picture
 
   let dirty = false;
+  /** Everything besides breathing sleepers has come to rest: only they need to be drawn. */
+  let quiet = false;
   const loop = new Loop((seconds) => draw(seconds));
   later(() => loop.hide());
   function wake() {
     dirty = true;
+    quiet = false;
     loop.ask();
   }
   /** `whole`: the words are there at once too. */
   function draw(seconds: number, whole = false) {
     if (!model || !loop.shown) return;
-    dirty = false;
     frames++;
+    if (quiet && !dirty && !whole) {
+      tick(seconds);
+      things.breathe();
+      renderer.render(scene, eye.cam);
+      if (moving() || dirty) {
+        quiet = false;
+        loop.ask();
+      } else if (drifting()) loop.slow();
+      else quiet = false;
+      return;
+    }
+    dirty = false;
+    quiet = false;
     const done = [...held.keys()].filter((id) => !things.busy(id));
     for (const id of done) held.delete(id);
     if (done.length) put3d(false);
@@ -159,6 +174,10 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
     if (whole) instantly(words);
     else words();
     if (moving() || dirty) loop.ask();
+    else if (drifting()) {
+      quiet = true;
+      loop.slow();
+    }
   }
   const off = (h: Thread) => Math.hypot(h.x - view.x, h.z - view.z);
 
@@ -486,7 +505,7 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   }
   function resize() {
     const [w, h] = [host.clientWidth, host.clientHeight];
-    if (!w || !h) {
+    if (!w || !h || document.hidden) {
       // (`size` stays: a panel that comes back as it was keeps its arrangement)
       loop.hide();
       hovered = null;
@@ -538,6 +557,17 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
   const watch = new ResizeObserver(resize);
   later(() => watch.disconnect());
   watch.observe(host);
+  const motion = new MutationObserver(wake);
+  motion.observe(document.documentElement, { attributeFilter: ["data-motion"] });
+  later(() => motion.disconnect());
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) loop.hide();
+      else if (host.clientWidth && host.clientHeight) resize();
+    },
+    { signal: over.signal },
+  );
   resize();
 
   return {
