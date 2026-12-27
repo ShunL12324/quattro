@@ -91,8 +91,8 @@ impl Quota {
     }
 
     /// The same apart from when it was observed.
-    fn same(&self, other: &Quota) -> bool {
-        Quota { observed_at: other.observed_at, ..self.clone() } == *other
+    fn same(&self, other: &Self) -> bool {
+        Self { observed_at: other.observed_at, ..self.clone() } == *other
     }
 }
 

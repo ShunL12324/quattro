@@ -46,9 +46,9 @@ pub enum Why {
 impl Why {
     pub fn code(self) -> &'static str {
         match self {
-            Why::Long => "long",
-            Why::Cut => "cut",
-            Why::Failed => "failed",
+            Self::Long => "long",
+            Self::Cut => "cut",
+            Self::Failed => "failed",
         }
     }
 }

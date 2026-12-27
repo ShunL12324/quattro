@@ -118,8 +118,8 @@ enum Target {
 impl Target {
     fn label(&self) -> String {
         match self {
-            Target::Here(g) => label(g),
-            Target::There(f) => remote::label(f),
+            Self::Here(g) => label(g),
+            Self::There(f) => remote::label(f),
         }
     }
 }

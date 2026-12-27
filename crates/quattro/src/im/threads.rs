@@ -51,24 +51,24 @@ impl Target {
     /// (paired computer or 0, project, chat)
     fn place(&self) -> (i64, i64, i64) {
         match self {
-            Target::Here(g) => (0, g.project_id.unwrap_or(g.id), g.id),
-            Target::There(f) => (f.host, f.project_id.unwrap_or(f.group), f.group),
+            Self::Here(g) => (0, g.project_id.unwrap_or(g.id), g.id),
+            Self::There(f) => (f.host, f.project_id.unwrap_or(f.group), f.group),
         }
     }
 
     /// A project that can have threads: not one on a paired computer with an older version.
     pub fn has_threads(&self) -> bool {
         match self {
-            Target::Here(g) => g.project_id.is_none(),
-            Target::There(f) => f.threads,
+            Self::Here(g) => g.project_id.is_none(),
+            Self::There(f) => f.threads,
         }
     }
 
     /// A project with threads beside its main chat.
     pub fn split(&self) -> bool {
         match self {
-            Target::Here(g) => g.split,
-            Target::There(f) => f.split,
+            Self::Here(g) => g.split,
+            Self::There(f) => f.split,
         }
     }
 
@@ -77,16 +77,16 @@ impl Target {
     pub fn tasks(&self) -> bool {
         match self {
             // (off only in the tests, which stand in for an older version that way)
-            Target::Here(g) => g.thread_tasks,
-            Target::There(f) => f.tasks,
+            Self::Here(g) => g.thread_tasks,
+            Self::There(f) => f.tasks,
         }
     }
 
     /// Project and thread, as the boss reads them.
     pub fn name(&self, w: Words) -> String {
         match self {
-            Target::Here(g) => name(g, w),
-            Target::There(f) => remote::name(f, w),
+            Self::Here(g) => name(g, w),
+            Self::There(f) => remote::name(f, w),
         }
     }
 }

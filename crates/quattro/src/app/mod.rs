@@ -65,7 +65,7 @@ pub struct RunHandle {
 
 pub struct App {
     /// Itself, for work it hands to a background task (a leftover scan after a card is done).
-    me: std::sync::Weak<App>,
+    me: std::sync::Weak<Self>,
     pub cfg: Config,
     store: Mutex<Store>,
     pub changes: crate::changes::Cache,

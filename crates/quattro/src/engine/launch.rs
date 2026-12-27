@@ -310,7 +310,7 @@ pub enum Args {
 
 impl Default for Args {
     fn default() -> Self {
-        Args::List(vec![])
+        Self::List(vec![])
     }
 }
 
@@ -550,8 +550,8 @@ pub struct Note {
 }
 
 impl Note {
-    pub fn new(code: &'static str, text: &'static str) -> Note {
-        Note { code, params: BTreeMap::new(), text }
+    pub fn new(code: &'static str, text: &'static str) -> Self {
+        Self { code, params: BTreeMap::new(), text }
     }
 }
 

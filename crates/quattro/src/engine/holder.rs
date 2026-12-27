@@ -429,7 +429,7 @@ impl Link {
     /// Sends what comes from `out` and gives each line of the engine, with its number, to `line`,
     /// until the engine has ended or is asked to.
     pub async fn follow(self, mut out: mpsc::UnboundedReceiver<Out>, mut line: impl FnMut(i64, &str)) {
-        let Link { mut from, mut to, .. } = self;
+        let Self { mut from, mut to, .. } = self;
         let write = async {
             while let Some(o) = out.recv().await {
                 let sent = match &o {
