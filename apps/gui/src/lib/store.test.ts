@@ -51,6 +51,7 @@ async function start() {
       return () => {};
     },
     groups: vi.fn(async (_host: number | null) => [group(1), group(2)]),
+    changes: vi.fn(async () => ({ roots: [] })),
     remoteHosts: vi.fn(async (): Promise<RemoteHost[]> => []),
     conversation: vi.fn(async (id: number) => ({
       group: group(id),
@@ -75,6 +76,33 @@ async function start() {
   await vi.waitFor(() => expect(getState().loaded[1]).toBe(true));
   return { actions, getState, api, lines, emit, connect };
 }
+
+it("refreshes the active project only when opening Changes or Graph", async () => {
+  const { actions, api, emit, getState } = await start();
+  emit({ kind: "group", group: { ...group(1), cwd: "/project" } });
+  await vi.waitFor(() => expect(getState().changes[1]?.cwd).toBe("/project"));
+  api.changes.mockClear();
+  for (const tab of ["files", "library", "settings"] as const) actions.showTab(tab);
+  expect(api.changes).not.toHaveBeenCalled();
+  actions.showTab("changes");
+  expect(api.changes).toHaveBeenCalledTimes(1);
+  actions.showTab("graph");
+  expect(api.changes.mock.calls).toEqual([
+    [1, true],
+    [1, true],
+  ]);
+  expect(getState().panelTab).toBe("graph");
+});
+
+it("reopens settings on the default page after a specific section was closed", async () => {
+  const { actions, getState } = await start();
+  actions.appSettings("engines");
+  expect(getState().appSettings).toBe("engines");
+  actions.appSettings(false);
+  expect(getState().appSettings).toBeNull();
+  actions.appSettings(true);
+  expect(getState().appSettings).toBe("appearance");
+});
 
 it("syncs channel language once through the current client after a restart", async () => {
   const { actions, api } = await start();
