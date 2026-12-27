@@ -67,13 +67,16 @@ it.each([
     });
     const shown = [...host.querySelectorAll<HTMLElement>(".space-zone")]
       .filter((el) => el.style.visibility !== "hidden")
-      .map((el) => el.querySelector("b")!.textContent!.replace("…", "").trim());
+      .map((el) => el.querySelector("b")!.textContent.replace("…", "").trim());
     const lost = zones.filter((z) => !shown.some((s) => s && z.name.startsWith(s))).map((z) => z.name);
     expect(lost, `moved ${i}, ${j}`).toEqual([]);
   }
 });
 
-type Size = { w: number; h: number };
+interface Size {
+  w: number;
+  h: number;
+}
 /** All threads of a scene in a panel of this size, with letters of a usual width. */
 function seen({ read, project, forms }: Scene, size: Size, says: Say) {
   const { zones, links } = modelOf(read, project, forms, null);
@@ -164,7 +167,7 @@ it.each(["ask", "failed", "stopped", "waits", "bad"] as const)(
     const read = (reason: string, who: string) => {
       const held = { is, says: reason, who: "", at: null, since: "", more: 0 };
       const zone = { ...zones[0], steps: [], goal: null, standing, held };
-      const told = names.told(zone, routeOf([], false, false, undefined), 300, 4, who, says as unknown as Say);
+      const told = names.told(zone, routeOf([], false, false, undefined), 300, 4, who, says);
       return told.bits.slice(1).map(([, text]) => text);
     };
     // (a task somebody reported is news beside the thread's own state)

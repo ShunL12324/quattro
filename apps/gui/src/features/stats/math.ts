@@ -93,10 +93,10 @@ function monotoneTangents(ys: number[]): number[] {
   const n = ys.length;
   if (n <= 1) return ys.map(() => 0);
   const h = 1 / (n - 1);
-  const d: number[] = new Array(n - 1);
+  const d = new Array<number>(n - 1);
   for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / h;
 
-  const m: number[] = new Array(n);
+  const m = new Array<number>(n);
   m[0] = d[0];
   m[n - 1] = d[n - 2];
   for (let i = 1; i < n - 1; i++) {
@@ -139,7 +139,7 @@ export function buildStackedWave(layers: number[][]): CubicSegment[][] {
   const cum: number[][] = [];
   for (let k = 0; k < kCount; k++) {
     const prev = k > 0 ? cum[k - 1] : null;
-    const row: number[] = new Array(n);
+    const row = new Array<number>(n);
     for (let i = 0; i < n; i++) {
       const v = Math.max(0, layers[k][i] ?? 0);
       row[i] = (prev ? prev[i] : 0) + v;
@@ -154,7 +154,7 @@ export function buildStackedWave(layers: number[][]): CubicSegment[][] {
   const h = 1 / (n - 1);
   const curves: CubicSegment[][] = cum.map((ys) => {
     const m = monotoneTangents(ys);
-    const segs: CubicSegment[] = new Array(n - 1);
+    const segs = new Array<CubicSegment>(n - 1);
     for (let i = 0; i < n - 1; i++) {
       const x0 = i * h;
       const x1 = (i + 1) * h;
@@ -183,7 +183,7 @@ export function buildStackedWave(layers: number[][]): CubicSegment[][] {
 }
 
 /** Evaluate a 1D cubic Bezier at t ∈ [0, 1]. */
-export function evalCubic(p0: number, p1: number, p2: number, p3: number, t: number): number {
+function evalCubic(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const mt = 1 - t;
   return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
 }
@@ -204,7 +204,7 @@ export function evalCurveAt(segs: CubicSegment[], u: number): number {
 export function sampleStackedWave(curves: CubicSegment[][], yMax: number, steps = 128): number[][] {
   const denom = yMax > 0 ? yMax : 1;
   return curves.map((segs) => {
-    const pts: number[] = new Array(steps + 1);
+    const pts = new Array<number>(steps + 1);
     for (let s = 0; s <= steps; s++) {
       const u = s / steps;
       pts[s] = Math.max(0, Math.min(1, evalCurveAt(segs, u) / denom));

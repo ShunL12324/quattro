@@ -178,7 +178,9 @@ export async function startDaemon(bin, { timeoutMs = 10_000 } = {}) {
         /* not up yet */
       }
       if (child.exitCode !== null) throw new Error(`daemon exited (${child.exitCode})${readLogTail(logPath)}`);
-      await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => {
+        setTimeout(r, 100);
+      });
     }
     if (!healthy) throw new Error(`daemon did not become healthy on :${port}${readLogTail(logPath)}`);
     const tokenFile = path.join(home, "token");

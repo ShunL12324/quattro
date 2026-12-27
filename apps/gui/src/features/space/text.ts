@@ -13,7 +13,7 @@ export function widthOf(text: string, font: string) {
   }
   if (!pen) return text.length * 7;
   let known = widths.get(font);
-  if (!known) widths.set(font, (known = new Map()));
+  if (!known) widths.set(font, (known = new Map<string, number>()));
   let w = known.get(text);
   if (w === undefined) {
     // (set each time: the pen gives its font back in other words, so the two cannot be compared)
