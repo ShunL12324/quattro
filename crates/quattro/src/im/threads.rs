@@ -390,7 +390,7 @@ pub async fn place(
         let db = app.db();
         let said = db.im_said(ch.id())?;
         let said: Vec<&Said> = said.iter().filter(|s| s.host == host && s.project_id == project_id).collect();
-        let last = if host == 0 { db.last_boss_word(id)?.map(|m| (m.group_id, m.id)) } else { None };
+        let last = if host == 0 { db.last_boss_word(project_id)?.map(|m| (m.group_id, m.id)) } else { None };
         let all: Vec<(i64, &[Message])> = open.iter().map(|c| (c.at.place().2, &c.asks[..])).collect();
         goes_on(&all, &said, last, items.last().map_or("", |m| m.text.trim()))
     };
