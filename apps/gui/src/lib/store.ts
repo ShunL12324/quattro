@@ -420,7 +420,7 @@ async function loadCards(ids: number[]) {
       },
     }));
   } catch (e) {
-    actions.fail(errorText(e));
+    fail(errorText(e));
   }
 }
 
@@ -454,7 +454,7 @@ async function refreshChanges(chat: number, fresh = true) {
     if (!current()) return;
     // with nothing whole to show, the list itself says it and offers to read again
     const before = groupChanges(state, id);
-    if (before && !before.partial && inProject(id)) actions.fail(errorText(e));
+    if (before && !before.partial && inProject(id)) fail(errorText(e));
     const kept = before ?? { cwd, roots: [], hidden: 0, partial: true };
     set((s) => ({ changes: { ...s.changes, [id]: { ...kept, error: e } } }));
   } finally {
@@ -565,511 +565,590 @@ function joinPage(id: number, current: Message[] = [], page: Message[]) {
   return mergeMessages(current, page);
 }
 
-export const actions = {
-  /** A running turn read from the daemon (the member list opening before any run event came). */
-  liveRun(run: Run) {
-    set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
-  },
-  start(api: Api) {
-    rememberTails();
-    set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
-    followAppLanguage(getState);
-    const refresh = () => {
-      void actions.reload().catch((e) => actions.fail(errorText(e)));
-      // a daemon that started handing over before this connection (the app asked it at launch)
-      void api.health().then(
-        (h) => api === state.api && set({ draining: !!h.draining, waitsFor: h.waits_for ?? [] }),
-        () => undefined,
-      );
-      void api.paused().then(
-        (pause) => api === state.api && set({ pause }),
-        () => undefined,
-      );
-      // remote control: this computer as host, and the computers it uses
-      void api.remoteHost().then(
-        (remoteHost) => api === state.api && set({ remoteHost }),
-        () => undefined,
-      );
-      // the engines' allowances (an older daemon has none)
-      void api.quota().then(
-        (list) => api === state.api && set({ quota: Object.fromEntries(list.map((q) => [q.engine, q])) }),
-        () => undefined,
-      );
-      // the IM channels, and the app's language for what they say
-      void api.im().then(
-        (im) => {
-          if (api !== state.api) return;
-          set({ im });
-          syncImLang(api, state.im);
-        },
-        () => undefined,
-      );
-    };
-    const close = api.events(
-      batched((events) => together(() => events.forEach(applyEvent))),
-      (connected) => {
-        const reconnect = connected && state.connected === false;
-        if (reconnect) {
-          rememberTails();
-          groupReads.delete(api);
-        }
-        // A final run event may have been missed. Open logs must read the latest status again.
-        set({ connected, ...(reconnect && { liveRuns: {}, runSeq: state.runSeq + 1 }) });
-        if (reconnect) refresh();
+/** A running turn read from the daemon (the member list opening before any run event came). */
+function liveRun(run: Run) {
+  set((s) => ({ liveRuns: withRun(s.liveRuns, run) }));
+}
+
+function start(api: Api) {
+  rememberTails();
+  set({ api, changes: {}, connected: null, error: null, liveRuns: {} });
+  followAppLanguage(getState);
+  const refresh = () => {
+    void reload().catch((e) => fail(errorText(e)));
+    // a daemon that started handing over before this connection (the app asked it at launch)
+    void api.health().then(
+      (h) => api === state.api && set({ draining: !!h.draining, waitsFor: h.waits_for ?? [] }),
+      () => undefined,
+    );
+    void api.paused().then(
+      (pause) => api === state.api && set({ pause }),
+      () => undefined,
+    );
+    // remote control: this computer as host, and the computers it uses
+    void api.remoteHost().then(
+      (remoteHost) => api === state.api && set({ remoteHost }),
+      () => undefined,
+    );
+    // the engines' allowances (an older daemon has none)
+    void api.quota().then(
+      (list) => api === state.api && set({ quota: Object.fromEntries(list.map((q) => [q.engine, q])) }),
+      () => undefined,
+    );
+    // the IM channels, and the app's language for what they say
+    void api.im().then(
+      (im) => {
+        if (api !== state.api) return;
+        set({ im });
+        syncImLang(api, state.im);
       },
+      () => undefined,
     );
-    refresh();
-    return close;
-  },
+  };
+  const close = api.events(
+    batched((events) => together(() => events.forEach(applyEvent))),
+    (connected) => {
+      const reconnect = connected && state.connected === false;
+      if (reconnect) {
+        rememberTails();
+        groupReads.delete(api);
+      }
+      // A final run event may have been missed. Open logs must read the latest status again.
+      set({ connected, ...(reconnect && { liveRuns: {}, runSeq: state.runSeq + 1 }) });
+      if (reconnect) refresh();
+    },
+  );
+  refresh();
+  return close;
+}
 
-  async reload() {
-    const { api, groups: before, hosts: previousHosts } = state;
-    if (!api) return;
-    const seq = ++reloadSeq;
-    const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
-    if (api !== state.api || seq !== reloadSeq) return;
-    // a paired computer's groups: fresh while it is online, else the ones already shown
-    const remote = await Promise.all(
-      hosts.map((h) => (h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : undefined)),
-    );
-    if (api !== state.api || seq !== reloadSeq) return;
-    groupReads.delete(api);
-    const currentHosts = state.hosts === previousHosts ? hosts : state.hosts;
-    const read = [...own];
-    const paired = currentHosts.flatMap((h) => {
-      const page = remote[hosts.findIndex((host) => host.id === h.id)];
-      if (page) read.push(...page);
-      return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
-    });
-    const groups = reconcileGroups([...own, ...paired], before, state.groups);
-    // A group may have disappeared while its removal event could not reach this window.
-    const present = new Set(groups.map((g) => g.id));
-    const remaining = (counts: Record<number, number>) =>
-      Object.fromEntries(Object.entries(counts).filter(([id]) => present.has(Number(id))));
-    const firstLoad = !state.groupsLoaded;
-    const current = state.active;
-    const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
-    set({
-      hosts: currentHosts,
-      groups,
-      groupsLoaded: true,
-      attention: remaining(state.attention),
-      unread: remaining(state.unread),
-    });
-    void countUnread(api, read, seq);
-    if (active === null) set({ active: null, member: null });
-    else if (active === current) await loadGroup(active);
-    else await actions.select(active);
+async function reload() {
+  const { api, groups: before, hosts: previousHosts } = state;
+  if (!api) return;
+  const seq = ++reloadSeq;
+  const [own, hosts] = await Promise.all([api.groups(null, UNREAD_CAP), api.remoteHosts().catch(() => state.hosts)]);
+  if (api !== state.api || seq !== reloadSeq) return;
+  // a paired computer's groups: fresh while it is online, else the ones already shown
+  const remote = await Promise.all(
+    hosts.map((h) => (h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : undefined)),
+  );
+  if (api !== state.api || seq !== reloadSeq) return;
+  groupReads.delete(api);
+  const currentHosts = state.hosts === previousHosts ? hosts : state.hosts;
+  const read = [...own];
+  const paired = currentHosts.flatMap((h) => {
+    const page = remote[hosts.findIndex((host) => host.id === h.id)];
+    if (page) read.push(...page);
+    return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
+  });
+  const groups = reconcileGroups([...own, ...paired], before, state.groups);
+  // A group may have disappeared while its removal event could not reach this window.
+  const present = new Set(groups.map((g) => g.id));
+  const remaining = (counts: Record<number, number>) =>
+    Object.fromEntries(Object.entries(counts).filter(([id]) => present.has(Number(id))));
+  const firstLoad = !state.groupsLoaded;
+  const current = state.active;
+  const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
+  set({
+    hosts: currentHosts,
+    groups,
+    groupsLoaded: true,
+    attention: remaining(state.attention),
+    unread: remaining(state.unread),
+  });
+  void countUnread(api, read, seq);
+  if (active === null) set({ active: null, member: null });
+  else if (active === current) await loadGroup(active);
+  else await select(active);
 
-    // Fill spare view slots one local conversation at a time after the initial paint.
-    if (firstLoad) {
-      const candidates = own
-        .filter((g) => g.id !== active && g.last_message_id)
-        .sort((a, b) => b.last_message_id! - a.last_message_id!)
-        .slice(0, CACHED_VIEWS - 1);
-      const prepareNext = () => {
-        const next = candidates.shift();
-        if (!next || state.api !== api || state.connected === false || document.hidden) return;
-        const prepare = () => {
-          if (state.api !== api || state.connected === false || document.hidden) return;
-          if (state.groups.some((g) => g.id === next.id)) void actions.prepareGroup(next.id).then(prepareNext);
-          else prepareNext();
-        };
-        if (typeof requestIdleCallback === "function") requestIdleCallback(prepare, { timeout: 150 });
-        else setTimeout(prepare, 0);
+  // Fill spare view slots one local conversation at a time after the initial paint.
+  if (firstLoad) {
+    const candidates = own
+      .filter((g) => g.id !== active && g.last_message_id)
+      .sort((a, b) => b.last_message_id! - a.last_message_id!)
+      .slice(0, CACHED_VIEWS - 1);
+    const prepareNext = () => {
+      const next = candidates.shift();
+      if (!next || state.api !== api || state.connected === false || document.hidden) return;
+      const prepare = () => {
+        if (state.api !== api || state.connected === false || document.hidden) return;
+        if (state.groups.some((g) => g.id === next.id)) void prepareGroup(next.id).then(prepareNext);
+        else prepareNext();
       };
-      prepareNext();
-    }
-  },
-
-  async prepareGroup(id: number) {
-    if (!state.api || state.active === id || state.connected === false) return;
-    const api = state.api;
-    if (!state.loaded[id]) await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
-    // Mount a hidden view once it has data (one opened before may have left the kept ones). A click
-    // during the read has already mounted it.
-    if (state.api === api && state.loaded[id] && state.active !== id && state.preparedChats[0] !== id)
-      set((s) => ({
-        preparedChats: [id, ...s.preparedChats.filter((x) => x !== id)].slice(0, CACHED_VIEWS - 1),
-      }));
-  },
-
-  async select(id: number) {
-    set({
-      active: id,
-      preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
-      openCard: null,
-      taskDetail: null,
-      stageShown: STAGE_PAGE,
-    });
-    try {
-      await loadGroup(id);
-    } catch (e) {
-      if (state.active === id) actions.fail(errorText(e));
-    }
-  },
-
-  /** User opened a group (rail, palette, new group): always land in its conversation. */
-  open(id: number) {
-    const g = state.groups.find((x) => x.id === id);
-    if (g) lastThread.set(projectOf(g), id);
-    const left = state.groups.find((x) => x.id === state.active);
-    set({ member: null });
-    const opened = actions.select(id);
-    // a new thread left before anything was written in it: nothing stays of it
-    if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
-      applyEvent({ kind: "group_removed", group_id: left.id });
-    return opened;
-  },
-
-  /** A new thread of the project, open and empty; `origin`: split off there. (One like it that has not
-   *  begun is opened again.) */
-  newThread(project: number, origin: Group["origin"] = null) {
-    const main = state.groups.find((g) => g.id === project);
-    if (!main) return;
-    const same = (g: Group) => g.origin?.thread === origin?.thread && g.origin?.message === origin?.message;
-    let draft = state.groups.find((g) => g.draft && g.project === project && same(g));
-    for (let n = 0; !draft; n++) {
-      const next = draftThread(main, i18n.t("app:threads.new"), origin, n);
-      if (!state.groups.some((g) => g.id === next.id)) draft = next;
-    }
-    const { id } = draft;
-    if (!state.groups.includes(draft)) set((s) => ({ groups: upsert(s.groups, draft) }));
-    void actions.open(id);
-  },
-  /** Splits a thread off a chat, at a message or as it is now. */
-  fork(groupId: number, message: number | null = null) {
-    actions.newThread(mainOf(state.groups, groupId), { thread: groupId, message });
-  },
-  /**
-   * Sends what the boss wrote: the conversation shows it and the composer is free at once. Messages of a
-   * group go one after another. One that fails goes back into the composer, before what was typed since.
-   */
-  async send(id: number, text: string, mentions: string[]) {
-    const api = state.api!;
-    const { files } = draftOf(id);
-    const reply_to = state.replyTo[id] ?? null;
-    const attachments = files.flatMap((f) => f.path ?? []);
-    const m: Message = {
-      id: nextUnsent++,
-      group_id: id,
-      sender: "boss",
-      kind: "chat",
-      text,
-      mentions,
-      reply_to,
-      attachments,
-      created_at: new Date().toISOString(),
+      if (typeof requestIdleCallback === "function") requestIdleCallback(prepare, { timeout: 150 });
+      else setTimeout(prepare, 0);
     };
-    set((s) => ({
-      sending: { ...s.sending, [id]: [...(s.sending[id] ?? []), m] },
-      // (not actions.draft: the files' thumbnails are let go once they are sent)
-      drafts: { ...s.drafts, [id]: NO_DRAFT },
-      replyTo: { ...s.replyTo, [id]: null },
-    }));
-    const request = (lastSent.get(id) ?? Promise.resolve())
-      .catch(() => {})
-      .then(() => api.post(id, text, { reply_to, attachments }));
-    lastSent.set(id, request);
-    try {
-      const sent = await request;
-      set((s) => arrived(s, id, sent, m));
-      for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
-    } catch (e) {
-      set((s) => {
-        const since = s.drafts[id] ?? NO_DRAFT;
-        return {
-          sending: { ...s.sending, [id]: without(s.sending[id], m) },
-          drafts: {
-            ...s.drafts,
-            [id]: { text: [text, since.text].filter(Boolean).join("\n"), files: [...files, ...since.files] },
-          },
-          replyTo: { ...s.replyTo, [id]: s.replyTo[id] ?? reply_to },
-        };
-      });
-      throw e;
-    }
-  },
+    prepareNext();
+  }
+}
 
-  /** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
-  async beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
-    const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
-    actions.draft(draft.id, left);
-    const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
-    const { [draft.id]: team, ...members } = state.members;
-    const here = state.active === draft.id;
+async function prepareGroup(id: number) {
+  if (!state.api || state.active === id || state.connected === false) return;
+  const api = state.api;
+  if (!state.loaded[id]) await loadGroup(id, true).catch(() => {}); // Selection retries a failed speculative read.
+  // Mount a hidden view once it has data (one opened before may have left the kept ones). A click
+  // during the read has already mounted it.
+  if (state.api === api && state.loaded[id] && state.active !== id && state.preparedChats[0] !== id)
     set((s) => ({
-      drafts: { ...drafts, [group.id]: rest },
-      groups: upsert(
-        s.groups.filter((g) => g.id !== draft.id),
-        // (its row shows them at once, whichever comes first: this answer or the message's event)
-        { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
+      preparedChats: [id, ...s.preparedChats.filter((x) => x !== id)].slice(0, CACHED_VIEWS - 1),
+    }));
+}
+
+async function select(id: number) {
+  set({
+    active: id,
+    preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
+    openCard: null,
+    taskDetail: null,
+    stageShown: STAGE_PAGE,
+  });
+  try {
+    await loadGroup(id);
+  } catch (e) {
+    if (state.active === id) fail(errorText(e));
+  }
+}
+
+/** User opened a group (rail, palette, new group): always land in its conversation. */
+function open(id: number) {
+  const g = state.groups.find((x) => x.id === id);
+  if (g) lastThread.set(projectOf(g), id);
+  const left = state.groups.find((x) => x.id === state.active);
+  set({ member: null });
+  const opened = select(id);
+  // a new thread left before anything was written in it: nothing stays of it
+  if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
+    applyEvent({ kind: "group_removed", group_id: left.id });
+  return opened;
+}
+
+/** A new thread of the project, open and empty; `origin`: split off there. (One like it that has not
+ *  begun is opened again.) */
+function newThread(project: number, origin: Group["origin"] = null) {
+  const main = state.groups.find((g) => g.id === project);
+  if (!main) return;
+  const same = (g: Group) => g.origin?.thread === origin?.thread && g.origin?.message === origin?.message;
+  let draft = state.groups.find((g) => g.draft && g.project === project && same(g));
+  for (let n = 0; !draft; n++) {
+    const next = draftThread(main, i18n.t("app:threads.new"), origin, n);
+    if (!state.groups.some((g) => g.id === next.id)) draft = next;
+  }
+  const { id } = draft;
+  if (!state.groups.includes(draft)) set((s) => ({ groups: upsert(s.groups, draft) }));
+  void open(id);
+}
+
+/** Splits a thread off a chat, at a message or as it is now. */
+function fork(groupId: number, message: number | null = null) {
+  newThread(mainOf(state.groups, groupId), { thread: groupId, message });
+}
+
+/**
+ * Sends what the boss wrote: the conversation shows it and the composer is free at once. Messages of a
+ * group go one after another. One that fails goes back into the composer, before what was typed since.
+ */
+async function send(id: number, text: string, mentions: string[]) {
+  const api = state.api!;
+  const { files } = draftOf(id);
+  const reply_to = state.replyTo[id] ?? null;
+  const attachments = files.flatMap((f) => f.path ?? []);
+  const m: Message = {
+    id: nextUnsent++,
+    group_id: id,
+    sender: "boss",
+    kind: "chat",
+    text,
+    mentions,
+    reply_to,
+    attachments,
+    created_at: new Date().toISOString(),
+  };
+  set((s) => ({
+    sending: { ...s.sending, [id]: [...(s.sending[id] ?? []), m] },
+    // (not updateDraft: the files' thumbnails are let go once they are sent)
+    drafts: { ...s.drafts, [id]: NO_DRAFT },
+    replyTo: { ...s.replyTo, [id]: null },
+  }));
+  const request = (lastSent.get(id) ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => api.post(id, text, { reply_to, attachments }));
+  lastSent.set(id, request);
+  try {
+    const sent = await request;
+    set((s) => arrived(s, id, sent, m));
+    for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
+  } catch (e) {
+    set((s) => {
+      const since = s.drafts[id] ?? NO_DRAFT;
+      return {
+        sending: { ...s.sending, [id]: without(s.sending[id], m) },
+        drafts: {
+          ...s.drafts,
+          [id]: { text: [text, since.text].filter(Boolean).join("\n"), files: [...files, ...since.files] },
+        },
+        replyTo: { ...s.replyTo, [id]: s.replyTo[id] ?? reply_to },
+      };
+    });
+    throw e;
+  }
+}
+
+/** The boss's first words in a new thread: it begins with them. What `left` keeps of the draft goes along. */
+async function beginThread(draft: Group, text: string, attachments: string[], left: (d: Draft) => Draft) {
+  const { group, message } = await state.api!.beginThread(draft.project!, text, attachments, draft.origin);
+  updateDraft(draft.id, left);
+  const { [draft.id]: rest = NO_DRAFT, ...drafts } = state.drafts;
+  const { [draft.id]: team, ...members } = state.members;
+  const here = state.active === draft.id;
+  set((s) => ({
+    drafts: { ...drafts, [group.id]: rest },
+    groups: upsert(
+      s.groups.filter((g) => g.id !== draft.id),
+      // (its row shows them at once, whichever comes first: this answer or the message's event)
+      { ...lineOf(message, group), ...s.groups.find((g) => g.id === group.id), ...group },
+    ),
+    members: { ...members, [group.id]: members[group.id] ?? team },
+    messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
+  }));
+  if (here) await open(group.id);
+}
+
+/** Opens a member's window over what is shown; `group`: the thread it is meant in (the open one). */
+function openMember(name: string, group = state.active) {
+  if (group === null) return;
+  set({ member: { name, group }, runToOpen: null });
+  // a thread not opened yet: who is in it is still to be read
+  if (!state.members[group]) loadGroup(group, true).catch((e) => fail(errorText(e)));
+}
+
+function closeMember() {
+  set({ member: null, runToOpen: null });
+}
+
+/** Reads who is where in a project. What changed while that was read is newer and stays. */
+async function loadOffice(project: number) {
+  const { api, members: before } = state;
+  if (!api) return;
+  const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
+  const ids = [project, ...threads];
+  let read: Member[];
+  try {
+    // (a paired computer with an older version has no office: thread by thread)
+    read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
+  } catch (e) {
+    fail(errorText(e));
+    return;
+  }
+  if (state.api !== api) return;
+  set((s) => ({
+    members: {
+      ...s.members,
+      ...Object.fromEntries(
+        ids.map((id) => {
+          const [was, is] = [before[id] ?? [], s.members[id] ?? []];
+          const list = read
+            .filter((m) => m.group_id === id)
+            .map((m) => {
+              const known = is.find((x) => x.id === m.id);
+              return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
+            });
+          return [id, list.length ? readMembers(list, was, is) : is];
+        }),
       ),
-      members: { ...members, [group.id]: members[group.id] ?? team },
-      messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
-    }));
-    if (here) await actions.open(group.id);
-  },
+    },
+  }));
+}
 
-  /** Opens a member's window over what is shown; `group`: the thread it is meant in (the open one). */
-  openMember(name: string, group = state.active) {
-    if (group === null) return;
-    set({ member: { name, group }, runToOpen: null });
-    // a thread not opened yet: who is in it is still to be read
-    if (!state.members[group]) loadGroup(group, true).catch((e) => actions.fail(errorText(e)));
-  },
-  closeMember() {
-    set({ member: null, runToOpen: null });
-  },
-  /** Reads who is where in a project. What changed while that was read is newer and stays. */
-  async loadOffice(project: number) {
-    const { api, members: before } = state;
-    if (!api) return;
-    const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
-    const ids = [project, ...threads];
-    let read: Member[];
-    try {
-      // (a paired computer with an older version has no office: thread by thread)
-      read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
-    } catch (e) {
-      actions.fail(errorText(e));
-      return;
-    }
-    if (state.api !== api) return;
-    set((s) => ({
-      members: {
-        ...s.members,
-        ...Object.fromEntries(
-          ids.map((id) => {
-            const [was, is] = [before[id] ?? [], s.members[id] ?? []];
-            const list = read
-              .filter((m) => m.group_id === id)
-              .map((m) => {
-                const known = is.find((x) => x.id === m.id);
-                return known ? { ...known, ...m, tokens_total: m.tokens_total ?? known.tokens_total } : m;
-              });
-            return [id, list.length ? readMembers(list, was, is) : is];
-          }),
-        ),
-      },
-    }));
-  },
-  /** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
-  async loadProjectCards(project: number) {
-    await loadCards(
-      state.groups
-        .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
-        .map((g) => g.id),
-    );
-  },
-  /** Reads the open questions to the boss of these chats. */
-  async loadAsks(ids: number[]) {
-    // (one that cannot be read is without its words; it is answered in its thread)
-    await Promise.allSettled(ids.map(refreshAsks));
-  },
-  /** The tasks of the project's closed threads, once: nothing changes there. */
-  async loadClosedCards(project: number) {
-    await loadCards(
-      state.groups.filter((g) => g.project === project && g.closed_at && !state.cards[g.id]).map((g) => g.id),
-    );
-  },
-  /** A tab of the side panel, shown. */
-  showTab(panelTab: PanelTab) {
-    if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
-    actions.showView("project");
-    set({ panelOpen: true, panelTab });
-  },
-  /** Reads a project's changes again, after that failed. */
-  readChanges: (project: number) => refreshChanges(project),
-  /** The changes, from their list. */
-  showChanges() {
-    actions.showTab("changes");
-    set((s) => ({ changesSeq: s.changesSeq + 1 }));
-  },
-  /** Turns a view of the side panel on or off. The last one goes with the panel, and is back when that opens. */
-  toggleView(view: PanelView) {
-    const panelViews = { ...state.panelViews, [view]: !state.panelViews[view] };
-    if (!PANEL_VIEWS.some((v) => panelViews[v])) return set({ panelOpen: false });
-    localStorage.setItem(VIEWS_KEY, JSON.stringify(panelViews));
-    set({ panelViews });
-  },
-  showView(view: PanelView) {
-    if (!state.panelViews[view]) actions.toggleView(view);
-  },
-  /** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. */
-  openCard(id: number) {
-    if (!findCard(state, id)) return;
-    actions.showView("tasks");
-    set({ member: null, taskDetail: id });
-  },
-  /** Leaves a card's page; its row on the board comes into view, briefly marked. */
-  closeTask() {
-    const card = findCard(state, state.taskDetail);
-    if (!card) return set({ taskDetail: null });
-    // a subtask is shown inside its parent, in the parent's stage
-    const top = findCard(state, card.parent ?? null) ?? card;
-    const { status } = top;
-    // (the finished ones have a window of their own)
-    if (status === "done") return set({ taskDetail: null });
-    const page = STAGE_PAGE[status];
-    const cards = projectCards(state, state.active!);
-    const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
-    actions.setStageOpen(status, true);
-    set((s) => ({
-      taskDetail: null,
-      openCard: top.id,
-      stageShown: { ...s.stageShown, [status]: Math.max(upTo, s.stageShown[status]) },
-    }));
-    setTimeout(() => {
-      if (state.openCard === top.id) set({ openCard: null });
-    }, 1800);
-  },
-  setStageOpen(status: OpenStage, open: boolean) {
-    if (state.stagesOpen[status] === open) return;
-    const stagesOpen = { ...state.stagesOpen, [status]: open };
-    localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
-    set({ stagesOpen });
-  },
-  showMoreCards(status: OpenStage) {
-    set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
-  },
-  /** Reads the body the group's list left out of a done card. */
-  async loadCardBody(groupId: number, id: number) {
-    const card = await state.api!.card(groupId, id);
-    set((s) => ({
-      cards: {
-        ...s.cards,
-        // (a card that changed meanwhile came whole with its event)
-        [groupId]: (s.cards[groupId] ?? []).map((c) =>
-          c.id === id && c.body_left_out ? { ...c, body: card.body, body_left_out: false } : c,
-        ),
-      },
-    }));
-  },
-  openSettings() {
-    actions.showTab("settings");
-  },
-  /** Reads which usage scripts are set (an older daemon knows of none). */
-  async loadUsageSettings() {
-    const usageSettings = await state.api?.usageSettings().catch(() => null);
-    if (usageSettings) set({ usageSettings });
-  },
-  appSettings(open: boolean | SettingsSection) {
-    set({ appSettings: open === false ? null : open === true ? "appearance" : open });
-  },
-  newGroup(open: boolean) {
-    set({ creating: open });
-  },
-  /** A member's window with a run's log open: the one named, or its newest. */
-  showMemberLog(name: string, run: number | "latest" = "latest", group = state.active) {
-    actions.openMember(name, group);
-    set({ runToOpen: run });
-  },
-  runShown() {
-    set({ runToOpen: null });
-  },
-  togglePanel() {
-    set((s) => ({ panelOpen: !s.panelOpen }));
-  },
-  reply(groupId: number, messageId: number | null) {
-    set((s) => ({ replyTo: { ...s.replyTo, [groupId]: messageId } }));
-  },
-  /** Changes a group's composer draft; thumbnails of files that leave it are released. */
-  draft(groupId: number, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) {
-    const before = draftOf(groupId);
-    const next = { ...before, ...(typeof patch === "function" ? patch(before) : patch) };
-    // a file still there as an updated copy (uploaded, failed) keeps its thumbnail
-    for (const f of before.files) {
-      if (f.cancel && !next.files.some((k) => k.id === f.id)) f.cancel();
-      if (f.preview && !next.files.some((k) => k.preview === f.preview)) URL.revokeObjectURL(f.preview);
-    }
-    set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
-  },
+/** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
+async function loadProjectCards(project: number) {
+  await loadCards(
+    state.groups
+      .filter((g) => g.id === project || (g.project === project && !g.closed_at && !g.draft))
+      .map((g) => g.id),
+  );
+}
 
-  /** How far an attachment's upload is, in whichever draft holds it by now. */
-  upload(id: number, patch: Partial<Upload>) {
-    for (const [groupId, d] of Object.entries(state.drafts))
-      if (d.files.some((f) => f.id === id))
-        actions.draft(Number(groupId), { files: d.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
-  },
+/** Reads the open questions to the boss of these chats. */
+async function loadAsks(ids: number[]) {
+  // (one that cannot be read is without its words; it is answered in its thread)
+  await Promise.allSettled(ids.map(refreshAsks));
+}
 
-  /** Loads older pages until message `messageId` is in the list (a related message far back).
-   *  Shares any in-flight `loadOlder` for the same group and stops as soon as `alive()` turns false. */
-  async loadThrough(id: number, messageId: number, alive: () => boolean = () => true) {
-    while (alive() && state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
-      const pending = olderInFlight.get(id);
-      const more = pending ? await pending : await actions.loadOlder(id, 1000);
-      if (!more) return;
-    }
-  },
+/** The tasks of the project's closed threads, once: nothing changes there. */
+async function loadClosedCards(project: number) {
+  await loadCards(
+    state.groups.filter((g) => g.project === project && g.closed_at && !state.cards[g.id]).map((g) => g.id),
+  );
+}
 
-  async loadOlder(id: number, limit = 100) {
-    const existing = olderInFlight.get(id);
-    if (existing) return existing;
-    const list = state.messages[id] ?? [];
-    const api = state.api;
-    if (!list.length || !api) return false;
-    const request: Promise<boolean> = api
-      .messages(id, { before: list[0].id, limit })
-      .then((older) => {
-        if (
-          !older.length ||
-          state.api !== api ||
-          olderInFlight.get(id) !== request ||
-          !state.groups.some((g) => g.id === id)
-        )
-          return false;
-        set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
-        return true;
-      })
-      .finally(() => {
-        if (olderInFlight.get(id) === request) olderInFlight.delete(id);
-      });
-    olderInFlight.set(id, request);
-    return request;
-  },
+/** A tab of the side panel, shown. */
+function showTab(panelTab: PanelTab) {
+  if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
+  showView("project");
+  set({ panelOpen: true, panelTab });
+}
 
-  /** A library document in the 资料 tab (a `lib:` link). */
-  openLibrary(name: string) {
-    actions.showTab("library");
-    set({ libraryOpen: name });
-  },
-  libraryOpened() {
-    set({ libraryOpen: null });
-  },
+/** Reads a project's changes again, after that failed. */
+const readChanges = (project: number) => refreshChanges(project);
 
-  /** This computer's remote control as the daemon just answered (its event follows). */
-  remoteHost(remoteHost: RemoteHostStatus) {
-    set({ remoteHost });
-  },
+/** The changes, from their list. */
+function showChanges() {
+  showTab("changes");
+  set((s) => ({ changesSeq: s.changesSeq + 1 }));
+}
 
-  switchNow: () => state.api?.switchNow().catch((e) => actions.fail(errorText(e))),
-  /** Ends the pause of a project or of everything on this computer (null). */
-  async goOn(project: number | null) {
-    const { api } = state;
-    if (!api) return;
-    try {
-      const pause = await api.goOn(project);
-      if (api === state.api) set({ pause });
-    } catch (e) {
-      actions.fail(errorText(e));
-    }
-  },
-  fail(error: string | null) {
-    set({ error });
-  },
-  /** Opens the built-in viewer on a static list of images/videos (null closes it). */
-  viewImages(images: ViewerImage[] | null, index = 0) {
-    set((s) => ({
-      viewer: images?.length ? { mode: "static", images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null,
-    }));
-  },
-  /** Opens the built-in viewer across all images and videos in `groupId`'s chat history. */
-  viewChatMedia(groupId: number, initialKey: string, fallback: ViewerImage) {
-    set((s) => ({
-      viewer: { mode: "chat", groupId, initialKey, fallback, seq: (s.viewer?.seq ?? 0) + 1 },
-    }));
-  },
+/** Turns a view of the side panel on or off. The last one goes with the panel, and is back when that opens. */
+function toggleView(view: PanelView) {
+  const panelViews = { ...state.panelViews, [view]: !state.panelViews[view] };
+  if (!PANEL_VIEWS.some((v) => panelViews[v])) return set({ panelOpen: false });
+  localStorage.setItem(VIEWS_KEY, JSON.stringify(panelViews));
+  set({ panelViews });
+}
+
+function showView(view: PanelView) {
+  if (!state.panelViews[view]) toggleView(view);
+}
+
+/** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. */
+function openCard(id: number) {
+  if (!findCard(state, id)) return;
+  showView("tasks");
+  set({ member: null, taskDetail: id });
+}
+
+/** Leaves a card's page; its row on the board comes into view, briefly marked. */
+function closeTask() {
+  const card = findCard(state, state.taskDetail);
+  if (!card) return set({ taskDetail: null });
+  // a subtask is shown inside its parent, in the parent's stage
+  const top = findCard(state, card.parent ?? null) ?? card;
+  const { status } = top;
+  // (the finished ones have a window of their own)
+  if (status === "done") return set({ taskDetail: null });
+  const page = STAGE_PAGE[status];
+  const cards = projectCards(state, state.active!);
+  const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
+  setStageOpen(status, true);
+  set((s) => ({
+    taskDetail: null,
+    openCard: top.id,
+    stageShown: { ...s.stageShown, [status]: Math.max(upTo, s.stageShown[status]) },
+  }));
+  setTimeout(() => {
+    if (state.openCard === top.id) set({ openCard: null });
+  }, 1800);
+}
+
+function setStageOpen(status: OpenStage, open: boolean) {
+  if (state.stagesOpen[status] === open) return;
+  const stagesOpen = { ...state.stagesOpen, [status]: open };
+  localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
+  set({ stagesOpen });
+}
+
+function showMoreCards(status: OpenStage) {
+  set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
+}
+
+/** Reads the body the group's list left out of a done card. */
+async function loadCardBody(groupId: number, id: number) {
+  const card = await state.api!.card(groupId, id);
+  set((s) => ({
+    cards: {
+      ...s.cards,
+      // (a card that changed meanwhile came whole with its event)
+      [groupId]: (s.cards[groupId] ?? []).map((c) =>
+        c.id === id && c.body_left_out ? { ...c, body: card.body, body_left_out: false } : c,
+      ),
+    },
+  }));
+}
+
+function openSettings() {
+  showTab("settings");
+}
+
+/** Reads which usage scripts are set (an older daemon knows of none). */
+async function loadUsageSettings() {
+  const usageSettings = await state.api?.usageSettings().catch(() => null);
+  if (usageSettings) set({ usageSettings });
+}
+
+function appSettings(open: boolean | SettingsSection) {
+  set({ appSettings: open === false ? null : open === true ? "appearance" : open });
+}
+
+function newGroup(open: boolean) {
+  set({ creating: open });
+}
+
+/** A member's window with a run's log open: the one named, or its newest. */
+function showMemberLog(name: string, run: number | "latest" = "latest", group = state.active) {
+  openMember(name, group);
+  set({ runToOpen: run });
+}
+
+function runShown() {
+  set({ runToOpen: null });
+}
+
+function togglePanel() {
+  set((s) => ({ panelOpen: !s.panelOpen }));
+}
+
+function reply(groupId: number, messageId: number | null) {
+  set((s) => ({ replyTo: { ...s.replyTo, [groupId]: messageId } }));
+}
+
+/** Changes a group's composer draft; thumbnails of files that leave it are released. */
+function updateDraft(groupId: number, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) {
+  const before = draftOf(groupId);
+  const next = { ...before, ...(typeof patch === "function" ? patch(before) : patch) };
+  // a file still there as an updated copy (uploaded, failed) keeps its thumbnail
+  for (const f of before.files) {
+    if (f.cancel && !next.files.some((k) => k.id === f.id)) f.cancel();
+    if (f.preview && !next.files.some((k) => k.preview === f.preview)) URL.revokeObjectURL(f.preview);
+  }
+  set((s) => ({ drafts: { ...s.drafts, [groupId]: next } }));
+}
+
+/** How far an attachment's upload is, in whichever draft holds it by now. */
+function upload(id: number, patch: Partial<Upload>) {
+  for (const [groupId, d] of Object.entries(state.drafts))
+    if (d.files.some((f) => f.id === id))
+      updateDraft(Number(groupId), { files: d.files.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+}
+
+/** Loads older pages until message `messageId` is in the list (a related message far back).
+ *  Shares any in-flight `loadOlder` for the same group and stops as soon as `alive()` turns false. */
+async function loadThrough(id: number, messageId: number, alive: () => boolean = () => true) {
+  while (alive() && state.active === id && (state.messages[id]?.[0]?.id ?? 0) > messageId) {
+    const pending = olderInFlight.get(id);
+    const more = pending ? await pending : await loadOlder(id, 1000);
+    if (!more) return;
+  }
+}
+
+async function loadOlder(id: number, limit = 100) {
+  const existing = olderInFlight.get(id);
+  if (existing) return existing;
+  const list = state.messages[id] ?? [];
+  const api = state.api;
+  if (!list.length || !api) return false;
+  const request: Promise<boolean> = api
+    .messages(id, { before: list[0].id, limit })
+    .then((older) => {
+      if (
+        !older.length ||
+        state.api !== api ||
+        olderInFlight.get(id) !== request ||
+        !state.groups.some((g) => g.id === id)
+      )
+        return false;
+      set((s) => ({ messages: { ...s.messages, [id]: mergeMessages(s.messages[id], older) } }));
+      return true;
+    })
+    .finally(() => {
+      if (olderInFlight.get(id) === request) olderInFlight.delete(id);
+    });
+  olderInFlight.set(id, request);
+  return request;
+}
+
+/** A library document in the 资料 tab (a `lib:` link). */
+function openLibrary(name: string) {
+  showTab("library");
+  set({ libraryOpen: name });
+}
+
+function libraryOpened() {
+  set({ libraryOpen: null });
+}
+
+/** This computer's remote control as the daemon just answered (its event follows). */
+function remoteHost(remoteHost: RemoteHostStatus) {
+  set({ remoteHost });
+}
+
+const switchNow = () => state.api?.switchNow().catch((e) => fail(errorText(e)));
+
+/** Ends the pause of a project or of everything on this computer (null). */
+async function goOn(project: number | null) {
+  const { api } = state;
+  if (!api) return;
+  try {
+    const pause = await api.goOn(project);
+    if (api === state.api) set({ pause });
+  } catch (e) {
+    fail(errorText(e));
+  }
+}
+
+function fail(error: string | null) {
+  set({ error });
+}
+
+/** Opens the built-in viewer on a static list of images/videos (null closes it). */
+function viewImages(images: ViewerImage[] | null, index = 0) {
+  set((s) => ({
+    viewer: images?.length ? { mode: "static", images, index, seq: (s.viewer?.seq ?? 0) + 1 } : null,
+  }));
+}
+
+/** Opens the built-in viewer across all images and videos in `groupId`'s chat history. */
+function viewChatMedia(groupId: number, initialKey: string, fallback: ViewerImage) {
+  set((s) => ({
+    viewer: { mode: "chat", groupId, initialKey, fallback, seq: (s.viewer?.seq ?? 0) + 1 },
+  }));
+}
+
+export const actions = {
+  liveRun,
+  start,
+  reload,
+  prepareGroup,
+  select,
+  open,
+  newThread,
+  fork,
+  send,
+  beginThread,
+  openMember,
+  closeMember,
+  loadOffice,
+  loadProjectCards,
+  loadAsks,
+  loadClosedCards,
+  showTab,
+  readChanges,
+  showChanges,
+  toggleView,
+  showView,
+  openCard,
+  closeTask,
+  setStageOpen,
+  showMoreCards,
+  loadCardBody,
+  openSettings,
+  loadUsageSettings,
+  appSettings,
+  newGroup,
+  showMemberLog,
+  runShown,
+  togglePanel,
+  reply,
+  draft: updateDraft,
+  upload,
+  loadThrough,
+  loadOlder,
+  openLibrary,
+  libraryOpened,
+  remoteHost,
+  switchNow,
+  goOn,
+  fail,
+  viewImages,
+  viewChatMedia,
 };
 
 let nextUnsent = UNSENT;
@@ -1087,7 +1166,7 @@ function applyEvent(e: DaemonEvent) {
       const hadNone = state.active === null;
       const { cwd } = state.groups.find((g) => g.id === e.group.id) ?? {};
       set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
-      if (hadNone) void actions.select(e.group.id);
+      if (hadNone) void select(e.group.id);
       if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
       break;
     }
@@ -1152,7 +1231,7 @@ function applyEvent(e: DaemonEvent) {
       });
       if (wasActive && next !== null)
         void loadGroup(next).catch((err) => {
-          if (state.active === next) actions.fail(errorText(err));
+          if (state.active === next) fail(errorText(err));
         });
       break;
     }
@@ -1299,7 +1378,7 @@ function hostsChanged(hosts: RemoteHost[]) {
       ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),
     );
     set({ liveRuns: Object.fromEntries(keep), runSeq: state.runSeq + 1 });
-    void actions.reload().catch((err) => actions.fail(errorText(err)));
+    void reload().catch((err) => fail(errorText(err)));
   }
 }
 
