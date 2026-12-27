@@ -1,6 +1,6 @@
 // One tooltip for the whole app (design/js/interactions.js): any element with `data-tip` and an
 // `aria-description` shows that text in a top-layer bubble, after a short hover, at once on
-// keyboard focus, and on click for the "?" help button. Esc, leaving, scrolling or resizing hide it.
+// keyboard focus, and on click for the "?" help button. Esc, leaving, scrolling, resizing or a right-click hide it.
 let bubble: HTMLDivElement | null = null;
 let anchor: Element | null = null;
 let timer: number | undefined;
@@ -48,6 +48,9 @@ function show(el: HTMLElement, delay = 0) {
   timer = window.setTimeout(() => {
     const tip = bubble!;
     if (!el.isConnected || !el.getClientRects().length || (delay && !el.matches(":hover"))) return hide();
+    // an open menu stays clear: only its own items may show a tip
+    const menu = document.querySelector(".action-pop:popover-open");
+    if (menu && !el.closest(".action-pop")) return hide();
     // a tip that only repeats a label: shown while the label is cut off or hidden (a narrow rail)
     const label = el.hasAttribute("data-tip-clipped") ? (el.querySelector<HTMLElement>(".clip") ?? el) : null;
     if (label?.getClientRects().length && label.scrollWidth <= label.clientWidth) return hide();
@@ -118,6 +121,8 @@ export function installTooltip() {
     },
     true,
   );
+  // a right-click opens a menu where the tip is
+  document.addEventListener("contextmenu", hide, true);
   window.addEventListener("resize", hide);
   window.addEventListener("blur", hide);
 }
