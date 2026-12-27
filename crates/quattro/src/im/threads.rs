@@ -27,8 +27,10 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use super::channel::{Channel, Inbound};
+use super::inbox::{Sent, deliver, fetch, focus, focused, keep_files, option_letter, preview, via};
+use super::outbox::{can_push, say};
 use super::text::Words;
-use super::{Sent, Target, deliver, focus, now_ms, option_letter, preview, remote, say};
+use super::{Target, now_ms, remote};
 use crate::app::App;
 use crate::model::{BOSS, Group, Message};
 use crate::store::{Asked, MessageExtra, RemoteFocus, Said, Who};
@@ -571,7 +573,7 @@ pub fn facts_text(meta: &Value) -> String {
 /// one. True: it was sent.
 pub async fn went_on(app: &App, ch: &dyn Channel, at: &Target, new: bool) -> Result<bool> {
     let st = app.db().channel_state(ch.id())?;
-    if !super::can_push(&st, ch) {
+    if !can_push(&st, ch) {
         return Ok(false);
     }
     let w = Words::new(&st.lang);
@@ -608,7 +610,7 @@ async fn go(
         // (why is said already)
         return if notes.is_empty() { Ok(()) } else { say(app, ch, &notes.join("\n")).await };
     }
-    let was = super::focused(app, ch.id())?.map(|p| p.place());
+    let was = focused(app, ch.id())?.map(|p| p.place());
     let project = project_of(app, at).await.unwrap_or_default();
     if let Some(project) = &project {
         focus(app, ch.id(), project)?;
@@ -667,7 +669,7 @@ async fn begin(
     };
     let rest = items.split_off(1);
     let Some(first) = items.first() else { return Ok(()) };
-    let files = super::fetch(app, ch, first, w).await?;
+    let files = fetch(app, ch, first, w).await?;
     let words = first.text.trim();
     if words.is_empty() && files.is_empty() {
         return Ok(()); // (that its files could not be had is said)
@@ -675,8 +677,8 @@ async fn begin(
     let begun: Result<(Target, Option<i64>)> = match project {
         Target::Here(g) => {
             let extra = MessageExtra {
-                attachments: super::keep_files(g, files)?,
-                meta: Some(super::via(ch, first)),
+                attachments: keep_files(g, files)?,
+                meta: Some(via(ch, first)),
                 ..MessageExtra::default()
             };
             app.begin_thread(g.id, "", None, words, &extra).map(|(g, m)| (Target::Here(g), m.map(|m| m.id)))
@@ -770,8 +772,9 @@ pub fn counts(db: &crate::store::Store, g: &Group) -> Result<(usize, i64)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::inbox::receive;
     use super::super::tests::Fake;
-    use super::super::{TEST_CHANNELS, bind, boss_away, push, receive};
+    use super::super::{TEST_CHANNELS, bind, boss_away, push};
     use super::*;
     use crate::app::Config;
     use crate::store::{ChannelState, MemberConfig, Store};
@@ -960,7 +963,7 @@ mod tests {
         p.app.close_thread(footer, BOSS, "", true).unwrap();
         let done = p.quotes(&one, "one more thing").await;
         assert!(
-            done.starts_with("work · Footer is done.\nNot sent yet") && !done.contains(" work · Footer\n"),
+            done.starts_with("work · Footer is closed.\nNot sent yet") && !done.contains(" work · Footer\n"),
             "{done}"
         );
 
@@ -1093,13 +1096,13 @@ mod tests {
         assert_eq!(p.quotes("something else", "why?").await, "");
         assert!(read(&p.last(main)).contains("[quotes, from no open thread: “something else”]"));
         p.app.close_thread(footer, BOSS, "", true).unwrap();
-        assert_eq!(p.quotes(&blue, "one more").await, "work · Footer is done.");
+        assert_eq!(p.quotes(&blue, "one more").await, "work · Footer is closed.");
         assert_eq!(p.last(main).text, "one more");
         assert!(read(&p.last(main)).contains("It is blue. Shall I go on?"));
 
         // Headquarters' own push says so, and is answered there without a line
         let report = p.pushes(main, "All done", &[]).await;
-        assert!(report.starts_with("[#1 work · Headquarters · lead]"), "{report}");
+        assert!(report.starts_with("[#1 work · Main thread · lead]"), "{report}");
         assert_eq!(p.quotes(&report, "thanks").await, "");
         assert!(p.last(main).reply_to.is_some());
 
@@ -1107,12 +1110,9 @@ mod tests {
         let shop = p.project("shop", true);
         assert_eq!(p.says(&format!("/{shop} open up")).await, "");
         assert_eq!(p.last(shop).text, "open up");
-        assert_eq!(p.quotes(&report, "well done").await, "→ work · Headquarters");
+        assert_eq!(p.quotes(&report, "well done").await, "→ work · Main thread");
         let help = p.says("/help").await;
-        assert!(
-            help.contains("goes to the current project's Headquarters") && !help.contains("conversation"),
-            "{help}"
-        );
+        assert!(help.contains("goes to the current project's main thread") && !help.contains("conversation"), "{help}");
     }
 
     /// A yes is no answer to a question the phone has not shown: one asked in the app only, or held.
@@ -1210,7 +1210,7 @@ mod tests {
             let logo = host.db().last_boss_message(1).unwrap().unwrap();
             let read = crate::prompts::format_message(&logo, true);
             let push =
-                format!("[the last push to the boss before this: #{} in g · Headquarters @ host: “the report", m.id);
+                format!("[the last push to the boss before this: #{} in g · Main thread @ host: “the report", m.id);
             assert!(logo.text == "a new logo" && read.contains(&push), "{read}");
             // passed on there: told here
             let to = crate::work::To { thread: Some(t), ..Default::default() };

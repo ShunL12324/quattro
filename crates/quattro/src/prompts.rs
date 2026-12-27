@@ -441,7 +441,7 @@ fn work(w: &Wake) -> String {
 fn thread(w: &Wake) -> String {
     let mut s = String::from(
         "This is a thread: one matter of the group, with a chat, board and wake-ups of its own, where every `quattro` \
-         command acts. The team, the knowledge base and the project folder are the whole group's; its main chat and \
+         command acts. The team, the knowledge base and the project folder are the whole group's; its Main thread and \
          other threads go on beside this one, and you do not see them here.\n",
     );
     if w.for_lead {
@@ -583,7 +583,7 @@ mod tests {
     fn daemon_strings_are_english() {
         // (file, text on the line, why)
         const ALLOWED: &[(&str, &str, &str)] = &[
-            ("store.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
+            ("store/schema.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
             ("asides.rs", "\u{5b8c}\u{6210}", "words read, not said: a member's bare 'done'"),
         ];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -725,7 +725,7 @@ mod tests {
         let tasks = "Threads and tasks";
         assert_eq!(headings(&of(false, None)), [tasks]);
         assert_eq!(of(false, Some(1)), of(false, None));
-        assert_eq!(headings(&of(true, None)), [&[tasks, "Headquarters"][..], &both].concat());
+        assert_eq!(headings(&of(true, None)), [&[tasks, "Main thread"][..], &both].concat());
         assert_eq!(headings(&of(true, Some(1))), [&[tasks, "Answering for this thread"][..], &both].concat());
         for s in [of(true, None), of(true, Some(1))] {
             assert!(!s.contains("{{") && non_english(&s).is_none());

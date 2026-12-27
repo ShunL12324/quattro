@@ -11,7 +11,7 @@ import { instantly, tick } from "./motion";
 import { Names, type Say } from "./names";
 import { arrange as lay, routeOf } from "./plan";
 import { many, type Scene, shop } from "./scenes";
-import type { Now, Thread } from "./things";
+import type { Now, Things, Thread } from "./things";
 
 // (a window laid out in a hundred sizes takes seconds, and more than the usual five on a busy computer)
 vi.setConfig({ testTimeout: 20_000 });
@@ -29,7 +29,7 @@ it.each([
   { w: 1100, h: 700 },
 ])("names every thread while all of them are in the picture of $w x $h, also while the map gives", (size) => {
   const { zones, links } = modelOf(many.read, many.project, many.forms, null);
-  expect(zones.map((z) => z.name)).toContain("Headquarters");
+  expect(zones.map((z) => z.name)).toContain("Main thread");
   const eye = new Eye(size);
   const shapes = zones.map(({ id }) => ({ id, w: 300, d: 240, s: 1, people: 1, folk: [], lines: () => 2 }));
   const lot = arrange(shapes, links, { at: new Map(), cols: 0, rows: 0 }, size, 1, eye);
@@ -174,3 +174,40 @@ it.each(["ask", "failed", "stopped", "waits", "bad"] as const)(
     expect(read("", "Mei")).toEqual([is === "bad" ? "working · Mei" : "Mei", is]);
   },
 );
+
+it("a thread that says itself what it asks has no mark at the edge, from the first picture on", () => {
+  const size = { w: 400, h: 600 };
+  const { zones } = modelOf(shop.read, shop.project, shop.forms, null);
+  const eye = new Eye(size);
+  const view: View = { x: 0, z: 0, s: 0 };
+  eye.look(view);
+  const h = {
+    id: 1,
+    kind: "thread",
+    live: true,
+    x: 0,
+    z: 0,
+    k: 1,
+    open: 0,
+    dim: 1,
+    zone: zones[0],
+  } as unknown as Thread;
+  // (its step that asks is far outside the picture)
+  const asks = { h, x: 5000, z: 0, job: { is: "ask" } };
+  const things = { threads: new Map([[1, h]]), people: new Map(), steps: () => [asks] } as unknown as Things;
+  const marks = (told: boolean) => {
+    const host = document.createElement("div");
+    const names = new Names(host);
+    // (what the names do is tested above: here only whether they say it)
+    names["names"] = () => {
+      if (told) names["asking"].add(h);
+    };
+    const now = { eye, view, goal: view, focus: null, hovered: null } as unknown as Now;
+    const says = { ...say, asks: "asks you" };
+    names.draw(now, things, [], says, size, null, false, {} as Parameters<Names["draw"]>[7]);
+    const all = [...host.querySelectorAll<HTMLElement>(".space-over .space-mark")];
+    return all.filter((m) => m.style.visibility !== "hidden").length;
+  };
+  expect(marks(false)).toBe(1);
+  expect(marks(true)).toBe(0);
+});

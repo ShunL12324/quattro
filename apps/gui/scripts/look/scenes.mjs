@@ -80,6 +80,33 @@ export const SCREENS = [
       await w.click(w.page.locator(".thread-heading button"));
     },
   },
+  // the thread list with `--threads few|many`: beside the main thread, and what closes and reopens one
+  { name: "threadlist", go: (w) => w.click(at(w, HEADQUARTERS)) },
+  {
+    name: "threadlist closed window",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));
+    },
+  },
+  {
+    name: "threadlist close menu",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, ".thread-row", "Dutch and German"), { button: "right" });
+      await w.run(0.4);
+      await w.point(w.page.locator(".menu:visible .menu-item").last());
+    },
+  },
+  {
+    name: "threadlist closed one open",
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));
+      await w.run(0.6);
+      await w.click(at(w, ".finished-row"));
+    },
+  },
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "log of a failure",
@@ -490,16 +517,16 @@ export const SCREENS = [
   {
     name: "thread done",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
       await w.run(0.6);
       await w.click(at(w, ".finished-row", "Larger buttons"));
     },
   },
-  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Finished")) },
+  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Closed")) },
   {
     name: "finished threads, nothing found",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
       await w.run(0.4);
       await w.page.keyboard.type("zzz");
     },

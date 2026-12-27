@@ -1,0 +1,117 @@
+//! Thread commands (`thread`, `title`, `open`, `pass`, `which`, `goal`, `owner`, `after`, `close`).
+
+use anyhow::Result;
+use serde_json::{Value, json};
+
+use crate::model::Group;
+
+use super::args::{ThreadCmd, message_id};
+use super::cards::{before_closing, say_left};
+use super::client::{Client, Ctx};
+
+pub(super) fn thread(ctx: &Ctx, cmd: Option<ThreadCmd>) -> Result<()> {
+    let c = &ctx.client;
+    match cmd {
+        None => {
+            let threads: Vec<Value> = c.json("GET", &ctx.path("/threads"), None)?;
+            if threads.is_empty() {
+                println!("(no threads)");
+            }
+            for t in threads {
+                println!("{}", format_thread(&t));
+            }
+        }
+        Some(ThreadCmd::Title { title }) => {
+            let g: Group = c.json("PATCH", &ctx.path(""), Some(json!({ "by": ctx.me, "title": title.join(" ") })))?;
+            println!("this thread is now {:?}", g.title.unwrap_or_default());
+        }
+        Some(ThreadCmd::Open { mut what, goal, owner, after, cards }) => {
+            let from = (what.len() > 1).then(|| message_id(&what[0]).ok()).flatten();
+            if from.is_some() {
+                what.remove(0);
+            }
+            let body = json!({
+                "by": ctx.me, "title": what.join(" "), "goal": goal, "owner": owner, "after": after, "cards": cards,
+            });
+            let path = from.map_or_else(|| ctx.path("/threads"), |m| ctx.path(&format!("/messages/{m}/move")));
+            let v: Value = c.json("POST", &path, Some(body))?;
+            let title = v["group"]["title"].as_str().unwrap_or_default();
+            println!("opened thread #{} {title}{}", v["group"]["id"], told(&v));
+            say_beside(c, &format!("/api/groups/{}/beside", v["group"]["id"]));
+        }
+        Some(ThreadCmd::Pass { message, thread }) => {
+            let body = json!({ "by": ctx.me, "thread": thread });
+            let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/move")), Some(body))?;
+            let title = v["group"]["title"].as_str().unwrap_or_default();
+            println!("#{message} went to thread #{thread} {title}{}", told(&v));
+        }
+        Some(ThreadCmd::Which { message, threads, title, goal, owner }) => {
+            let body = json!({ "by": ctx.me, "threads": threads, "title": title, "goal": goal, "owner": owner });
+            let v: Value = c.json("POST", &ctx.path(&format!("/messages/{message}/where")), Some(body))?;
+            println!("the boss is asked under #{message}; nothing more to do for it until you are woken");
+            if let Some(via) = v["meta"]["via"].as_str() {
+                println!(
+                    "(they wrote it on {via}, where this question does not show: `quattro ask --im` reaches them there)"
+                );
+            }
+        }
+        Some(ThreadCmd::Goal { goal, thread }) => thread_work(ctx, thread, json!({ "goal": goal.join(" ") }))?,
+        Some(ThreadCmd::Owner { name, thread }) => {
+            thread_work(ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?
+        }
+        Some(ThreadCmd::After { after, thread }) => thread_work(ctx, thread, json!({ "after": after }))?,
+        Some(ThreadCmd::Close { result, force }) => {
+            let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
+            let left = before_closing(ctx, None, "this thread", force)?;
+            c.send("POST", &ctx.path("/closed"), Some(body))?;
+            say_left(&left);
+            println!("closed; end your turn");
+        }
+    }
+    Ok(())
+}
+
+/// Changes what a thread is for, who answers for it or what it waits on.
+fn thread_work(ctx: &Ctx, thread: Option<i64>, mut body: Value) -> Result<()> {
+    body["by"] = json!(ctx.me);
+    let path = thread.map_or_else(|| ctx.path("/work"), |t| format!("/api/groups/{t}/work"));
+    let w: Value = ctx.client.json("PATCH", &path, Some(body))?;
+    println!(
+        "owner {} · {} · goal: {}",
+        w["owner"].as_str().unwrap_or("?"),
+        w["state"].as_str().unwrap_or("?"),
+        w["goal"]
+    );
+    Ok(())
+}
+
+/// A thread in one line: its number, title and where it stands.
+fn format_thread(t: &Value) -> String {
+    let names = |k: &str| -> Vec<&str> { t[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
+    let state = if t["closed_at"].is_string() {
+        format!("closed{}", t["result"].as_str().map(|r| format!(": {r}")).unwrap_or_default())
+    } else {
+        let mut parts = vec![];
+        parts.extend(t["work"]["owner"].as_str().map(|o| format!("owner {o}")));
+        parts.extend(t["work"]["state"].as_str().map(str::to_string));
+        parts.extend((!names("at_work").is_empty()).then(|| format!("at work: {}", names("at_work").join(", "))));
+        parts.extend((!names("waited_for").is_empty()).then(|| format!("waiting: {}", names("waited_for").join(", "))));
+        parts.extend(t["waiting"].as_i64().filter(|n| *n > 0).map(|n| format!("{n} open questions to the boss")));
+        if parts.is_empty() { "at rest".into() } else { parts.join(" · ") }
+    };
+    format!("#{} {} · {state}", t["id"], t["title"].as_str().unwrap_or_default())
+}
+
+/// The threads opened in the same turn as the one asked about: known where a thread is opened or a
+/// step added, so that nothing is done in two of them.
+pub(super) fn say_beside(c: &Client, path: &str) {
+    let beside: Vec<String> = c.json("GET", path, None).unwrap_or_default();
+    if !beside.is_empty() {
+        println!("{}\n{}", crate::prompts::BESIDE, beside.join("\n"));
+    }
+}
+
+/// Whether the boss, who wrote the message on an IM channel, is told there where it went.
+fn told(v: &Value) -> &'static str {
+    if v["told"] == true { " (the boss is told so on IM)" } else { "" }
+}
