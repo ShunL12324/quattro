@@ -8,7 +8,6 @@
 //! looks at the queue next removes it.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -16,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::memory::{Free, GB};
+use crate::model::unix_now as now;
 use crate::passed::{Check, Pass};
 
 const PLACES: usize = 2;
@@ -38,10 +38,6 @@ struct Ticket {
     running: Option<u64>,
     /// Pid and start of each of its processes.
     processes: Vec<(u32, u64)>,
-}
-
-fn now() -> u64 {
-    chrono::Utc::now().timestamp().max(0) as u64
 }
 
 /// Those of `pids` that run, with their start.
@@ -220,7 +216,14 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
     })?;
     if let Some(check) = check {
         let (member, what) = (member.into(), ticket.what.clone());
-        let ran = Pass { member, what, at: now() as i64, took: now() - since, code, ..Pass::default() };
+        let ran = Pass {
+            member,
+            what,
+            at: chrono::Utc::now().timestamp(),
+            took: now().saturating_sub(since),
+            code,
+            ..Pass::default()
+        };
         // (files changed while it ran, by it or by anyone: which of them it ran on is not known)
         let known = Check::of(home, dir, cmd).is_some_and(|c| c.same(&check));
         let kept = match code {
@@ -244,7 +247,8 @@ impl Drop for Leave {
 }
 
 fn start(dir: &Path, program: &str, args: &[String], started: impl FnOnce(u32) -> Result<()>) -> Result<i32> {
-    let mut child = Command::new(crate::wakeups::program_on_path(program))
+    #[expect(clippy::disallowed_methods, reason = "it runs in the caller's own terminal, and is seen there")]
+    let mut child = std::process::Command::new(crate::wakeups::program_on_path(program))
         .args(args)
         .current_dir(dir)
         .env(INSIDE, "1")
@@ -365,8 +369,9 @@ mod tests {
     #[test]
     fn a_check_that_passed_is_not_run_again() {
         let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let git =
-            |args: &[&str]| assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
+        let git = |args: &[&str]| {
+            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success())
+        };
         git(&["init", "-q"]);
         std::fs::create_dir(dir.path().join(".quattro")).unwrap();
         // a check of the project's own that counts its runs where git does not look, and fails on "bad"
@@ -417,7 +422,7 @@ mod tests {
         std::fs::create_dir_all(home.path().join("heavy")).unwrap();
         let wait = sh(if cfg!(windows) { "ping -n 60 127.0.0.1 >nul" } else { "sleep 60" });
         let start = |n: u64, member: &str| {
-            let child = Command::new(&wait[0]).args(&wait[1..]).spawn().unwrap();
+            let child = crate::start::blocking(&wait[0]).args(&wait[1..]).spawn().unwrap();
             let t = Ticket { member: member.into(), processes: alive(&[child.id()]), ..ticket(n, Some(now())) };
             save(home.path(), &t).unwrap();
             child

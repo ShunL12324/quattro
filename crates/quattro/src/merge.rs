@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::changes::git_output;
 use crate::model::{BOSS, Group};
 use crate::store::{CardPatch, MergedFolder};
+use crate::tasks::CardStatus;
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let out = git_output(dir, args)?;
@@ -131,12 +132,9 @@ fn staged(tree: &Path) -> bool {
 fn empty_staged(tree: &Path) -> Result<()> {
     use std::os::windows::fs::FileTypeExt;
 
-    let mut failed = None;
-    for attempt in 0..5u32 {
-        if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(300 * u64::from(attempt)));
-        }
-        failed = None;
+    let mut tries = 0;
+    loop {
+        let mut failed = None;
         for entry in std::fs::read_dir(tree)? {
             let entry = entry?;
             if entry.file_name() == ".git" {
@@ -168,12 +166,13 @@ fn empty_staged(tree: &Path) -> Result<()> {
                 _ => {}
             }
         }
-        if failed.is_none() {
-            return Ok(());
+        let Some((path, e)) = failed else { return Ok(()) };
+        tries += 1;
+        if tries == 5 {
+            return Err(e).with_context(|| format!("deleting {}", path.display()));
         }
+        std::thread::sleep(std::time::Duration::from_millis(300 * tries));
     }
-    let (path, e) = failed.expect("set by the failed attempt");
-    Err(e).with_context(|| format!("deleting {}", path.display()))
 }
 
 /// The folder passed every check and could not be removed for now: somebody is in it, or holds a file.
@@ -252,7 +251,7 @@ pub fn branch_name(id: i64, title: &str) -> String {
         if !slug.is_empty() {
             slug.push('-');
         }
-        slug.push_str(&w[..w.len().min(40)]);
+        slug.extend(w.chars().take(40));
     }
     format!("q/{id}-{}", if slug.is_empty() { "card" } else { &slug })
 }
@@ -269,7 +268,7 @@ pub fn worktree_dir(primary: &Path, branch: &str) -> PathBuf {
 /// Returns the folder (with `/`) and the branch.
 pub fn make_worktree(app: &App, group: &Group, id: i64, by: &str, slug: Option<&str>) -> Result<String> {
     let card = app.db().card(group.id, id)?;
-    ensure!(card.status != "done", "#card-{id} is done");
+    ensure!(card.status != CardStatus::Done, "#card-{id} is done");
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; make a worktree for each of them");
     ensure!(app.db().member_by_name(group.id, by).is_ok() || by == BOSS, "{by:?} is not in this project");
     let folder = Path::new(&group.cwd);
@@ -384,7 +383,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     let dir = repo.workdir().context("primary repository has no checkout")?;
     let _lock = lock(&repo)?;
     let card = app.db().card(group.id, id)?;
-    let done = card.status == "done";
+    let done = card.status == CardStatus::Done;
     ensure!(card.children.is_empty(), "#card-{id} follows its subtasks; integrate the individual cards");
     let Some(branch) = branch_for(&repo, id, selected)? else {
         if done {
@@ -419,7 +418,7 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
     }
     let merged = format!("Merge: {branch} {} {target} ({tip})", if included { "already in" } else { "merged into" });
     if !done {
-        app.update_card(group.id, by, id, CardPatch { status: Some("done".into()), ..Default::default() })
+        app.update_card(group.id, by, id, CardPatch { status: Some(CardStatus::Done), ..Default::default() })
             .with_context(|| format!("{merged}\nCard: could not close #card-{id}; retry quattro merge {id}"))?;
     }
     let summary = format!("{merged}\nCard: #card-{id} done");
@@ -492,7 +491,7 @@ mod tests {
             run(&self.app, &self.group, self.card, "lead", None)
         }
         fn done(&self) -> bool {
-            self.app.db().card(self.group.id, self.card).unwrap().status == "done"
+            self.app.db().card(self.group.id, self.card).unwrap().status == CardStatus::Done
         }
     }
 
@@ -705,7 +704,7 @@ target/
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("kept.txt"), "kept").unwrap();
         let link = tree.join("node_modules").join("linked");
-        let made = std::process::Command::new("cmd")
+        let made = crate::start::blocking("cmd")
             .args(["/c", "mklink", "/J", link.to_str().unwrap(), outside.to_str().unwrap()])
             .output()
             .unwrap();
@@ -743,7 +742,7 @@ target/
         p.init();
         let tree = p.tree();
         commit(&tree, "delivered");
-        let mut shell = std::process::Command::new("cmd")
+        let mut shell = crate::start::blocking("cmd")
             .args(["/c", "pause"])
             .current_dir(&tree)
             .stdin(std::process::Stdio::piped())
@@ -830,7 +829,7 @@ target/
         let repo = p.dir().to_str().unwrap().to_owned();
         let kept = MergedFolder { card: p.card, repo, branch, tip };
         let set = |status: &str| {
-            let patch = CardPatch { status: Some(status.into()), ..Default::default() };
+            let patch = CardPatch { status: Some(status.to_owned().into()), ..Default::default() };
             p.app.db().update_card(p.group.id, p.card, &patch).unwrap();
         };
         // begun again

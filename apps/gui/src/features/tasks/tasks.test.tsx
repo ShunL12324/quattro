@@ -11,18 +11,18 @@ import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
 import { toneOf } from "./tone";
 
-const createCardSpy = vi.fn();
-const updateCardSpy = vi.fn();
-const messagesSpy = vi.fn();
-const openCardSpy = vi.fn();
-const closeTaskSpy = vi.fn();
-const loadCardBodySpy = vi.fn();
-const setStageOpenSpy = vi.fn();
-const openMemberSpy = vi.fn();
-const showMemberLogSpy = vi.fn();
-const openGroupSpy = vi.fn();
-const draftSpy = vi.fn();
-const loadThroughSpy = vi.fn();
+const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const openCardSpy = vi.fn<(...args: unknown[]) => void>();
+const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
+const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
+const setStageOpenSpy = vi.fn<(...args: unknown[]) => void>();
+const openMemberSpy = vi.fn<(...args: unknown[]) => void>();
+const showMemberLogSpy = vi.fn<(...args: unknown[]) => void>();
+const openGroupSpy = vi.fn<(id: number) => Promise<void>>();
+const draftSpy = vi.fn<(...args: unknown[]) => void>();
+const loadThroughSpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 
 // the fixtures are hoisted with the vi.mock factories that read them
 const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
@@ -164,15 +164,11 @@ vi.mock("../../lib/store", () => {
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
     actions: {
-      open: (...args: unknown[]) => {
-        openGroupSpy(...args);
-      },
+      open: (id: number) => openGroupSpy(id),
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
-      loadThrough: (...args: unknown[]) => {
-        loadThroughSpy(...args);
-      },
+      loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
@@ -431,13 +427,13 @@ describe("Silver D6 tasks", () => {
     await act(async () => page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
     expect(editor(open(CARDS[0]))!.value).toBe("Half a thought");
 
-    page = open(CARDS[0]);
-    act(() => page.querySelector<HTMLButtonElement>(".task-editor-foot button")!.click());
+    const cancelPage = open(CARDS[0]);
+    act(() => cancelPage.querySelector<HTMLButtonElement>(".task-editor-foot button")!.click());
     expect(editor(open(CARDS[0]))).toBeNull();
 
-    page = open(CARDS[0]);
-    type(page, "Whole");
-    await act(async () => page.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
+    const savePage = open(CARDS[0]);
+    type(savePage, "Whole");
+    await act(async () => savePage.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
     expect(updateCardSpy).toHaveBeenLastCalledWith(1, 10, { body: "Whole" });
     expect(editor(open(CARDS[0]))).toBeNull();
   });

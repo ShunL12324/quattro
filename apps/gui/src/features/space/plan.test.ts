@@ -157,10 +157,9 @@ test.each([
   { w: 388, h: 636, top: 50, low: 12 },
   { w: 1100, h: 300, top: 50, low: 12 },
 ])("people without a map are whole and beside each other in $w x $h", (size) => {
-  const { plan } = arrange(routeOf([], false), words, size);
   const eye = new Eye(size);
   for (const n of [1, 6, 8, 12, 20]) {
-    const { w, d, crew } = crewed(plan, n, size);
+    const { w, d, crew } = crewed(routeOf([], false), words, size, n).plan;
     const { cols, gap, line, first, size: high } = crew!;
     const view = fit(eye, [{ x: 0, z: 0, w, d }], size, Math.log(LARGEST), [MARGIN, size.top, MARGIN, size.low]);
     eye.look(view);
@@ -175,5 +174,36 @@ test.each([
     expect(gap, what).toBeGreaterThan(1.1 * high);
     expect(eye.at((-cols * gap) / 2, 0, first + (lines - 1) * line)[0], what).toBeGreaterThan(0);
     expect(high * k, what).toBeGreaterThan(18);
+  }
+});
+
+test.each([
+  { w: 365, h: 140, top: 50, low: 12 },
+  { w: 365, h: 230, top: 50, low: 12 },
+  { w: 388, h: 636, top: 50, low: 12 },
+  { w: 1100, h: 300, top: 50, low: 12 },
+])("people at no step of a map are whole, and beside each other and the map, in $w x $h", (size) => {
+  const eye = new Eye(size);
+  const route = routeOf([job(1, "run"), job(2, "run"), job(3, "", 1)], false);
+  for (const n of [1, 7, 12, 20]) {
+    const at = crewed(route, words, size, n);
+    const { w, d, crew, nodes } = at.plan;
+    const { cols, gap, line, first, x, size: high } = crew!;
+    const view = fit(eye, [{ x: 0, z: 0, w, d }], size, Math.log(LARGEST), [MARGIN, size.top, MARGIN, size.low]);
+    eye.look(view);
+    const k = Math.exp(view.s);
+    const lines = Math.ceil(n / cols);
+    const feet = Array.from({ length: lines }, (_, i) => eye.at(x, 0, first + i * line)[1]);
+    const what = `${n} people`;
+    expect(feet[0] - high * k, what).toBeGreaterThan(size.top - 8);
+    expect(feet[lines - 1], what).toBeLessThan(size.h - size.low + 1);
+    for (let i = 1; i < lines; i++) expect(feet[i] - high * k, what).toBeGreaterThan(feet[i - 1] - 1);
+    expect(gap, what).toBeGreaterThan(1.1 * high);
+    expect(high * k, what).toBeGreaterThan(14);
+    const [left, top] = [x - (cols * gap) / 2, feet[0] - high * k];
+    for (const o of nodes.values())
+      expect(o.x + o.r <= left + 1 || eye.at(o.x, 0, o.z + o.d / 2)[1] <= top + 4, what).toBe(true);
+    // (and the same again changes nothing)
+    expect(spots(crewed(route, words, size, n, at)), what).toEqual(spots(at));
   }
 });

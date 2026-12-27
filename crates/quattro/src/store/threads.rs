@@ -62,8 +62,14 @@ impl Store {
             .and_then(|t| t.split_once(") "))
             .filter(|(n, _)| n.parse::<u32>().is_ok())
             .map_or(title, |(_, base)| base);
-        let mut numbered = (2..).map(|n| format!("({n}) {base}"));
-        Ok(numbered.find(|t| !taken.contains(t)).expect("numbers do not run out"))
+        let mut n = 2;
+        loop {
+            let numbered = format!("({n}) {base}");
+            if !taken.contains(&numbered) {
+                return Ok(numbered);
+            }
+            n += 1;
+        }
     }
 
     pub fn title_thread(&self, id: i64, title: &str) -> Result<Group> {
@@ -107,6 +113,7 @@ impl Store {
     }
 
     pub fn reopen_thread(&self, id: i64) -> Result<Group> {
+        self.keep_result(&self.group(id)?)?;
         self.conn.execute("UPDATE groups SET closed_at = NULL, result = NULL WHERE id = ?", [id])?;
         self.group(id)
     }

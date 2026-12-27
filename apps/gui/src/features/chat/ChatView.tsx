@@ -98,13 +98,13 @@ export function ChatView({ groupId }: { groupId: number }) {
     heights.clear();
     heightsFontKey = fontKey;
   }
-  const taken = useStore((s) => s.messages[groupId] ?? EMPTY) as Message[];
-  const sending = useStore((s) => s.sending[groupId] ?? EMPTY) as Message[];
+  const taken = useStore((s) => s.messages[groupId] ?? EMPTY);
+  const sending = useStore((s) => s.sending[groupId] ?? EMPTY);
   // the first message of the part this view works with (./part); 0: all that are held
   const [from, setFrom] = useState(0);
   const part = useMemo(() => partFrom(taken, from), [taken, from]);
   const messages = useMemo(() => (sending.length ? [...part, ...sending] : part), [part, sending]);
-  const loaded = useStore((s) => !!s.loaded[groupId]);
+  const loaded = useStore((s) => s.loaded[groupId] === true);
   const begins = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.draft);
   const closed = useStore((s) => !!s.groups.find((g) => g.id === groupId)?.closed_at);
   // the members as the rows need them (a string, so a member's step does not render the conversation)
@@ -114,8 +114,8 @@ export function ChatView({ groupId }: { groupId: number }) {
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   // what stands beside each name, rebuilt only when that changes (not on every status change)
   const roleKey = JSON.stringify(members.map((m) => [m.name, besideName(m)]));
-  const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey)) as Record<string, string>, [roleKey]);
-  const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
+  const roles = useMemo(() => Object.fromEntries(JSON.parse(roleKey) as [string, string][]), [roleKey]);
+  const asks = useStore((s) => s.asks[groupId] ?? EMPTY);
   const waiting = useMemo(() => new Set(asks.map((m) => m.id)), [asks]);
   // a quoted message or a decision may be further back than the part
   const byId = useMemo(() => ({ get: (id: number) => messageOf(taken, id) }), [taken]);
@@ -236,8 +236,7 @@ export function ChatView({ groupId }: { groupId: number }) {
   useLayoutEffect(() => {
     for (const el of drawn.current.splice(0)) measureRow.current?.(el);
   });
-  // (the rows are not memoized against the virtualizer's functions: MessageRow is memo'd on its data)
-  // eslint-disable-next-line react-hooks/incompatible-library
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns non-memoizable helpers; MessageRow is memo'd on its data
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -823,6 +822,7 @@ export function ChatView({ groupId }: { groupId: number }) {
       // a row further back than the part: the part reaches there first (an answer shows on its decision)
       const held = takenRef.current;
       const target = Math.min(id, messageOf(held, id)?.answer?.ask ?? id);
+      // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- expands the message slice synchronously so reveal() can measure and scroll to the target row
       if (partRef.current !== held && target < partRef.current[0].id) flushSync(() => setFrom(stepBack(held, target)));
       return reveal(virtualizer, latest.current, id, groupId, byIdRef.current, isAlive).finally(() => {
         revealing.current = Math.max(0, revealing.current - 1);
@@ -898,11 +898,13 @@ export function ChatView({ groupId }: { groupId: number }) {
 
   return (
     <div className="conversation" data-chat-group={groupId}>
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- role="feed" is keyboard-focusable and navigable per WAI-ARIA Feed pattern */}
       <div
         className="history"
         ref={scroller}
         role="feed"
         aria-label={t("history")}
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- role="feed" is keyboard-focusable per WAI-ARIA Feed pattern
         tabIndex={0}
         onFocus={keys.onFocus}
         onBlur={keys.onBlur}
@@ -950,6 +952,7 @@ export function ChatView({ groupId }: { groupId: number }) {
           {after > 0 && <div className="vspace" style={{ height: after }} />}
         </div>
       </div>
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focus sentinel so Shift+Tab from the composer enters the virtualized feed */}
       <span ref={afterList} tabIndex={0} aria-hidden="true" onFocus={keys.onAfterFocus} />
       <ChatComposer
         groupId={groupId}

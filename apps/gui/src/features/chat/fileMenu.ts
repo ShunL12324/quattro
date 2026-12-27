@@ -67,7 +67,7 @@ export function fileMenu({
     onSelect: () =>
       void navigator.clipboard
         .writeText(remote ? fileName(path) : path)
-        .catch((e) => actions.fail(String((e as Error).message || t("chat:message.copyFailed")))),
+        .catch((e) => actions.fail((e as Error).message || t("chat:message.copyFailed"))),
   });
   return items;
 }

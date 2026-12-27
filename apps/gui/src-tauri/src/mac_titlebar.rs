@@ -64,6 +64,7 @@ fn place(window: &NSWindow) -> f64 {
     }
     // SAFETY: the buttons live in the title bar view, inside the title bar container.
     let Some(bar) = (unsafe { close.superview() }) else { return 0.0 };
+    // SAFETY: as above.
     let Some(container) = (unsafe { bar.superview() }) else { return 0.0 };
     let height = window.frame().size.height; // window coordinates: origin bottom left
     let size = close.frame().size;

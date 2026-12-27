@@ -206,6 +206,7 @@ fn spawn_daemon(home: &Path, port: u16) -> Result<std::process::Child, String> {
         .append(true)
         .open(home.join("daemon.log"))
         .map_err(|e| e.to_string())?;
+    #[expect(clippy::disallowed_methods, reason = "the only program the app starts itself, with the flag below")]
     let mut cmd = Command::new(bin);
     cmd.args(["daemon", "--port", &port.to_string()])
         .stdin(Stdio::null())
@@ -444,6 +445,7 @@ mod notify;
 mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(clippy::expect_used, reason = "there is no app without its window")]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -488,6 +490,7 @@ pub fn run() {
 }
 
 #[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "the console a test runs in is there already")]
 mod tests {
     use super::*;
 
@@ -664,7 +667,7 @@ mod tests {
                     };
                     // On Windows, accepted sockets inherit non-blocking mode from the listener.
                     let _ = stream.set_nonblocking(false);
-                    stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
                     let mut buf = [0u8; 2048];
                     let mut n = 0;
                     while n < buf.len() {

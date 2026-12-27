@@ -16,4 +16,7 @@ export const setConfirmHost = (h: typeof host) => {
 };
 
 export const confirmAction = (req: Omit<ConfirmRequest, "resolve">) =>
-  new Promise<boolean>((resolve) => (host ? host({ ...req, resolve }) : resolve(false)));
+  new Promise<boolean>((resolve) => {
+    if (host) host({ ...req, resolve });
+    else resolve(false);
+  });

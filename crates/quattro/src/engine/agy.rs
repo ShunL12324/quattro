@@ -740,7 +740,7 @@ impl Turn {
                 }
                 _ = tokio::time::sleep_until(progress.deadline()) => {
                     // quiet, but a tool call still runs a command of the member: it goes on
-                    if !self.left.tools.is_empty() && command_running(ctx.home, ctx.member).await {
+                    if !self.left.tools.is_empty() && command_running(ctx.home, ctx.member, None).await {
                         progress.saw();
                         continue;
                     }

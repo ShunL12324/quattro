@@ -123,6 +123,7 @@ export function DialogLayer({
     };
   }, []);
   const dialog = (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- native dialog layer handles backdrop click, Tab trapping, and Ctrl/Cmd+Enter submit
     <dialog
       ref={layer}
       popover="manual"
@@ -201,7 +202,13 @@ export function Dialog({
             ))}
           <span className="line modal-title-tools">
             {tools}
-            <button className="tool" aria-label={t("action.close")} {...tip(t("action.close"))} onClick={onClose}>
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("action.close")}
+              {...tip(t("action.close"))}
+              onClick={onClose}
+            >
               <Icon name="close" size={18} />
             </button>
           </span>
@@ -210,7 +217,7 @@ export function Dialog({
           {children}
         </div>
         {/* the foot's actions sit at the right end (design/css/pages.css .form-foot) */}
-        {foot && (
+        {Boolean(foot) && (
           <div className="line form-foot">
             <span className="fill" />
             {foot}

@@ -226,6 +226,7 @@ export function VideoPlayer({
   return (
     <div ref={rootRef} className={`viewer viewer--video${inline ? " viewer--inline" : ""}`}>
       {!inline && header}
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- clicking the backdrop closes the lightbox; keyboard users close via Escape */}
       <div
         ref={stageRef}
         tabIndex={-1}

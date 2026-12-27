@@ -27,6 +27,7 @@ pub fn follow(window: &Window, event: &WindowEvent) {
     }
     if let Some(webview) = window.get_webview_window(window.label()) {
         let _ = webview.with_webview(move |w| {
+            // SAFETY: the controller is this window's own, used on the main thread, where this runs.
             let _ = unsafe { w.controller().SetIsVisible(shown) };
         });
     }

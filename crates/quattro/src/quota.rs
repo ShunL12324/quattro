@@ -229,6 +229,12 @@ fn window_name(mins: i64) -> String {
     }
 }
 
+/// A share used, between nothing and all of it.
+#[expect(clippy::cast_possible_truncation, reason = "from 0 to 100")]
+pub(crate) fn percent(n: f64) -> i64 {
+    n.clamp(0.0, 100.0) as i64
+}
+
 fn at(secs: i64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp(secs, 0)
 }
@@ -290,7 +296,7 @@ fn agy(v: &Value) -> Result<Quota> {
                 Some(Window {
                     group: group.clone(),
                     window: b["window"].as_str().unwrap_or("?").to_string(),
-                    used_pct: Some(((1.0 - left) * 100.0).round().clamp(0.0, 100.0) as i64),
+                    used_pct: Some(percent(((1.0 - left) * 100.0).round())),
                     resets_at: b["reset_time"]
                         .as_str()
                         .and_then(|t| DateTime::parse_from_rfc3339(t).ok())

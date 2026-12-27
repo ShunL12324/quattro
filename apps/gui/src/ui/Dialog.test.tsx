@@ -73,7 +73,9 @@ describe("DialogLayer, Tab", () => {
   it("goes round past the last control and before the first, and leaves the rest to the browser", () => {
     open(
       <>
-        <button id="a">a</button>
+        <button type="button" id="a">
+          a
+        </button>
         <details>
           <summary id="s">s</summary>
         </details>
@@ -92,8 +94,12 @@ describe("DialogLayer, Tab", () => {
   it("does nothing with a Tab a control inside has taken", () => {
     open(
       <>
-        <button id="a">a</button>
-        <button id="b">b</button>
+        <button type="button" id="a">
+          a
+        </button>
+        <button type="button" id="b">
+          b
+        </button>
       </>,
     );
     (document.getElementById("b") as HTMLElement).focus();
@@ -109,7 +115,7 @@ describe("DialogLayer, Tab", () => {
     document.body.append(list, pinned);
     list.showPopover();
     pinned.showPopover();
-    open(<button>a</button>);
+    open(<button type="button">a</button>);
     expect(shown.has(list)).toBe(false);
     expect(shown.has(pinned)).toBe(true);
     list.remove();

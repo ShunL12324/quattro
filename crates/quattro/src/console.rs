@@ -52,13 +52,11 @@ mod code_page {
         }
         // SAFETY: the input pointer and length describe `bytes`; a null output asks for the size.
         let n = unsafe { MultiByteToWideChar(cp, 0, bytes.as_ptr(), len, std::ptr::null_mut(), 0) };
-        if n <= 0 {
-            return None;
-        }
-        let mut wide = vec![0u16; n as usize];
+        let mut wide = vec![0u16; usize::try_from(n).ok().filter(|n| *n > 0)?];
         // SAFETY: `wide` holds exactly the `n` UTF-16 units the first call asked for.
         let n = unsafe { MultiByteToWideChar(cp, 0, bytes.as_ptr(), len, wide.as_mut_ptr(), n) };
-        (n > 0).then(|| String::from_utf16_lossy(&wide[..n as usize]))
+        let n = usize::try_from(n).ok().filter(|n| *n > 0)?;
+        Some(String::from_utf16_lossy(wide.get(..n)?))
     }
 }
 

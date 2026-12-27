@@ -213,6 +213,7 @@ export function Select({
               }}
             >
               {items.slice(0, limit).map((it, i) => (
+                // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA combobox listbox uses aria-activedescendant while focus stays on the combobox trigger
                 <div
                   key={it.id}
                   id={`${id}-${i}`}
@@ -243,7 +244,7 @@ export function Select({
               ))}
               {!items.length && empty}
             </div>
-            {foot && <div className="menu-foot">{foot}</div>}
+            {Boolean(foot) && <div className="menu-foot">{foot}</div>}
           </div>
         </div>
       )}

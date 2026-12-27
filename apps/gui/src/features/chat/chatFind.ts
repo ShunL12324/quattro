@@ -177,10 +177,10 @@ export function registerChatScroll(groupId: number, controller: ChatScrollContro
 
 // ------------------------------------------------------------------ highlight helpers
 
-type HighlightRegistryLike = {
+interface HighlightRegistryLike {
   set(name: string, highlight: unknown): void;
   delete(name: string): void;
-};
+}
 type HighlightCtor = new (...ranges: AbstractRange[]) => unknown;
 
 function highlights(): HighlightRegistryLike | undefined {
@@ -299,7 +299,9 @@ async function jumpToHit(groupId: number, hit: Message, term: string) {
   let row = await ctrl.reveal(hit.id, alive);
   // If loadThrough just committed new rows to the store, wait a frame for React to commit them.
   if (!row && alive()) {
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    await new Promise<void>((r) => {
+      requestAnimationFrame(() => r());
+    });
     if (!alive()) return;
     row = await ctrl.reveal(hit.id, alive);
   }
@@ -384,6 +386,7 @@ async function loadMoreHits(groupId: number, stepToIndex?: number) {
       limit: SEARCH_PAGE,
     });
     if (seq !== searchSeq || state.groupId !== groupId) return;
+    // eslint-disable-next-line require-atomic-updates -- guarded by state.loadingMore and seq === searchSeq
     oldestFetchedId = raw.length ? raw[0].id : null;
     const hasMore = raw.length >= SEARCH_PAGE;
     const merged = filterSearchHits([...state.hits, ...raw], term, sender, getState().messages[groupId]);

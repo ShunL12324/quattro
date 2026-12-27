@@ -285,7 +285,7 @@ fn end_started(app: &App, members: &[Member]) -> Vec<(Member, Vec<String>)> {
         .iter()
         .map(|m| (m.clone(), crate::heavy::end_of(&app.cfg.home, &m.group_id.to_string(), &m.name)))
         .collect();
-    let procs = crate::leftovers::processes(&app.cfg.home);
+    let procs = app.processes();
     for (m, ended) in &mut out {
         let kept: Vec<(u32, u64)> = app
             .db()
@@ -485,26 +485,42 @@ mod tests {
         assert!(since(other.id).is_some());
     }
 
+    const SHELL: (&str, [&str; 2]) =
+        if cfg!(windows) { ("cmd", ["/c", "ping -n 120 127.0.0.1"]) } else { ("sh", ["-c", "sleep 120; :"]) };
+
+    /// Stands for an engine on a Mac: `sh` and `sleep` show no environment there, what starts them does.
+    #[test]
+    #[ignore = "started by left_running"]
+    fn an_engine_runs_a_command() {
+        let _ = crate::start::blocking(SHELL.0).args(SHELL.1).status();
+    }
+
     /// A command a member's tool shell left running, with this environment.
     fn left_running(env: &[(String, String)]) -> std::process::Child {
-        let (shell, args) =
-            if cfg!(windows) { ("cmd", ["/c", "ping -n 120 127.0.0.1"]) } else { ("sh", ["-c", "sleep 120; :"]) };
-        let mut c = std::process::Command::new(shell);
+        let mut c = if cfg!(target_os = "macos") {
+            let mut c = crate::start::blocking(std::env::current_exe().unwrap());
+            c.args(["--exact", "pause::tests::an_engine_runs_a_command", "--ignored"]);
+            c
+        } else {
+            let mut c = crate::start::blocking(SHELL.0);
+            c.args(SHELL.1);
+            c
+        };
         for k in ["QUATTRO_GROUP", "QUATTRO_MEMBER", "QUATTRO_HOME", crate::leftovers::ENV] {
             c.env_remove(k);
         }
-        c.args(args).envs(env.iter().cloned()).stdout(std::process::Stdio::null()).spawn().unwrap()
+        c.envs(env.iter().cloned()).stdout(std::process::Stdio::null()).spawn().unwrap()
     }
 
     #[tokio::test]
     async fn finishing_during_grace_stops_background_work_without_replaying_the_turn() {
-        use crate::leftovers::{processes, to_end};
+        use crate::leftovers::to_end;
         let d = desk();
         say(&d, "@kai go");
         let turn = crate::scheduler::prepare(&d.app, &d.kai).unwrap();
         let env = crate::scheduler::member_env(&d.app, d.group, &d.kai).await;
         let mut shell = left_running(&env);
-        let background = || to_end(&processes(d.home.path()), d.group, &[]).contains_key("kai");
+        let background = || to_end(&d.app.processes(), d.group, &[]).contains_key("kai");
         for _ in 0..100 {
             if background() {
                 break;
@@ -530,9 +546,17 @@ mod tests {
     // the command under each shell, once it runs
     fn under(home: &Path, shell: u32) -> u32 {
         for _ in 0..100 {
-            let is = |p: &crate::leftovers::Proc| p.parent == Some(shell) && p.name != "conhost";
-            if let Some(p) = crate::leftovers::processes(home).into_iter().find(is) {
-                return p.pid;
+            let procs = crate::leftovers::processes(home);
+            let below = |pid: u32| procs.iter().find(|p| p.parent == Some(pid) && p.name != "conhost");
+            // (on a Mac the shell is one further down, and `sh` turns into `bash` there)
+            match below(shell) {
+                Some(p) if !matches!(p.name.as_str(), "sh" | "bash") => return p.pid,
+                Some(sh) => {
+                    if let Some(p) = below(sh.pid) {
+                        return p.pid;
+                    }
+                }
+                None => {}
             }
             std::thread::sleep(Duration::from_millis(50));
         }
@@ -569,7 +593,7 @@ mod tests {
     /// `leftover stop` in one end nothing of the other, nor what cannot be told whose it is.
     #[tokio::test]
     async fn what_another_quattro_runs_is_left_alone() {
-        use crate::leftovers::{processes, stop, to_end};
+        use crate::leftovers::{stop, to_end};
         let (a, b) = (desk(), desk());
         assert_eq!((a.group, &a.kai.name), (b.group, &b.kai.name));
         let env_a = crate::scheduler::member_env(&a.app, a.group, &a.kai).await;
@@ -583,7 +607,7 @@ mod tests {
         let mine: Vec<u32> = own.iter().map(|c| under(a.home.path(), c.id())).collect();
 
         let left = |d: &Desk| -> Vec<u32> {
-            let found = to_end(&processes(d.home.path()), d.group, &[]);
+            let found = to_end(&d.app.processes(), d.group, &[]);
             found.get("kai").into_iter().flatten().map(|f| f.pid).collect()
         };
         // How many are left once `want` are, or at the end of the limit: a killed process may stay in
@@ -604,8 +628,8 @@ mod tests {
         let of_b = left(&b);
 
         // `leftover stop`
-        let refused = [theirs, unknown].map(|pid| stop(a.home.path(), a.group, pid).is_err());
-        let one = stop(a.home.path(), a.group, mine[0]).unwrap_or(0);
+        let refused = [theirs, unknown].map(|pid| stop(&a.app.processes(), a.group, pid).is_err());
+        let one = stop(&a.app.processes(), a.group, mine[0]).unwrap_or(0);
         let after_stop = settled(2);
         // a member's turn ended by a pause: all it left
         let ended = end_started(&a.app, std::slice::from_ref(&a.kai));
@@ -622,7 +646,7 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        let live = [theirs, unknown].map(|pid| processes(a.home.path()).iter().any(|p| p.pid == pid));
+        let live = [theirs, unknown].map(|pid| a.app.processes().iter().any(|p| p.pid == pid));
 
         let shells: Vec<u32> = others.iter().chain(&own).map(|c| c.id()).collect();
         end_shells(a.home.path(), &shells);
