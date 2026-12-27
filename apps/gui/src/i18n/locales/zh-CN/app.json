@@ -151,8 +151,8 @@
     "restarting": "正在重启"
   },
   "offline": {
-    "readonly": "{{host}} {{state}} · 仅可阅读已有消息",
-    "since": "自 {{time}}"
+    "readonly": "{{host}} {{state}} · 只读",
+    "readonlySince": "{{host}} 自 {{time}} 起{{state}} · 只读"
   },
   "viewer": {
     "previous": "上一个",
