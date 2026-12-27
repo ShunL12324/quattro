@@ -17,7 +17,7 @@ use super::code::Code;
 use super::tls;
 use super::{DEFAULT_PORT, HostEntry, Remote, SERVICE, machine_name};
 use crate::app::App;
-use crate::auth::refuse;
+use crate::daemon::auth::refuse;
 use crate::model::{Event, now};
 
 pub(crate) const EVENT_LINE_LIMIT: usize = 16 << 20;
@@ -617,7 +617,7 @@ async fn forward_upload(
 
     let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
     if library && body.size_hint().lower() > crate::library::MAX_WRITE {
-        crate::uploads::discard_rejected_body(body.into_data_stream()).await;
+        crate::files::uploads::discard_rejected_body(body.into_data_stream()).await;
         return Err(too_large());
     }
     let exceeded = Arc::new(AtomicBool::new(false));
@@ -627,7 +627,7 @@ async fn forward_upload(
             let Some(chunk) = incoming.next().await.transpose()? else { return Ok(None) };
             let size = size + chunk.len() as u64;
             if library && size > crate::library::MAX_WRITE {
-                crate::uploads::discard_rejected_body(incoming).await;
+                crate::files::uploads::discard_rejected_body(incoming).await;
                 exceeded.store(true, Ordering::Relaxed);
                 return Err(axum::Error::new(crate::library::too_large()));
             }
@@ -680,7 +680,7 @@ fn proxy_response(app: &App, id: i64, res: reqwest::Response) -> Response {
     }
     let ct = res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
     let mut resp = status.into_response();
-    crate::served::safe_headers(resp.headers_mut(), ct);
+    crate::files::served::safe_headers(resp.headers_mut(), ct);
     if let Some(len) = res.content_length() {
         resp.headers_mut().insert(header::CONTENT_LENGTH, len.into());
     }

@@ -6,21 +6,21 @@ use std::path::Path;
 use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWork};
 use crate::tasks::CardStatus;
 
-const PLAYBOOK: &str = include_str!("../prompts/playbook.md");
+const PLAYBOOK: &str = include_str!("../../prompts/playbook.md");
 /// What an owner and the lead share: about the boss, other projects, IM channels and the board.
-const LEAD: &str = include_str!("../prompts/lead.md");
+const LEAD: &str = include_str!("../../prompts/lead.md");
 /// How work goes, for everyone (crate::work); then for who answers for a thread, and for the lead in
 /// Headquarters.
-const TASKS: &str = include_str!("../prompts/tasks.md");
-const OWNER: &str = include_str!("../prompts/owner.md");
-const HEADQUARTERS: &str = include_str!("../prompts/headquarters.md");
+const TASKS: &str = include_str!("../../prompts/tasks.md");
+const OWNER: &str = include_str!("../../prompts/owner.md");
+const HEADQUARTERS: &str = include_str!("../../prompts/headquarters.md");
 
-const USAGE: &str = include_str!("../prompts/guide-usage.md");
+const USAGE: &str = include_str!("../../prompts/guide-usage.md");
 
 pub const GUIDES: &[(&str, &str)] = &[
-    ("board", include_str!("../prompts/guide-board.md")),
-    ("worktree", include_str!("../prompts/guide-worktree.md")),
-    ("recruit", include_str!("../prompts/guide-recruit.md")),
+    ("board", include_str!("../../prompts/guide-board.md")),
+    ("worktree", include_str!("../../prompts/guide-worktree.md")),
+    ("recruit", include_str!("../../prompts/guide-recruit.md")),
     ("usage", USAGE),
 ];
 
@@ -78,7 +78,7 @@ pub fn guide(v: &Vars, topic: &str) -> Option<String> {
     GUIDES.iter().find(|(t, _)| *t == topic).map(|(_, text)| v.render(text))
 }
 
-/// How to write a usage script (crate::usage), for members and the app alike; `file`: the settings.
+/// How to write a usage script (crate::engine::usage), for members and the app alike; `file`: the settings.
 pub fn usage_guide(file: &Path) -> String {
     let slashes = |p: &Path| p.to_string_lossy().replace('\\', "/");
     USAGE.replace("{{file}}", &slashes(file)).replace("{{dir}}", &slashes(file.parent().unwrap_or(file)))
@@ -108,7 +108,7 @@ pub fn format_message(m: &Message, for_me: bool) -> String {
     });
     let on = format!("{on}{}{}{}", from.unwrap_or_default(), to.unwrap_or_default(), about_work(m));
     let text = m.text.trim().replace('\n', "\n      ");
-    let text = format!("{text}{}", crate::facts::of_message(m));
+    let text = format!("{text}{}", crate::checks::facts::of_message(m));
     let reply = m.reply_to.map(|id| format!("(reply to #{id}) ")).unwrap_or_default();
     let files = if m.attachments.is_empty() {
         String::new()
@@ -205,7 +205,7 @@ fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (
         let state = match (m.status.as_str(), &m.waiting) {
             ("working", _) if verbose && !m.activity.is_empty() => format!("working: {}", m.activity),
             ("working", _) => working_summary(m).to_string(),
-            ("idle", Some(w)) => format!("waiting: {}", crate::waiting::describe(w)),
+            ("idle", Some(w)) => format!("waiting: {}", crate::work::waiting::describe(w)),
             (other, _) => other.to_string(),
         };
         let (inside, after) = more(m);
@@ -297,7 +297,8 @@ pub fn not_finished(c: &Card, all: &[Card]) -> Vec<String> {
         .filter(|w| c.waiting_on.contains(&w.id))
         .map(|w| {
             let since = w.since.as_deref().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
-            let since = since.map(|t| format!(" · since {}", crate::facts::clock(t.timestamp()))).unwrap_or_default();
+            let since =
+                since.map(|t| format!(" · since {}", crate::checks::facts::clock(t.timestamp()))).unwrap_or_default();
             format!("not finished yet: {}{since}", format_card(w, all))
         })
         .collect()
@@ -323,7 +324,7 @@ pub fn not_linked(c: &Card, all: &[Card]) -> Option<String> {
         .filter(|x| {
             x.status != CardStatus::Done && !linked.contains(&x.id) && c.parent != Some(x.id) && x.parent != Some(c.id)
         })
-        .filter(|x| [&c.title, &c.body].iter().any(|t| crate::fork::names_card(t, x.id)))
+        .filter(|x| [&c.title, &c.body].iter().any(|t| crate::work::fork::names_card(t, x.id)))
         .collect();
     if named.is_empty() {
         return None;
@@ -352,7 +353,7 @@ pub fn live(messages: &[Message]) -> String {
 pub struct Wake<'a> {
     pub group: &'a Group,
     pub for_lead: bool,
-    /// Where a thread was split off from (crate::fork), if it was.
+    /// Where a thread was split off from (crate::work::fork), if it was.
     pub origin: Option<&'a str>,
     pub team: &'a [Member],
     /// Routed and recent messages, oldest first, with "addressed to me" flags.
@@ -369,14 +370,14 @@ pub struct Wake<'a> {
     pub boss_on: Option<String>,
     /// The group library's index, or what changed in it since the member last looked (App::library_for_wake).
     pub library: Option<String>,
-    /// For the lead: how the work stands (crate::right_now).
+    /// For the lead: how the work stands (crate::work::right_now).
     pub right_now: Option<String>,
     /// How this thread stands; in Headquarters, for the lead: every open one.
     pub work: Vec<(i64, String, ThreadWork)>,
     /// For a thread's owner: the threads opened in the same turn as it (Store::opened_with).
     pub beside: Vec<String>,
-    /// For a member who starts afresh: what it needs to know (crate::desk, for a lead in Headquarters)
-    /// and what it kept on its tasks (crate::kept).
+    /// For a member who starts afresh: what it needs to know (crate::work::desk, for a lead in Headquarters)
+    /// and what it kept on its tasks (crate::work::kept).
     pub memory: Option<String>,
 }
 
@@ -603,7 +604,7 @@ mod tests {
         // (file, text on the line, why)
         const ALLOWED: &[(&str, &str, &str)] = &[
             ("store/schema.rs", "\u{8d1f}\u{8d23}\u{4eba}", "migration: clears an old default lead role"),
-            ("asides.rs", "\u{5b8c}\u{6210}", "words read, not said: a member's bare 'done'"),
+            ("engine/asides.rs", "\u{5b8c}\u{6210}", "words read, not said: a member's bare 'done'"),
         ];
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut stack = vec![src.clone()];

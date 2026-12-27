@@ -157,87 +157,140 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   };
 }
 
-function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
-  const home = g.project === undefined;
-  const members = s.members[g.id] ?? [];
-  const asks = s.asks[g.id] ?? [];
-  const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
-  const open = cards.filter((c) => c.status !== "done");
-  const leaves = cards.filter((c) => !c.children?.length);
-  const standing: Standing = g.work && !home ? standingOf(g, s.seen) : bare(g);
-  const told = standing === "quiet" ? g.work?.to_boss : undefined;
+interface ZoneData {
+  g: Group;
+  s: Read;
+  forms: Record<string, string>;
+  home: boolean;
+  members: Member[];
+  asks: Message[];
+  cards: Card[];
+  open: Card[];
+  leaves: Card[];
+  standing: Standing;
+  told: { who: string; text: string } | null | undefined;
+}
 
-  // everybody at their task
+const personAt = (people: Zone["people"], c: Card, does: One["does"]) =>
+  people.find((p) => p.at === c.id && p.one.does === does)?.one;
+const isAsking = (people: Zone["people"], c: Card) =>
+  !!c.asks || c.flags.includes("needs") || !!personAt(people, c, "ask");
+const isProblem = (people: Zone["people"], c: Card) =>
+  !isAsking(people, c) && !personAt(people, c, "work") && (c.open?.kind === "problem" || c.flags.includes("blocked"));
+
+function saidByMember(d: ZoneData, name?: string) {
+  // (without a card `what` is the question itself, else only the card's title)
+  const w = d.members.find((m) => m.name === name)?.waiting;
+  if (w?.kind === "boss" && w.card === null) return asked(w.what);
+  return d.told && d.told.who === name ? asked(d.told.text) : "";
+}
+
+function questionText(d: ZoneData, people: Zone["people"], c: Card) {
+  const who = personAt(people, c, "ask")?.name;
+  const by = d.asks.find((a) => a.id === c.asks) ?? d.asks.find((a) => a.sender === who);
+  return by
+    ? questionOf(by)
+    : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidByMember(d, who);
+}
+
+function makePerson(
+  m: Member,
+  d: ZoneData,
+  does: One["does"],
+  at: number | null | undefined,
+  since?: string | null,
+): Zone["people"][number] {
+  return {
+    one: { name: m.name, figure: d.forms[m.name] ?? m.name, does, since: since ?? "" },
+    at: at ?? null,
+  };
+}
+
+function openLeafId(d: ZoneData, id: number | null | undefined): number | undefined {
+  return d.leaves.find((c) => c.id === id && c.status !== "done")?.id;
+}
+
+function waitingMemberEntry(m: Member, d: ZoneData, own: Card[]): Zone["people"][number] {
+  // (`card` is what they wait for: they stand at their own task that waits for it)
+  const for_ = m.waiting!.kind === "card" ? m.waiting!.card : null;
+  const by = d.leaves.filter((c) => c.assignee === m.name && c.status !== "done" && c.waiting_on?.includes(for_!));
+  // (a task they are in the middle of comes before one not begun, which may wait for that very task)
+  const begun = by.find((c) => c.status === "doing") ?? own.find((c) => !isHanded(c));
+  const at = begun ?? by[0] ?? own[0];
+  // (their own task in progress does not wait only because a later one of theirs does: they rest there)
+  const rests = for_ !== null && at?.status === "doing" && !isHanded(at) && !at.waiting_on?.includes(for_);
+  return makePerson(m, d, rests ? "free" : "wait", at?.id, rests ? null : m.waiting!.since);
+}
+
+function idleOwnEntry(m: Member, d: ZoneData, own: Card[]): Zone["people"][number] | null {
+  if (!own.length || d.home) return null;
+  const { open } = own[0];
+  const waits = isHanded(own[0]) || (open?.kind === "question" && open.by === m.name);
+  return makePerson(m, d, waits ? "wait" : "free", own[0].id, waits ? open!.at : null);
+}
+
+function askingMemberEntry(m: Member, d: ZoneData, own: Card[], ask: Message | undefined): Zone["people"][number] {
+  const run = d.s.liveRuns[liveKey(d.g.id, m.name)];
+  const at =
+    d.leaves.find((c) => ask && c.asks === ask.id)?.id ??
+    openLeafId(d, m.waiting?.card) ??
+    openLeafId(d, run?.card_id) ??
+    own[0]?.id;
+  return makePerson(m, d, "ask", at, ask?.created_at ?? m.waiting?.since);
+}
+
+function workingMemberEntry(m: Member, d: ZoneData, own: Card[]): Zone["people"][number] {
+  const run = d.s.liveRuns[liveKey(d.g.id, m.name)];
+  // (with several tasks in progress nobody can say which one it is)
+  const free = own.filter((c) => !isHanded(c));
+  const at = openLeafId(d, run?.card_id) ?? (free.length === 1 ? free[0].id : null);
+  return makePerson(m, d, "work", at, run?.started_at);
+}
+
+function memberEntry(m: Member, d: ZoneData): Zone["people"][number] | null {
+  const own = d.leaves
+    .filter((c) => c.assignee === m.name && c.status === "doing")
+    .sort((a, b) => Number(isHanded(a)) - Number(isHanded(b)) || b.updated_at.localeCompare(a.updated_at));
+  const now = doing(m);
+  const ask = d.asks.find((a) => a.sender === m.name);
+  if (ask || now === "ask") return askingMemberEntry(m, d, own, ask);
+  if (now === "work") return workingMemberEntry(m, d, own);
+  if (now === "stuck") return makePerson(m, d, "stuck", own[0]?.id, m.last_turn_at);
+  if (d.told?.who === m.name) return makePerson(m, d, "ask", own[0]?.id);
+  if (m.waiting?.kind === "review")
+    return makePerson(m, d, "wait", openLeafId(d, m.waiting.card) ?? own[0]?.id, m.waiting.since);
+  if (now === "wait") return waitingMemberEntry(m, d, own);
+  return idleOwnEntry(m, d, own);
+}
+
+function zonePeople(d: ZoneData) {
   const people: Zone["people"] = [];
-  for (const m of members) {
-    const own = leaves
-      .filter((c) => c.assignee === m.name && c.status === "doing")
-      .sort((a, b) => Number(isHanded(a)) - Number(isHanded(b)) || b.updated_at.localeCompare(a.updated_at));
-    const person = (does: One["does"], at: number | null | undefined, since?: string | null) =>
-      people.push({
-        one: { name: m.name, figure: forms[m.name] ?? m.name, does, since: since ?? "" },
-        at: at ?? null,
-      });
-    const leaf = (id: number | null | undefined) => leaves.find((c) => c.id === id && c.status !== "done")?.id;
-    const run = s.liveRuns[liveKey(g.id, m.name)];
-    const now = doing(m);
-    const ask = asks.find((a) => a.sender === m.name);
-    if (ask || now === "ask")
-      person(
-        "ask",
-        leaves.find((c) => ask && c.asks === ask.id)?.id ?? leaf(m.waiting?.card) ?? leaf(run?.card_id) ?? own[0]?.id,
-        ask?.created_at ?? m.waiting?.since,
-      );
-    else if (now === "work") {
-      // (with several tasks in progress nobody can say which one it is)
-      const free = own.filter((c) => !isHanded(c));
-      person("work", leaf(run?.card_id) ?? (free.length === 1 ? free[0].id : null), run?.started_at);
-    } else if (now === "stuck") person("stuck", own[0]?.id, m.last_turn_at);
-    else if (told?.who === m.name) person("ask", own[0]?.id);
-    else if (m.waiting?.kind === "review") person("wait", leaf(m.waiting.card) ?? own[0]?.id, m.waiting.since);
-    else if (now === "wait") {
-      // (`card` is what they wait for: they stand at their own task that waits for it)
-      const for_ = m.waiting!.kind === "card" ? m.waiting!.card : null;
-      const by = leaves.filter((c) => c.assignee === m.name && c.status !== "done" && c.waiting_on?.includes(for_!));
-      // (a task they are in the middle of comes before one not begun, which may wait for that very task)
-      const begun = by.find((c) => c.status === "doing") ?? own.find((c) => !isHanded(c));
-      const at = begun ?? by[0] ?? own[0];
-      // (their own task in progress does not wait only because a later one of theirs does: they rest there)
-      const rests = for_ !== null && at?.status === "doing" && !isHanded(at) && !at.waiting_on?.includes(for_);
-      person(rests ? "free" : "wait", at?.id, rests ? null : m.waiting!.since);
-    } else if (own.length && !home) {
-      const { open } = own[0];
-      const waits = isHanded(own[0]) || (open?.kind === "question" && open.by === m.name);
-      person(waits ? "wait" : "free", own[0].id, waits ? open!.at : null);
-    }
+  for (const m of d.members) {
+    const entry = memberEntry(m, d);
+    if (entry) people.push(entry);
   }
-
-  const at = (c: Card, does: One["does"]) => people.find((p) => p.at === c.id && p.one.does === does)?.one;
-  const asking = (c: Card) => !!c.asks || c.flags.includes("needs") || !!at(c, "ask");
-  const problem = (c: Card) =>
-    !asking(c) && !at(c, "work") && (c.open?.kind === "problem" || c.flags.includes("blocked"));
   // (whoever waits or rests at a stuck task is stuck; `broke`: whose turn broke off)
   const broke = new Set(people.filter(({ one }) => one.does === "stuck").map(({ one }) => one.name));
   for (const p of people) {
-    const c = strength(p.one) < 2 && leaves.find((c) => c.id === p.at);
-    if (c && problem(c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
+    const c = strength(p.one) < 2 && d.leaves.find((c) => c.id === p.at);
+    if (c && isProblem(people, c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
   }
-  const error = (name: string) => line(members.find((m) => m.name === name)?.activity ?? "");
-  const asker = (c: Card) => asks.find((a) => a.id === c.asks)?.sender ?? at(c, "ask")?.name;
-  const question = (c: Card) => {
-    const who = at(c, "ask")?.name;
-    const by = asks.find((a) => a.id === c.asks) ?? asks.find((a) => a.sender === who);
-    return by ? questionOf(by) : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidBy(who);
-  };
-  const saidBy = (name?: string) => {
-    // (without a card `what` is the question itself, else only the card's title)
-    const w = members.find((m) => m.name === name)?.waiting;
-    if (w?.kind === "boss" && w.card === null) return asked(w.what);
-    return told && told.who === name ? asked(told.text) : "";
-  };
+  return { people, broke };
+}
 
-  const parts = new Map(cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
-  const known = new Set(leaves.map((c) => c.id));
+function stepState(c: Card, people: Zone["people"]): Job["state"] {
+  if (c.status === "done") return "done";
+  if (isAsking(people, c)) return "ask";
+  if (personAt(people, c, "work")) return "run";
+  if (personAt(people, c, "stuck") || isProblem(people, c)) return "bad";
+  if (isHanded(c)) return "handed";
+  return c.status === "doing" ? "run" : "";
+}
+
+function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Job[] {
+  const parts = new Map(d.cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
+  const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const asker = (c: Card) => d.asks.find((a) => a.id === c.asks)?.sender ?? personAt(people, c, "ask")?.name;
   const comes = (c: Card): number[] => {
     const parent = parts.get(c.parent ?? NaN);
     // (what comes after a task comes after all its parts)
@@ -245,29 +298,16 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     const each = ids.flatMap((id) => (parts.has(id) ? parts.get(id)!.children! : [id]));
     return [...new Set(each)].filter((id) => known.has(id) && id !== c.id);
   };
-  const steps = leaves
-    .filter((c) => !home || c.status === "doing")
+  return d.leaves
+    .filter((c) => !d.home || c.status === "doing")
     .sort((a, b) => a.id - b.id)
     .map((c): Job => {
-      const failed = at(c, "stuck");
-      const works = !!at(c, "work");
-      const state: Job["state"] =
-        c.status === "done"
-          ? "done"
-          : asking(c)
-            ? "ask"
-            : works
-              ? "run"
-              : failed || problem(c)
-                ? "bad"
-                : isHanded(c)
-                  ? "handed"
-                  : c.status === "doing"
-                    ? "run"
-                    : "";
+      const failed = personAt(people, c, "stuck");
+      const works = !!personAt(people, c, "work");
+      const state = stepState(c, people);
       const says =
         state === "ask"
-          ? question(c)
+          ? questionText(d, people, c)
           : state === "bad"
             ? (failed && broke.has(failed.name) && error(failed.name)) || line(c.open?.text ?? "")
             : "";
@@ -280,82 +320,106 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
         ...toldOf(c),
       };
     });
+}
 
-  const waits = (g.work?.waiting_on ?? []).flatMap((id) => {
-    const other = s.groups.find((x) => x.id === id);
+const pickHeld = (is: Held["is"], list: Omit<Held, "is" | "more">[]): Held | null =>
+  list.length ? { is, ...list[0], more: list.length - 1 } : null;
+
+function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): Held | null {
+  const card = (c: Card, says: string, who: string) => ({
+    ...{ says, who, at: known.has(c.id) ? c.id : null },
+    since: c.open?.at ?? "",
+  });
+  // (a question somebody asked, and those that only stand on a card)
+  const byCard = d.open
+    .filter((c) => isAsking(people, c) && !personAt(people, c, "ask"))
+    .map((c) => {
+      const by = d.asks.find((a) => a.id === c.asks);
+      return {
+        ...card(c, questionText(d, people, c), by?.sender ?? c.assignee ?? ""),
+        ...(by && { since: by.created_at }),
+      };
+    })
+    .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
+  const byPeople = people
+    .filter((p) => p.one.does === "ask")
+    .map(({ one, at }) => {
+      const by = d.asks.find((a) => a.sender === one.name);
+      const c = d.open.find((x) => personAt(people, x, "ask")?.name === one.name);
+      const says = by ? questionOf(by) : c ? questionText(d, people, c) : saidByMember(d, one.name);
+      return { says, who: one.name, at, since: one.since };
+    });
+  const list = [...byPeople, ...byCard].map((h) => ({
+    ...h,
+    says: h.says || (d.open.find((c) => c.id === h.at)?.title ?? ""),
+  }));
+  const found = pickHeld("ask", list);
+  if (found) return found;
+  // (the thread says that something waits, and what it is was not read yet)
+  if (d.standing !== "asks" && d.standing !== "quiet") return null;
+  const says = d.told ? asked(d.told.text) : d.asks[0] ? questionOf(d.asks[0]) : "";
+  return pickHeld("ask", [{ says, who: d.told?.who ?? d.asks[0]?.sender ?? "", at: null, since: "" }]);
+}
+
+function zoneHeld(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Held | null {
+  if (d.standing === "done") return null;
+  const askedNow = askingHeld(d, people, known);
+  if (askedNow) return askedNow;
+
+  const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const failed = failedOf(d.g) ?? "";
+  const broken = people
+    .filter((p) => p.one.does === "stuck" && broke.has(p.one.name))
+    .map(({ one, at }) => ({ says: error(one.name), who: one.name, at, since: one.since }))
+    .sort((a, b) => Number(b.who === failed) - Number(a.who === failed));
+  const brokenHeld = pickHeld("failed", broken);
+  if (brokenHeld) return brokenHeld;
+
+  const card = (c: Card, says: string, who: string) => ({
+    ...{ says, who, at: known.has(c.id) ? c.id : null },
+    since: c.open?.at ?? "",
+  });
+  const bad = d.open
+    .filter((c) => isProblem(people, c))
+    .map((c) => card(c, line(c.open?.kind === "problem" ? (c.open.text ?? "") : ""), c.open?.by ?? c.assignee ?? ""));
+  const badHeld = pickHeld("bad", bad);
+  if (badHeld) return badHeld;
+
+  if (d.standing === "stopped")
+    return pickHeld("stopped", [{ says: "", who: d.g.work?.owner ?? "", at: null, since: d.g.work?.since ?? "" }]);
+  if (d.standing === "working") return null;
+
+  const waits = (d.g.work?.waiting_on ?? []).flatMap((id) => {
+    const other = d.s.groups.find((x) => x.id === id);
     return other && !other.closed_at ? [threadTitle(other)] : [];
   });
-  const heldBy = (): Held | null => {
-    const held = (is: Held["is"], list: Omit<Held, "is" | "more">[]): Held | null =>
-      list.length ? { is, ...list[0], more: list.length - 1 } : null;
-    const card = (c: Card, says: string, who: string) => ({
-      ...{ says, who, at: known.has(c.id) ? c.id : null },
-      since: c.open?.at ?? "",
-    });
-    const byPerson = (does: One["does"], says: (name: string) => string) =>
-      people
-        .filter((p) => p.one.does === does)
-        .map(({ one, at }) => ({ says: says(one.name), who: one.name, at, since: one.since }));
-    // (a question somebody asked, and those that only stand on a card)
-    const byCard = open
-      .filter((c) => asking(c) && !at(c, "ask"))
-      .map((c) => {
-        const by = asks.find((a) => a.id === c.asks);
-        return { ...card(c, question(c), by?.sender ?? c.assignee ?? ""), ...(by && { since: by.created_at }) };
-      })
-      .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
-    const people_ = byPerson("ask", (name) => {
-      const by = asks.find((a) => a.sender === name);
-      const c = open.find((c) => at(c, "ask")?.name === name);
-      return by ? questionOf(by) : c ? question(c) : saidBy(name);
-    });
-    const asking_ = [...people_, ...byCard].map((h) => ({
-      ...h,
-      says: h.says || (open.find((c) => c.id === h.at)?.title ?? ""),
-    }));
-    const failed = failedOf(g) ?? "";
-    return (
-      held("ask", asking_) ??
-      // (the thread says that something waits, and what it is was not read yet)
-      (standing === "asks" || standing === "quiet"
-        ? held("ask", [
-            {
-              says: told ? asked(told.text) : asks[0] ? questionOf(asks[0]) : "",
-              who: told?.who ?? asks[0]?.sender ?? "",
-              at: null,
-              since: "",
-            },
-          ])
-        : null) ??
-      held(
-        "failed",
-        byPerson("stuck", error)
-          .filter(({ who }) => broke.has(who))
-          .sort((a, b) => Number(b.who === failed) - Number(a.who === failed)),
-      ) ??
-      held(
-        "bad",
-        open
-          .filter(problem)
-          .map((c) =>
-            card(c, line(c.open?.kind === "problem" ? (c.open.text ?? "") : ""), c.open?.by ?? c.assignee ?? ""),
-          ),
-      ) ??
-      (standing === "stopped"
-        ? held("stopped", [{ says: "", who: g.work?.owner ?? "", at: null, since: g.work?.since ?? "" }])
-        : null) ??
-      (waits.length && standing !== "working"
-        ? held("waits", [{ says: waits.join(", "), who: "", at: null, since: g.work?.since ?? "" }])
-        : null) ??
-      (standing !== "working"
-        ? held(
-            "handed",
-            open.filter((c) => known.has(c.id) && isHanded(c)).map((c) => card(c, "", c.assignee ?? "")),
-          )
-        : null)
-    );
+  if (waits.length)
+    return pickHeld("waits", [{ says: waits.join(", "), who: "", at: null, since: d.g.work?.since ?? "" }]);
+  const handed = d.open.filter((c) => known.has(c.id) && isHanded(c)).map((c) => card(c, "", c.assignee ?? ""));
+  return pickHeld("handed", handed);
+}
+
+function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
+  const home = g.project === undefined;
+  const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
+  const standing: Standing = g.work && !home ? standingOf(g, s.seen) : bare(g);
+  const d: ZoneData = {
+    g,
+    s,
+    forms,
+    home,
+    members: s.members[g.id] ?? [],
+    asks: s.asks[g.id] ?? [],
+    cards,
+    open: cards.filter((c) => c.status !== "done"),
+    leaves: cards.filter((c) => !c.children?.length),
+    standing,
+    told: standing === "quiet" ? g.work?.to_boss : undefined,
   };
-  const held = standing === "done" ? null : heldBy();
+  const { people, broke } = zonePeople(d);
+  const known = new Set(d.leaves.map((c) => c.id));
+  const steps = zoneSteps(d, people, broke, known);
+  const held = zoneHeld(d, people, broke, known);
   // a question that belongs to no task has a place of its own on the map
   if (held?.is === "ask" && held.at === null && !home && !steps.some((x) => x.state === "ask")) {
     const id = askOf(g.id);

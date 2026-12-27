@@ -43,7 +43,7 @@ use self::outbox::can_push;
 pub use self::outbox::{passed_on, push, settle};
 pub use self::threads::facts_text;
 use crate::app::App;
-use crate::lock::lock;
+use crate::daemon::lock::lock;
 use crate::model::{Group, Message};
 use crate::store::{ChannelState, RemoteFocus};
 

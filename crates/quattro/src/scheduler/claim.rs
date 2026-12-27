@@ -3,8 +3,8 @@
 use super::{Turn, announce, register};
 use crate::app::App;
 use crate::model::{BOSS, Card, Group, Member, Message, SYSTEM};
-use crate::prompts::{self, Vars, Wake};
 use crate::tasks::CardStatus;
+use crate::work::prompts::{self, Vars, Wake};
 use anyhow::Result;
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
     let woken = woken_by_member(&db, &group, &pending)?;
 
     let had = m;
-    let (now, start) = crate::desk::begin(app, &db, &group, m, &pending);
+    let (now, start) = crate::work::desk::begin(app, &db, &group, m, &pending);
     let m = &now;
     let run = db.create_run(m, "")?;
     // registered with the store still held: from the claim on it can be stopped
@@ -42,21 +42,21 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
     let shown: Vec<i64> = messages.iter().map(|(x, _)| x.id).collect();
     let work = db.work_told(&group, member.is_lead)?;
     let beside = if member.is_lead { db.opened_with(&group)? } else { vec![] };
-    let right_now = member.is_lead.then(|| crate::right_now::text(&db, &group, &member, false)).transpose()?;
+    let right_now = member.is_lead.then(|| crate::work::right_now::text(&db, &group, &member, false)).transpose()?;
     // (after the claim: this wake-up is one of them)
-    let told = match woken.filter(|n| n % crate::right_now::TELL_EVERY == 0) {
-        Some(n) => Some(crate::right_now::woke_each_other(n, &db.woken_by(group.id)?)),
+    let told = match woken.filter(|n| n % crate::work::right_now::TELL_EVERY == 0) {
+        Some(n) => Some(crate::work::right_now::woke_each_other(n, &db.woken_by(group.id)?)),
         None => None,
     };
     drop(db);
     if let Some(text) = told {
         app.note_to_lead(group.id, &text);
     }
-    if start == crate::desk::Start::Ask {
+    if start == crate::work::desk::Start::Ask {
         app.ask_desk_notes(&group, had)?;
     }
-    let memory = crate::desk::told(app, &group, &member, &shown)?;
-    let kept = crate::kept::at_start(&app.db(), &member)?;
+    let memory = crate::work::desk::told(app, &group, &member, &shown)?;
+    let kept = crate::work::kept::at_start(&app.db(), &member)?;
     let memory = (memory.is_some() || kept.is_some()).then(|| memory.unwrap_or_default() + &kept.unwrap_or_default());
 
     let scratch_dir = app.scratch_dir(member.id);
@@ -179,14 +179,14 @@ fn woken_for(pending: &[Message], mine: &[Card]) -> Option<i64> {
 struct Came {
     told: Option<String>,
     /// Its memory of it, to be copied, and what it is told instead when that fails.
-    copy: Option<(crate::fork::Source, Option<String>)>,
-    lost: Option<crate::fork::Why>,
+    copy: Option<(crate::work::fork::Source, Option<String>)>,
+    lost: Option<crate::work::fork::Why>,
 }
 
 /// In full while it has no conversation here, one line after that. (A chat the thread came from
 /// that is gone leaves nothing to tell.)
 fn came_from(db: &crate::store::Store, group: &Group, member: &Member) -> Came {
-    use crate::fork::{Memory, line, memory, told};
+    use crate::work::fork::{Memory, line, memory, told};
     if group.origin.is_none() {
         return Came::default();
     }

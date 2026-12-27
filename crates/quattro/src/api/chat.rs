@@ -108,7 +108,8 @@ pub(super) async fn post_message(
         match extra.step {
             None => app.post(g.id, &sender, &text, &extra)?,
             Some(_) => {
-                tokio::task::spawn_blocking(move || crate::facts::post(&app, &g, &sender, &text, &extra)).await??
+                tokio::task::spawn_blocking(move || crate::checks::facts::post(&app, &g, &sender, &text, &extra))
+                    .await??
             }
         }
     };

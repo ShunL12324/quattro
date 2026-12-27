@@ -73,7 +73,7 @@ pub struct CardPatch {
     pub dropped: Option<String>,
     /// Handed back to the lead: what was not tried …
     pub not_tried: Option<String>,
-    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    /// … and what Quattro knows about the work, in a few lines (crate::checks::facts).
     #[serde(skip)]
     pub facts: Vec<String>,
 }
@@ -189,7 +189,7 @@ impl Store {
         self.apply(group_id, id, &CardPatch { parent, link, ..CardPatch::default() })?;
         let card = self.card(group_id, id)?;
         let handoff = if let Some(owner) = owner {
-            let unfinished = crate::prompts::not_finished(&card, &self.cards(group_id)?);
+            let unfinished = crate::work::prompts::not_finished(&card, &self.cards(group_id)?);
             let notice = crate::coded::Notice::card_assigned_early(card.id, &card.title, &owner.name, unfinished);
             let extra = MessageExtra { meta: Some(notice.meta()), ..Default::default() };
             let message = self.insert_message(
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(s.card(g.id, b.id).unwrap().waiting_on, [a.id]);
         let b = mv(&s, &g, b.id, "doing").unwrap();
         assert_eq!((b.status.as_str(), &b.waiting_on[..]), ("doing", &[a.id][..]));
-        let lines = crate::prompts::not_finished(&b, &s.cards(g.id).unwrap());
+        let lines = crate::work::prompts::not_finished(&b, &s.cards(g.id).unwrap());
         assert_eq!(lines.len(), 1);
         let start = format!("not finished yet: #card-{} [todo] a (unassigned) · since ", a.id);
         assert!(lines[0].starts_with(&start), "{lines:?}");

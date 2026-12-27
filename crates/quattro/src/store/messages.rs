@@ -27,7 +27,7 @@ pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
     })
 }
 
-/// A message member `?3` may see: anything but a note for others (crate::alerts).
+/// A message member `?3` may see: anything but a note for others (crate::work::alerts).
 const MINE: &str = "(kind != 'note' OR instr(mentions, '\"' || ?3 || '\"') > 0)";
 
 /// Optional parts of a message beyond its text.
@@ -48,7 +48,7 @@ pub struct MessageExtra {
     /// The scheduled wake this notice consumes along with its inbox delivery.
     #[serde(skip)]
     pub wakeup: Option<Box<crate::wakeups::Wakeup>>,
-    /// A note for the members it names only (crate::alerts): kind `note`, never shown in the app.
+    /// A note for the members it names only (crate::work::alerts): kind `note`, never shown in the app.
     #[serde(skip)]
     pub note: bool,
     /// The lead pushes it to the boss on the group's IM channel (`quattro say|ask --im`).
@@ -73,7 +73,7 @@ pub struct MessageExtra {
     /// With a finished step: what was not tried …
     #[serde(default)]
     pub not_tried: Option<String>,
-    /// … and what Quattro knows about the work, in a few lines (crate::facts).
+    /// … and what Quattro knows about the work, in a few lines (crate::checks::facts).
     #[serde(skip)]
     pub facts: Vec<String>,
     /// Set by the daemon (App::post): the sender's turn, the decision's options, the answer's choice.

@@ -6,7 +6,14 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { errorText, type NearbyHost, type RemoteHost, type RemoteRequest } from "../lib/api";
+import {
+  type Api,
+  errorText,
+  type NearbyHost,
+  type RemoteHost,
+  type RemoteHostStatus,
+  type RemoteRequest,
+} from "../lib/api";
 import { hhmm, timeAgo } from "../lib/format";
 import { actions, useStore } from "../lib/store";
 import { confirmAction } from "../ui/confirmAction";
@@ -30,6 +37,122 @@ function useRun() {
     }
   };
   return { busy, run };
+}
+
+/** Join code and incoming pairing requests shown when this computer accepts connections. */
+function HostInviteSection({
+  api,
+  host,
+  now,
+  busy,
+  run,
+}: {
+  api: Api;
+  host: RemoteHostStatus;
+  now: number;
+  busy: boolean;
+  run: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  const { t } = useTranslation("settings");
+  const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
+  return (
+    <>
+      <Row
+        title={t("remote.host.code")}
+        help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
+      >
+        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api.remoteInvite())}>
+          <Icon name={invite ? "retry" : "plus"} size={14} />
+          {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
+        </button>
+      </Row>
+      {invite && (
+        <div className="remote-code">
+          <span className="remote-code-value">{invite.code}</span>
+          <small className="aset-row-help">
+            {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
+          </small>
+        </div>
+      )}
+      {host.requests.map((r) => (
+        <Row key={`r${r.id}`} title={t("remote.host.wants", { name: r.name })} help={`${osName(r.os)} · ${r.address}`}>
+          <div className="remote-actions">
+            <button
+              type="button"
+              className="btn mini ghost"
+              disabled={busy}
+              onClick={() => void run(() => api.remoteDecide(r.id, false))}
+            >
+              {t("remote.deny")}
+            </button>
+            <button
+              type="button"
+              className="btn mini primary"
+              disabled={busy}
+              onClick={() => void run(() => api.remoteDecide(r.id, true))}
+            >
+              {t("remote.allow")}
+            </button>
+          </div>
+        </Row>
+      ))}
+    </>
+  );
+}
+
+/** Devices currently paired to this host, with one-click revocation. */
+function HostDevices({
+  api,
+  devices,
+  busy,
+  run,
+}: {
+  api: Api;
+  devices: RemoteHostStatus["devices"];
+  busy: boolean;
+  run: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  const { t } = useTranslation("settings");
+  return (
+    <div className="remote-list">
+      <span className="aset-row-help">{t("remote.host.devices")}</span>
+      {devices.map((d) => {
+        const meta = d.online
+          ? t("remote.host.online")
+          : d.last_seen
+            ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
+            : osName(d.os);
+        return (
+          <div key={d.id} className="remote-item">
+            <div className="remote-item-head">
+              <span className={`remote-dot ${d.online ? "on" : ""}`} />
+              <span className="remote-item-name">{d.name}</span>
+              <span className="remote-item-meta" {...tip(meta, { clipped: true })}>
+                {meta}
+              </span>
+              <button
+                type="button"
+                className="btn mini ghost"
+                disabled={busy}
+                onClick={() => {
+                  void confirmAction({
+                    title: t("remote.host.revokeTitle", { name: d.name }),
+                    body: t("remote.host.revokeBody"),
+                    action: t("remote.host.revoke"),
+                    danger: true,
+                  }).then((ok) => {
+                    if (ok) void run(() => api.remoteRevoke(d.id));
+                  });
+                }}
+              >
+                {t("remote.host.revoke")}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** This computer as host: the switch, a join code, who waits and who is paired. */
@@ -77,7 +200,6 @@ function HostPart() {
       <PaneState loading text={t("remote.host.loading")} />
     );
   }
-  const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
   return (
     <>
       <Row
@@ -94,98 +216,8 @@ function HostPart() {
           onChange={(on) => void run(() => api.setRemoteHost(on).then((h) => actions.remoteHost(h)))}
         />
       </Row>
-      {host.enabled && (
-        <>
-          <Row
-            title={t("remote.host.code")}
-            help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
-          >
-            <button
-              type="button"
-              className="btn mini"
-              disabled={busy}
-              onClick={() => void run(() => api.remoteInvite())}
-            >
-              <Icon name={invite ? "retry" : "plus"} size={14} />
-              {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
-            </button>
-          </Row>
-          {invite && (
-            <div className="remote-code">
-              <span className="remote-code-value">{invite.code}</span>
-              <small className="aset-row-help">
-                {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
-              </small>
-            </div>
-          )}
-          {host.requests.map((r) => (
-            <Row
-              key={`r${r.id}`}
-              title={t("remote.host.wants", { name: r.name })}
-              help={`${osName(r.os)} · ${r.address}`}
-            >
-              <div className="remote-actions">
-                <button
-                  type="button"
-                  className="btn mini ghost"
-                  disabled={busy}
-                  onClick={() => void run(() => api.remoteDecide(r.id, false))}
-                >
-                  {t("remote.deny")}
-                </button>
-                <button
-                  type="button"
-                  className="btn mini primary"
-                  disabled={busy}
-                  onClick={() => void run(() => api.remoteDecide(r.id, true))}
-                >
-                  {t("remote.allow")}
-                </button>
-              </div>
-            </Row>
-          ))}
-        </>
-      )}
-      {host.devices.length > 0 && (
-        <div className="remote-list">
-          <span className="aset-row-help">{t("remote.host.devices")}</span>
-          {host.devices.map((d) => {
-            const meta = d.online
-              ? t("remote.host.online")
-              : d.last_seen
-                ? t("remote.host.lastSeen", { when: timeAgo(d.last_seen) ?? "" })
-                : osName(d.os);
-            return (
-              <div key={d.id} className="remote-item">
-                <div className="remote-item-head">
-                  <span className={`remote-dot ${d.online ? "on" : ""}`} />
-                  <span className="remote-item-name">{d.name}</span>
-                  <span className="remote-item-meta" {...tip(meta, { clipped: true })}>
-                    {meta}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn mini ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      void confirmAction({
-                        title: t("remote.host.revokeTitle", { name: d.name }),
-                        body: t("remote.host.revokeBody"),
-                        action: t("remote.host.revoke"),
-                        danger: true,
-                      }).then((ok) => {
-                        if (ok) void run(() => api.remoteRevoke(d.id));
-                      });
-                    }}
-                  >
-                    {t("remote.host.revoke")}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {host.enabled && <HostInviteSection api={api} host={host} now={now} busy={busy} run={run} />}
+      {host.devices.length > 0 && <HostDevices api={api} devices={host.devices} busy={busy} run={run} />}
     </>
   );
 }

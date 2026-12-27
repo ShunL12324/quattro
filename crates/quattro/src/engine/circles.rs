@@ -60,7 +60,7 @@ impl Circles {
     /// It changes these files. Its own scratch and temp folders do not count: notes are no progress.
     pub fn changed(&self, files: &[String]) {
         let w = &self.0;
-        let own = [w.app.scratch_dir(w.member.id), crate::leftovers::temp_dir(&w.app.cfg.home, w.member.id)];
+        let own = [w.app.scratch_dir(w.member.id), crate::runtime::leftovers::temp_dir(&w.app.cfg.home, w.member.id)];
         if files.iter().any(|f| !own.iter().any(|dir| within(&w.cwd.join(f), dir))) {
             w.count().changed();
         }
@@ -86,7 +86,7 @@ impl Watch {
             .unwrap_or_default();
         tell_member(&self.app, self.member.id, self.run_id, &for_member(circle));
         let note = for_owner(&self.member, circle, minutes);
-        crate::alerts::tell(&self.app, &self.member, "circles", &self.run_id.to_string(), note);
+        crate::work::alerts::tell(&self.app, &self.member, "circles", &self.run_id.to_string(), note);
     }
 }
 

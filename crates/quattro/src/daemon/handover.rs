@@ -13,8 +13,8 @@ use axum::extract::State;
 use serde_json::{Value, json};
 
 use crate::app::App;
+use crate::daemon::pause::Cause;
 use crate::model::Event;
-use crate::pause::Cause;
 
 /// How long the switch waits for turns that cannot be handed over.
 const PATIENCE: Duration = Duration::from_secs(3 * 60);
@@ -154,7 +154,7 @@ pub fn look(app: &Arc<App>) {
     }
     if over || app.handover.now.load(Ordering::SeqCst) {
         for h in holding {
-            crate::pause::stop_soon(app, h.member, crate::model::now(), Cause::Update);
+            crate::daemon::pause::stop_soon(app, h.member, crate::model::now(), Cause::Update);
         }
     }
 }

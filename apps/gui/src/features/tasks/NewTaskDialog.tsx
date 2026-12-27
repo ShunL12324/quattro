@@ -12,30 +12,11 @@ import { DialogFoot, Field } from "../../ui/Form";
 import { useKept } from "../../ui/kept";
 import { Select, type SelectItem } from "../../ui/Select";
 
-export function NewTaskDialog({
-  groupId,
-  defaultParent = null,
-  onClose,
-}: {
-  groupId: number;
-  defaultParent?: number | null;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation(["tasks", "common"]);
-  const api = useStore((s) => s.api)!;
+function useNewTaskOptions(groupId: number, parent: string) {
+  const { t } = useTranslation("tasks");
   const members = useTeam(groupId);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const forms = useForms(members);
-  const titleId = useId();
-  const titleRef = useRef<HTMLInputElement>(null);
-  const bodyId = useId();
-
-  const empty = { title: "", body: "", assignee: "", parent: defaultParent ? String(defaultParent) : "", after: "" };
-  const [form, setForm] = useKept(`new-card:${groupId}:${defaultParent ?? ""}`, empty);
-  const { title, body, assignee, parent, after } = form;
-  const write = (part: Partial<typeof form>) => setForm({ ...form, ...part }, true);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const memberItems = useMemo<SelectItem[]>(
     () => [
@@ -70,6 +51,33 @@ export function NewTaskDialog({
     ],
     [cards, parent, t],
   );
+
+  return { memberItems, parentItems, afterItems };
+}
+
+export function NewTaskDialog({
+  groupId,
+  defaultParent = null,
+  onClose,
+}: {
+  groupId: number;
+  defaultParent?: number | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["tasks", "common"]);
+  const api = useStore((s) => s.api)!;
+  const titleId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
+  const bodyId = useId();
+
+  const empty = { title: "", body: "", assignee: "", parent: defaultParent ? String(defaultParent) : "", after: "" };
+  const [form, setForm] = useKept(`new-card:${groupId}:${defaultParent ?? ""}`, empty);
+  const { title, body, assignee, parent, after } = form;
+  const write = (part: Partial<typeof form>) => setForm({ ...form, ...part }, true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const { memberItems, parentItems, afterItems } = useNewTaskOptions(groupId, parent);
 
   const submit = async () => {
     const trimmed = title.trim();

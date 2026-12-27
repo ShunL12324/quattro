@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use super::host::FromDevice;
 use super::{HostEntry, guest};
 use crate::app::App;
-use crate::auth::refuse;
+use crate::daemon::auth::refuse;
 use crate::model::{BOSS, Event, Group, Message};
 use crate::store::MessageExtra;
 
@@ -197,13 +197,13 @@ pub async fn send(app: &Arc<App>, group: Group, b: Out) -> Result<Value> {
         bail!("no project to send to");
     }
     let cwd = PathBuf::from(&group.cwd);
-    crate::attachments::check_own(&b.attachments, &cwd)?;
+    crate::files::attachments::check_own(&b.attachments, &cwd)?;
     // local links become attachments of this group first, so every copy can carry them
-    let text = crate::attachments::embed(&b.text, &cwd)?;
+    let text = crate::files::attachments::embed(&b.text, &cwd)?;
     if text.trim().is_empty() && b.attachments.is_empty() {
         bail!("empty message");
     }
-    let linked: Vec<String> = crate::attachments::linked_names(&text);
+    let linked: Vec<String> = crate::files::attachments::linked_names(&text);
     let from = |computer: Option<&str>| json!({ "group": group.name, "lead": b.by, "computer": computer });
     let mut results = vec![];
     for address in &b.to {
@@ -256,7 +256,7 @@ fn publish_copy(from: &Path, dir: &Path, preferred: &str) -> Result<PathBuf> {
     let mut src = std::fs::File::open(from).with_context(|| format!("opening {}", from.display()))?;
     std::io::copy(&mut src, &mut dst).with_context(|| format!("copying {}", from.display()))?;
     drop(dst);
-    let shown = crate::attachments::display_name(Path::new(preferred));
+    let shown = crate::files::attachments::display_name(Path::new(preferred));
     let mut candidate = preferred.to_owned();
     loop {
         let to = dir.join(&candidate);
@@ -264,10 +264,10 @@ fn publish_copy(from: &Path, dir: &Path, preferred: &str) -> Result<PathBuf> {
             Ok(()) => return Ok(to),
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
                 temp = e.path;
-                let next = crate::attachments::stored_name(&shown);
+                let next = crate::files::attachments::stored_name(&shown);
                 if next == candidate {
                     std::thread::sleep(Duration::from_millis(1));
-                    candidate = crate::attachments::stored_name(&shown);
+                    candidate = crate::files::attachments::stored_name(&shown);
                 } else {
                     candidate = next;
                 }
@@ -288,9 +288,9 @@ fn here(
     files: &[String],
     from: Value,
 ) -> Result<Message> {
-    let dir = crate::attachments::dir(Path::new(&g.cwd));
+    let dir = crate::files::attachments::dir(Path::new(&g.cwd));
     std::fs::create_dir_all(&dir)?;
-    let src = crate::attachments::dir(own);
+    let src = crate::files::attachments::dir(own);
     if same_path(&src, &dir) {
         let mut paths = Vec::with_capacity(files.len());
         for f in files {
@@ -331,7 +331,7 @@ fn here(
         };
         paths.push(to.to_string_lossy().replace('\\', "/"));
     }
-    let text = crate::attachments::rewrite_links(text, |target| {
+    let text = crate::files::attachments::rewrite_links(text, |target| {
         Ok(target
             .strip_prefix("attachment:")
             .and_then(|name| copied.get(name))
@@ -395,11 +395,11 @@ async fn to_host(
         }
     };
     let mut text = text.to_string();
-    let src = crate::attachments::dir(cwd);
+    let src = crate::files::attachments::dir(cwd);
     for name in linked {
         let path = src.join(name);
         if path.is_file() {
-            let shown = crate::attachments::display_name(&path);
+            let shown = crate::files::attachments::display_name(&path);
             let there = upload(path, shown).await?;
             if let Some(new) = file_name(&there) {
                 text = text.replace(&format!("attachment:{name}"), &format!("attachment:{new}"));
@@ -409,7 +409,7 @@ async fn to_host(
     let mut paths = vec![];
     for f in files {
         let path = PathBuf::from(f);
-        let shown = crate::attachments::display_name(&path);
+        let shown = crate::files::attachments::display_name(&path);
         paths.push(upload(path, shown).await?);
     }
     let body = json!({ "from_group": own.name, "from_lead": by, "text": text, "attachments": paths });
@@ -452,7 +452,7 @@ pub async fn from_device(
     };
     let result = (|| -> Result<Message> {
         let g = app.db().find_group(&key)?;
-        crate::attachments::check_own(&b.attachments, Path::new(&g.cwd))?;
+        crate::files::attachments::check_own(&b.attachments, Path::new(&g.cwd))?;
         app.db().relay_peer(dev.id, &b.from_group, &b.from_lead)?;
         let from = json!({ "group": b.from_group, "lead": b.from_lead, "computer": dev.name });
         app.relay_in(g.id, from, &b.text, b.attachments.clone(), None)
@@ -600,7 +600,7 @@ async fn receive_files(
     key: &str,
 ) -> Result<()> {
     let from_group = item["from_group"].as_str().context("missing source project")?;
-    let dir = crate::attachments::dir(Path::new(&group.cwd));
+    let dir = crate::files::attachments::dir(Path::new(&group.cwd));
     let names = |k: &str| item[k].as_array().into_iter().flatten().filter_map(Value::as_str);
     let mut stored = HashMap::new();
     for name in names("links").chain(names("attachments")) {
@@ -615,13 +615,13 @@ async fn receive_files(
             let chunk = tokio::time::timeout(TRANSFER_IDLE, res.chunk()).await.context("download stalled")??;
             anyhow::Ok(chunk.map(|chunk| (chunk, res)))
         });
-        let shown = crate::attachments::display_name(Path::new(name));
-        let (path, _) = crate::uploads::save_upload(&dir, &shown, body).await?;
+        let shown = crate::files::attachments::display_name(Path::new(name));
+        let (path, _) = crate::files::uploads::save_upload(&dir, &shown, body).await?;
         // Roll back completed files too if another file fails or the task is cancelled.
         stored.insert(name, tempfile::TempPath::try_from_path(path)?);
     }
     let paths = names("attachments").map(|name| stored[name].to_string_lossy().replace('\\', "/")).collect();
-    let text = crate::attachments::rewrite_links(item["text"].as_str().unwrap_or(""), |target| {
+    let text = crate::files::attachments::rewrite_links(item["text"].as_str().unwrap_or(""), |target| {
         Ok(target
             .strip_prefix("attachment:")
             .and_then(|name| stored.get(name))
@@ -664,7 +664,7 @@ mod tests {
             (a, b, bl, bk)
         };
         // a file of group app, as `quattro say --attach` leaves it
-        let att = crate::attachments::dir(&a_dir);
+        let att = crate::files::attachments::dir(&a_dir);
         std::fs::create_dir_all(&att).unwrap();
         let file = att.join("20260101-000000000-spec.md");
         std::fs::write(&file, "spec").unwrap();
@@ -686,7 +686,7 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].sender, "lead@app");
             assert_eq!(got[0].meta.as_ref().unwrap()["from"]["group"], "app");
-            assert!(Path::new(&got[0].attachments[0]).starts_with(crate::attachments::dir(&b_dir)));
+            assert!(Path::new(&got[0].attachments[0]).starts_with(crate::files::attachments::dir(&b_dir)));
             // the other group's members are not woken, even when named
             assert!(db.pending(b_kai.id).unwrap().is_empty());
             // the copy here: where it went, and it routes its own mentions as usual
@@ -724,7 +724,7 @@ mod tests {
             (a, thread, al, bl)
         };
 
-        let att_a = crate::attachments::dir(&a_dir);
+        let att_a = crate::files::attachments::dir(&a_dir);
         std::fs::create_dir_all(&att_a).unwrap();
         std::fs::write(a_dir.join("note.txt"), "full note contents").unwrap();
         let spec_a = att_a.join("20260101-000000000-spec.md");
@@ -748,17 +748,17 @@ mod tests {
         let got_a = app.db().pending(a_lead.id).unwrap();
         assert_eq!(got_a.len(), 1);
         assert_eq!(std::fs::read_to_string(&got_a[0].attachments[0]).unwrap(), "full spec contents");
-        let linked_a = crate::attachments::linked_names(&got_a[0].text);
+        let linked_a = crate::files::attachments::linked_names(&got_a[0].text);
         assert_eq!(linked_a.len(), 1);
         assert_eq!(
-            std::fs::read_to_string(crate::attachments::named(&a_dir, &linked_a[0]).unwrap()).unwrap(),
+            std::fs::read_to_string(crate::files::attachments::named(&a_dir, &linked_a[0]).unwrap()).unwrap(),
             "full note contents"
         );
 
         // Between distinct folders: an existing file with the same stored name is not overwritten.
         let chart_a = att_a.join("20260101-000000000-chart.png");
         std::fs::write(&chart_a, "app chart").unwrap();
-        let att_b = crate::attachments::dir(&b_dir);
+        let att_b = crate::files::attachments::dir(&b_dir);
         std::fs::create_dir_all(&att_b).unwrap();
         let spec_b = att_b.join("20260101-000000000-spec.md");
         let chart_b = att_b.join("20260101-000000000-chart.png");
@@ -785,11 +785,11 @@ mod tests {
         assert_eq!(got_b.len(), 1);
         assert_ne!(Path::new(&got_b[0].attachments[0]), spec_b);
         assert_eq!(std::fs::read_to_string(&got_b[0].attachments[0]).unwrap(), "full spec contents");
-        let linked_b = crate::attachments::linked_names(&got_b[0].text);
+        let linked_b = crate::files::attachments::linked_names(&got_b[0].text);
         assert_eq!(linked_b.len(), 1);
         assert_ne!(linked_b[0], "20260101-000000000-chart.png");
         assert_eq!(
-            std::fs::read_to_string(crate::attachments::named(&b_dir, &linked_b[0]).unwrap()).unwrap(),
+            std::fs::read_to_string(crate::files::attachments::named(&b_dir, &linked_b[0]).unwrap()).unwrap(),
             "app chart"
         );
         assert!(got_b[0].text.contains("`![code](attachment:20260101-000000000-chart.png)`"));

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use super::{Changes, FileChange, History, MAX_ROOTS, Root, canon, discover, inspect};
-use crate::lock::lock;
+use crate::daemon::lock::lock;
 
 /// Repositories read at the same time (so also the git processes).
 const MAX_WORKERS: usize = 8;

@@ -99,7 +99,7 @@ mod tests {
     /// The summary comes at the project's number of tokens, or when Codex itself makes one.
     #[tokio::test]
     async fn a_thread_is_told_when_to_summarise() {
-        crate::asides::tests::replay("codex", async |ctx| {
+        crate::engine::asides::tests::replay("codex", async |ctx| {
             let limit = || thread_params(&ctx)["config"]["model_auto_compact_token_limit"].as_u64();
             assert_eq!((limit(), state_of(&ctx, "t")["memory"].as_u64()), (Some(150_000), Some(150_000)));
             std::fs::create_dir(ctx.cwd.join(".quattro")).unwrap();

@@ -452,9 +452,9 @@ mod tests {
         let d = demo("delete-paused");
         let gone = d.app.db().create_group("gone", "/gone").unwrap().id;
         d.app.db().pause(gone).unwrap();
-        crate::pause::changed(&d.app).unwrap();
+        crate::daemon::pause::changed(&d.app).unwrap();
         d.app.delete_group(gone).unwrap();
-        assert!(crate::pause::paused_in(&d.home).is_empty());
+        assert!(crate::daemon::pause::paused_in(&d.home).is_empty());
         let db = d.app.db();
         let new = db.begin_thread(d.main, "new", true, None).unwrap();
         assert_eq!(new.id, gone);
@@ -592,7 +592,7 @@ mod tests {
         let g = d.app.db().threads(d.main).unwrap().into_iter().find(|t| t.title.as_deref() == Some("Team page"));
         let (g, lead) = (g.unwrap(), d.app.db().lead(d.main).unwrap());
         let june = d.app.db().lead(g.id).unwrap();
-        crate::alerts::failed(&d.app, &june, "no network", "");
+        crate::work::alerts::failed(&d.app, &june, "no network", "");
         assert!(d.app.db().pending(lead.id).unwrap().last().unwrap().text.contains("Team page"));
 
         // an owner who leaves the project: the lead answers for the thread, and has what was not read

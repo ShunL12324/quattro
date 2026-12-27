@@ -94,7 +94,7 @@ impl Store {
                     asked = self.question_mentions(g.id, o)?;
                     format!("{} asked about it in #{}", who.name, o.message)
                 }
-                // (asked for in plain words: crate::waiting)
+                // (asked for in plain words: crate::work::waiting)
                 _ if who.waiting.as_ref().is_some_and(|w| w.kind == "review" && w.card == Some(c.id)) => {
                     format!("{} asked for a look at it", who.name)
                 }

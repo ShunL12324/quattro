@@ -7,58 +7,11 @@
       "count": 1
     }
   },
-  "src/app/ImageViewer.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Palette.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/app/Rail.tsx": {
     "complexity": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Remote.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/app/Threads.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/changes/ChangesList.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/features/changes/DiffReader.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/changes/parse.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -73,159 +26,14 @@
       "count": 2
     }
   },
-  "src/features/chat/Composer.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Decision.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Failure.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/Files.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/MessageRow.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/chat/chatFind.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/chat/chatKeys.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/engines/LaunchEditor.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/files/FilesTab.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/graph/GraphTab.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/graph/layout.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/features/library/LibraryTab.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/library/Organizer.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/media/VideoPlayer.tsx": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/media/chatMedia.ts": {
-    "max-depth": {
-      "count": 1
-    }
-  },
-  "src/features/members/MemberWindow.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/members/Recruit.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/panel/MemberList.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/features/space/arrows.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "src/features/space/figures-clay.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "src/features/space/figures-made.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/features/space/figures.ts": {
-    "complexity": {
       "count": 1
     }
   },
   "src/features/space/hud.ts": {
     "max-params": {
       "count": 2
-    }
-  },
-  "src/features/space/layout.ts": {
-    "max-params": {
-      "count": 3
-    }
-  },
-  "src/features/space/model.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/features/space/names.ts": {
@@ -239,28 +47,9 @@
       "count": 4
     }
   },
-  "src/features/space/plan.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "src/features/space/space.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/features/space/things.ts": {
-    "complexity": {
-      "count": 2
     }
   },
   "src/features/stats/StatsSection.tsx": {
@@ -268,70 +57,8 @@
       "count": 1
     }
   },
-  "src/features/stats/WaveChart.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/stats/mockData.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/tasks/NewTaskDialog.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/tasks/TaskDetail.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/tasks/TaskRow.tsx": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/features/tasks/facts.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/i18n/resources.d.ts": {
     "max-lines": {
-      "count": 1
-    }
-  },
-  "src/lib/runlog.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/lib/store/events.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Actions.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Select.tsx": {
-    "max-lines-per-function": {
       "count": 1
     }
   }

@@ -11,7 +11,7 @@ import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
-import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
+import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { useKept } from "../../ui/kept";
 import { QuietLine } from "../../ui/QuietLine";
@@ -32,55 +32,7 @@ const changed = (e: TaskEdit) => e.title !== e.from.title || e.body !== e.from.b
 /** A task lists this many subtasks at a time. */
 const SUBTASKS = 50;
 
-export function TaskDetail({ card }: { card: Card }) {
-  const { t } = useTranslation(["tasks", "common"]);
-  const api = useStore((s) => s.api)!;
-  const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
-  const members = useTeam(card.group_id);
-  const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
-  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY);
-  const forms = useForms(members);
-  const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
-  const busy = useMemo(
-    () => new Set(members.filter((m) => m.status === "working").map((m) => `${card.group_id}:${m.name}`)),
-    [members, card.group_id],
-  );
-  const kids = useMemo(() => subtasks(card, cards), [cards, card]);
-  const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
-  const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
-  const kidsDropped = useMemo(() => kids.filter((k) => stageOf(k) === "dropped"), [kids]);
-  const [openShown, openMore] = usePart(kidsOpen, SUBTASKS);
-  const [doneShown, doneMore] = usePart(kidsDone, SUBTASKS);
-  const [droppedShown, droppedMore] = usePart(kidsDropped, SUBTASKS);
-  const parentCard = useMemo(
-    () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
-    [cards, card.parent],
-  );
-  const owner = members.find((m) => m.name === card.assignee);
-
-  const [moving, setMoving] = useState(false);
-  const [doneOpen, setDoneOpen] = useState(false);
-  const [droppedOpen, setDroppedOpen] = useState(false);
-  const [addingSub, setAddingSub] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  useEffect(() => {
-    if (!copiedId) return;
-    const id = window.setTimeout(() => setCopiedId(false), 1500);
-    return () => clearTimeout(id);
-  }, [copiedId]);
-
-  // Inline edit state for title + body (PATCH /cards/{id})
-  const [edit, setEdit] = useKept<TaskEdit | null>(`card:${card.group_id}:${card.id}`, null);
-  const write = (part: Partial<TaskEdit>) => {
-    const next = { ...edit!, ...part };
-    setEdit(next, changed(next));
-  };
-  const stopEdit = () => setEdit(null, false);
-  const startEdit = () => {
-    const { title, body } = card;
-    setEdit({ title, body, from: { title, body } }, false);
-  };
-
+function useCardBodyLoader(card: Card) {
   // a done card's body comes when the card is opened
   const bodyMissing = !!card.body_left_out;
   const bodyKey = `${card.group_id}:${card.id}`;
@@ -90,6 +42,7 @@ export function TaskDetail({ card }: { card: Card }) {
     setBodyErrState(null);
     void actions.loadCardBody(card.group_id, card.id).catch((e) => setBodyErrState({ key: bodyKey, error: e }));
   }, [card.group_id, card.id, bodyKey]);
+
   useEffect(() => {
     if (!bodyMissing) return;
     let cancelled = false;
@@ -105,6 +58,198 @@ export function TaskDetail({ card }: { card: Card }) {
       cancelled = true;
     };
   }, [bodyMissing, card.group_id, card.id, bodyKey]);
+
+  return { bodyMissing, bodyErr, retryBody };
+}
+
+interface DetailMenuOptions {
+  card: Card;
+  members: Teammate[];
+  forms: Record<string, string>;
+  hasKids: boolean;
+  done: boolean;
+  bodyMissing: boolean;
+  copiedId: boolean;
+  moving: boolean;
+  onCite: () => void;
+  onCopyId: () => void;
+  onEdit: () => void;
+  onHandOver: (assignee: string) => void;
+  onAddSub: () => void;
+  onToggleDone: () => void;
+}
+
+function useDetailMenuItems(opts: DetailMenuOptions): Action[] {
+  const { t } = useTranslation("tasks");
+  const { card, members, forms } = opts;
+
+  const handOverChildren: Action[] = members.map((m) => ({
+    id: `assign-${m.name}`,
+    label: shownName(m.name),
+    leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
+    meta: m.title || undefined,
+    selected: card.assignee === m.name,
+    onSelect: () => opts.onHandOver(m.name),
+  }));
+  if (card.assignee) {
+    handOverChildren.push({
+      id: "assign-none",
+      label: t("unassigned"),
+      icon: "close",
+      separatorBefore: true,
+      onSelect: () => opts.onHandOver(""),
+    });
+  }
+
+  const menuItems: Action[] = [
+    { id: "cite", label: t("cite"), icon: "quote", onSelect: opts.onCite },
+    {
+      id: "copy",
+      label: opts.copiedId ? t("copiedId") : t("copyId"),
+      icon: opts.copiedId ? "check" : "copy",
+      onSelect: opts.onCopyId,
+    },
+    { id: "edit", label: t("editTask"), icon: "edit", disabled: opts.bodyMissing, onSelect: opts.onEdit },
+    {
+      id: "handover",
+      label: t("handOver"),
+      icon: "person",
+      disabled: members.length === 0 && !card.assignee,
+      children: handOverChildren,
+    },
+  ];
+  if (!card.parent) {
+    menuItems.push({ id: "add-sub", label: t("newSubtask"), icon: "add", onSelect: opts.onAddSub });
+  }
+  if (!opts.hasKids) {
+    menuItems.push({
+      id: "toggle-status",
+      label: opts.done ? t("reopen") : t("complete"),
+      icon: opts.done ? "retry" : "check",
+      separatorBefore: true,
+      disabled: opts.moving,
+      onSelect: opts.onToggleDone,
+    });
+  }
+  return menuItems;
+}
+
+interface TaskMetaLineProps {
+  card: Card;
+  parentCard: Card | undefined;
+  owner: Teammate | undefined;
+  forms: Record<string, string>;
+  busy: Set<string>;
+  done: boolean;
+  tone: string;
+  state: string;
+}
+
+function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state }: TaskMetaLineProps) {
+  const { t } = useTranslation("tasks");
+  return (
+    <div className="task-meta-line">
+      <span className={`state-word ${tone}`}>{state}</span>
+      <span className="task-id">#{card.id}</span>
+      {parentCard && (
+        <>
+          <span aria-hidden="true">·</span>
+          <button type="button" className="task-parent-chip" onClick={() => actions.openCard(parentCard.id)}>
+            <span className="task-id">#{parentCard.id}</span>
+            <span className="clip">{parentCard.title}</span>
+          </button>
+        </>
+      )}
+      {card.assignee ? (
+        <button
+          type="button"
+          className="task-owner-line"
+          onClick={() => actions.openMember(card.assignee!, card.group_id)}
+        >
+          <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
+          <Avatar
+            form={forms[card.assignee]}
+            seed={`${card.group_id}:${card.assignee}`}
+            working={!done && busy.has(`${card.group_id}:${card.assignee}`)}
+          />
+        </button>
+      ) : (
+        <span className="task-owner-line">
+          <span className="none">{t("unassigned")}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface TaskSubtasksSectionProps {
+  kids: Card[];
+  cards: Card[];
+  members: Teammate[];
+  forms: Record<string, string>;
+  busy: Set<string>;
+}
+
+function TaskSubtasksSection({ kids, cards, members, forms, busy }: TaskSubtasksSectionProps) {
+  const { t } = useTranslation(["tasks", "common"]);
+  const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
+  const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
+  const kidsDropped = useMemo(() => kids.filter((k) => stageOf(k) === "dropped"), [kids]);
+  const [openShown, openMore] = usePart(kidsOpen, SUBTASKS);
+  const [doneShown, doneMore] = usePart(kidsDone, SUBTASKS);
+  const [droppedShown, droppedMore] = usePart(kidsDropped, SUBTASKS);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [droppedOpen, setDroppedOpen] = useState(false);
+
+  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
+
+  return (
+    <section className="subtask-sec">
+      <h4 className="line-head">
+        {t("links.children")}
+        {kids.length > kidsDropped.length && (
+          <span className="board-count">
+            {kidsDone.length}/{kids.length - kidsDropped.length}
+          </span>
+        )}
+      </h4>
+      {openShown.map(kidRow)}
+      {openMore}
+      {kidsDone.length > 0 && (
+        <>
+          <QuietLine open={doneOpen} count={kidsDone.length} onClick={() => setDoneOpen(!doneOpen)}>
+            {t("common:stage.done")}
+          </QuietLine>
+          <Unfold open={doneOpen}>
+            {doneShown.map(kidRow)}
+            {doneMore}
+          </Unfold>
+        </>
+      )}
+      {kidsDropped.length > 0 && (
+        <>
+          <QuietLine open={droppedOpen} count={kidsDropped.length} onClick={() => setDroppedOpen(!droppedOpen)}>
+            {t("common:stage.dropped")}
+          </QuietLine>
+          <Unfold open={droppedOpen}>
+            {droppedShown.map(kidRow)}
+            {droppedMore}
+          </Unfold>
+        </>
+      )}
+    </section>
+  );
+}
+
+function useTaskDetailActions(card: Card) {
+  const api = useStore((s) => s.api)!;
+  const [moving, setMoving] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  useEffect(() => {
+    if (!copiedId) return;
+    const id = window.setTimeout(() => setCopiedId(false), 1500);
+    return () => clearTimeout(id);
+  }, [copiedId]);
 
   const move = async (status: CardStatus) => {
     if (moving) return;
@@ -141,9 +286,44 @@ export function TaskDetail({ card }: { card: Card }) {
     setCopiedId(true);
   };
 
-  const jumpToMessage = (messageId: number) => {
-    void goTo(card.group_id, messageId);
+  return { moving, copiedId, move, handOver, cite, copyId };
+}
+
+export function TaskDetail({ card }: { card: Card }) {
+  const { t } = useTranslation(["tasks", "common"]);
+  const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
+  const members = useTeam(card.group_id);
+  const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
+  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY);
+  const forms = useForms(members);
+  const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
+  const busy = useMemo(
+    () => new Set(members.filter((m) => m.status === "working").map((m) => `${card.group_id}:${m.name}`)),
+    [members, card.group_id],
+  );
+  const kids = useMemo(() => subtasks(card, cards), [cards, card]);
+  const parentCard = useMemo(
+    () => (card.parent ? cards.find((c) => c.id === card.parent) : undefined),
+    [cards, card.parent],
+  );
+  const owner = members.find((m) => m.name === card.assignee);
+
+  const [addingSub, setAddingSub] = useState(false);
+
+  // Inline edit state for title + body (PATCH /cards/{id})
+  const [edit, setEdit] = useKept<TaskEdit | null>(`card:${card.group_id}:${card.id}`, null);
+  const write = (part: Partial<TaskEdit>) => {
+    const next = { ...edit!, ...part };
+    setEdit(next, changed(next));
   };
+  const stopEdit = () => setEdit(null, false);
+  const startEdit = () => {
+    const { title, body } = card;
+    setEdit({ title, body, from: { title, body } }, false);
+  };
+
+  const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
+  const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
 
   const presentation = useMemo(() => taskPresentation(card, messages, asks), [card, messages, asks]);
   const { done, dropped, waiting, shownOutcome, shownCheckpoints, hasFacts, hasHolds, flag, openKind, tone } =
@@ -154,56 +334,24 @@ export function TaskDetail({ card }: { card: Card }) {
   );
   const hasOtherContent = hasHolds || hasFacts || kids.length > 0 || !!(card.dropped && dropped) || done;
 
-  const handOverChildren: Action[] = members.map((m) => ({
-    id: `assign-${m.name}`,
-    label: shownName(m.name),
-    leading: <Avatar form={forms[m.name]} seed={`${card.group_id}:${m.name}`} size="sm" />,
-    meta: m.title || undefined,
-    selected: card.assignee === m.name,
-    onSelect: () => void handOver(m.name),
-  }));
-  if (card.assignee) {
-    handOverChildren.push({
-      id: "assign-none",
-      label: t("unassigned"),
-      icon: "close",
-      separatorBefore: true,
-      onSelect: () => void handOver(""),
-    });
-  }
-  const menuItems: Action[] = [
-    { id: "cite", label: t("cite"), icon: "quote", onSelect: cite },
-    { id: "copy", label: copiedId ? t("copiedId") : t("copyId"), icon: copiedId ? "check" : "copy", onSelect: copyId },
-    { id: "edit", label: t("editTask"), icon: "edit", disabled: bodyMissing, onSelect: startEdit },
-    {
-      id: "handover",
-      label: t("handOver"),
-      icon: "person",
-      disabled: members.length === 0 && !card.assignee,
-      children: handOverChildren,
-    },
-  ];
-  if (!card.parent) {
-    menuItems.push({
-      id: "add-sub",
-      label: t("newSubtask"),
-      icon: "add",
-      onSelect: () => setAddingSub(true),
-    });
-  }
-  if (kids.length === 0) {
-    menuItems.push({
-      id: "toggle-status",
-      label: done ? t("reopen") : t("complete"),
-      icon: done ? "retry" : "check",
-      separatorBefore: true,
-      disabled: moving,
-      onSelect: () => void move(done ? "doing" : "done"),
-    });
-  }
+  const menuItems = useDetailMenuItems({
+    card,
+    members,
+    forms,
+    hasKids: kids.length > 0,
+    done,
+    bodyMissing,
+    copiedId,
+    moving,
+    onCite: cite,
+    onCopyId: copyId,
+    onEdit: startEdit,
+    onHandOver: (assignee) => void handOver(assignee),
+    onAddSub: () => setAddingSub(true),
+    onToggleDone: () => void move(done ? "doing" : "done"),
+  });
 
   const state = flag ? t(`common:flag.${flag}`) : openKind ? t(`open.${openKind}`) : t(`common:stage.${stageOf(card)}`);
-  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
 
   return (
     <DetailPage
@@ -218,37 +366,16 @@ export function TaskDetail({ card }: { card: Card }) {
       title={card.title}
       tools={<Actions label={t("moreActions")} items={menuItems} compact />}
       sub={
-        <div className="task-meta-line">
-          <span className={`state-word ${tone}`}>{state}</span>
-          <span className="task-id">#{card.id}</span>
-          {parentCard && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button type="button" className="task-parent-chip" onClick={() => actions.openCard(parentCard.id)}>
-                <span className="task-id">#{parentCard.id}</span>
-                <span className="clip">{parentCard.title}</span>
-              </button>
-            </>
-          )}
-          {card.assignee ? (
-            <button
-              type="button"
-              className="task-owner-line"
-              onClick={() => actions.openMember(card.assignee!, card.group_id)}
-            >
-              <span className="clip">{owner ? nameAndTitle(owner) : shownName(card.assignee)}</span>
-              <Avatar
-                form={forms[card.assignee]}
-                seed={`${card.group_id}:${card.assignee}`}
-                working={!done && busy.has(`${card.group_id}:${card.assignee}`)}
-              />
-            </button>
-          ) : (
-            <span className="task-owner-line">
-              <span className="none">{t("unassigned")}</span>
-            </span>
-          )}
-        </div>
+        <TaskMetaLine
+          card={card}
+          parentCard={parentCard}
+          owner={owner}
+          forms={forms}
+          busy={busy}
+          done={done}
+          tone={tone}
+          state={state}
+        />
       }
     >
       <div className="task-view" data-task={card.id}>
@@ -276,44 +403,11 @@ export function TaskDetail({ card }: { card: Card }) {
           retryBody={retryBody}
           hasOtherContent={hasOtherContent}
           editing={!!edit}
-          onJumpToMessage={jumpToMessage}
+          onJumpToMessage={(messageId) => void goTo(card.group_id, messageId)}
         />
 
         {kids.length > 0 && (
-          <section className="subtask-sec">
-            <h4 className="line-head">
-              {t("links.children")}
-              {kids.length > kidsDropped.length && (
-                <span className="board-count">
-                  {kidsDone.length}/{kids.length - kidsDropped.length}
-                </span>
-              )}
-            </h4>
-            {openShown.map(kidRow)}
-            {openMore}
-            {kidsDone.length > 0 && (
-              <>
-                <QuietLine open={doneOpen} count={kidsDone.length} onClick={() => setDoneOpen(!doneOpen)}>
-                  {t("common:stage.done")}
-                </QuietLine>
-                <Unfold open={doneOpen}>
-                  {doneShown.map(kidRow)}
-                  {doneMore}
-                </Unfold>
-              </>
-            )}
-            {kidsDropped.length > 0 && (
-              <>
-                <QuietLine open={droppedOpen} count={kidsDropped.length} onClick={() => setDroppedOpen(!droppedOpen)}>
-                  {t("common:stage.dropped")}
-                </QuietLine>
-                <Unfold open={droppedOpen}>
-                  {droppedShown.map(kidRow)}
-                  {droppedMore}
-                </Unfold>
-              </>
-            )}
-          </section>
+          <TaskSubtasksSection kids={kids} cards={cards} members={members} forms={forms} busy={busy} />
         )}
 
         <CardLinks card={card} cards={cards} omitWaiting={waiting} busy={busy} />

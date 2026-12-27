@@ -9,7 +9,7 @@
 //!            not to `claude stop` / `claude rm`;
 //!   codex  — after `app-server` and its options (one server for every Codex member);
 //!   agy    — after `acp --dangerously-skip-permissions`.
-//! The executable is found as the user's terminal finds it (crate::user_path), or the command runs
+//! The executable is found as the user's terminal finds it (crate::runtime::user_path), or the command runs
 //! through the user's login shell (an alias or a shell function). The executable and the variables
 //! apply to every run of the engine's CLI (also the model and quota probes). New engine processes
 //! use the setting; running ones keep theirs until they start again. Quattro never reads the CLIs'
@@ -69,11 +69,11 @@ impl Launch {
     /// arguments first when they go first, through the login shell when so set, with PATH and the
     /// setting's variables.
     pub async fn command<S: Into<String>>(&self, engine: &str, args: impl IntoIterator<Item = S>) -> Command {
-        let path = crate::user_path::get().await;
+        let path = crate::runtime::user_path::get().await;
         let mut rest: Vec<String> = if self.args_first { self.args.clone() } else { vec![] };
         rest.extend(args.into_iter().map(Into::into));
         let (program, argv) = self.invocation(engine, rest, &path);
-        let mut cmd = crate::start::program(program);
+        let mut cmd = crate::daemon::start::program(program);
         cmd.args(argv).env("PATH", &*path).envs(&self.env);
         cmd
     }
@@ -84,7 +84,7 @@ impl Launch {
         if self.shell || !cfg!(windows) {
             return false;
         }
-        let path = crate::user_path::get().await;
+        let path = crate::runtime::user_path::get().await;
         resolve(&self.program(engine), &path)
             .and_then(|f| f.extension().map(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat")))
             .unwrap_or(false)
@@ -95,7 +95,7 @@ impl Launch {
     fn invocation(&self, engine: &str, rest: Vec<String>, path: &OsStr) -> (PathBuf, Vec<String>) {
         let program = self.program(engine);
         if self.shell
-            && let Some(shell) = crate::user_path::login_shell()
+            && let Some(shell) = crate::runtime::user_path::login_shell()
         {
             let argv = shell_argv(&shell, &program).into_iter().chain(rest).collect();
             return (shell, argv);
@@ -359,7 +359,7 @@ fn validate(engine: Engine, change: Change) -> Result<Launch> {
         env.insert(key, value);
     }
     // no login shell on Windows
-    let shell = change.shell && crate::user_path::login_shell().is_some();
+    let shell = change.shell && crate::runtime::user_path::login_shell().is_some();
     Ok(Launch { program, args, env, args_first: change.args_first, shell })
 }
 
@@ -416,10 +416,11 @@ fn executable(file: &Path) -> bool {
 /// `--version` for information only (a wrapper may not take it): its first line, or None.
 async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
     let program = launch.program(engine);
-    crate::user_path::renew().await;
+    crate::runtime::user_path::renew().await;
     if launch.shell {
-        if !crate::user_path::shell_knows(&program).await {
-            let shell = crate::user_path::login_shell().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if !crate::runtime::user_path::shell_knows(&program).await {
+            let shell =
+                crate::runtime::user_path::login_shell().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             return Err(coded(
                 "launch_shell_missing",
                 json!({ "program": program, "shell": shell }),
@@ -427,9 +428,9 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
             ));
         }
     } else {
-        let path = crate::user_path::get().await;
+        let path = crate::runtime::user_path::get().await;
         match resolve(&program, &path) {
-            None if crate::user_path::shell_knows(&program).await => {
+            None if crate::runtime::user_path::shell_knows(&program).await => {
                 return Err(coded(
                     "launch_program_in_shell",
                     json!({ "program": program }),
@@ -459,7 +460,7 @@ async fn check(engine: &str, launch: &Launch) -> Result<Option<String>> {
     let mut cmd = launch.command(engine, ["--version"]).await;
     cmd.stdin(std::process::Stdio::null()).kill_on_drop(true);
     let text = match tokio::time::timeout(CHECK_TIMEOUT, cmd.output()).await {
-        Ok(Ok(out)) if out.status.success() => super::one_line(&crate::console::text(&out.stdout), 200),
+        Ok(Ok(out)) if out.status.success() => super::one_line(&crate::runtime::console::text(&out.stdout), 200),
         _ => String::new(),
     };
     Ok((!text.is_empty()).then_some(text))
@@ -595,8 +596,8 @@ async fn member_env(app: &crate::app::App) -> Vec<(String, String)> {
         p("QUATTRO_GROUP", "<group id>"),
         p("QUATTRO_MEMBER", "<member>"),
         p("QUATTRO_HOME", &app.cfg.home.to_string_lossy()),
-        p(crate::leftovers::ENV, &crate::leftovers::owner(&app.cfg.home)),
-        p(crate::auth::ENV, &app.cfg.token),
+        p(crate::runtime::leftovers::ENV, &crate::runtime::leftovers::owner(&app.cfg.home)),
+        p(crate::daemon::auth::ENV, &app.cfg.token),
         p("TEMP", "<member temp folder>"),
         p("TMP", "<member temp folder>"),
         p("TMPDIR", "<member temp folder>"),
@@ -659,8 +660,8 @@ async fn preview(app: &crate::app::App, engine: Engine, launch: &Launch) -> Prev
         Engine::Codex => super::codex::preview(launch, &app.cfg.home, &env),
         Engine::Agy => super::agy::preview(launch, &env),
     };
-    let path = crate::user_path::get().await;
-    let shell = crate::user_path::login_shell();
+    let path = crate::runtime::user_path::get().await;
+    let shell = crate::runtime::user_path::login_shell();
     let mut argv = mark(engine, &parts, launch);
     let mut resolved = None;
     let mut searched = vec![];

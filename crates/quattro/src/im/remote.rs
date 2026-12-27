@@ -334,7 +334,7 @@ fn refs(m: &Message) -> Vec<(String, String)> {
     let base = |p: &str| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned());
     let mut out: Vec<(String, String)> =
         m.attachments.iter().filter_map(|p| Some((format!("path={}", enc(p)), base(p)?))).collect();
-    out.extend(crate::attachments::linked_names(&m.text).into_iter().map(|n| (format!("name={}", enc(&n)), n)));
+    out.extend(crate::files::attachments::linked_names(&m.text).into_iter().map(|n| (format!("name={}", enc(&n)), n)));
     out
 }
 

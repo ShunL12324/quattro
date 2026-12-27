@@ -54,7 +54,7 @@ pub enum Key {
 
 impl Key {
     fn read(word: &str) -> Self {
-        crate::cli::card_id(word).map_or_else(|_| Self::New(word.into()), Self::Card)
+        crate::tasks::card_id(word).map_or_else(|_| Self::New(word.into()), Self::Card)
     }
 
     /// The card's number; a new step has none.
@@ -224,9 +224,9 @@ fn line_of(c: &Card, cards: &[Card]) -> String {
     let after = if after.is_empty() { after } else { format!(" after {after}") };
     let mut state = vec![c.status.to_string()];
     state.extend(c.flags.iter().cloned());
-    state.extend(c.open.as_ref().map(|o| crate::prompts::open_as(o.kind).to_string()));
+    state.extend(c.open.as_ref().map(|o| crate::work::prompts::open_as(o.kind).to_string()));
     if !c.children.is_empty() {
-        let (done, of) = crate::prompts::subtasks(c, cards);
+        let (done, of) = crate::work::prompts::subtasks(c, cards);
         state.push(format!("subtasks {done}/{of} done"));
     }
     format!("#{}{who}{after} [{}]: {}", c.id, state.join(", "), c.title)
@@ -282,7 +282,7 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
         let given = old(c.id).is_none_or(|o| o.assignee != c.assignee);
         let can_start = c.waiting_on.is_empty() && (given || (free && c.status == CardStatus::Todo));
         if can_start || applied.early.contains(&c.id) {
-            let unfinished = crate::prompts::not_finished(c, &after);
+            let unfinished = crate::work::prompts::not_finished(c, &after);
             // (woken while it still waits: only by `early`)
             app.notify(group.id, Notice::card_begin_now(c.id, &c.title, who, &c.waiting_on, unfinished), &[who]);
             woken.push(c.id);
@@ -315,7 +315,7 @@ pub fn write(app: &Arc<App>, group: &Group, by: &str, text: &str) -> Result<Stri
         said.push_str(&format!("#{} waits for nothing now: {}\n", c.id, stands(c)));
     }
     if !dropped.is_empty() {
-        crate::facts::closed_later(app, group, by, dropped);
+        crate::checks::facts::closed_later(app, group, by, dropped);
     }
     Ok(said)
 }

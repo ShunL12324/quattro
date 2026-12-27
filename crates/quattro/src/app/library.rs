@@ -42,7 +42,7 @@ impl App {
             crate::library::Change::Same => {
                 // (asked for its notes, the lead says with this that they are right as they are)
                 let project_id = self.project_main_chat_id(group_id);
-                if doc.name == crate::desk::NOTES && self.db().lead(project_id)?.name == by {
+                if doc.name == crate::work::desk::NOTES && self.db().lead(project_id)?.name == by {
                     return crate::library::touch(&root, name);
                 }
                 return Ok(doc);

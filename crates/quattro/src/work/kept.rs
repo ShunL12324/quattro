@@ -33,7 +33,7 @@ pub struct Own {
     #[arg(long, conflicts_with = "attach")]
     pub keep: bool,
     /// The task a kept note is on. Default: the one you have in progress
-    #[arg(long, value_parser = crate::cli::card_id, requires = "keep")]
+    #[arg(long, value_parser = crate::tasks::card_id, requires = "keep")]
     pub card: Option<i64>,
     /// Print the notes kept on your tasks (run by a hook after a shortening)
     #[arg(long, hide = true, conflicts_with = "keep")]
@@ -81,7 +81,7 @@ fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
 
 /// Whose note, and how old.
 pub fn head(k: &Kept) -> String {
-    let ago = crate::right_now::ago(&k.at);
+    let ago = crate::work::right_now::ago(&k.at);
     format!("Note kept by {}{}:", k.by, if ago.is_empty() { ago } else { format!(" {ago} ago") })
 }
 
@@ -127,7 +127,7 @@ mod tests {
         let back = after_shortening(&db, &kai).unwrap().unwrap();
         assert!(back.contains("Links\n  1. [x] a\n  2. [ ] b\n"), "{back}");
         assert!(back.contains("next: the list\n") && !back.contains("old\n"), "{back}");
-        assert_eq!(crate::prompts::non_english(&back), None);
+        assert_eq!(crate::work::prompts::non_english(&back), None);
 
         // in the message it is woken with only while it has no conversation, or what another left
         assert!(at_start(&db, &kai).unwrap().unwrap().contains("next: the list"));

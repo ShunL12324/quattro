@@ -29,11 +29,11 @@ use crate::store::Store;
 pub struct Config {
     pub home: PathBuf,
     pub port: u16,
-    /// The most turns at the same time, across all groups (crate::places); 0: none begins.
+    /// The most turns at the same time, across all groups (crate::runtime::places); 0: none begins.
     pub max_running: usize,
-    /// The `quattro` members run: its folder goes first on their PATH (crate::cli_copy).
+    /// The `quattro` members run: its folder goes first on their PATH (crate::daemon::cli_copy).
     pub bin: PathBuf,
-    /// What every API request must carry (crate::auth).
+    /// What every API request must carry (crate::daemon::auth).
     pub token: String,
 }
 
@@ -57,8 +57,8 @@ pub struct RunHandle {
     /// What another daemon needs to follow the turn on, as its engine last reported it (`None`
     /// until the engine has the turn).
     pub handoff: Arc<Mutex<Option<serde_json::Value>>>,
-    /// The boss pauses while the turn runs (crate::pause).
-    pub pausing: Arc<crate::pause::Pausing>,
+    /// The boss pauses while the turn runs (crate::daemon::pause).
+    pub pausing: Arc<crate::daemon::pause::Pausing>,
     /// The member was dismissed while the turn ran: the turn ends without a word (App::dismiss).
     pub dismissed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -82,19 +82,19 @@ pub struct App {
     /// member id -> since when it is idle, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
     /// Handing over to a newer daemon after an update.
-    pub handover: crate::handover::Handover,
+    pub handover: crate::daemon::handover::Handover,
     /// IM channels (WeChat …) the boss chats from.
     pub im: crate::im::Hub,
     /// Remote control on the home network (crate::remote).
     pub remote: crate::remote::Remote,
-    /// The engines' usage allowances (crate::quota).
-    pub quota: crate::quota::Store,
-    /// The user's own usage scripts (crate::usage).
-    pub usage: crate::usage::Store,
-    /// What the leads were told about their members' problems (crate::alerts).
-    pub told: crate::alerts::Told,
-    /// Whose turn waits for a place (crate::places).
-    pub places: crate::places::Places,
+    /// The engines' usage allowances (crate::engine::quota).
+    pub quota: crate::engine::quota::Store,
+    /// The user's own usage scripts (crate::engine::usage).
+    pub usage: crate::engine::usage::Store,
+    /// What the leads were told about their members' problems (crate::work::alerts).
+    pub told: crate::work::alerts::Told,
+    /// Whose turn waits for a place (crate::runtime::places).
+    pub places: crate::runtime::places::Places,
     /// How the threads stand, for the app.
     pub work: crate::work::Watch,
 }
@@ -174,11 +174,11 @@ impl App {
         m
     }
 
-    /// Works out again what the group's idle members wait on (crate::waiting): after a turn ends,
+    /// Works out again what the group's idle members wait on (crate::work::waiting): after a turn ends,
     /// a wake-up or a card changes.
     pub fn waiting_changed(&self, group_id: i64) {
         if let Some(app) = self.me.upgrade() {
-            crate::waiting::refresh(&app, group_id);
+            crate::work::waiting::refresh(&app, group_id);
         }
     }
 

@@ -134,7 +134,7 @@ impl Store {
             .optional()?)
     }
 
-    /// Members not at work whose turn is still to come: they wait on something (crate::waiting), or
+    /// Members not at work whose turn is still to come: they wait on something (crate::work::waiting), or
     /// a message to them has not started a turn yet. (Who waits on the boss is not among them: the
     /// question is counted on its own, Self::boss_waiting.)
     pub fn waited_for(&self, group_id: i64) -> Result<Vec<String>> {

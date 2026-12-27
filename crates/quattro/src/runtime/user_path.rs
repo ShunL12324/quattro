@@ -205,7 +205,7 @@ fn ask_shell(shell: &OsStr) -> Result<String> {
 /// The lines `script` prints in the user's interactive login shell (what the rc files print is
 /// left out).
 fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
-    let mut cmd = crate::start::blocking(shell);
+    let mut cmd = crate::daemon::start::blocking(shell);
     cmd.arg("-ilc")
         // the leading newline puts the mark on a line of its own even after rc output without one
         .arg(format!("echo; echo {MARK}; {script}; echo {MARK}"))

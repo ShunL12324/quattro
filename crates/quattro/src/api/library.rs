@@ -63,7 +63,7 @@ pub(super) async fn library_doc(
     let root = app.library_dir(g.id);
     if yes(&q.raw) {
         let path = crate::library::path(&root, &q.name)?;
-        return Ok(crate::served::file(&path, &headers).await?);
+        return Ok(crate::files::served::file(&path, &headers).await?);
     }
     Ok(ok(tokio::task::spawn_blocking(move || crate::library::read(&root, &q.name)).await??)?.into_response())
 }
@@ -78,7 +78,7 @@ pub(super) async fn library_write(
     let g = group(&app, &key)?;
     use axum::body::HttpBody;
     if body.size_hint().lower() > crate::library::MAX_WRITE {
-        crate::uploads::discard_rejected_body(body.into_data_stream()).await;
+        crate::files::uploads::discard_rejected_body(body.into_data_stream()).await;
         return Err(crate::library::too_large().into());
     }
     let mode = crate::library::Mode::parse(&q.mode)?;
@@ -89,7 +89,7 @@ pub(super) async fn library_write(
         None
     } else {
         Some(
-            crate::uploads::stage_body(
+            crate::files::uploads::stage_body(
                 &app.library_dir(g.id),
                 body.into_data_stream(),
                 Some(crate::library::MAX_WRITE),

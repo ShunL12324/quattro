@@ -1,7 +1,7 @@
 //! `quattro heavy -- COMMAND …`: builds, full test runs and browsers take turns on this computer, over
 //! all projects, instead of filling it together. In the order they came, [`PLACES`] at once, one while
 //! memory is short. The command's output and exit code are its own. A check that passed on exactly these
-//! files is not run again (crate::passed).
+//! files is not run again (crate::checks::passed).
 //!
 //! No daemon is asked: each run has a ticket, a file in `<home>/heavy/` that names its processes (the
 //! waiting `quattro`, then its command too). A ticket whose processes are gone is nobody's, and whoever
@@ -14,9 +14,9 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use crate::memory::{Free, GB};
+use crate::checks::passed::{Check, Pass};
 use crate::model::unix_now as now;
-use crate::passed::{Check, Pass};
+use crate::runtime::memory::{Free, GB};
 
 const PLACES: usize = 2;
 /// What one takes, and how long it takes to have it: until then it does not show in what is free.
@@ -32,7 +32,7 @@ struct Ticket {
     n: u64,
     group: String,
     member: String,
-    /// The command in a few words, safe to show (crate::leftovers::brief).
+    /// The command in a few words, safe to show (crate::runtime::leftovers::brief).
     what: String,
     /// Running since (seconds); waiting while `None`.
     running: Option<u64>,
@@ -95,7 +95,7 @@ fn may_start(all: &[Ticket], n: u64, free: Free, now: u64) -> bool {
 
 /// Those that take turns now: a paused project's wait aside and hold up nobody.
 fn awake(home: &Path, mut all: Vec<Ticket>) -> Vec<Ticket> {
-    let paused = crate::pause::paused_in(home);
+    let paused = crate::daemon::pause::paused_in(home);
     all.retain(|t| t.running.is_some() || !paused.contains(&t.group));
     all
 }
@@ -122,7 +122,7 @@ const PAUSED: &str = "the boss has paused: commands of paused projects wait unti
 /// The queue, for `quattro heavy` without a command.
 pub fn show(home: &Path) -> Result<String> {
     let mut lines: Vec<String> = queue(home, |all| Ok(all.iter().map(|t| line(t, now())).collect()))?;
-    if !crate::pause::paused_in(home).is_empty() {
+    if !crate::daemon::pause::paused_in(home).is_empty() {
         lines.insert(0, PAUSED.into());
     }
     Ok(if lines.is_empty() { "no heavy command is running or waiting".into() } else { lines.join("\n") })
@@ -165,7 +165,7 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
             n: all.last().map_or(1, |t| t.n + 1),
             group: group.into(),
             member: member.into(),
-            what: crate::passed::brief(&name, args),
+            what: crate::checks::passed::brief(&name, args),
             running: None,
             processes: me,
         };
@@ -182,7 +182,7 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
             if !all.iter().any(|t| t.n == ticket.n) {
                 return Ok(Some((vec![(0, true)], format!("quattro: {PAUSED}"))));
             }
-            if may_start(&all, ticket.n, crate::memory::free(), now) {
+            if may_start(&all, ticket.n, crate::runtime::memory::free(), now) {
                 ticket.running = Some(now);
                 save(home, &ticket)?;
                 return Ok(None);
@@ -308,7 +308,7 @@ fn end_those(home: &Path, which: impl Fn(&Ticket) -> bool) -> Vec<String> {
         let theirs: Vec<Ticket> = all.into_iter().filter(which).collect();
         let roots: Vec<_> = theirs.iter().flat_map(|t| t.processes.iter().copied()).collect();
         if !roots.is_empty() {
-            crate::leftovers::end_trees(&crate::leftovers::processes(home), &roots);
+            crate::runtime::leftovers::end_trees(&crate::runtime::leftovers::processes(home), &roots);
         }
         Ok(theirs.into_iter().map(|t| t.what).collect())
     });
@@ -370,7 +370,9 @@ mod tests {
     fn a_check_that_passed_is_not_run_again() {
         let (home, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let git = |args: &[&str]| {
-            assert!(crate::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success());
+            assert!(
+                crate::daemon::start::blocking("git").current_dir(dir.path()).args(args).status().unwrap().success()
+            );
         };
         git(&["init", "-q"]);
         std::fs::create_dir(dir.path().join(".quattro")).unwrap();
@@ -422,7 +424,7 @@ mod tests {
         std::fs::create_dir_all(home.path().join("heavy")).unwrap();
         let wait = sh(if cfg!(windows) { "ping -n 60 127.0.0.1 >nul" } else { "sleep 60" });
         let start = |n: u64, member: &str| {
-            let child = crate::start::blocking(&wait[0]).args(&wait[1..]).spawn().unwrap();
+            let child = crate::daemon::start::blocking(&wait[0]).args(&wait[1..]).spawn().unwrap();
             let t = Ticket { member: member.into(), processes: alive(&[child.id()]), ..ticket(n, Some(now())) };
             save(home.path(), &t).unwrap();
             child
