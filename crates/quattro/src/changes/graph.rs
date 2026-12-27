@@ -290,12 +290,12 @@ fn parse_graph_log(
 
 fn root_label(dir: &Path, path: &Path, kind: &'static str) -> String {
     if kind == "repo" || same(dir, path) {
-        return path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into());
+        return path.file_name().map_or_else(|| "repo".into(), |n| n.to_string_lossy().into_owned());
     }
-    path.strip_prefix(canon(dir))
-        .or_else(|_| path.strip_prefix(dir))
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+    path.strip_prefix(canon(dir)).or_else(|_| path.strip_prefix(dir)).map_or_else(
+        |_| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        |p| p.to_string_lossy().replace('\\', "/"),
+    )
 }
 
 /// Topological commit graph for one repository under a group's directory.
@@ -372,7 +372,7 @@ pub fn graph(
             let max_arg = format!("--max-count={MAX_SHA_SCAN}");
             let raw = git(repo_path, &["log", "--all", "--topo-order", &max_arg, fmt]).unwrap_or_default();
             let all = parse_graph_log(&raw, &remotes, &branch_owners, card_owners, members);
-            let start = all.iter().position(|c| c.sha == sha || c.short == sha).map(|i| i + 1).unwrap_or(all.len());
+            let start = all.iter().position(|c| c.sha == sha || c.short == sha).map_or(all.len(), |i| i + 1);
             let mut page: Vec<GraphCommit> = all.into_iter().skip(start).take(limit + 1).collect();
             let more = page.len() > limit;
             if more {

@@ -448,8 +448,7 @@ fn age(committed_at: &str) -> String {
         [(31536000, "year"), (2592000, "month"), (86400, "day"), (3600, "hour"), (60, "minute"), (1, "second")]
             .into_iter()
             .find(|(span, _)| age >= *span)
-            .map(|(span, unit)| (age / span, unit))
-            .unwrap_or((0, "second"));
+            .map_or((0, "second"), |(span, unit)| (age / span, unit));
     format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
 }
 
@@ -698,8 +697,7 @@ fn inspect(r: &Checkout, dir: &Path, paths: &[PathBuf], old: &RootMemo) -> (Root
             Ok(_) => dir
                 .file_name()
                 .or_else(|| r.path.file_name())
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| crate::app::dunce(&r.path)),
+                .map_or_else(|| crate::app::dunce(&r.path), |n| n.to_string_lossy().into_owned()),
             Err(_) => crate::app::dunce(&r.path),
         }
     };

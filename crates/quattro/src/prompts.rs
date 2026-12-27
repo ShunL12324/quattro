@@ -50,7 +50,7 @@ impl Vars<'_> {
 /// `<parent>/<repo>.worktrees` next to the project directory.
 pub fn worktrees_dir(cwd: &str) -> String {
     let p = Path::new(cwd);
-    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "project".into());
+    let name = p.file_name().map_or_else(|| "project".into(), |n| n.to_string_lossy().into_owned());
     let parent = p.parent().unwrap_or(p);
     parent.join(format!("{name}.worktrees")).to_string_lossy().replace('\\', "/")
 }

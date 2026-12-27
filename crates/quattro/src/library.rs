@@ -261,7 +261,7 @@ fn doc(root: &Path, path: &Path) -> Result<Doc> {
     let (summary, by) = match head(path) {
         Some(t) if is_markdown(&name) => {
             let (fields, body) = split(&t);
-            let summary = field(&fields, "summary").map(String::from).unwrap_or_else(|| first_line(body));
+            let summary = field(&fields, "summary").map_or_else(|| first_line(body), String::from);
             (summary, field(&fields, "by").map(String::from))
         }
         Some(t) => (first_line(&t), None),

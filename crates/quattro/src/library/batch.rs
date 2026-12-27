@@ -84,7 +84,7 @@ fn revision(path: &Path, name: &str, expected: Option<&str>) -> Result<String> {
     })?;
     ensure!(meta.is_file(), coded("library_not_document", json!({ "name": name }), format!("not a document: {name}")));
     let stamp = |time: std::io::Result<std::time::SystemTime>| {
-        time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|t| t.as_nanos()).unwrap_or(0)
+        time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |t| t.as_nanos())
     };
     let key = format!("{}-{}-{}", meta.len(), stamp(meta.modified()), stamp(meta.created()));
     ensure!(

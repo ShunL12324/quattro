@@ -175,7 +175,7 @@ fn upload(ctx: &Ctx, files: &[PathBuf]) -> Result<Vec<String>> {
         .iter()
         .map(|f| {
             let file = std::fs::File::open(f).with_context(|| format!("reading {}", f.display()))?;
-            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            let name = f.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
             let v = ctx.client.upload(&ctx.path(&format!("/attachments?name={}", urlencode(&name))), file)?;
             v["path"].as_str().map(String::from).context("the daemon kept no path for the attachment")
         })

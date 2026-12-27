@@ -249,7 +249,7 @@ fn codex_windows(s: &Value) -> Vec<Window> {
             let w = s.get(*k).filter(|w| w.is_object())?;
             Some(Window {
                 group: group.clone(),
-                window: w["windowDurationMins"].as_i64().map(window_name).unwrap_or_else(|| (*k).to_string()),
+                window: w["windowDurationMins"].as_i64().map_or_else(|| (*k).to_string(), window_name),
                 used_pct: Some(w["usedPercent"].as_i64()?.clamp(0, 100)),
                 resets_at: w["resetsAt"].as_i64().and_then(at),
                 ..Default::default()

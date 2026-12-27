@@ -158,7 +158,7 @@ fn short_timer(set: DateTime<Local>, due: DateTime<Local>) -> bool {
 }
 
 fn hm(t: &str) -> String {
-    parse(t).map(|d| d.format("%H:%M").to_string()).unwrap_or_else(|| t.to_string())
+    parse(t).map_or_else(|| t.to_string(), |d| d.format("%H:%M").to_string())
 }
 
 // ---------------------------------------------------------------- the loop
