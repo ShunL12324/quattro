@@ -52,7 +52,7 @@ rc_mutex = "warn"                      # an Rc never needs a lock
 undocumented_unsafe_blocks = "warn"    # each says in a SAFETY note why it is sound
 case_sensitive_file_extension_comparisons = "warn" # PICTURE.PNG is a picture too
 disallowed_methods = "warn"            # clippy.toml names them, with the reason
-unnecessary_wraps = "allow"            # a Result that never fails makes every caller handle nothing
+unnecessary_wraps = "warn"             # a Result that never fails makes every caller handle nothing
 unused_async = "warn"                  # async without an await holds up its thread and does not say so
 # Exceptions
 allow_attributes = "allow"             # `expect` complains once it is not needed, `allow` stays for ever

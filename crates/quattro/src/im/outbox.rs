@@ -130,7 +130,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     let w = Words::new(&st.lang);
     let files = media_of(&g, std::slice::from_ref(message));
     let from = Target::Here(g);
-    let text = compose(app, &from, message, ch.as_ref(), &st, w)?;
+    let text = compose(app, &from, message, ch.as_ref(), &st, w);
     let sent = send_with_media(app, ch.as_ref(), files, 0, text.clone()).await?;
     if sent {
         threads::note(app, ch.as_ref(), Who::Lead, &from, Some(message.id), &text, None);
@@ -144,14 +144,7 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
 /// The push's text: who and where it comes from, the message as plain text when the channel needs
 /// it, how to answer when it is not the focused group, and a note when pushes run low.
 /// `from` is the chat it is from (`/key text` writes to its project).
-pub(super) fn compose(
-    app: &App,
-    from: &Target,
-    m: &Message,
-    ch: &dyn Channel,
-    st: &ChannelState,
-    w: Words,
-) -> Result<String> {
+pub(super) fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &ChannelState, w: Words) -> String {
     let (key, several) = match from {
         Target::Here(g) => (key(g), g.split || g.project.is_some()),
         Target::There(f) => (remote::key(f), f.split || f.project.is_some()),
@@ -187,7 +180,7 @@ pub(super) fn compose(
     {
         out.push_str(&format!("\n{}", w.quota_low()));
     }
-    Ok(out)
+    out
 }
 
 /// Sends the text, then up to two of `files` while the budget allows; the text says how many are
@@ -413,7 +406,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
         let from = Target::Here(g.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &from, m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w));
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         // each message is cut to one push already; together they can be longer
@@ -434,7 +427,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
         let from = Target::There(f.clone());
         for (_, m) in &list {
-            parts.push(compose(app, &from, m, ch, &st, w)?);
+            parts.push(compose(app, &from, m, ch, &st, w));
         }
         let msgs: Vec<Message> = list.iter().map(|(_, m)| m.clone()).collect();
         let api = remote::api(app, f.host);
