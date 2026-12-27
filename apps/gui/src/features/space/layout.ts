@@ -18,7 +18,7 @@ export interface Place {
   tags?: Map<string, Side>;
 }
 /** `n` people at most, around this point of the thread, so far apart and so high, in units of the floor. */
-export interface Row {
+interface Row {
   n: number;
   x: number;
   z: number;
@@ -113,7 +113,7 @@ export const [PLATE, DEEP, GOAL_DEEP] = [53, 30, 52];
 /** The plate of whoever stands on it is at least so wide for their height. */
 const STANDS = 0.36;
 /** How deep a name under somebody is. */
-export const TAG = 16;
+const TAG = 16;
 /** People go to their steps when there are so many pixels to spare, and stay there as long as they fit. */
 const SPARE = 2;
 /** How large the floor is seen there. */

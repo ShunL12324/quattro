@@ -247,7 +247,7 @@ void main(){
 
 export type State = "done" | "works" | "handed" | "waits" | "ready" | "blocked" | "asks";
 /** How high it stands, and how large, in each state: the shape alone tells them apart. */
-export const SHAPE: Record<State, { high: number; size: number }> = {
+const SHAPE: Record<State, { high: number; size: number }> = {
   done: { high: 9, size: 0.38 }, //       a small round stone in the way
   works: { high: 24, size: 1 }, //       glass with blue light, and somebody on it
   handed: { high: 24, size: 1 }, //      the white stone is ready, still in its glass
