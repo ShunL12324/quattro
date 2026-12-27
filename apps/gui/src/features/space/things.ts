@@ -5,7 +5,7 @@ import { Color, type Scene, type Texture } from "three";
 import { type Eye, mix, smooth, type View } from "./camera";
 import { type Act, CHEER, People, type Someone } from "./figures";
 import { air, type Palette } from "./glass";
-import { type Place, seenOf } from "./layout";
+import { FIGURE, PAIR, type Place, SEEN, seenOf } from "./layout";
 import { type Model, type Now as Doing, type One, personKey, type Zone } from "./model";
 import { before, ease, live, put, still, stir, time } from "./motion";
 import { type Before, FLOOR, GOAL, PAST, type Route } from "./plan";
@@ -35,6 +35,8 @@ export interface Thread {
   open: number;
   /** 1: its people stand side by side, 0: they are on the map. */
   flat?: number;
+  /** How far the names of its people are seen at their steps, while the steps have no words. */
+  called?: number;
   /** Where the middle of that row is, from its own. */
   rx?: number;
   rz?: number;
@@ -111,10 +113,9 @@ export interface Now {
 export type Maps = Map<number, { route: Route; at: Before }>;
 
 const tint = new Color();
-/** How high somebody is at a step of full size, how high at least in pixels, and how far apart two of them stand. */
-const HIGH = 108;
-export const LEAST = 30;
-const BESIDE = 62;
+
+/** How far apart so many people on the floor stand. */
+export const apart = (n: number) => Math.min(150, FLOOR / Math.max(1, n));
 
 /** What somebody is seen doing. */
 function actOf({ one, h, step }: Person, kind: Doing["kind"] | undefined): Act {
@@ -239,7 +240,11 @@ export class Things {
 
   /** One step of everything on its way. */
   step(n: Now) {
-    for (const h of this.threads.values()) this.zone(h, n);
+    // (a few threads fit whole, with all that is in them; else the words of the steps come on the way to one of them)
+    const whole = [...this.threads.values()].every(
+      (h) => !h.live || !h.fit || !n.all || (Math.exp(n.all.s) * h.k > 0.6 * h.s && h.fit.s - n.all.s < 0.15),
+    );
+    for (const h of this.threads.values()) this.zone(h, n, whole);
     const beside = new Map<string, Person[]>();
     for (const o of this.people.values()) {
       const key = `${o.h.id}/${o.step}`;
@@ -253,6 +258,7 @@ export class Things {
       const some = seenOf(
         all.map(({ one, step }) => ({
           does: one.does,
+          on: step !== null && h.plot.steps.has(step),
           is: step === null ? undefined : h.plot.steps.get(step)?.job.is,
         })),
         h.to.row.n,
@@ -279,7 +285,7 @@ export class Things {
     this.sparks = this.sparks.filter((s) => this.spark(s, n));
   }
 
-  private zone(h: Thread, n: Now) {
+  private zone(h: Thread, n: Now, whole: boolean) {
     const { P, fog } = n;
     ease(h, "a", h.live ? 1 : 0, 0.2);
     if (!h.live && h.a < 0.01) {
@@ -293,11 +299,11 @@ export class Things {
     if (h.fit) {
       const ref = ease(h, "ref", h === n.focus ? Math.min(h.fit.s, n.goal.s) : h.fit.s, 0.2);
       h.open = smooth(0.55, 0.9, Math.exp(n.view.s - ref));
-      // (a few threads fit whole, with all that is in them)
-      // (but on a tiny map the words of its steps have no room: they come on the way to it)
-      const tiny = n.all && Math.exp(n.all.s) * h.k <= 0.6 * h.s;
-      if (n.all && !tiny && h.fit.s - n.all.s < 0.15) h.open = 1;
-      else if (n.all && tiny && !n.focus) h.open = Math.min(h.open, smooth(0.15, 0.4, n.view.s - n.all.s));
+      if (n.all && whole) h.open = 1;
+      else if (n.all && !n.focus) {
+        const way = Math.max(0, h.fit.s - n.all.s);
+        h.open = Math.min(h.open, smooth(Math.min(0.15, 0.4 * way), Math.min(0.4, way + 0.01), n.view.s - n.all.s));
+      }
     }
     // (they go to their steps on the way to where the map is as large as when it is alone)
     const way = h.fit && n.all ? h.fit.s - n.all.s : 0;
@@ -313,6 +319,8 @@ export class Things {
       ease(h, "rz", h.to.row.z, 0.24);
     }
     h.open = Math.min(h.open, 1 - flat);
+    // (until then everybody has their name at their step)
+    h.called = n.all && !h.to.row ? 1 - smooth(0.2, 0.6, h.open) : 0;
     const clear = ease(h, "clear", n.focus && h !== n.focus ? 0 : 1, 0.2);
     const hot = ease(h, "hot", n.hovered === h ? 1 : 0);
     const steps = [...h.plot.route.steps.values()];
@@ -349,17 +357,17 @@ export class Things {
   }
   /** How far apart those on the floor stand. */
   apart(h: Thread) {
-    return Math.min(150, FLOOR / Math.max(1, this.free(h)));
+    return apart(this.free(h));
   }
   /** Where somebody stands: at their step, at the goal, or on the floor; `off`: how many places from the middle. */
   private spot({ h, step }: Person, off: number): { at: Spot; k: number } {
     const world = (x: number, y: number, z: number): Spot => [h.x + h.k * x, h.k * y, h.z + h.k * z];
     const o = step === null ? undefined : h.plot.steps.get(step);
-    if (o) return { at: world(o.x + off * BESIDE * o.k, o.look.top, o.z), k: o.k };
+    if (o) return { at: world(o.x + off * PAIR * o.k, o.look.top, o.z), k: o.k };
     const { end, plan } = h.plot;
     const goal = plan.nodes.get(GOAL);
     if (step === GOAL && end && goal)
-      return { at: world(end.x + off * BESIDE * goal.k, end.look.top, end.z + 4), k: goal.k };
+      return { at: world(end.x + off * PAIR * goal.k, end.look.top, end.z + 4), k: goal.k };
     return { at: world(off * this.apart(h), 0, 8), k: 1 };
   }
 
@@ -382,8 +390,8 @@ export class Things {
       at.forEach((x, i) => (at[i] = mix(x, to[i], flat)));
     }
     // (from far they are smaller, but never too small to be seen)
-    if (k) ease(o, "size", HIGH * k ** 0.8 * h.k, 0.2);
-    const least = Math.max(o.size, LEAST / Math.exp(n.view.s));
+    if (k) ease(o, "size", FIGURE * k ** 0.8 * h.k, 0.2);
+    const least = Math.max(o.size, SEEN / Math.exp(n.view.s));
     const size = (o.tall = flat && row ? mix(least, row.size, flat) : least);
     const { was } = o;
     if (o.live && (was?.h !== h || was.step !== o.step)) {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { boxOf, Eye, fit, give, PASSING, RESTING, rim, within, type Zoned } from "./camera";
+import { boxOf, Eye, fit, give, PASSING, RESTING, rim, toZone, within, type Zoned } from "./camera";
 
 const zone = (x: number, z: number): Zoned => ({ x, z, w: 220, d: 180 });
 const sizes = [
@@ -55,4 +55,11 @@ test("a view that is allowed stays as it is, and past the end the map gives only
   expect(give(0, 0, 40)).toEqual([0, 0]);
   expect(Math.hypot(...give(3, 4, 40))).toBeGreaterThan(4);
   expect(Math.hypot(...give(3000, 4000, 40))).toBeLessThan(40);
+});
+
+test("between two threads the way is to the nearest one, in one of them there is none", () => {
+  const zones = [zone(0, 0), zone(400, 0)];
+  expect(toZone({ x: 150, z: 10 }, zones)).toEqual([-95, 0]);
+  expect(toZone({ x: 260, z: 0 }, zones)).toEqual([85, 0]);
+  expect(toZone({ x: 100, z: 80 }, zones)).toEqual([0, 0]);
 });
