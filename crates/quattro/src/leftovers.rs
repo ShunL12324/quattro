@@ -222,9 +222,10 @@ pub fn processes(home: &Path) -> Vec<Proc> {
 
 #[cfg(unix)]
 fn process_group(pid: u32) -> Option<u32> {
+    let pid = libc::pid_t::try_from(pid).ok()?;
     // SAFETY: `getpgid` takes a number and touches no memory of ours; -1 for a process that is gone.
     #[allow(unsafe_code)]
-    let group = unsafe { libc::getpgid(pid as libc::pid_t) };
+    let group = unsafe { libc::getpgid(pid) };
     u32::try_from(group).ok()
 }
 
