@@ -17,6 +17,7 @@ use crate::changes::git;
 use crate::model::{BOSS, Card, Group, Message, SaidKind, now};
 use crate::passed::Pass;
 use crate::store::{CardPatch, MessageExtra};
+use crate::tasks::CardStatus;
 
 /// So many of each list are stored; the totals count all.
 const LISTED: usize = 200;
@@ -385,9 +386,11 @@ fn resolve_hand_in(app: &App, group: &Group, sender: &str, extra: &mut MessageEx
 pub fn change(app: &Arc<App>, group: &Group, by: &str, id: i64, mut patch: CardPatch) -> Result<Card> {
     let before = app.db().card(group.id, id)?;
     let lead = app.db().lead(group.id)?.name;
-    let closes = (patch.status.as_deref() == Some("done") || patch.dropped.is_some()) && before.status != "done";
+    let closes =
+        (patch.status == Some(CardStatus::Done) || patch.dropped.is_some()) && before.status != CardStatus::Done;
     let to_lead = patch.assignee.as_deref().is_some_and(|a| a.trim_start_matches('@') == lead);
-    let handed = to_lead && by != lead && before.assignee.as_deref() == Some(by) && before.status != "done" && !closes;
+    let handed =
+        to_lead && by != lead && before.assignee.as_deref() == Some(by) && before.status != CardStatus::Done && !closes;
     if !handed {
         let card = app.update_card(group.id, by, id, patch)?;
         if closes {
@@ -418,10 +421,10 @@ fn closed(app: &App, group: &Group, by: &str, id: i64) {
 
 /// `quattro merge`: what went in is kept, or why it did not.
 pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>) -> Result<String> {
-    let was_done = app.db().card(group.id, id)?.status == "done";
+    let was_done = app.db().card(group.id, id)?.status == CardStatus::Done;
     let facts = now_of(app, group, id, branch).filter(|f| f.branch.is_some() && !was_done);
     let report = crate::merge::run(app, group, id, by, branch);
-    let done = app.db().card(group.id, id)?.status == "done";
+    let done = app.db().card(group.id, id)?.status == CardStatus::Done;
     if let Some(mut f) = facts {
         if done {
             f.refused = None;
@@ -669,7 +672,7 @@ mod tests {
     #[test]
     fn its_owner_closes_a_card_with_nothing_to_merge() {
         let w = work();
-        let done = || CardPatch { status: Some("done".into()), ..Default::default() };
+        let done = || CardPatch { status: Some(CardStatus::Done), ..Default::default() };
         let refused = |by: &str| {
             let e = change(&w.app, &w.thread, by, w.card, done()).unwrap_err();
             e.downcast_ref::<crate::coded::Coded>().unwrap().code
@@ -679,9 +682,9 @@ mod tests {
         commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
         assert_eq!(refused("kai"), "card_done_unmerged", "not merged");
         merge(&w.app, &w.thread, w.card, "lead", None).unwrap();
-        let again = CardPatch { status: Some("doing".into()), ..Default::default() };
+        let again = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
         change(&w.app, &w.thread, "lead", w.card, again).unwrap();
-        assert_eq!(change(&w.app, &w.thread, "kai", w.card, done()).unwrap().status, "done");
+        assert_eq!(change(&w.app, &w.thread, "kai", w.card, done()).unwrap().status, CardStatus::Done);
     }
 
     #[test]

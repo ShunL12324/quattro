@@ -221,7 +221,7 @@ mod tests {
 
         // the card is done: otto is woken with what is not kept
         let card = app.create_card(g.id, "lead", "t", "", Some("otto"), None, &[]).unwrap();
-        let done = CardPatch { status: Some("done".into()), ..Default::default() };
+        let done = CardPatch { status: Some(crate::tasks::CardStatus::Done), ..Default::default() };
         app.update_card(g.id, BOSS, card.id, done).unwrap();
         let notice = async {
             loop {

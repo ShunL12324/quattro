@@ -29,6 +29,7 @@ use chrono::{Local, TimeZone};
 use crate::app::App;
 use crate::leftovers::{Found, Proc};
 use crate::model::{Card, Member, Message, Waiting};
+use crate::tasks::CardStatus;
 use crate::wakeups::Wakeup;
 
 /// How often the processes members wait on are looked up.
@@ -69,7 +70,9 @@ pub fn compute(member: &Member, k: &Known, t: &Theirs, old: Option<&Waiting>, no
 fn own_cards<'a>(member: &Member, cards: &'a [Card]) -> Vec<&'a Card> {
     cards
         .iter()
-        .filter(|c| c.assignee.as_deref() == Some(&member.name) && c.status != "done" && c.children.is_empty())
+        .filter(|c| {
+            c.assignee.as_deref() == Some(&member.name) && c.status != CardStatus::Done && c.children.is_empty()
+        })
         .collect()
 }
 
@@ -106,7 +109,7 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
     let said = last_said.filter(|m| !member.is_lead && m.mentions.iter().any(|n| n == k.lead))?;
     let card = own_cards(member, k.cards)
         .into_iter()
-        .find(|c| c.status == "doing" && crate::fork::names_card(&said.text, c.id))?;
+        .find(|c| c.status == CardStatus::Doing && crate::fork::names_card(&said.text, c.id))?;
     Some(on_card("review", card, &said.created_at))
 }
 
@@ -126,10 +129,11 @@ fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
 fn from_cards(member: &Member, cards: &[Card], now: &str) -> Option<Waiting> {
     let mine = own_cards(member, cards);
     // (one begun early and handed in waits for whoever looks at it)
-    let blocked =
-        |status: &str| mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !c.handed_in()).copied();
-    let free_todo = mine.iter().any(|c| c.status == "todo" && c.waiting_on.is_empty());
-    let card = blocked("doing").or_else(|| if free_todo { None } else { blocked("todo") })?;
+    let blocked = |status: CardStatus| {
+        mine.iter().find(|c| c.status == status && !c.waiting_on.is_empty() && !c.handed_in()).copied()
+    };
+    let free_todo = mine.iter().any(|c| c.status == CardStatus::Todo && c.waiting_on.is_empty());
+    let card = blocked(CardStatus::Doing).or_else(|| if free_todo { None } else { blocked(CardStatus::Todo) })?;
     let on = card.waiting_on[0];
     let what = cards.iter().find(|c| c.id == on).map_or_else(|| format!("#card-{on}"), |c| c.title.clone());
     Some(Waiting {
@@ -387,7 +391,7 @@ mod tests {
             outcome: None,
             checkpoints: vec![],
             result: None,
-            status: status.into(),
+            status: status.to_owned().into(),
             flags: vec![],
             assignee: Some(assignee.into()),
             created_by: "lead".into(),
@@ -627,7 +631,7 @@ mod tests {
                     db.insert_message(g.id, "omar", "Which title?", &[], "ask", &MessageExtra::default()).unwrap();
                 }
                 "review" => {
-                    db.update_card(g.id, card.id, &CardPatch { status: Some("doing".into()), ..Default::default() })
+                    db.update_card(g.id, card.id, &CardPatch { status: Some(CardStatus::Doing), ..Default::default() })
                         .unwrap();
                     db.insert_message(
                         g.id,
@@ -744,7 +748,7 @@ mod tests {
             g.id,
             crate::model::BOSS,
             first.id,
-            crate::store::CardPatch { status: Some("done".into()), ..Default::default() },
+            crate::store::CardPatch { status: Some(CardStatus::Done), ..Default::default() },
         )
         .unwrap();
         assert_eq!(app.member(g.id, "mira").unwrap().waiting, None);

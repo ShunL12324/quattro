@@ -603,8 +603,13 @@ mod tests {
         };
         let doing = |title: &str| {
             let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[]).unwrap();
-            app.update_card(g.id, BOSS, c.id, CardPatch { status: Some("doing".into()), ..Default::default() })
-                .unwrap();
+            app.update_card(
+                g.id,
+                BOSS,
+                c.id,
+                CardPatch { status: Some(crate::tasks::CardStatus::Doing), ..Default::default() },
+            )
+            .unwrap();
             c.id
         };
         let one = doing("one");
@@ -672,7 +677,7 @@ mod tests {
         assert_eq!(fails(), Some(one), "just given, not begun");
         read();
         // with several, the one that woke it: also before the one in progress
-        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+        let doing = CardPatch { status: Some(crate::tasks::CardStatus::Doing), ..Default::default() };
         app.update_card(g.id, "kai", one, doing).unwrap();
         let two = given("two", &[]);
         assert_eq!(fails(), Some(two));
