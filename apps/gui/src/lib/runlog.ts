@@ -98,11 +98,122 @@ function codexCommand(item: Obj): RunStepDraft {
   return { kind: /quattro(\.exe)?\s+say\b/.test(command) ? "say" : "cmd", title: command };
 }
 
+interface RunParserState {
+  add: ReturnType<typeof stepRecorder>["add"];
+  pending: Map<string, RunStep>;
+  said: RunStep | null;
+}
+
+function parseClaudeMessage(state: RunParserState, o: Obj, type: string, offset: number): void {
+  const content = obj(o.message).content;
+  if (!Array.isArray(content)) return; // the prompt itself: shown above the steps
+  for (let pi = 0; pi < content.length; pi++) {
+    const part = obj(content[pi]);
+    if (part.type === "text" && type === "assistant" && str(part.text).trim()) {
+      state.add({ kind: "text", title: str(part.text).trim() }, offset, undefined, pi);
+    } else if (part.type === "tool_use") {
+      const id = str(part.id);
+      const step = state.add(toolStep(str(part.name), obj(part.input)), offset, id ? `claude:${id}` : undefined, pi);
+      state.pending.set(id, step);
+    } else if (part.type === "tool_result") {
+      const step = state.pending.get(str(part.tool_use_id));
+      const text = resultText(part.content).trim();
+      if (step && text && step.kind !== "read") step.detail = clip(text, 2000);
+      if (step && part.is_error) step.failed = true;
+    }
+  }
+}
+
+function codexFileChangeTitle(kind: string, path: string): string {
+  const key =
+    kind === "add" ? "activity:log.added" : kind === "delete" ? "activity:log.deleted" : "activity:log.changed";
+  return i18n.t(key, { path });
+}
+
+function parseCodexCompleted(state: RunParserState, item: Obj, offset: number): void {
+  const it = str(item.type);
+  const id = str(item.id);
+  if (it === "commandExecution") {
+    const code = item.exitCode;
+    const step = state.pending.get(id) ?? state.add(codexCommand(item), offset, id ? `codex:${id}` : undefined);
+    step.detail = clip(str(item.aggregatedOutput).trim(), 2000) || undefined;
+    step.failed = typeof code === "number" && code !== 0;
+  } else if (it === "fileChange") {
+    const changes = (item.changes as unknown[] | undefined) ?? [];
+    for (let ci = 0; ci < changes.length; ci++) {
+      const c = obj(changes[ci]);
+      const path = str(c.path);
+      const kind = str(obj(c.kind).type);
+      state.add(
+        { kind: "edit", path, title: codexFileChangeTitle(kind, path) },
+        offset,
+        id ? `codex:${id}:${ci}` : undefined,
+        ci,
+      );
+    }
+  } else if (it === "agentMessage" && str(item.text).trim()) {
+    state.add({ kind: "text", title: str(item.text).trim() }, offset, id ? `codex:${id}` : undefined);
+  }
+}
+
+function parseCodexNotification(state: RunParserState, method: string, params: Obj, offset: number): boolean {
+  // a command shows from when it starts; its output joins it when it completes
+  if (method === "item/started" && str(obj(params.item).type) === "commandExecution") {
+    const item = obj(params.item);
+    const id = str(item.id);
+    const step = state.add(codexCommand(item), offset, id ? `codex:${id}` : undefined);
+    state.pending.set(id, step);
+    return true;
+  }
+  if (method === "item/completed") {
+    parseCodexCompleted(state, obj(params.item), offset);
+    return true;
+  }
+  if (method === "turn/completed") {
+    const turn = obj(params.turn);
+    const status = str(turn.status);
+    if (status === "completed") state.add({ kind: "done", title: i18n.t("activity:log.turnDone") }, offset);
+    else if (status === "failed")
+      state.add(
+        { kind: "error", title: i18n.t("activity:log.turnFailed", { error: str(obj(turn.error).message) }) },
+        offset,
+      );
+    return true;
+  }
+  if (method === "error" && params.willRetry !== true) {
+    state.add({ kind: "error", title: str(obj(params.error).message) }, offset);
+    return true;
+  }
+  return false;
+}
+
+function parseAgyUpdate(state: RunParserState, params: Obj, offset: number): void {
+  const u = obj(params.update);
+  const kind = str(u.sessionUpdate);
+  if (kind === "tool_call") {
+    const id = str(u.toolCallId);
+    const step = state.add(
+      toolStep(str(u.name ?? u.title), obj(u.args ?? u.rawInput)),
+      offset,
+      id ? `agy:${id}` : undefined,
+    );
+    state.pending.set(id, step);
+    state.said = null;
+  } else if (kind === "tool_call_update" && u.status === "failed") {
+    const step = state.pending.get(str(u.toolCallId));
+    if (step) step.failed = true;
+  } else if (kind === "agent_message_chunk") {
+    const text = str(obj(u.content).text);
+    if (!state.said) state.said = state.add({ kind: "text", title: "" }, offset);
+    state.said.title += text;
+  }
+}
+
 export function readableRun(log: string, startOffset = 0): RunStep[] {
   const { steps, add } = stepRecorder();
-  const pending = new Map<string, RunStep>(); // tool call id -> its step, to attach the result
+  // tool call id -> its step, to attach the result; said holds Antigravity's message arriving in chunks
+  const parser: RunParserState = { add, pending: new Map<string, RunStep>(), said: null };
   let input: RunStep | null = null; // a message that arrived mid-turn, its lines being collected
-  let said: RunStep | null = null; // Antigravity's message, arriving in chunks
   for (const { line, offset } of linesWithOffset(log, startOffset)) {
     const t = line.trim();
     if (t === "--- live input ---") {
@@ -112,10 +223,10 @@ export function readableRun(log: string, startOffset = 0): RunStep[] {
     if (!t.startsWith("{")) {
       if (input) {
         input.title = input.title ? `${input.title}\n${line}` : line;
-        continue;
+      } else if (t && !t.startsWith("---")) {
+        // the daemon's own markers stay out of the steps; anything else is kept as is
+        add({ kind: "raw", title: clip(t, 400) }, offset);
       }
-      // the daemon's own markers stay out of the steps; anything else is kept as is
-      if (t && !t.startsWith("---")) add({ kind: "raw", title: clip(t, 400) }, offset);
       continue;
     }
     input = null;
@@ -130,112 +241,10 @@ export function readableRun(log: string, startOffset = 0): RunStep[] {
     const method = str(o.method);
     const params = obj(o.params);
 
-    // ---- Claude Code (its session transcript)
     if (type === "assistant" || type === "user") {
-      const content = obj(o.message).content;
-      if (!Array.isArray(content)) continue; // the prompt itself: shown above the steps
-      for (let pi = 0; pi < content.length; pi++) {
-        const part = obj(content[pi]);
-        if (part.type === "text" && type === "assistant" && str(part.text).trim())
-          add({ kind: "text", title: str(part.text).trim() }, offset, undefined, pi);
-        if (part.type === "tool_use") {
-          const id = str(part.id);
-          const step = add(toolStep(str(part.name), obj(part.input)), offset, id ? `claude:${id}` : undefined, pi);
-          pending.set(id, step);
-        }
-        if (part.type === "tool_result") {
-          const step = pending.get(str(part.tool_use_id));
-          const text = resultText(part.content).trim();
-          if (step && text && step.kind !== "read") step.detail = clip(text, 2000);
-          if (step && part.is_error) step.failed = true;
-        }
-      }
-      continue;
-    }
-
-    // ---- Codex (app-server notifications)
-    // a command shows from when it starts; its output joins it when it completes
-    if (method === "item/started" && str(obj(params.item).type) === "commandExecution") {
-      const id = str(obj(params.item).id);
-      const step = add(codexCommand(obj(params.item)), offset, id ? `codex:${id}` : undefined);
-      pending.set(id, step);
-      continue;
-    }
-    if (method === "item/completed") {
-      const item = obj(params.item);
-      const it = str(item.type);
-      const id = str(item.id);
-      if (it === "commandExecution") {
-        const code = item.exitCode;
-        const step = pending.get(id) ?? add(codexCommand(item), offset, id ? `codex:${id}` : undefined);
-        step.detail = clip(str(item.aggregatedOutput).trim(), 2000) || undefined;
-        step.failed = typeof code === "number" && code !== 0;
-      } else if (it === "fileChange") {
-        const changes = (item.changes as unknown[] | undefined) ?? [];
-        for (let ci = 0; ci < changes.length; ci++) {
-          const c = changes[ci];
-          const kind = str(obj(obj(c).kind).type);
-          add(
-            {
-              kind: "edit",
-              path: str(obj(c).path),
-              title: i18n.t(
-                kind === "add"
-                  ? "activity:log.added"
-                  : kind === "delete"
-                    ? "activity:log.deleted"
-                    : "activity:log.changed",
-                { path: str(obj(c).path) },
-              ),
-            },
-            offset,
-            id ? `codex:${id}:${ci}` : undefined,
-            ci,
-          );
-        }
-      } else if (it === "agentMessage" && str(item.text).trim()) {
-        add({ kind: "text", title: str(item.text).trim() }, offset, id ? `codex:${id}` : undefined);
-      }
-      continue;
-    }
-    if (method === "turn/completed") {
-      const turn = obj(params.turn);
-      const status = str(turn.status);
-      if (status === "completed") add({ kind: "done", title: i18n.t("activity:log.turnDone") }, offset);
-      else if (status === "failed")
-        add(
-          { kind: "error", title: i18n.t("activity:log.turnFailed", { error: str(obj(turn.error).message) }) },
-          offset,
-        );
-      continue;
-    }
-    if (method === "error" && params.willRetry !== true) {
-      add({ kind: "error", title: str(obj(params.error).message) }, offset);
-      continue;
-    }
-
-    // ---- Antigravity (ACP session updates)
-    if (method === "session/update") {
-      const u = obj(params.update);
-      const kind = str(u.sessionUpdate);
-      if (kind === "tool_call") {
-        const id = str(u.toolCallId);
-        const step = add(
-          toolStep(str(u.name ?? u.title), obj(u.args ?? u.rawInput)),
-          offset,
-          id ? `agy:${id}` : undefined,
-        );
-        pending.set(id, step);
-        said = null;
-      } else if (kind === "tool_call_update" && u.status === "failed") {
-        const step = pending.get(str(u.toolCallId));
-        if (step) step.failed = true;
-      } else if (kind === "agent_message_chunk") {
-        const text = str(obj(u.content).text);
-        if (!said) said = add({ kind: "text", title: "" }, offset);
-        said.title += text;
-      }
-      continue;
+      parseClaudeMessage(parser, o, type, offset);
+    } else if (!parseCodexNotification(parser, method, params, offset) && method === "session/update") {
+      parseAgyUpdate(parser, params, offset);
     }
   }
   // a reply that came only as whitespace chunks says nothing

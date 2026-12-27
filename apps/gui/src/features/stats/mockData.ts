@@ -90,67 +90,233 @@ function splitUsageByWeights(total: Usage, weights: number[]): Usage[] {
   return parts;
 }
 
-function buildMuch(range: StatsRange): TokenStats {
-  const { from, to, bucket, buckets } = makeBuckets(range);
-  const n = buckets.length;
+interface MockThreadDef {
+  group_id: number;
+  project_id: number;
+  project: string;
+  title: string | null;
+  closed: boolean;
+  cw: number;
+  xw: number;
+  unreported: number;
+}
 
-  // Build organic, varied hourly/daily/weekly waves per engine
+const MUCH_TURN_COUNTS: Record<StatsRange, { claude: number; claudeUn: number; codex: number; agy: number }> = {
+  today: { claude: 24, claudeUn: 0, codex: 13, agy: 5 },
+  "7d": { claude: 148, claudeUn: 2, codex: 82, agy: 19 },
+  "30d": { claude: 584, claudeUn: 7, codex: 312, agy: 64 },
+  all: { claude: 1940, claudeUn: 18, codex: 1020, agy: 214 },
+};
+
+// 11 fictional threads across 4 fictional projects (two Headquarters to show why project name matters)
+const MUCH_THREAD_DEFS: readonly MockThreadDef[] = [
+  {
+    group_id: 101,
+    project_id: 1,
+    project: "Atlas",
+    title: "Checkout flow redesign",
+    closed: false,
+    cw: 24,
+    xw: 18,
+    unreported: 2,
+  },
+  { group_id: 102, project_id: 1, project: "Atlas", title: null, closed: false, cw: 18, xw: 9, unreported: 3 },
+  {
+    group_id: 201,
+    project_id: 2,
+    project: "Harbor",
+    title: "Search ranking & filters",
+    closed: false,
+    cw: 14,
+    xw: 19,
+    unreported: 1,
+  },
+  { group_id: 202, project_id: 2, project: "Harbor", title: null, closed: false, cw: 11, xw: 8, unreported: 2 },
+  {
+    group_id: 301,
+    project_id: 3,
+    project: "Loom",
+    title: "Dark theme color contrast",
+    closed: true,
+    cw: 9,
+    xw: 11,
+    unreported: 0,
+  },
+  {
+    group_id: 103,
+    project_id: 1,
+    project: "Atlas",
+    title: "CSV import & validation",
+    closed: false,
+    cw: 7,
+    xw: 10,
+    unreported: 2,
+  },
+  {
+    group_id: 401,
+    project_id: 4,
+    project: "Kite",
+    title: "Offline sync queue",
+    closed: false,
+    cw: 6,
+    xw: 9,
+    unreported: 1,
+  },
+  {
+    group_id: 203,
+    project_id: 2,
+    project: "Harbor",
+    title: "Keyboard shortcuts audit",
+    closed: true,
+    cw: 4,
+    xw: 6,
+    unreported: 0,
+  },
+  {
+    group_id: 302,
+    project_id: 3,
+    project: "Loom",
+    title: "Onboarding copy pass",
+    closed: true,
+    cw: 3,
+    xw: 4,
+    unreported: 0,
+  },
+  {
+    group_id: 402,
+    project_id: 4,
+    project: "Kite",
+    title: "Release notes automation",
+    closed: false,
+    cw: 2,
+    xw: 4,
+    unreported: 1,
+  },
+  {
+    group_id: 104,
+    project_id: 1,
+    project: "Atlas",
+    title: "Mobile drawer polish",
+    closed: false,
+    cw: 2,
+    xw: 2,
+    unreported: 7,
+  },
+];
+
+function muchBucketAmounts(range: StatsRange, i: number, n: number): [number, number] {
+  if (range === "today") {
+    // Quiet pre-dawn, morning ramp, midday dip, afternoon surge
+    const hour = i;
+    const morning = Math.exp(-Math.pow((hour - 10) / 2.2, 2));
+    const afternoon = Math.exp(-Math.pow((hour - 14.5) / 2.0, 2));
+    const late = hour >= 15 ? 0.55 : 0;
+    const quiet = hour < 7 ? 0 : 1;
+    const claude = Math.round(quiet * (74_000 * morning + 108_000 * afternoon + 26_000 * late));
+    const codex = Math.round(quiet * (38_000 * Math.exp(-Math.pow((hour - 11) / 2.0, 2)) + 58_000 * afternoon));
+    return [claude, codex];
+  }
+  if (range === "7d") {
+    const day = Math.floor(i / 24);
+    const hour = i % 24;
+    const awake = hour >= 8 && hour <= 22 ? 1 : hour === 7 || hour === 23 ? 0.25 : 0;
+    const dayPulse = [0.62, 0.95, 1.15, 0.72, 1.32, 0.85, 1.05][day] ?? 0.9;
+    const diurnal = 0.35 + 0.65 * Math.sin(((hour - 7) / 16) * Math.PI);
+    const burst = Math.sin(i * 0.43) * 0.22 + 1;
+    const claude = awake > 0 ? Math.max(0, Math.round(38_000 * awake * dayPulse * diurnal * burst)) : 0;
+    const codexWave = Math.cos(i * 0.29 - 1.1) * 0.35 + 0.65;
+    const codex = awake > 0 ? Math.max(0, Math.round(21_000 * awake * dayPulse * diurnal * codexWave)) : 0;
+    return [claude, codex];
+  }
+  if (range === "30d") {
+    const weekend = i % 7 === 5 || i % 7 === 6 ? 0.42 : 1;
+    const trend = 0.55 + (i / n) * 0.75;
+    const waveA = 0.65 + 0.35 * Math.sin(i * 0.52 + 0.4);
+    const waveB = 0.5 + 0.5 * Math.sin(i * 0.37 - 1.2);
+    return [Math.round(520_000 * weekend * trend * waveA), Math.round(290_000 * weekend * trend * waveB)];
+  }
+  // 16 weeks: steady growth with two sprint peaks
+  const growth = 0.32 + (i / (n - 1)) * 0.95;
+  const sprint = 1 + 0.42 * Math.exp(-Math.pow((i - 6) / 1.8, 2)) + 0.5 * Math.exp(-Math.pow((i - 13) / 1.9, 2));
+  return [Math.round(2_400_000 * growth * sprint), Math.round(1_280_000 * growth * (0.7 + 0.35 * Math.sin(i * 0.65)))];
+}
+
+function buildMuchSeries(range: StatsRange, n: number) {
   const claudeSeries = new Array<Usage>(n);
   const codexSeries = new Array<Usage>(n);
   const agySeries = new Array<Usage>(n);
-
   for (let i = 0; i < n; i++) {
-    let claudeAmt: number;
-    let codexAmt: number;
-    if (range === "today") {
-      // Quiet pre-dawn, morning ramp, midday dip, afternoon surge
-      const hour = i;
-      const morning = Math.exp(-Math.pow((hour - 10) / 2.2, 2));
-      const afternoon = Math.exp(-Math.pow((hour - 14.5) / 2.0, 2));
-      const late = hour >= 15 ? 0.55 : 0;
-      const quiet = hour < 7 ? 0 : 1;
-      claudeAmt = Math.round(quiet * (74_000 * morning + 108_000 * afternoon + 26_000 * late));
-      codexAmt = Math.round(quiet * (38_000 * Math.exp(-Math.pow((hour - 11) / 2.0, 2)) + 58_000 * afternoon));
-    } else if (range === "7d") {
-      const day = Math.floor(i / 24);
-      const hour = i % 24;
-      const awake = hour >= 8 && hour <= 22 ? 1 : hour === 7 || hour === 23 ? 0.25 : 0;
-      const dayPulse = [0.62, 0.95, 1.15, 0.72, 1.32, 0.85, 1.05][day] ?? 0.9;
-      const diurnal = 0.35 + 0.65 * Math.sin(((hour - 7) / 16) * Math.PI);
-      const burst = Math.sin(i * 0.43) * 0.22 + 1;
-      claudeAmt = awake > 0 ? Math.max(0, Math.round(38_000 * awake * dayPulse * diurnal * burst)) : 0;
-      const codexWave = Math.cos(i * 0.29 - 1.1) * 0.35 + 0.65;
-      codexAmt = awake > 0 ? Math.max(0, Math.round(21_000 * awake * dayPulse * diurnal * codexWave)) : 0;
-    } else if (range === "30d") {
-      const weekend = i % 7 === 5 || i % 7 === 6 ? 0.42 : 1;
-      const trend = 0.55 + (i / n) * 0.75;
-      const waveA = 0.65 + 0.35 * Math.sin(i * 0.52 + 0.4);
-      const waveB = 0.5 + 0.5 * Math.sin(i * 0.37 - 1.2);
-      claudeAmt = Math.round(520_000 * weekend * trend * waveA);
-      codexAmt = Math.round(290_000 * weekend * trend * waveB);
-    } else {
-      // 16 weeks: steady growth with two sprint peaks
-      const growth = 0.32 + (i / (n - 1)) * 0.95;
-      const sprint = 1 + 0.42 * Math.exp(-Math.pow((i - 6) / 1.8, 2)) + 0.5 * Math.exp(-Math.pow((i - 13) / 1.9, 2));
-      claudeAmt = Math.round(2_400_000 * growth * sprint);
-      codexAmt = Math.round(1_280_000 * growth * (0.7 + 0.35 * Math.sin(i * 0.65)));
-    }
+    const [claudeAmt, codexAmt] = muchBucketAmounts(range, i, n);
     claudeSeries[i] = makeUsage(claudeAmt, 8.4, 0.54, 0.24);
     codexSeries[i] = makeUsage(codexAmt, 3.6, 0.22, 0.34);
     agySeries[i] = zeroUsage();
   }
-
-  const claudeTotal = claudeSeries.reduce(addUsage, zeroUsage());
-  const codexTotal = codexSeries.reduce(addUsage, zeroUsage());
-  const agyTotal = zeroUsage();
-
-  const turnCounts: Record<StatsRange, { claude: number; claudeUn: number; codex: number; agy: number }> = {
-    today: { claude: 24, claudeUn: 0, codex: 13, agy: 5 },
-    "7d": { claude: 148, claudeUn: 2, codex: 82, agy: 19 },
-    "30d": { claude: 584, claudeUn: 7, codex: 312, agy: 64 },
-    all: { claude: 1940, claudeUn: 18, codex: 1020, agy: 214 },
+  return {
+    claudeSeries,
+    codexSeries,
+    agySeries,
+    claudeTotal: claudeSeries.reduce(addUsage, zeroUsage()),
+    codexTotal: codexSeries.reduce(addUsage, zeroUsage()),
+    agyTotal: zeroUsage(),
   };
-  const tc = turnCounts[range];
+}
+
+function buildMuchModels(claudeTotal: Usage, codexTotal: Usage, hasMissingModels: boolean): ModelStats[] {
+  const claudeModelParts = hasMissingModels
+    ? splitUsageByWeights(claudeTotal, [0.54, 0.29, 0.17])
+    : splitUsageByWeights(claudeTotal, [0.64, 0.36]);
+  const codexModelParts = hasMissingModels
+    ? splitUsageByWeights(codexTotal, [0.58, 0.28, 0.14])
+    : splitUsageByWeights(codexTotal, [0.68, 0.32]);
+
+  return [
+    { engine: "claude", model: "claude-opus-4-6", total: claudeModelParts[0] },
+    { engine: "claude", model: "claude-sonnet-4-6", total: claudeModelParts[1] },
+    ...(hasMissingModels ? [{ engine: "claude", model: null, total: claudeModelParts[2] }] : []),
+    { engine: "codex", model: "gpt-5.4", total: codexModelParts[0] },
+    { engine: "codex", model: "gpt-5.4-mini", total: codexModelParts[1] },
+    ...(hasMissingModels ? [{ engine: "codex", model: null, total: codexModelParts[2] }] : []),
+  ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
+}
+
+function buildMuchThreads(range: StatsRange, claudeTotal: Usage, codexTotal: Usage): ThreadStats[] {
+  const claudeShares = splitUsageByWeights(
+    claudeTotal,
+    MUCH_THREAD_DEFS.map((d) => d.cw),
+  );
+  const codexShares = splitUsageByWeights(
+    codexTotal,
+    MUCH_THREAD_DEFS.map((d) => d.xw),
+  );
+
+  return MUCH_THREAD_DEFS.map((d, i) => {
+    const c = claudeShares[i];
+    const x = codexShares[i];
+    const sum = addUsage(c, x);
+    const tEngines = [
+      ...(totalTokens(c) > 0 ? [{ engine: "claude", total: c }] : []),
+      ...(totalTokens(x) > 0 ? [{ engine: "codex", total: x }] : []),
+    ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
+    return {
+      group_id: d.group_id,
+      project_id: d.project_id,
+      project: d.project,
+      title: d.title,
+      closed: d.closed,
+      total: sum,
+      engines: tEngines,
+      unreported: range === "today" ? Math.min(d.unreported, 1) : d.unreported,
+    };
+  }).sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
+}
+
+function buildMuch(range: StatsRange): TokenStats {
+  const { from, to, bucket, buckets } = makeBuckets(range);
+  const { claudeSeries, codexSeries, agySeries, claudeTotal, codexTotal, agyTotal } = buildMuchSeries(
+    range,
+    buckets.length,
+  );
+  const tc = MUCH_TURN_COUNTS[range];
 
   const engines: EngineStats[] = [
     { engine: "claude", total: claudeTotal, turns: tc.claude, unreported: tc.claudeUn, series: claudeSeries },
@@ -165,159 +331,8 @@ function buildMuch(range: StatsRange): TokenStats {
   // Models counted since Dec 23 (so 7d, 30d, all show "Model not kept" + models_since footnote, while today is clean)
   const modelsSinceDate = localDate(ANCHOR_Y, ANCHOR_M, ANCHOR_D - 4, 0);
   const hasMissingModels = Date.parse(from) < modelsSinceDate.getTime();
-
-  const claudeModelParts = hasMissingModels
-    ? splitUsageByWeights(claudeTotal, [0.54, 0.29, 0.17])
-    : splitUsageByWeights(claudeTotal, [0.64, 0.36]);
-  const codexModelParts = hasMissingModels
-    ? splitUsageByWeights(codexTotal, [0.58, 0.28, 0.14])
-    : splitUsageByWeights(codexTotal, [0.68, 0.32]);
-
-  const models: ModelStats[] = [
-    { engine: "claude", model: "claude-opus-4-6", total: claudeModelParts[0] },
-    { engine: "claude", model: "claude-sonnet-4-6", total: claudeModelParts[1] },
-    ...(hasMissingModels ? [{ engine: "claude", model: null, total: claudeModelParts[2] }] : []),
-    { engine: "codex", model: "gpt-5.4", total: codexModelParts[0] },
-    { engine: "codex", model: "gpt-5.4-mini", total: codexModelParts[1] },
-    ...(hasMissingModels ? [{ engine: "codex", model: null, total: codexModelParts[2] }] : []),
-  ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
-
-  // 11 fictional threads across 4 fictional projects (two Headquarters to show why project name matters)
-  const threadDefs: {
-    group_id: number;
-    project_id: number;
-    project: string;
-    title: string | null;
-    closed: boolean;
-    cw: number;
-    xw: number;
-    unreported: number;
-  }[] = [
-    {
-      group_id: 101,
-      project_id: 1,
-      project: "Atlas",
-      title: "Checkout flow redesign",
-      closed: false,
-      cw: 24,
-      xw: 18,
-      unreported: 2,
-    },
-    { group_id: 102, project_id: 1, project: "Atlas", title: null, closed: false, cw: 18, xw: 9, unreported: 3 },
-    {
-      group_id: 201,
-      project_id: 2,
-      project: "Harbor",
-      title: "Search ranking & filters",
-      closed: false,
-      cw: 14,
-      xw: 19,
-      unreported: 1,
-    },
-    { group_id: 202, project_id: 2, project: "Harbor", title: null, closed: false, cw: 11, xw: 8, unreported: 2 },
-    {
-      group_id: 301,
-      project_id: 3,
-      project: "Loom",
-      title: "Dark theme color contrast",
-      closed: true,
-      cw: 9,
-      xw: 11,
-      unreported: 0,
-    },
-    {
-      group_id: 103,
-      project_id: 1,
-      project: "Atlas",
-      title: "CSV import & validation",
-      closed: false,
-      cw: 7,
-      xw: 10,
-      unreported: 2,
-    },
-    {
-      group_id: 401,
-      project_id: 4,
-      project: "Kite",
-      title: "Offline sync queue",
-      closed: false,
-      cw: 6,
-      xw: 9,
-      unreported: 1,
-    },
-    {
-      group_id: 203,
-      project_id: 2,
-      project: "Harbor",
-      title: "Keyboard shortcuts audit",
-      closed: true,
-      cw: 4,
-      xw: 6,
-      unreported: 0,
-    },
-    {
-      group_id: 302,
-      project_id: 3,
-      project: "Loom",
-      title: "Onboarding copy pass",
-      closed: true,
-      cw: 3,
-      xw: 4,
-      unreported: 0,
-    },
-    {
-      group_id: 402,
-      project_id: 4,
-      project: "Kite",
-      title: "Release notes automation",
-      closed: false,
-      cw: 2,
-      xw: 4,
-      unreported: 1,
-    },
-    {
-      group_id: 104,
-      project_id: 1,
-      project: "Atlas",
-      title: "Mobile drawer polish",
-      closed: false,
-      cw: 2,
-      xw: 2,
-      unreported: 7,
-    },
-  ];
-
-  const claudeShares = splitUsageByWeights(
-    claudeTotal,
-    threadDefs.map((d) => d.cw),
-  );
-  const codexShares = splitUsageByWeights(
-    codexTotal,
-    threadDefs.map((d) => d.xw),
-  );
-
-  const threads: ThreadStats[] = threadDefs
-    .map((d, i) => {
-      const c = claudeShares[i];
-      const x = codexShares[i];
-      const sum = addUsage(c, x);
-      const tEngines = [
-        ...(totalTokens(c) > 0 ? [{ engine: "claude", total: c }] : []),
-        ...(totalTokens(x) > 0 ? [{ engine: "codex", total: x }] : []),
-      ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
-      return {
-        group_id: d.group_id,
-        project_id: d.project_id,
-        project: d.project,
-        title: d.title,
-        closed: d.closed,
-        total: sum,
-        engines: tEngines,
-        unreported: range === "today" ? Math.min(d.unreported, 1) : d.unreported,
-      };
-    })
-    .sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
-
+  const models = buildMuchModels(claudeTotal, codexTotal, hasMissingModels);
+  const threads = buildMuchThreads(range, claudeTotal, codexTotal);
   const first = localDate(ANCHOR_Y, ANCHOR_M, ANCHOR_D - 105, 9).toISOString();
 
   return {

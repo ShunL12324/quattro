@@ -1,0 +1,596 @@
+// Placement of route steps into rows, lane routing, x/z coordinates, and edge curves.
+import { PITCH } from "./camera";
+import { GOAL, type Is, PAST, type Route, type Way } from "./plan-route";
+import type { Point } from "./route";
+
+export interface Panel {
+  w: number;
+  h: number;
+  /** The app's text size: 1 is its usual one. */
+  text?: number;
+  /** What the words at its edges take above and below the map. */
+  top: number;
+  low: number;
+}
+/** How much room the words of a step take when they are this wide, in pixels; undefined: it has none of its own. */
+export type Need = (id: number, width: number) => { w: number; h: number } | undefined;
+/** How wide those words are: never less, never more. They stand right of the plate, this far from it. */
+const [NARROW, BROAD] = [112, 230];
+export const BESIDE = 8;
+/** Under the plate they stand this far beside the path. */
+export const ASIDE = 12;
+/** Free beside the map, in pixels. */
+export const MARGIN = 14;
+/** How much of a length into the depth is seen. */
+export const SEEN = Math.sin(PITCH);
+
+/** How far up the floor somebody at a place of full size reaches, as the eye sees it. `row`: 0 the nearest, 1 the farthest, seen flatter. */
+export const tallAt = (row: number) => 180 / Math.tan(PITCH + 0.32 * (0.5 - row));
+
+const FRONT = new Set<Is | undefined>(["run", "bad", "ask", "handed", "free"]);
+const [LANE, SIDE] = [16, 18];
+/** How far a path goes on straight ahead before it swings over, of its way to the next row. */
+const SWING = 0.8;
+/** How wide the floor is where people stand without a map. */
+export const FLOOR = 420;
+/** How much larger a step is that somebody is at, or can be. */
+const LARGER = 1.3;
+/** The map of a thread is laid out for this many pixels a unit at most: a short one is not a giant. */
+export const LARGEST = 0.8;
+
+/** A step, the goal, or a lane: the place of a long path in a row it passes. */
+export interface Node {
+  /** NaN: a lane. */
+  id: number;
+  /** What it is remembered by. */
+  key: string;
+  k: number;
+  w: number;
+  d: number;
+  /** Somebody is at it, or can be: the large plates. */
+  big: boolean;
+  lane: boolean;
+  /** How wide its words are, in pixels; how far they reach over its plate into the depth; how much larger they look there. */
+  wide: number;
+  words: number;
+  far: number;
+  /** The words are under its plate instead, this deep. */
+  under: number;
+  x: number;
+  z: number;
+  /** What it takes left and right of its path. */
+  l: number;
+  r: number;
+  up: Node[];
+  down: Node[];
+  i: number;
+  want: number;
+}
+/** People in lines, all of them whole and beside each other, in units of the floor. */
+export interface Crew {
+  /** How many stand in one line. */
+  cols: number;
+  /** How far apart they and their lines are, and where the first line is. */
+  gap: number;
+  line: number;
+  first: number;
+  /** The middle of them. */
+  x: number;
+  /** How high they are. */
+  size: number;
+  /** The lines of words there is room for under each: none, their name, or also what they do. */
+  words: 0 | 1 | 3;
+}
+export interface Kept {
+  x: Map<string, number>;
+  /** The row of each step. */
+  rank: Map<number, number>;
+  /** By row: how deep it was with its words. */
+  rows: Map<string, { deep: number; words: number; under: number; small: boolean; z: number }>;
+  box: [number, number];
+}
+export interface Plan {
+  nodes: Map<number, Node>;
+  ways: Map<string, Point[]>;
+  w: number;
+  d: number;
+  /** The near end of what there is to do now: a low panel shows from there to the goal. */
+  front: number;
+  low: boolean;
+  /** How many rows had to become two. */
+  split: number;
+  /** How large its plates are, in units of the floor: 1 is the usual size. */
+  air: number;
+  /** What the next one keeps. */
+  kept: Kept;
+  /** How those at no step stand, when it has the panel to itself. */
+  crew?: Crew;
+}
+export interface PlaceOpts {
+  text: number;
+  plate: number;
+  width: number;
+  u: number;
+  spare: number;
+  low: boolean;
+  below: boolean;
+  was?: Kept;
+  rowsBefore?: Map<number, number>;
+}
+
+interface BuiltGrid {
+  nodes: Map<number, Node>;
+  grid: Node[][];
+  names: string[];
+  rowOf: Map<number, number>;
+  rank: Map<number, number>;
+  splitCount: number;
+  least: (n: Node, wide?: number) => number;
+}
+
+const blankNode = (id: number, key: string): Node => ({
+  id,
+  key,
+  k: 1,
+  w: LANE,
+  d: 0,
+  big: false,
+  lane: false,
+  wide: 0,
+  words: 0,
+  far: 1,
+  under: 0,
+  x: 0,
+  z: 0,
+  l: 0,
+  r: 0,
+  up: [],
+  down: [],
+  i: 0,
+  want: 0,
+});
+
+const meanOf = (list: Node[], k: "x" | "i") => list.reduce((a, n) => a + n[k], 0) / list.length;
+
+/**
+ * The row of each step, from its links. What can be done now stands in one row, as far as what waits for it allows; and
+ * whatever had a row keeps it, so that nothing moves when a step begins or ends.
+ */
+function ranked({ steps }: Route, was?: Map<number, number>) {
+  const all = [...steps.values()].sort((a, b) => b.rank - a.rank);
+  const front = Math.max(-1, ...all.filter((s) => FRONT.has(s.is)).map((s) => s.rank));
+  const out = new Map<number, number>();
+  for (const s of all) {
+    const next = Math.min(...all.filter((o) => o.waits.includes(s.id)).map((o) => out.get(o.id)! - 1));
+    const want = was?.get(s.id) ?? (FRONT.has(s.is) ? front : s.rank);
+    out.set(s.id, Math.max(s.rank, Math.min(next, want)));
+  }
+  return out;
+}
+
+function buildGrid(map: Route, need: Need, opts: PlaceOpts, px: number, big: number): BuiltGrid {
+  const { steps } = map;
+  const { text, plate, width, below, was } = opts;
+  const make = (id: number): Node => {
+    if (id === GOAL) {
+      const k = 0.95 * plate * big;
+      return { ...blankNode(id, "goal"), k, w: 104 * k, d: 104 * k };
+    }
+    const s = steps.get(id)!;
+    const [front, done] = [FRONT.has(s.is), s.is === "done"];
+    const k = plate * big * (front ? LARGER : done ? (id === PAST ? 0.42 : 0.3) : 0.7);
+    return { ...blankNode(id, String(id)), k, w: 106 * k, d: 60 * k, big: front };
+  };
+  const nodes = new Map<number, Node>();
+  for (const id of steps.keys()) nodes.set(id, make(id));
+  /** How far right of its middle the words under a step begin: beside the path that comes in there. */
+  const side = (n: Node) => (steps.get(n.id)!.waits.length ? ASIDE * px : -n.w / 2);
+  /** What a step takes from left to right, with its words. */
+  const least = (n: Node, wide = NARROW * text) => {
+    const words = n.lane || n.id === GOAL ? undefined : need(n.id, wide);
+    if (!words) return n.w;
+    return below ? n.w / 2 + Math.max(n.w / 2, side(n) + words.w * px * n.far) : n.w + (BESIDE + words.w) * px * n.far;
+  };
+
+  // a row for each length of the waits before a step; one whose steps are all in the stone is none
+  const rank = ranked(map, opts.rowsBefore ?? was?.rank);
+  const ranks = [...new Set(rank.values())].sort((a, b) => a - b);
+  const known = (key: string) => was?.x.get(key);
+  const rows = ranks.map((r) =>
+    [...steps.values()]
+      .filter((s) => rank.get(s.id) === r)
+      .sort((a, b) => (known(String(a.id)) ?? 1e9) - (known(String(b.id)) ?? 1e9))
+      .map((s) => s.id),
+  );
+  const rowOf = new Map<number, number>();
+  rows.forEach((ids, r) => ids.forEach((id) => rowOf.set(id, r)));
+  // (what is further off is smaller, and its words are not)
+  for (const [id, n] of nodes) n.far = 0.96 + (0.3 * rowOf.get(id)!) / rows.length;
+
+  // a row wider than the panel becomes two: nothing in it waits for another one of it
+  const names: string[] = [];
+  const split = rows.flatMap((ids, r) => {
+    const out: number[][] = [[]];
+    let w = 0;
+    for (const id of ids) {
+      const add = least(nodes.get(id)!) + SIDE;
+      if (w + add > width + SIDE && w) {
+        out.push([]);
+        w = 0;
+      }
+      out[out.length - 1].push(id);
+      w += add;
+    }
+    out.forEach((_, i) => names.push(`${ranks[r]}.${i}`));
+    return out;
+  });
+  split.forEach((ids, r) => ids.forEach((id) => rowOf.set(id, r)));
+  if (map.goal) {
+    nodes.set(GOAL, make(GOAL));
+    rowOf.set(GOAL, split.length);
+    split.push([GOAL]);
+    names.push("goal");
+  }
+  const grid = split.map((ids) => ids.map((id) => nodes.get(id)!));
+  const splitCount = split.length - rows.length - (map.goal ? 1 : 0);
+  return { nodes, grid, names, rowOf, rank, splitCount, least };
+}
+
+function insertLanes(edges: Way[], built: BuiltGrid): Map<Way, Node[]> {
+  // what goes out of a step over several rows keeps one lane in each, and forks as late as it can: so whatever lies on
+  // one another comes from the same step and is finished or open alike
+  const lanes = new Map<string, Node>();
+  const lines = new Map<Way, Node[]>();
+  for (const e of edges) {
+    let from = built.nodes.get(e.a)!;
+    const [start, end] = [built.rowOf.get(e.a)!, built.rowOf.get(e.b)!];
+    const line = [from];
+    lines.set(e, line);
+    for (let r = start + 1; r <= end; r++) {
+      let n = r === end ? built.nodes.get(e.b) : undefined;
+      if (!n) {
+        // (all that go to the goal go together)
+        const key = `${e.b === GOAL ? "goal" : e.a}@${built.names[r]}`;
+        n = lanes.get(key);
+        if (!n) {
+          n = { ...blankNode(NaN, key), lane: true };
+          lanes.set(key, n);
+          built.grid[r].push(n);
+        }
+      }
+      if (!from.up.includes(n)) {
+        from.up.push(n);
+        n.down.push(from);
+      }
+      line.push(n);
+      from = n;
+    }
+  }
+  return lines;
+}
+
+function sizeRowNodes(built: BuiltGrid, map: Route, need: Need, opts: PlaceOpts, metrics: { px: number; air: number }) {
+  const { text, width, below } = opts;
+  const { px, air } = metrics;
+  const full = 106 * air * LARGER;
+  for (const r of built.grid) {
+    // what a row has to spare goes to its words: the wider they are, the fewer lines
+    const said = r.filter((n) => !n.lane && n.id !== GOAL && need(n.id, BROAD));
+    const spare = Math.max(0, width + SIDE - r.reduce((a, n) => a + built.least(n) + SIDE, 0)) / (said.length || 1);
+    for (const n of said) {
+      n.wide = Math.min(BROAD * text, NARROW * text + spare / (px * n.far));
+      const deep = ((need(n.id, n.wide)!.h + 4) * px * n.far) / SEEN;
+      if (below) n.under = deep;
+      else n.words = Math.max(0, deep - n.d);
+    }
+    const own = (n: Node) => built.least(n, n.wide || undefined);
+    // (where the row has room for it, one still to come has the place it needs once somebody is at it)
+    const grown = (n: Node) =>
+      n.lane || n.id === GOAL || map.steps.get(n.id)!.is === "done" ? own(n) : Math.max(full, own(n));
+    const roomy = r.reduce((a, n) => a + grown(n) + SIDE, 0) <= width + SIDE;
+    for (const n of r) {
+      n.l = (roomy && !n.wide && grown(n) > own(n) ? full : n.w) / 2;
+      n.r = (roomy ? grown(n) : own(n)) - n.l;
+    }
+  }
+}
+
+function gridCrossings(grid: Node[][], hot: Node[][]): number {
+  let c = 0;
+  for (const r of grid) {
+    const segs = r.flatMap((n) => n.up.map((o) => [n.i, o.i]));
+    for (let i = 0; i < segs.length; i++)
+      for (let j = 0; j < i; j++) if ((segs[i][0] - segs[j][0]) * (segs[i][1] - segs[j][1]) < 0) c++;
+  }
+  // (the way that holds up the goal goes as straight as the others let it)
+  for (const l of hot) for (let i = 1; i < l.length; i++) c += Math.abs(l[i].i - l[i - 1].i) * 0.4;
+  return c;
+}
+
+function orderGridRows(grid: Node[][], hot: Node[][], width: number, was?: Kept) {
+  const known = (key: string) => was?.x.get(key);
+  const number = (r: Node[]) => r.forEach((n, i) => (n.i = i - (r.length - 1) / 2));
+  // what had a place keeps it; what is new stands near what it is joined to
+  if (was) {
+    for (const r of grid) {
+      for (const n of r) n.x = n.want = known(n.key) ?? NaN;
+      for (const n of r) {
+        const by = [...n.down, ...n.up].filter((o) => !Number.isNaN(known(o.key) ?? NaN));
+        if (Number.isNaN(n.want))
+          n.want = by.length ? by.reduce((a, o) => a + known(o.key)!, 0) / by.length : width / 2;
+      }
+      r.sort((a, b) => a.want - b.want);
+    }
+    grid.forEach(number);
+    return;
+  }
+  // order in the rows: near what they are joined to
+  grid.forEach(number);
+  let best = Infinity;
+  let found = grid;
+  for (let turn = 0; turn < 30; turn++) {
+    const down = turn % 2 === 0;
+    for (const r of down ? grid : [...grid].reverse()) {
+      for (const n of r) {
+        const by = down ? n.down : n.up;
+        n.want = by.length ? meanOf(by, "i") : n.i;
+      }
+      r.sort((a, b) => a.want - b.want);
+      number(r);
+    }
+    const c = gridCrossings(grid, hot);
+    if (c < best) [best, found] = [c, grid.map((r) => [...r])];
+  }
+  found.forEach((r, i) => (grid[i] = r));
+  grid.forEach(number);
+  // (and that way takes the lanes that suit it best)
+  for (const n of hot.flat().filter((o) => o.lane)) {
+    const at = grid.findIndex((r) => r.includes(n));
+    const others = grid[at].filter((o) => o !== n);
+    const costs = grid[at].map((_, i) => {
+      grid[at] = [...others.slice(0, i), n, ...others.slice(i)];
+      number(grid[at]);
+      return gridCrossings(grid, hot);
+    });
+    const i = costs.indexOf(Math.min(...costs));
+    grid[at] = [...others.slice(0, i), n, ...others.slice(i)];
+    number(grid[at]);
+  }
+}
+
+function spreadRow(r: Node[], width: number) {
+  // two passes, from the left and from the right, and the middle of both
+  const gap = (a: Node, b: Node) => a.r + b.l + SIDE;
+  const [left, right]: number[][] = [[], []];
+  r.forEach((n, i) => (left[i] = i ? Math.max(n.want, left[i - 1] + gap(r[i - 1], n)) : n.want));
+  for (let i = r.length - 1; i >= 0; i--)
+    right[i] = i < r.length - 1 ? Math.min(r[i].want, right[i + 1] - gap(r[i], r[i + 1])) : r[i].want;
+  r.forEach((n, i) => (n.x = (left[i] + right[i]) / 2));
+  // inside the width there is; a row that needs more stands close together around the middle
+  const need = r.reduce((a, n, i) => a + (i ? gap(r[i - 1], n) : n.l), 0) + r[r.length - 1].r;
+  const half = Math.max(width, need) / 2;
+  r.forEach((n, i) => (n.x = Math.max(n.x, i ? r[i - 1].x + gap(r[i - 1], n) : n.l - half)));
+  for (let i = r.length - 1; i >= 0; i--)
+    r[i].x = Math.min(r[i].x, i < r.length - 1 ? r[i + 1].x - gap(r[i], r[i + 1]) : half - r[i].r);
+}
+
+function straightenLanes(grid: Node[][], edges: Way[], lines: Map<Way, Node[]>, was?: Kept) {
+  const known = (key: string) => was?.x.get(key);
+  // a lane over several rows is one straight line wherever all its rows have room for it
+  const seen = new Set<Node>();
+  for (const e of edges) {
+    const own = lines.get(e)!.filter((n) => n.lane && !seen.has(n));
+    for (const n of own) seen.add(n);
+    if (!own.length) continue;
+    let [a, b] = [-Infinity, Infinity];
+    for (const r of grid)
+      r.forEach((n, i) => {
+        if (!own.includes(n)) return;
+        if (i) a = Math.max(a, r[i - 1].x + r[i - 1].r + n.w / 2 + 3);
+        if (i < r.length - 1) b = Math.min(b, r[i + 1].x - r[i + 1].l - n.w / 2 - 3);
+      });
+    if (a > b || (was && own.every((n) => known(n.key) !== undefined))) continue;
+    const x = Math.max(a, Math.min(b, lines.get(e)![0].x));
+    for (const n of own) n.x = x;
+  }
+  // no tiny bends: what stands nearly in line stands in line
+  for (const r of grid)
+    r.forEach((n, i) => {
+      if (n.big || n.id === GOAL || known(n.key) !== undefined) return;
+      const [a, b] = [r[i - 1], r[i + 1]];
+      const fits = (x: number) => (!a || x - n.l >= a.x + a.r + 3) && (!b || x + n.r <= b.x - b.l - 3);
+      const to = [...n.up, ...n.down].map((o) => o.x).filter((x) => Math.abs(x - n.x) < 26 && fits(x));
+      if (to.length) n.x = to.sort((p, q) => Math.abs(p - n.x) - Math.abs(q - n.x))[0];
+    });
+}
+
+function layoutGridX(built: BuiltGrid, edges: Way[], lines: Map<Way, Node[]>, width: number, was?: Kept) {
+  const { grid, nodes } = built;
+  if (was) {
+    for (const r of grid) spreadRow(r, width);
+  } else {
+    for (let turn = 0; turn < 60; turn++)
+      for (const r of turn % 2 ? [...grid].reverse() : grid) {
+        for (const n of r) {
+          const by = turn > 44 ? [...n.up, ...n.down] : turn % 2 ? n.up : n.down;
+          // (a long path is to be straight before anything else)
+          const straight = n.lane ? by.filter((o) => o.lane) : [];
+          n.want = by.length ? meanOf(straight.length ? straight : by, "x") : n.x;
+        }
+        spreadRow(r, width);
+      }
+  }
+  straightenLanes(grid, edges, lines, was);
+  // the goal stands in the middle
+  const goal = nodes.get(GOAL);
+  if (goal && was?.x.get(goal.key) === undefined) {
+    const every = grid.flat();
+    goal.x = (Math.min(...every.map((n) => n.x - n.l)) + Math.max(...every.map((n) => n.x + n.r))) / 2;
+  }
+}
+
+interface RowBands {
+  z: number;
+  deep: number[];
+  words: number[];
+  under: number[];
+}
+
+function assignGridZ(
+  grid: Node[][],
+  names: string[],
+  metrics: { air: number; u: number; spare: number },
+  kept: Kept,
+  was?: Kept,
+): RowBands {
+  const { air, u, spare } = metrics;
+  // (a row stays as deep as it was: what finishes in it moves nothing)
+  const deep = grid.map((r) => Math.max(0, ...r.map((n) => n.d)));
+  const words = grid.map((r) => Math.max(0, ...r.map((n) => n.words)));
+  const under = grid.map((r) => Math.max(0, ...r.map((n) => n.under)));
+  const small = grid.map((r) => r.every((n) => n.lane || (!n.big && n.id !== GOAL)));
+  grid.forEach((r, i) => {
+    const old = was?.rows.get(names[i]);
+    if (old) {
+      deep[i] = Math.max(deep[i], old.deep);
+      words[i] = Math.max(words[i], old.words);
+      under[i] = Math.max(under[i], old.under);
+      small[i] &&= old.small;
+    }
+    for (const n of r) kept.x.set(n.key, n.x);
+  });
+  // (who stands at a step is not to hide where its path goes on)
+  const stood = grid.map((r) => r.some((n) => n.big));
+  const share = grid.slice(1).map((_, i) => (small[i] && small[i + 1] ? 0.25 : 1));
+  const parts = share.reduce((a, b) => a + b, 0);
+  let z = 0;
+  grid.forEach((r, i) => {
+    if (i) {
+      // (a path that goes far to the side needs some way for it)
+      const far = Math.max(0, ...grid[i - 1].flatMap((n) => n.up.map((o) => Math.abs(o.x - n.x))));
+      const usual =
+        (small[i] && small[i - 1] ? 40 : stood[i - 1] ? 130 : 64) * air +
+        Math.min(70 * air, far * 0.3) +
+        Math.min(90 * u, (spare * share[i - 1]) / parts);
+      // (the words at a step reach over its plate, up to where its paths turn to the side)
+      const over = words[i - 1] && words[i - 1] + 36 * air;
+      // (and a figure needs its whole height, hat included, before what lies behind it)
+      const tall = Math.max(
+        0,
+        ...grid[i - 1].map((n) =>
+          n.big && r.some((o) => !o.lane && o.x - o.l < n.x + 45 * n.k && o.x + o.r > n.x - 45 * n.k)
+            ? tallAt((i - 1) / (grid.length - 1)) * n.k ** 0.8 - deep[i - 1] / 2
+            : 0,
+        ),
+      );
+      const free = Math.max(usual, over, tall);
+      const solid = deep[i - 1] / 2 + deep[i] / 2 + under[i];
+      // (rows that were neighbours stay as far apart as they were, as long as there is any room between them)
+      const [old, next] = [was?.rows.get(names[i - 1])?.z, was?.rows.get(names[i])?.z];
+      const had = old !== undefined && next !== undefined ? old - next : 0;
+      z -= had >= solid + Math.max(24 * air, over) ? had : solid + free;
+    }
+    kept.rows.set(names[i], { deep: deep[i], words: words[i], under: under[i], small: small[i], z });
+    for (const n of r) n.z = z;
+  });
+  return { z, deep, words, under };
+}
+
+function buildEdgeWays(edges: Way[], lines: Map<Way, Node[]>, built: BuiltGrid, bands: RowBands): Map<string, Point[]> {
+  const { grid, rowOf } = built;
+  const { deep, under } = bands;
+  const ways = new Map<string, Point[]>();
+  // (of those that share a lane to the goal one is drawn to the end, the others up to it)
+  const taken = new Set<Node>();
+  const sorted = [...edges].sort((a, b) => (b.hot ? 1 : 0) - (a.hot ? 1 : 0) || rowOf.get(a.a)! - rowOf.get(b.a)!);
+  for (const e of sorted) {
+    const line = lines.get(e)!;
+    const joins = e.b === GOAL && !e.hot ? line.findIndex((n) => taken.has(n)) : -1;
+    if (e.b === GOAL) for (const n of line) if (n.lane) taken.add(n);
+    const p: Point[] = [[line[0].x, line[0].z - line[0].d / 2 - 2]];
+    for (let i = 1; i < line.length; i++) {
+      const b = line[i];
+      const row = rowOf.get(e.a)! + i;
+      const { x } = b;
+      const [x0] = p[p.length - 1];
+      // between two rows it swings over; beside plates and words it is straight
+      // (only where there are words on its way over: without them it takes all the room for a soft bend)
+      const [low, high] = [Math.min(x0, x) - LANE, Math.max(x0, x) + LANE];
+      const said = grid[row - 1].filter((n) => n.words && n.x + n.r > low && n.x + n.w / 2 < high);
+      const z0 = grid[row - 1][0].z - deep[row - 1] / 2 - Math.max(0, ...said.map((n) => n.words));
+      const z1 = grid[row][0].z + deep[row] / 2 + under[row];
+      if (Math.abs(x - x0) > 1)
+        for (let j = 0; j <= 14; j++) {
+          const t = j / 14;
+          const away = 3 * t * (1 - t) * ((1 - t) * SWING + t * (1 - SWING)) + t ** 3;
+          p.push([x0 + (x - x0) * t * t * (3 - 2 * t), z0 + (z1 - z0) * away]);
+        }
+      if (i === joins) {
+        // (straight ahead: up to where the other one is)
+        if (Math.abs(x - x0) <= 1) p.push([x, z1]);
+        break;
+      }
+      if (i === line.length - 1) p.push([x, b.z + b.d / 2 + (b.id === GOAL ? 8 : 4)]);
+    }
+    ways.set(e.key, p);
+  }
+  return ways;
+}
+
+/**
+ * Where everything stands. x is where the paths come in and go out: `l` and `r` are what a step takes left and right of
+ * it (its words are at the right). z towards the viewer; the goal is the far end. `u`: units of the floor for one pixel,
+ * at this `text` size.
+ */
+export function place(map: Route, need: Need, opts: PlaceOpts): Plan {
+  const { steps, ways: edges } = map;
+  const { text, plate, width, u, spare, low, was } = opts;
+  const px = u / text;
+  // plates are measured in pixels: a map seen from further off does not make them smaller
+  const big = Math.min(2.4, Math.max(1, u * 0.95));
+  const air = plate * big;
+
+  const built = buildGrid(map, need, opts, px, big);
+  const lines = insertLanes(edges, built);
+  sizeRowNodes(built, map, need, opts, { px, air });
+  const hot = edges.filter((e) => e.hot).map((e) => lines.get(e)!);
+  orderGridRows(built.grid, hot, width, was);
+  layoutGridX(built, edges, lines, width, was);
+
+  const kept: Kept = { x: new Map(), rank: built.rank, rows: new Map(), box: [0, 0] };
+  const bands = assignGridZ(built.grid, built.names, { air, u, spare }, kept, was);
+  const ways = buildEdgeWays(edges, lines, built, bands);
+
+  const every = built.grid.flat();
+  if (!every.length) return { nodes: built.nodes, ways, w: FLOOR, d: 160, front: 80, split: 0, low, kept, air };
+  const x0 = Math.min(...every.map((n) => n.x - n.l), was?.box[0] ?? Infinity);
+  const x1 = Math.max(...every.map((n) => n.x + n.r), was?.box[1] ?? -Infinity);
+  kept.box = [x0, x1];
+  // (whoever stands at the goal is taller than it is deep)
+  const top = map.met ? tallAt(0.5) * built.nodes.get(GOAL)!.k ** 0.8 - bands.deep[bands.deep.length - 1] / 2 : 0;
+  const over = map.goal ? Math.max(45 * air, top) : Math.max(bands.words[bands.words.length - 1], 60 * air);
+  const [z0, z1] = [bands.z - bands.deep[bands.deep.length - 1] / 2 - over, bands.deep[0] / 2 + bands.under[0]];
+  // where the work is: a low panel shows from there to the goal
+  const first = built.grid.findIndex((r) => r.some((n) => FRONT.has(steps.get(n.id)?.is) && n.id !== GOAL));
+  const front = first > 0 ? built.grid[first][0].z + bands.deep[first] / 2 + bands.under[first] + 18 : z1;
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  // (width to spare goes between the plates)
+  const wider = Math.max(1, Math.min(1.45, width / (x1 - x0)));
+  for (const n of built.nodes.values()) {
+    n.x = (n.x - cx) * wider;
+    n.z -= cz;
+  }
+  for (const p of ways.values()) for (const c of p) [c[0], c[1]] = [(c[0] - cx) * wider, c[1] - cz];
+  return {
+    nodes: built.nodes,
+    ways,
+    // (a few loose tasks do not fill the panel)
+    w: Math.max((x1 - x0) * wider, map.goal ? 0 : 420 * big),
+    d: Math.max(z1 - z0, map.goal ? 0 : 300 * big),
+    split: built.splitCount,
+    low,
+    kept,
+    air,
+    front: Math.max(z0 + 80, front - cz),
+  };
+}
