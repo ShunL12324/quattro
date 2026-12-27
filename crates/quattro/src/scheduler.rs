@@ -293,6 +293,9 @@ pub(crate) fn prepare(app: &Arc<App>, m: &Member) -> Result<Turn> {
 /// [`prepare`]'s work; `claimed` is the turn from the moment its run exists.
 fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> Result<()> {
     let db = app.db();
+    // it was chosen a moment ago: its thread may be closed since, or it has left
+    db.check_open(m.group_id)?;
+    db.active_member(m.id)?;
     let group = db.group(m.group_id)?;
     let pending = db.pending(m.id)?;
     let woken = woken_by_member(&db, &group, &pending)?;
@@ -1121,6 +1124,53 @@ mod tests {
         assert!(!notices.iter().any(|t| t.contains("turn failed")), "{notices:?}");
         assert!(app.running.lock().unwrap().get(&kai.id).is_none());
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// A thread closed, or a member dismissed, between the choice of who begins and the claim: no turn,
+    /// and the message stays. Closed after the claim, the turn is asked to stop.
+    #[tokio::test]
+    async fn a_thread_closed_in_between_starts_no_turn() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 4, bin: PathBuf::new(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let g = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap();
+            let agy = MemberConfig { engine: Some("agy".into()), ..Default::default() };
+            db.create_member(g.id, "lead", true, &agy).unwrap();
+            db.create_member(g.id, "kai", false, &agy).unwrap();
+            db.create_member(g.id, "mira", false, &agy).unwrap();
+            g.id
+        };
+        let thread = |title: &str| {
+            let t = app.db().begin_thread(g, title, true, None).unwrap().id;
+            app.post(t, BOSS, "@kai go", &MessageExtra::default()).unwrap();
+            t
+        };
+        let runs = |g: i64| app.db().runs(g, Some("kai"), None, 5).unwrap().len();
+
+        let before = thread("closed before the claim");
+        let kai = app.member(before, "kai").unwrap();
+        tick_with(&app, |m| {
+            if m.id == kai.id {
+                app.close_thread(before, BOSS, "", true).unwrap();
+            }
+            prepare(&app, m).map(drop)
+        })
+        .unwrap();
+        assert_eq!((runs(before), app.db().pending(kai.id).unwrap().len()), (0, 1));
+        assert!(!app.running.lock().unwrap().contains_key(&kai.id));
+
+        let after = thread("closed after it");
+        let turn = prepare(&app, &app.member(after, "kai").unwrap()).unwrap();
+        app.close_thread(after, BOSS, "", true).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), turn.stop.notified()).await.expect("asked to stop");
+
+        app.post(g, BOSS, "@mira go", &MessageExtra::default()).unwrap();
+        let mira = app.member(g, "mira").unwrap();
+        app.dismiss(g, BOSS, "mira").unwrap();
+        assert!(prepare(&app, &mira).is_err());
     }
 
     /// Dismissed, back and woken while the old turn still stops: the next one begins when that has
