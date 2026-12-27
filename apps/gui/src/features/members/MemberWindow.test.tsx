@@ -224,3 +224,17 @@ it("rejects names already taken by another member", () => {
   expect(nameProblem("dawei", taken)).toBe("Already used by another member");
   expect(nameProblem("fang", taken)).toBeNull();
 });
+
+it("stops polling when history shows the cached live run has ended", async () => {
+  vi.useFakeTimers();
+  state.liveRuns = { "2:rex": { id: 72, status: "running", started_at: "2026-12-26T04:00:00Z", steps: 1 } };
+  await show();
+  await act(async () => {
+    document.getElementById("run-72")!.click();
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(api.runLogTail).toHaveBeenCalledTimes(1);
+});

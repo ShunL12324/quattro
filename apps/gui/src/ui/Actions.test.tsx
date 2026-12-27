@@ -57,6 +57,28 @@ function render(ui: React.ReactNode) {
   return host;
 }
 
+describe("Actions trigger tooltips", () => {
+  it("uses Quattro tip() attributes instead of native title on all trigger variants", () => {
+    const items = [{ id: "copy", label: "Copy" }];
+    for (const props of [
+      { label: "More actions", items },
+      { label: "More compact", items, compact: true },
+      { label: "More bar", items, bar: true },
+    ]) {
+      const el = render(<Actions {...props} />);
+      const trigger = el.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
+      expect(trigger.hasAttribute("title")).toBe(false);
+      expect(trigger.hasAttribute("data-tip")).toBe(true);
+      expect(trigger.getAttribute("aria-description")).toBe(props.label);
+      expect(trigger.getAttribute("aria-label")).toBe(props.label);
+      act(() => root!.unmount());
+      root = null;
+      host?.remove();
+      host = null;
+    }
+  });
+});
+
 describe("Actions cascading submenu", () => {
   it("opens submenu with ArrowRight, survives fresh items on rerender, closes only submenu with Escape, and selects child", () => {
     const picked: string[] = [];
