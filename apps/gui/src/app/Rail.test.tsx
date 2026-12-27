@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Group } from "../lib/api";
 import { Rail } from "./Rail";
 
-const store = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const store = vi.hoisted(() => ({ state: {} }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),

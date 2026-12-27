@@ -23,9 +23,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
     },
-    "@eslint-react/jsx-no-useless-fragment": {
-      "count": 1
-    },
     "@eslint-react/no-context-provider": {
       "count": 2
     },
@@ -80,12 +77,6 @@
     }
   },
   "src/app/Palette.tsx": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 3
-    },
-    "@typescript-eslint/no-meaningless-void-operator": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 1
     },
@@ -94,16 +85,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/app/PauseRow.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/app/Rail.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "src/app/Rail.tsx": {
@@ -139,9 +120,6 @@
     "@eslint-react/use-state": {
       "count": 1
     },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -162,14 +140,6 @@
   },
   "src/app/settings/ChannelsSection.tsx": {
     "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    }
-  },
-  "src/design/helpers.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     }
   },
@@ -909,11 +879,6 @@
       "count": 1
     }
   },
-  "src/lib/format.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 2
-    }
-  },
   "src/lib/runlog.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -1028,9 +993,6 @@
   },
   "src/ui/Select.tsx": {
     "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
     "jsx-a11y-x/interactive-supports-focus": {
