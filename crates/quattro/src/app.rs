@@ -1625,14 +1625,19 @@ impl App {
             self.require_planner(group_id, by)?;
         }
         let before = self.db().card(group_id, id)?;
-        if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
-            if before.assignee.as_deref() != Some(by) {
+        let member_closing = patch.status.as_deref() == Some("done") && by != BOSS && by != lead;
+        let check_owner = |card: &Card| -> Result<()> {
+            if card.assignee.as_deref() != Some(by) {
                 return Err(coded(
                     "card_done_lead_only",
                     json!({ "card": id, "lead": lead }),
                     format!("#card-{id} is not yours: its assignee or @{lead} closes it"),
                 ));
             }
+            Ok(())
+        };
+        if member_closing && before.status != "done" {
+            check_owner(&before)?;
             let cwd = self.db().group(group_id)?.cwd;
             if let Some(branch) = crate::facts::unmerged(std::path::Path::new(&cwd), id)? {
                 return Err(coded(
@@ -1645,7 +1650,16 @@ impl App {
                 ));
             }
         }
-        let card = self.change_cards(group_id, by, |db| db.update_card(group_id, id, &patch))?;
+        let (before, card) = self.change_cards(group_id, by, |db| {
+            let current = db.card(group_id, id)?;
+            if member_closing && current.status != "done" {
+                check_owner(&current)?;
+                if before.status == "done" {
+                    bail!("#card-{id} was reopened; try closing it again");
+                }
+            }
+            Ok((current, db.update_card(group_id, id, &patch)?))
+        })?;
         // given to someone else: they are told, and what it still waits on
         if let Some(to) = card.assignee.as_deref()
             && patch.assignee.is_some()
