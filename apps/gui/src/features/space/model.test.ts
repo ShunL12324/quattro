@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import { initI18n } from "../../i18n";
 import type { Member } from "../../lib/api";
 import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
-import { branches, many, quiet, type Scene, SCENES, small } from "./scenes";
+import { branches, many, quiet, type Scene, SCENES, shop, small } from "./scenes";
 
 beforeAll(() => initI18n("en"));
 
@@ -247,4 +247,20 @@ test("only a step that waits for another one says so, with its title and without
   expect(now["2:nina"]).toBeUndefined();
   expect(now["2:omar"].words).toMatch(/Step 1$/);
   expect(now["2:omar"].words).not.toContain("#");
+});
+
+test.each([
+  ["Outcome: It works.\n\nAll of it, also on a phone.", "It works.", "It works."],
+  ["Prices are right.\n\nOutcome: The shop counts well.", "The shop counts well.", "The shop counts well."],
+  ["Prices are right.\nIn every country.", null, "Prices are right."],
+  // (an older daemon does not say the outcome)
+  ["**Outcome:** It works.\nAll of it.", undefined, "It works."],
+  ["Outcome:\nIt works.", null, "It works."],
+  ["The outcome: it works.", null, "The outcome: it works."],
+  ["", null, ""],
+])("the goal %j of a thread is one line without a label", (goal, outcome, shown) => {
+  const { read, project, forms } = shop;
+  const id = read.groups.find((g) => g.work?.goal)!.id;
+  const groups = read.groups.map((g) => (g.id === id ? { ...g, work: { ...g.work!, goal, outcome } } : g));
+  expect(zone(modelOf({ ...read, groups }, project, forms, id), id).goal).toBe(shown);
 });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import i18n from "i18next";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import { initI18n, type Locale } from "../../i18n";
 import type { Standing } from "../../lib/threads";
@@ -13,6 +13,8 @@ import { arrange as lay, routeOf } from "./plan";
 import { many, type Scene, shop } from "./scenes";
 import type { Now, Thread } from "./things";
 
+// (a window laid out in a hundred sizes takes seconds, and more than the usual five on a busy computer)
+vi.setConfig({ testTimeout: 20_000 });
 beforeAll(async () => {
   await initI18n("en");
   await i18n.loadLanguages("zh-CN");
