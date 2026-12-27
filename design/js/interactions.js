@@ -1,5 +1,5 @@
 (() => {
-  const { $, all, i, btn, tool, esc, animate, root } = Q;
+  const { $, all, i, btn, tool, esc, root } = Q;
   // One top-layer tooltip for the desktop and handbook, including clipped and scrollable panels.
   const bubble = document.createElement("div");
   bubble.className = "info-tip";
@@ -77,6 +77,7 @@
     const x = trigger.closest(".folder-actions")?.getBoundingClientRect().left ?? Math.max(panel ? panel.left + 8 : 8, r.right - w);
     const y = r.bottom + h + 12 <= innerHeight ? r.bottom + 4 : r.top - h - 4;
     menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + "px";
+    menu.toggleAttribute("data-above", y < r.top);
     menu.style.top = Math.max(8, y) + "px";
     menu.firstElementChild.focus({ preventScroll: true });
   }
@@ -193,19 +194,17 @@
     const inDetail = app.classList.contains("wide") || $(".task-detail", body);
     const detail = Q.wide(key) || key === "task";
     const back = inDetail && !detail;
-    const direction = back || (!detail && active.offsetLeft > next.offsetLeft) ? -1 : 1;
     app.panelPositions ??= {};
     if (!inDetail) app.panelPositions[active.dataset.key] = body.scrollTop;
     if (key === "board" && app.dataset.page === "historyBoard") {
       key = "historyBoard";
-      id = app.doneShown;
       app.panelPositions.historyBoard = app.panelPositions.board;
     }
     app.classList.toggle("wide", Q.wide(key));
     app.classList.remove("collapsed", "no-panel");
     $(".panel", app).inert = false;
     select(next);
-    Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), direction, app.panelPositions[key] || 0);
+    Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), back, app.panelPositions[key] || 0);
     if (key === "group") Q.bindGroup(app);
     if (key === "task") Q.related(app);
     if (key === "board" || key === "historyBoard") {
@@ -224,7 +223,9 @@
     // ::details-content can grow without a transition event. Match the revealed
     // height on each frame and stop as soon as the content fits, or the user scrolls.
     const cancel = new AbortController();
+    let frame;
     function stop() {
+      cancelAnimationFrame(frame);
       watch.disconnect();
       cancel.abort();
     }
@@ -235,14 +236,25 @@
       const delta = Math.min(row.bottom - box.bottom + 16, room);
       // Read both edges before scrolling so they belong to the same coordinate space.
       const revealed = row.bottom >= steps.lastElementChild.getBoundingClientRect().bottom - 1;
-      if (delta > 0) history.scrollTop += delta;
-      if (room < 1 || revealed) stop();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (steps.open && steps.isConnected && delta > 0) history.scrollTop += delta;
+        if (room < 1 || revealed) stop();
+      });
     });
     for (const type of ["wheel", "pointerdown", "keydown"]) {
       history.addEventListener(type, stop, { passive: true, signal: cancel.signal });
     }
     watch.observe(steps);
   }, true);
+  function closePicker(picker) {
+    if (!picker) return;
+    picker.inert = true;
+    const { opacity, translate } = getComputedStyle(picker);
+    const exit = Q.animate(picker, [{ opacity, translate }, { opacity: 0, translate: "var(--menu-offset)" }], "touch", "exit");
+    if (exit) exit.onfinish = () => picker.remove();
+    else picker.remove();
+  }
   function inputState(box) {
     if (box.closest("[data-away]") && box.dataset.compose === "error") box.dataset.compose = "empty";
     const area = $("textarea", box),
@@ -253,26 +265,35 @@
     send.classList.toggle("primary", !!valid);
     const roster = Q.roster(box.closest(".desktop")?.dataset.page);
     const targets = [
-      ...new Set([...value.matchAll(/@(\w+)/g)].map((m) => m[1]).filter((n) => roster.some(([name]) => name === n))),
+      ...new Set([...value.matchAll(/@([a-z][\w-]*)/gi)].map((m) => m[1].toLowerCase()).filter((n) => roster.some(([name]) => name === n))),
     ];
     const reply = $(".replying", box);
     if (reply && reply.dataset.name !== "boss" && !targets.includes(reply.dataset.name))
       targets.push(reply.dataset.name);
-    $(".target", box).textContent = valid ? "发给 " + (targets.join("、") || "lead") : "";
-    $(".picker", box)?.remove();
-    const match = value.match(/@([a-z]*)$/i);
-    if (match && area.value === value) {
+    $(".target", box).textContent = valid ? "发给 " + (targets.map(Q.shownName).join("、") || "Lead") : "";
+    const picker = $(".picker:not([inert])", box);
+    const match = area.value.match(/@([\w-]*)$/);
+    if (!match) return closePicker(picker);
+    const prefix = match[1].toLowerCase();
+    if (!roster.some(([name]) => name.startsWith(prefix))) return closePicker(picker);
+    if (!picker) {
+      $(".picker[inert]", box)?.remove();
       box.insertAdjacentHTML("beforeend", Q.picker(roster));
-      all(".picker button", box).forEach((el) => (el.hidden = !el.dataset.name.startsWith(match[1])));
-      if (!$(".picker button:not([hidden])", box)) $(".picker", box).remove();
-      else $(".picker button:not([hidden])", box).classList.add("hover");
     }
+    const list = $(".picker-list", box);
+    let first = true;
+    for (const item of all("button", list)) {
+      item.hidden = !item.dataset.name.startsWith(prefix);
+      item.classList.toggle("hover", first && !item.hidden);
+      if (!item.hidden) first = false;
+    }
+    list.scrollTop = 0;
   }
   function updateDecision(source) {
     const card = source.closest(".decision");
     const reply = $(".decision-reply", card);
     if (source !== reply) reply.value = "";
-    for (const choice of all("[data-choice]", card)) choice.setAttribute("aria-pressed", choice === source);
+    for (const choice of all("[data-choice]", card)) choice.setAttribute("aria-checked", choice === source);
     $("[data-act=answer]", card).disabled = source === reply && !reply.value.trim();
   }
   function send(box, app) {
@@ -287,30 +308,15 @@
       return;
     }
     const stream = app && $(".stream", app);
-    const previous = stream?.lastElementChild,
-      top = previous?.getBoundingClientRect().top;
     if (stream) {
       // the boss's earlier messages keep their receipt line without the readers
       stream.querySelectorAll(":scope > .own").forEach((own) => own.classList.add("earlier"));
       stream.insertAdjacentHTML("beforeend", Q.message("boss", esc(text), "刚刚", file ? Q.sheet() : ""));
-      animate(
-        stream.lastElementChild,
-        [
-          { opacity: 0.3, transform: "translateY(10px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        "step",
-        "settle",
-      );
+      Q.arrive(stream.lastElementChild, 0, 12);
     }
     box.replaceWith(document.createRange().createContextualFragment(Q.composer()));
     if (app) {
       end(app);
-      if (previous) {
-        const dy = Math.min(160, top - previous.getBoundingClientRect().top);
-        animate(stream, [{ translate: "0 " + dy + "px" }, { translate: "none" }], "shift", "flow");
-        Q.arrive($(".receipt", stream.lastElementChild), 0, 4, 210);
-      }
       $(".composer textarea", app)?.focus({ preventScroll: true });
     }
   }
@@ -331,7 +337,7 @@
   }
   document.addEventListener("change", (e) => {
     if (e.target.matches("[data-engine], [data-model]")) {
-      Q.modelChanged(e.target.closest(".profile-in, .sheet-dialog"), e.target.hasAttribute("data-engine"));
+      Q.modelChanged(e.target.closest(".sheet-dialog"), e.target.hasAttribute("data-engine"));
     }
     if (!e.target.matches("[data-locale]")) return;
     Q.prefs.locale = e.target.value;
@@ -384,23 +390,24 @@
     if (e.key === "Escape") {
       if (bubble.matches(":popover-open")) return hideTip();
       if (e.target.closest(".decision-list:popover-open")) return;
-      const picker = $(".picker");
+      const picker = $(".picker:not([inert])", e.target.closest(".composer") || document);
       if (app && $(".shade", app)) dismiss(app);
-      else if (picker) picker.remove();
-      else if (app && Q.closeProfile(app)) return;
+      else if (picker) closePicker(picker);
       else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .seg [aria-pressed=true]", app).dataset.key);
       else if (app) $(".member.open .member-summary", app)?.click();
     }
     if (e.target.matches(".composer textarea") && !e.isComposing) {
-      const list = all(".picker button:not([hidden])", e.target.closest(".composer"));
+      const list = all(".picker:not([inert]) button:not([hidden])", e.target.closest(".composer"));
       if (list.length && ["ArrowDown", "ArrowUp"].includes(e.key)) {
         e.preventDefault();
         const cur = list.findIndex((b) => b.classList.contains("hover"));
         list.forEach((b) => b.classList.remove("hover"));
-        list[(cur + list.length + (e.key === "ArrowDown" ? 1 : -1)) % list.length].classList.add("hover");
+        const next = list[(cur + list.length + (e.key === "ArrowDown" ? 1 : -1)) % list.length];
+        next.classList.add("hover");
+        next.scrollIntoView({ block: "nearest" });
       }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.matches(".decision-reply")) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing && e.target.matches(".decision-reply")) {
       e.preventDefault();
       if (e.target.value.trim()) $("[data-act=answer]", e.target.closest(".decision")).click();
       return;
@@ -409,8 +416,8 @@
       e.preventDefault();
       const box = e.target.closest(".composer");
       (
-        $(".picker button.hover:not([hidden])", box) ||
-        $(".picker button:not([hidden])", box) ||
+        $(".picker:not([inert]) button.hover:not([hidden])", box) ||
+        $(".picker:not([inert]) button:not([hidden])", box) ||
         $("[data-act=send]", box)
       ).click();
     }
@@ -441,7 +448,7 @@
     const member = b.closest("[data-name]");
     const go = (page, group, name) => (app ? Q.mount(app.parentElement, page, group, name) : Q.jump?.(page));
     if (Object.hasOwn(Q.dialogs, act))
-      return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act);
+      return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act === "finished" ? "historyBoard" : act);
     switch (act) {
       case "tour":
         Q.jump("story");
@@ -525,10 +532,17 @@
           });
         }
         break;
-      case "profile":
-        if (app && $(".conversation", app)) return Q.openProfile(app, member?.dataset.name, menu?.previousElementSibling || (b.closest(".shade") && app.launcher) || b);
-        go("member", app?.groupKey, member?.dataset.name);
+      case "profile": {
+        const name = member?.dataset.name || "mira";
+        if (!app) return go("member");
+        const row = Q.roster(app.dataset.page).find(([id]) => id === name);
+        const source = b.closest(".member");
+        const status = source?.dataset.status || row?.[1];
+        const run = source?.liveRun || row?.[2]?.run;
+        Q.modal(app, "member", { name, status, run });
+        if (menu) app.launcher = menu.previousElementSibling;
         break;
+      }
       case "findMessage": {
         const row = all(".stream .message", app)[Number(b.dataset.index)];
         dismiss(app);
@@ -541,11 +555,10 @@
         break;
       }
       case "chat":
-        if (app && Q.closeProfile(app)) return;
         go("chat", app?.groupKey);
         break;
       case "group":
-        if (b.classList.contains("selected") && $(".conversation", app)) return Q.closeProfile(app);
+        if (b.classList.contains("selected") && $(".conversation", app)) return;
         go("chat", b.dataset.group);
         break;
       case "remoteGroup":
@@ -627,9 +640,6 @@
       case "playVideo":
         Q.openMedia(app, "videoChat");
         break;
-      case "moreTasks":
-        Q.moreTasks(b);
-        break;
       case "taskStatus":
         Q.taskStatus(app, id);
         break;
@@ -655,7 +665,7 @@
         $(".replying", box)?.remove();
         $(".staged", box).insertAdjacentHTML(
           "afterbegin",
-          `<span class="replying line meta" data-name="${name}">回复 ${name}${tool("close", "取消回复", "remove", "mini")}</span>`,
+          `<span class="replying line meta" data-name="${name}">回复 ${Q.shownName(name)}${tool("close", "取消回复", "remove", "mini")}</span>`,
         );
         Q.arrive($(".replying", box), 0, 8);
         area.focus();
@@ -679,7 +689,7 @@
         inputState(box);
         break;
       case "mention":
-        area.value = area.value.replace(/@\w*$/, "@" + b.dataset.name + " ");
+        area.value = area.value.replace(/@[\w-]*$/, "@" + b.dataset.name + " ");
         area.focus();
         inputState(box);
         break;

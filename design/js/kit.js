@@ -78,11 +78,25 @@ window.Q = (() => {
     getComputedStyle(root)
       .getPropertyValue("--" + k)
       .trim();
+  // Motion tokens are static. Read once, including when a minifier writes 200ms as .2s.
+  const motionTokens = new Map();
+  function motionToken(key) {
+    if (!motionTokens.has(key)) {
+      const value = token(key);
+      if (value) motionTokens.set(key, value);
+    }
+    return motionTokens.get(key);
+  }
+  const ms = (key) => {
+    if (typeof key === "number") return key;
+    const value = motionToken(key) || "0ms";
+    return parseFloat(value) * (/\ds$/.test(value) ? 1000 : 1);
+  };
   const animate = (el, frames, duration = "step", ease = "ease", lag = 0) => {
     if (!el || reduced()) return;
     return el.animate(frames, {
-      duration: typeof duration === "number" ? duration : parseFloat(token(duration)),
-      easing: token(ease),
+      duration: ms(duration),
+      easing: motionToken(ease),
       delay: lag,
       fill: "backwards",
     });
@@ -111,6 +125,11 @@ window.Q = (() => {
       run.onfinish = () => r.replaceWith(r.lastElementChild.textContent);
     });
   }
+  const shownName = (name) => name === "boss" ? "你" : name[0].toUpperCase() + name.slice(1);
+  const paneState = (text, state = "empty", detail = "", actions = "") =>
+    `<div class="pane-state" data-state="${state}" role="${state === "failed" ? "alert" : "status"}">
+      <p>${esc(text)}</p>${detail ? `<small>${esc(detail)}</small>` : ""}${actions}
+    </div>`;
   const sections = {};
   return {
     $,
@@ -137,8 +156,11 @@ window.Q = (() => {
     setTheme,
     reduced,
     token,
+    ms,
     animate,
     roll,
+    shownName,
+    paneState,
     sections,
   };
 })();
