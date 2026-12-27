@@ -1,4 +1,5 @@
 import type { Card, Group, Member, Message, Run } from "../api";
+import { updatesLastAt } from "../model/messages";
 import type { State } from "./state";
 
 /** The key of a member's running turn in `liveRuns`. */
@@ -91,7 +92,7 @@ export function mergeMessages(current: Message[] = [], incoming: Message[]) {
 /** The list's last line and its time after `m` (words said while working do not count as a message). */
 export const lineOf = (m: Message, g: Group): Partial<Group> => ({
   last_line: { who: m.sender, text: m.text },
-  last_at: m.kind === "aside" ? g.last_at : m.created_at,
+  last_at: updatesLastAt(m) ? m.created_at : g.last_at,
 });
 export const withName = (list: string[] = [], name: string, on: boolean) =>
   list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);

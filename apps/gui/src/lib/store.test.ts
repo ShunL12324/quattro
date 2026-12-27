@@ -417,3 +417,53 @@ it("clears a waiting count if a deletion was missed while disconnected", async (
   await actions.reload();
   expect(getState().attention).toEqual({});
 });
+
+it("applies the four message kinds consistently to unread counts, alerts, and last_at", async () => {
+  const { actions, getState, emit, api } = await start();
+  const pending = deferred<Message[]>();
+  api.messages.mockReturnValueOnce(pending.promise);
+  api.groups.mockResolvedValueOnce([group(1), { ...group(2), last_message_id: 20, last_at: "2026-12-27T10:00:00Z" }]);
+  await actions.reload();
+  // Fallback unread counts chat, ask, and system from others, but excludes boss and aside.
+  pending.resolve([
+    { ...message(15), kind: "chat" },
+    { ...message(16), kind: "ask" },
+    { ...message(17), kind: "system", sender: "system" },
+    { ...message(18), kind: "aside" },
+    { ...message(19), kind: "chat", sender: "boss" },
+  ]);
+  await vi.waitFor(() => expect(getState().unread[2]).toBe(3));
+
+  // Live system notice updates unread, not attention or last_line; live aside updates last_line without last_at or unread.
+  emit({
+    kind: "message",
+    group_id: 2,
+    message: {
+      ...message(21),
+      kind: "system",
+      sender: "system",
+      mentions: ["boss"],
+      created_at: "2026-12-27T10:01:00Z",
+    },
+  });
+  expect(getState().unread[2]).toBe(4);
+  expect(getState().attention[2] ?? 0).toBe(0);
+
+  emit({
+    kind: "aside",
+    group_id: 2,
+    message: { ...message(22), kind: "aside", text: "working", created_at: "2026-12-27T10:02:00Z" },
+  });
+  expect(getState().unread[2]).toBe(4);
+  expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:00:00Z");
+
+  // Live ask triggers attention even without an explicit @boss mention.
+  emit({
+    kind: "message",
+    group_id: 2,
+    message: { ...message(23), kind: "ask", mentions: [], created_at: "2026-12-27T10:03:00Z" },
+  });
+  expect(getState().unread[2]).toBe(5);
+  expect(getState().attention[2]).toBe(1);
+  expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:03:00Z");
+});

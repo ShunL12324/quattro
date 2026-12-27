@@ -3,6 +3,7 @@
 // row, so its measured height and the reading position follow it when older messages arrive above.
 import type { Message } from "../../lib/api";
 import { dayKey } from "../../lib/format";
+import { canFoldBetweenMembers } from "../../lib/model/messages";
 import { noticeOf } from "../../lib/notice";
 import { DEFAULT_CHAT_SIZE } from "../../lib/prefs";
 
@@ -85,7 +86,10 @@ export function buildRows(shown: Message[], among: ReadonlySet<string>): Row[] {
 
 /** Said between members, not to the boss (quieter, and folded when long). */
 export const betweenMembers = (m: Message, names: ReadonlySet<string>) =>
-  m.kind === "chat" && m.sender !== "boss" && !m.mentions.includes("boss") && m.mentions.some((n) => names.has(n));
+  canFoldBetweenMembers(m) &&
+  m.sender !== "boss" &&
+  !m.mentions.includes("boss") &&
+  m.mentions.some((n) => names.has(n));
 /** Of those, what folds: not what came from another project or went to the boss's phone. */
 export const foldsAway = (m: Message, names: ReadonlySet<string>) =>
   betweenMembers(m, names) && !m.meta?.from && !m.meta?.im;

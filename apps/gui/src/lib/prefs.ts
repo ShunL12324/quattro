@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 
 import { finishMotion } from "../design/motion";
 import { type LocalePref, setLocalePref } from "../i18n";
+import { alertsBoss, callsBoss, type MessageKind } from "./model/messages";
 
 export type ThemePref = "dark" | "paper" | "system";
 export type MotionPref = "full" | "reduce";
@@ -48,12 +49,12 @@ export function clampFontSize(value: unknown, min: number, max: number, fallback
 
 /** Whether an incoming message should trigger a desktop notification under the chosen level. */
 export function shouldNotifyMessage(
-  m: { kind: string; sender: string; mentions: readonly string[] },
+  m: { kind: MessageKind; sender: string; mentions: readonly string[] },
   mode: NotifyPref,
 ): boolean {
-  if (mode === "mute" || m.kind === "system" || m.kind === "aside" || m.sender === "boss") return false;
+  if (mode === "mute" || !alertsBoss(m)) return false;
   if (mode === "all") return true;
-  return m.mentions.includes("boss") || m.kind === "ask";
+  return callsBoss(m);
 }
 
 function load(): Prefs {

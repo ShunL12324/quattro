@@ -1,4 +1,5 @@
 import type { Api, Group } from "../api";
+import { countsAsUnread } from "../model/messages";
 import { groupReads, loadGroup, prepareGroup, select } from "./conversations";
 import { reconcileGroups } from "./merge";
 import { CACHED_VIEWS, set, state } from "./state";
@@ -16,7 +17,7 @@ async function countUnread(api: Api, groups: Group[], seq: number) {
       if ((g.last_message_id ?? 0) <= seen) return [];
       if (g.unread_ids) return g.unread_ids;
       const list = await api.messages(g.id, { after: seen, limit: UNREAD_CAP }).catch(() => undefined);
-      return list?.filter((m) => m.sender !== "boss" && m.kind !== "aside").map((m) => m.id);
+      return list?.filter(countsAsUnread).map((m) => m.id);
     }),
   );
   if (api !== state.api || seq !== reloadSeq) return;
@@ -32,7 +33,7 @@ async function countUnread(api: Api, groups: Group[], seq: number) {
     const after = Math.max(seen, g.last_message_id ?? 0);
     for (let j = list.length - 1; j >= 0 && list[j].id > after; j--) {
       const m = list[j];
-      if (m.sender !== "boss" && m.kind !== "aside") pending.add(m.id);
+      if (countsAsUnread(m)) pending.add(m.id);
     }
     unread[g.id] = Math.min(UNREAD_CAP, pending.size);
   });
