@@ -278,7 +278,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 /// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
-pub(super) const WORK_SCHEMA: &str = "
+const WORK_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
     thread INTEGER PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
     goal TEXT NOT NULL DEFAULT '',
@@ -324,7 +324,7 @@ CREATE TABLE IF NOT EXISTS card_facts (
 );
 CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 
-pub(super) const WORK_COLUMNS: &[(&str, &str, &str)] = &[
+const WORK_COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
     ("cards", "since", "TEXT"),
@@ -338,7 +338,7 @@ pub(super) const WORK_COLUMNS: &[(&str, &str, &str)] = &[
 ];
 
 /// `pauses.project` 0: everything on this computer.
-pub(super) const PAUSE_SCHEMA: &str = "
+const PAUSE_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS pauses (
     project INTEGER PRIMARY KEY,
     since TEXT NOT NULL
