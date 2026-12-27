@@ -43,6 +43,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [batches, setBatches] = useState<Batch[]>([]);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [menu, setMenu] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -69,10 +70,11 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
 
   async function pack(move: boolean) {
     const names = move ? toMove : chosen;
-    if (!names.length || busy) return;
+    if (!names.length || busyRef.current) return;
     const ops: LibraryOp[] = move
       ? names.map((n) => ({ op: "move", from: n, to: into(target, n) }))
       : names.map((n) => ({ op: "remove", name: n }));
+    busyRef.current = true;
     setBusy(true);
     try {
       const { undo } = await api.libraryBatch(groupId, { ops });
@@ -92,21 +94,27 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
       // the selection stays, so the boss can change the target or the names and try again
       actions.fail(errorText(e));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function unpack(batch: Batch) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     try {
       await api.libraryBatch(groupId, batch.undo);
+      // moved or removed, each document is back in its own folder
+      setWhere((w) => new Map([...w, ...batch.names.map((n) => [n, folderOf(n)] as const)]));
+      setBatches((b) => b.filter((x) => x.id !== batch.id));
+      requestAnimationFrame(() => slot(batch.names[0])?.querySelector<HTMLElement>(".candidate")?.focus());
     } catch (e) {
       actions.fail(errorText(e));
-      return;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
-    // moved or removed, each document is back in its own folder
-    setWhere((w) => new Map([...w, ...batch.names.map((n) => [n, folderOf(n)] as const)]));
-    setBatches((b) => b.filter((x) => x.id !== batch.id));
-    requestAnimationFrame(() => slot(batch.names[0])?.querySelector<HTMLElement>(".candidate")?.focus());
   }
 
   const pick = (name: string, on?: boolean) =>
@@ -292,7 +300,13 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
                         ? t("movedN", { count: batch.names.length })
                         : t("removedN", { count: batch.names.length })}
                     </span>
-                    <button type="button" className="btn mini ghost" autoFocus onClick={() => void unpack(batch)}>
+                    <button
+                      type="button"
+                      className="btn mini ghost"
+                      autoFocus
+                      disabled={busy}
+                      onClick={() => void unpack(batch)}
+                    >
                       {t("undo")}
                     </button>
                   </div>

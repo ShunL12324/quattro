@@ -46,17 +46,32 @@ export async function requestAttention() {
     .catch(() => undefined);
 }
 
+let waitingSeq = 0;
+let waitingChain: Promise<void> = Promise.resolve();
+
 /** Shows `n` waiting messages on the app's icon (none: nothing shown). */
-export async function showWaiting(n: number) {
-  if (!inTauri) return;
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const w = getCurrentWindow();
-  try {
-    if (isWindows) await w.setOverlayIcon(n > 0 ? await overlay(n) : undefined);
-    else await w.setBadgeCount(n > 0 ? n : undefined);
-  } catch {
-    // an older system without badges: the banner and the rail still say it
-  }
+export function showWaiting(n: number): Promise<void> {
+  if (!inTauri) return Promise.resolve();
+  const seq = ++waitingSeq;
+  const run = async () => {
+    if (seq !== waitingSeq) return;
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      if (seq !== waitingSeq) return;
+      const w = getCurrentWindow();
+      if (isWindows) {
+        const icon = n > 0 ? await overlay(n) : undefined;
+        if (seq !== waitingSeq) return;
+        await w.setOverlayIcon(icon);
+      } else {
+        await w.setBadgeCount(n > 0 ? n : undefined);
+      }
+    } catch {
+      // an older system without badges: the banner and the rail still say it
+    }
+  };
+  waitingChain = waitingChain.then(run, run);
+  return waitingChain;
 }
 
 /** A round count for the taskbar button's corner. */

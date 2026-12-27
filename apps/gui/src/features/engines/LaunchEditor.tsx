@@ -19,11 +19,9 @@ import { useStore } from "../../lib/store";
 import { Toggle } from "../../ui/Form";
 import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
+import { shellWord } from "./launchArgs";
 
 type EnvRow = { key: string; value: string | null; secret?: boolean };
-
-/** A word of the command as a shell would need it written (quoted when it holds blanks). */
-const shellWord = (w: string) => (/[\s"]/.test(w) ? `'${w}'` : w);
 
 export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: () => void }) {
   const { t } = useTranslation("settings");
@@ -49,7 +47,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
   const take = (l: EngineLaunch) => {
     setSaved(l);
     setProgram(l.config.executable ?? "");
-    setArgs((Array.isArray(l.config.args) ? l.config.args : [l.config.args]).map(shellWord).join(" "));
+    setArgs(Array.isArray(l.config.args) ? l.config.args.map(shellWord).join(" ") : l.config.args);
     setEnv(l.config.env.map((e) => ({ ...e })));
     setArgsFirst(!!l.config.args_first);
     setShell(!!l.config.shell);

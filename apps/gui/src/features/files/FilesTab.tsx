@@ -77,8 +77,17 @@ export function FilesTab({ groupId }: { groupId: number }) {
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [current, setCurrent] = useState("");
-  const [err, setErr] = useState<unknown>(null);
+  const [errors, setErrors] = useState<Record<string, unknown>>({});
   const [file, setFile] = useState<TreeEntry | null>(null);
+
+  const clearError = useCallback((d: string) => {
+    setErrors((prev) => {
+      if (!(d in prev)) return prev;
+      const next = { ...prev };
+      delete next[d];
+      return next;
+    });
+  }, []);
 
   const read = useCallback(
     (d: string) =>
@@ -86,11 +95,11 @@ export function FilesTab({ groupId }: { groupId: number }) {
         // an unchanged folder keeps its list, so its rows are not drawn again
         (list) => (
           setEntries((e) => (JSON.stringify(e[d]) === JSON.stringify(list) ? e : { ...e, [d]: list })),
-          d === "" && setErr(null)
+          clearError(d)
         ),
-        (e) => d === "" && setErr(e),
+        (e) => setErrors((prev) => ({ ...prev, [d]: e })),
       ),
-    [api, groupId],
+    [api, groupId, clearError],
   );
   // the group's folder and every folder open, read again after every turn (the team may have added
   // or removed files)
@@ -104,27 +113,34 @@ export function FilesTab({ groupId }: { groupId: number }) {
 
   const toggle = (dir: string) => {
     setCurrent(dir);
+    const opening = !open.has(dir);
     setOpen((o) => {
       const next = new Set(o);
       if (next.has(dir)) next.delete(dir);
-      else {
-        next.add(dir);
-        void read(dir);
-      }
+      else next.add(dir);
       return next;
     });
+    if (opening) {
+      clearError(dir);
+      void read(dir);
+    }
   };
   // a part of the path: that folder chosen, open, with every folder above it
   const reach = (dir: string) => {
     setCurrent(dir);
+    const toRead: string[] = [];
+    for (let d = dir; d; d = parentOf(d)) {
+      if (!open.has(d)) toRead.push(d);
+    }
     setOpen((o) => {
       const next = new Set(o);
-      for (let d = dir; d; d = parentOf(d)) {
-        if (!next.has(d)) void read(d);
-        next.add(d);
-      }
+      for (let d = dir; d; d = parentOf(d)) next.add(d);
       return next;
     });
+    for (const d of toRead) {
+      clearError(d);
+      void read(d);
+    }
   };
 
   // the files of the open one's folder, in the tree's order, for ← → in its preview
@@ -151,8 +167,8 @@ export function FilesTab({ groupId }: { groupId: number }) {
         open={open}
         current={current}
         activeFile={file?.path ?? null}
-        err={err}
-        onRetry={() => (setErr(null), void read(""))}
+        errors={errors}
+        onRetry={(dir) => (clearError(dir), void read(dir))}
         onToggle={toggle}
         onReach={reach}
         onFile={(e) => (setCurrent(e.path), setFile(e))}
@@ -170,7 +186,7 @@ function Tree({
   open,
   current,
   activeFile,
-  err,
+  errors,
   onRetry,
   onToggle,
   onReach,
@@ -183,8 +199,8 @@ function Tree({
   open: ReadonlySet<string>;
   current: string;
   activeFile: string | null;
-  err: unknown;
-  onRetry: () => void;
+  errors: Record<string, unknown>;
+  onRetry: (dir: string) => void;
   onToggle: (dir: string) => void;
   onReach: (dir: string) => void;
   onFile: (e: TreeEntry) => void;
@@ -236,6 +252,12 @@ function Tree({
   );
 
   const rows = (dir: string, depth: number) => {
+    if (dir in errors)
+      return (
+        <div className="tree-note" style={{ "--depth": depth } as CSSProperties}>
+          <PaneState text={t("readFailed")} error={errors[dir]} onRetry={() => onRetry(dir)} />
+        </div>
+      );
     const list = entries[dir];
     if (list === undefined)
       return (
@@ -370,8 +392,8 @@ function Tree({
           )}
         </nav>
       </div>
-      {err ? (
-        <PaneState text={t("readFailed")} error={err} onRetry={onRetry} />
+      {"" in errors ? (
+        <PaneState text={t("readFailed")} error={errors[""]} onRetry={() => onRetry("")} />
       ) : !entries[""] ? (
         <PaneState loading text={t("loading")} />
       ) : !entries[""].length ? (

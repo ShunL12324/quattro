@@ -279,7 +279,7 @@ async fn take(app: &Arc<App>, api: &HostApi, item: &Value, receipt: &str) -> Res
 pub async fn push(app: &Arc<App>, via: &str, f: &RemoteFocus, api: Option<&HostApi>, m: &Message) -> Result<Pushed> {
     let ch = app.im.channel(via)?;
     let st = app.db().channel_state(via)?;
-    if st.auth.is_none() || st.stale {
+    if st.auth.is_none() {
         return Ok(Pushed::LoggedOut);
     }
     if !can_push(&st, ch.as_ref()) {

@@ -104,6 +104,7 @@ pub(crate) mod tests {
             env: &[],
             stop: &tokio::sync::Notify::new(),
             live: None,
+            taken: &|_| {},
             hooks: None,
             activity: &|a| asides.next(&a),
             said: &|text| asides.said(text),

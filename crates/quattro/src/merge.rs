@@ -129,6 +129,8 @@ fn staged(tree: &Path) -> bool {
 /// keeps the folder registered, so the same command can finish the job.
 #[cfg(windows)]
 fn empty_staged(tree: &Path) -> Result<()> {
+    use std::os::windows::fs::FileTypeExt;
+
     let mut failed = None;
     for attempt in 0..5u32 {
         if attempt > 0 {
@@ -141,7 +143,11 @@ fn empty_staged(tree: &Path) -> Result<()> {
                 continue;
             }
             let path = entry.path();
-            let removed = if entry.file_type()?.is_file() {
+            let kind = entry.file_type()?;
+            let removed = if kind.is_symlink_file() {
+                // Changing permissions through a link would affect its target.
+                std::fs::remove_file(&path)
+            } else if kind.is_file() {
                 std::fs::remove_file(&path).or_else(|e| {
                     // a read-only file: writable first
                     let mut perms = std::fs::metadata(&path)?.permissions();
@@ -402,7 +408,10 @@ pub fn run(app: &App, group: &Group, id: i64, by: &str, selected: Option<&str>) 
             "Card: #card-{id} already done\nCleanup: {branch} has commits outside {target}; branch and worktree kept"
         );
     }
-    if !done && let Some(tree) = worktree(dir, &reference)? {
+    if !done
+        && let Some(tree) = worktree(dir, &reference)?
+        && tree.try_exists().context("locating source worktree")?
+    {
         clean(&tree, true).context("checking source worktree")?;
     }
     if !included {
@@ -493,6 +502,27 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn staged_cleanup_removes_file_links_and_keeps_the_target() {
+        let home = tempfile::tempdir().unwrap();
+        let tree = home.path().join("staged");
+        std::fs::create_dir(&tree).unwrap();
+        let target = home.path().join("outside");
+        std::fs::write(&target, b"keep").unwrap();
+        let link = tree.join("file-link");
+        match std::os::windows::fs::symlink_file(&target, &link) {
+            Err(e) if e.raw_os_error() == Some(1314) => {
+                eprintln!("Skipping symlink creation: this Windows account lacks the privilege");
+                return;
+            }
+            result => result.unwrap(),
+        }
+        empty_staged(&tree).unwrap();
+        assert!(std::fs::read_dir(&tree).unwrap().next().is_none());
+        assert_eq!(std::fs::read(target).unwrap(), b"keep");
+    }
+
     #[test]
     fn card_branch_names() {
         assert_eq!(branch_name(5, "Fix GitHub issue #2: dismiss"), "q/5-fix-github-issue-2-dismiss");
@@ -534,6 +564,28 @@ mod tests {
         std::fs::write(dir.join("file.txt"), body).unwrap();
         git(dir, &["add", "file.txt"]).unwrap();
         git(dir, &["commit", "-qm", body]).unwrap();
+    }
+
+    #[test]
+    fn merge_accepts_a_missing_checkout_but_stops_at_an_unreadable_one() {
+        let p = Project::new("missing-checkout");
+        p.init();
+        let tree = p.tree();
+        commit(&tree, "delivered");
+        std::fs::rename(&tree, p.root.join("moved-aside")).unwrap();
+
+        // Existing contents that Git cannot inspect must still block integration.
+        std::fs::create_dir(&tree).unwrap();
+        std::fs::write(tree.join(".git"), "invalid git file").unwrap();
+        assert!(p.merge().unwrap_err().to_string().contains("checking source worktree"));
+        assert!(!p.done());
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "one");
+
+        std::fs::remove_file(tree.join(".git")).unwrap();
+        std::fs::remove_dir(&tree).unwrap();
+        let result = p.merge().unwrap();
+        assert!(p.done() && result.contains("removed refs/heads/"), "{result}");
+        assert_eq!(std::fs::read_to_string(p.dir().join("file.txt")).unwrap(), "delivered");
     }
 
     #[test]
