@@ -304,7 +304,8 @@ pub enum Cmd {
         #[command(flatten)]
         cfg: MemberArgs,
     },
-    /// Stop a member's running turn (boss)
+    /// Stop a member's running turn (whoever answers for the thread, or the boss). Its files and task
+    /// stay as they are; it goes on when it gets a message
     Stop { name: String },
     /// Run a failed or stopped member's pending messages again (boss)
     Retry { name: String },
@@ -1606,7 +1607,7 @@ pub fn run(cli: Cli) -> Result<()> {
             println!("{}: {} {} — {}", crate::prompts::who(&m), m.engine, m.model.unwrap_or_default(), m.role);
         }
         Cmd::Stop { name } => {
-            c.send("POST", &ctx.path(&format!("/members/{name}/stop")), None)?;
+            c.send("POST", &ctx.path(&format!("/members/{name}/stop?by={}", urlencode(&ctx.me))), None)?;
             println!("asked {name} to stop");
         }
         Cmd::Retry { name } => {

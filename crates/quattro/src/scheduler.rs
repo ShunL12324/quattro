@@ -531,11 +531,13 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let recent = std::sync::Mutex::new(t.run.recent.clone());
         let asides = crate::asides::Asides::new(&app, t.group.id, &t.member.name, t.run.id);
         let said = |text: &str| asides.said(text);
+        let circles = crate::circles::Circles::new(&app, &t.member, &t.run, &cwd);
         let report = |a: engine::Activity| {
             if t.dismissed.load(std::sync::atomic::Ordering::SeqCst) {
                 return;
             }
             asides.next(&a);
+            circles.next(&a.action);
             if !a.action.is_step() {
                 t.pausing.safe_point(&t.stop);
             }
@@ -574,6 +576,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
         let step = |files: Vec<String>| {
             // (the step before is done, this one has hardly begun)
             t.pausing.safe_point(&t.stop);
+            circles.changed(&files);
             let (steps, files) = {
                 let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
                 s.add(files, &cwd, &scratch);

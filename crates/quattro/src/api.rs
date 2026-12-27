@@ -1346,14 +1346,14 @@ async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>
     ok(json!({ "ok": true }))
 }
 
-async fn member_action(State(app): AppState, Path((key, name, action)): Path<(String, String, String)>) -> ApiResult {
+async fn member_action(
+    State(app): AppState,
+    Path((key, name, action)): Path<(String, String, String)>,
+    Query(q): Query<By>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let m: Member = match action.as_str() {
-        "stop" => {
-            let m = app.member(g.id, &name)?;
-            app.stop(m.id);
-            m
-        }
+        "stop" => crate::circles::stop(&app, g.id, q.by.as_deref().unwrap_or(BOSS), &name)?,
         "retry" => app.retry(g.id, &name)?,
         "reset" => app.reset_session(g.id, &name)?,
         other => return Err(anyhow::anyhow!("unknown action {other:?} (stop, retry, reset)").into()),
