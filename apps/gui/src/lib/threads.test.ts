@@ -5,7 +5,7 @@ import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
 import {
   arrange,
   draftThread,
-  sameParts,
+  sameThreads,
   type Seen,
   several,
   standingOf,
@@ -20,7 +20,14 @@ const main = { id: 1, name: "app", created_at: "2026-12-24T08:00:00Z", threads: 
 const thread = (id: number, at: string, over: Partial<Group> = {}) =>
   ({ id, project: 1, name: `app ${id}`, title: `t${id}`, created_at: at, last_at: at, ...over }) as Group;
 
-it("the list has open and closed threads, the latest first in each, whatever state they are in", () => {
+const says = (state: ThreadState, more: Partial<ThreadWork> = {}) => ({
+  work: { state, owner: "kai", holders: [], waiting_on: [], after: [], ...more } as unknown as ThreadWork,
+});
+const word = { to_boss: { message: 40, who: "kai", text: "Blue or green" } };
+const parts = (list: Group[], seen: Seen = {}, reading?: number) =>
+  arrange(list, seen, reading).map((r) => `${r.id} ${r.part}`);
+
+it("the list has what needs the boss, then the open and the closed threads, the latest first in each", () => {
   const list = [
     thread(2, "2026-12-24T09:00:00Z", { waiting: 1 }),
     thread(3, "2026-12-24T10:00:00Z"),
@@ -28,23 +35,63 @@ it("the list has open and closed threads, the latest first in each, whatever sta
     thread(5, "2026-12-24T09:10:00Z", { at_work: ["kai"], origin: { thread: 2, message: 10 } }),
     thread(6, "2026-12-24T08:00:00Z", { closed_at: "2026-12-24T13:00:00Z" }),
     thread(7, "2026-12-24T07:00:00Z", { draft: true }),
+    thread(8, "2026-12-24T09:30:00Z", says("idle", word)),
   ];
-  expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([
-    "7 open",
-    "3 open",
-    "5 open",
-    "2 open",
-    "6 closed",
-    "4 closed",
-  ]);
+  expect(parts(list)).toEqual(["8 needs", "2 needs", "7 open", "3 open", "5 open", "6 closed", "4 closed"]);
+});
+
+it("a question, an unread last word and a failure with nobody at work need the boss, nothing else does", () => {
+  const at = "2026-12-24T09:00:00Z";
+  const part = (over: Partial<Group>, seen: Seen = {}) => arrange([thread(2, at, over)], seen)[0].part;
+  expect(part({ ...says("asks"), waiting: 1 }, { 2: 99 })).toBe("needs");
+  expect(part(says("idle", word))).toBe("needs");
+  expect(part(says("idle", word), { 2: 40 })).toBe("open");
+  expect(part({ ...says("idle"), failed: ["kai"] })).toBe("needs");
+  expect(part({ ...says("working"), failed: ["kai"] })).toBe("open");
+  // stuck, stopped, waiting for another thread, at work, at rest
+  expect(part(says("idle", { blocked: "No key" }))).toBe("open");
+  expect(part({ ...says("stopped"), stopped: ["kai"] })).toBe("open");
+  for (const state of ["stopped", "waits", "working", "idle"] as const) expect(part(says(state))).toBe("open");
+  // a new thread is a copy of its project's own chat
+  expect(part({ ...says("idle", word), draft: true })).toBe("open");
+});
+
+it("a thread with its result needs the boss until they have read it, then it is open and at rest", () => {
+  const reached = { text: "Three links work", message: 40, by: "kai", at: "2026-12-24T09:00:00Z" };
+  const to_boss = { message: 40, who: "kai", text: "Three links work" };
+  const how = (over: Partial<Group>, seen: Seen) => {
+    const g = thread(2, "2026-12-24T09:00:00Z", over);
+    return [standingOf(g, seen), arrange([g], seen)[0].part];
+  };
+  const read = { 2: 40 };
+  expect(how(says("idle", { reached, to_boss }), {})).toEqual(["quiet", "needs"]);
+  // the owner stopped or failed after it: no matter
+  for (const more of [{}, { stopped: ["kai"] }, { failed: ["kai"] }])
+    expect(how({ ...says("idle", { reached, to_boss }), ...more }, read)).toEqual(["idle", "open"]);
+  // stopped with a word but no result, it waits for the boss although that was read
+  expect(how(says("stopped", { to_boss }), read)).toEqual(["quiet", "needs"]);
+  // work that goes on, and a question, say more
+  expect(how(says("working", { reached }), read)).toEqual(["working", "open"]);
+  expect(how({ ...says("asks", { reached }), waiting: 1 }, read)).toEqual(["asks", "needs"]);
+});
+
+it("the thread the boss reads stays where it was until they leave it or answer", () => {
+  const at = "2026-12-24T09:00:00Z";
+  const read = { 2: 40 };
+  expect(parts([thread(2, at, says("idle", word))], read, 2)).toEqual(["2 needs"]);
+  expect(parts([thread(2, at, says("idle", word))], read)).toEqual(["2 open"]);
+  expect(parts([thread(2, at, says("idle"))], read, 2)).toEqual(["2 open"]);
+  expect(parts([thread(2, at, says("working"))], read, 2)).toEqual(["2 open"]);
 });
 
 it("an order can be held while messages come, but not when a thread closes, opens or comes", () => {
   const [a, b] = [thread(2, "2026-12-24T09:00:00Z"), thread(3, "2026-12-24T10:00:00Z")];
-  const held = arrange([a, b]);
-  expect(sameParts(held, arrange([{ ...a, last_at: "2026-12-24T11:00:00Z" }, b]))).toBe(true);
-  expect(sameParts(held, arrange([{ ...a, closed_at: "2026-12-24T11:00:00Z" }, b]))).toBe(false);
-  expect(sameParts(held, arrange([a]))).toBe(false);
+  const held = arrange([a, b], {});
+  const same = (...list: Group[]) => sameThreads(held, arrange(list, {}));
+  expect(same({ ...a, last_at: "2026-12-24T11:00:00Z" }, b)).toBe(true);
+  expect(same({ ...a, waiting: 1 }, b)).toBe(true);
+  expect(same({ ...a, closed_at: "2026-12-24T11:00:00Z" }, b)).toBe(false);
+  expect(same(a)).toBe(false);
 });
 
 it("a thread says that it failed or was stopped before that it waits, and at work before a helper that failed", () => {
@@ -148,10 +195,10 @@ it("a project on an older computer, its threads switched off there, shows as one
 });
 
 describe("a thread not begun", () => {
-  it("stands on top, is its project's to the daemon and takes no tasks", () => {
+  it("stands on top of the open ones, is its project's to the daemon and takes no tasks", () => {
     const draft = draftThread(main, "new");
     const list = [draft, thread(2, "2026-12-24T09:00:00Z", { waiting: 1 })];
-    expect(arrange(list).map((r) => `${r.id} ${r.part}`)).toEqual([`${draft.id} open`, "2 open"]);
+    expect(parts(list)).toEqual(["2 needs", `${draft.id} open`]);
     expect(groupRef(draft.id)).toEqual(groupRef(main.id));
     const forks = [0, 1, 2].map((n) => draftThread({ ...main, id: -3_000_042 }, "new", null, n).id);
     expect(new Set(forks).size).toBe(3);
@@ -168,7 +215,7 @@ describe("a thread that is a task", () => {
   it("stands among the open ones in any state, and tells which state that is", () => {
     const states: ThreadState[] = ["idle", "working", "waits", "stopped"];
     const threads = states.map((s, i) => thread(i + 2, at, { work: work(s) }));
-    expect(arrange(threads).map((r) => r.part)).toEqual(["open", "open", "open", "open"]);
+    expect(arrange(threads, {}).map((r) => r.part)).toEqual(["open", "open", "open", "open"]);
     expect(threads.map(stateOf)).toEqual(states);
   });
 

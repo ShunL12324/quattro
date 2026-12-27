@@ -30,8 +30,39 @@ impl Store {
 
     pub fn set_goal(&self, thread: i64, goal: &str) -> Result<()> {
         self.begin_work(thread)?;
-        self.conn.execute("UPDATE thread_work SET goal = ? WHERE thread = ?", params![goal.trim(), thread])?;
+        // (a result was for the goal it had)
+        self.conn.execute(
+            "UPDATE thread_work SET reached = CASE WHEN goal = ?1 THEN reached END, goal = ?1 WHERE thread = ?2",
+            params![goal.trim(), thread],
+        )?;
         Ok(())
+    }
+
+    /// The owner stated what came of the thread; `None`: that counts no more.
+    pub fn set_reached(&self, thread: i64, result: Option<&CardResult>) -> Result<()> {
+        self.begin_work(thread)?;
+        let result = result.map(serde_json::to_string).transpose()?;
+        self.conn.execute("UPDATE thread_work SET reached = ? WHERE thread = ?", params![result, thread])?;
+        Ok(())
+    }
+
+    /// The result stated last, also when the work went on after it.
+    pub(super) fn last_stated(&self, thread: i64) -> Result<Option<CardResult>> {
+        let kept: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT reached FROM thread_work WHERE thread = ?", [thread], |r| r.get(0))
+            .optional()?;
+        Ok(kept.flatten().and_then(|r| serde_json::from_str(&r).ok()))
+    }
+
+    /// The result stated, while it holds: no task is open and nothing new came up since.
+    fn reached(&self, thread: i64) -> Result<Option<CardResult>> {
+        let Some(result) = self.last_stated(thread)? else { return Ok(None) };
+        let open = self
+            .conn
+            .prepare_cached("SELECT 1 FROM cards WHERE group_id = ? AND status != 'done'")?
+            .exists([thread])?;
+        Ok(if !open && self.nothing_new(thread, result.message)? { Some(result) } else { None })
     }
 
     pub fn set_note(&self, thread: i64, note: &Note) -> Result<()> {
@@ -77,28 +108,41 @@ impl Store {
                 bail!("thread {thread} cannot wait on thread {a}: that one waits on it");
             }
         }
+        let mut st = self.conn.prepare("SELECT after_id FROM thread_deps WHERE thread = ? AND met")?;
+        let met: Vec<i64> = st.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         self.conn.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
         for a in after {
-            self.conn.execute("INSERT OR IGNORE INTO thread_deps (thread, after_id) VALUES (?, ?)", [thread, *a])?;
+            let met = met.contains(a) || self.reached(*a)?.is_some();
+            self.conn.execute(
+                "INSERT OR IGNORE INTO thread_deps (thread, after_id, met) VALUES (?, ?, ?)",
+                params![thread, a, met],
+            )?;
         }
         Ok(())
     }
 
     fn after(&self, thread: i64) -> Result<Vec<(i64, bool)>> {
         let mut st = self.conn.prepare(
-            "SELECT d.after_id, g.closed_at IS NULL FROM thread_deps d JOIN groups g ON g.id = d.after_id
+            "SELECT d.after_id, g.closed_at IS NULL AND NOT d.met FROM thread_deps d JOIN groups g ON g.id = d.after_id
              WHERE d.thread = ? ORDER BY d.after_id",
         )?;
         Ok(st.query_map([thread], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The threads that wait on this one, done or not.
+    /// The threads that wait on this one, closed or not, and were not told of a result of it yet.
     pub fn waiters(&self, thread: i64) -> Result<Vec<i64>> {
-        let mut st = self.conn.prepare("SELECT thread FROM thread_deps WHERE after_id = ? ORDER BY thread")?;
+        let mut st =
+            self.conn.prepare("SELECT thread FROM thread_deps WHERE after_id = ? AND NOT met ORDER BY thread")?;
         Ok(st.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Of threads that waited on one now closed or gone: the open ones that wait on nothing any more.
+    /// This thread's result is stated: those that wait on it now do so no more, even if it goes on.
+    pub fn meet(&self, thread: i64) -> Result<()> {
+        self.conn.execute("UPDATE thread_deps SET met = 1 WHERE after_id = ?", [thread])?;
+        Ok(())
+    }
+
+    /// Of threads that waited on one now done or gone: the open ones that wait on nothing any more.
     pub fn freed(&self, waiting: Vec<i64>) -> Result<Vec<Group>> {
         let mut free = vec![];
         for id in waiting {
@@ -158,10 +202,13 @@ impl Store {
             m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
         let owner = members.iter().find(|m| m.is_lead);
+        let reached = if g.closed_at.is_none() { self.reached(g.id)? } else { None };
         // it has a goal and no result, and its owner went down or was told so already
         let stands = || -> Result<bool> {
             let down = owner.is_some_and(|m| matches!(m.status.as_str(), "error" | "stopped"));
-            Ok(!goal.is_empty() && (down || nudged.map_or(Ok(false), |n| self.nothing_new(g.id, n))?))
+            Ok(!goal.is_empty()
+                && reached.is_none()
+                && (down || nudged.map_or(Ok(false), |n| self.nothing_new(g.id, n))?))
         };
         let state = match () {
             _ if g.closed_at.is_some() => "done",
@@ -172,7 +219,8 @@ impl Store {
             _ => "idle",
         };
         let rests = matches!(state, "stopped" | "idle");
-        let to_boss = if rests { self.unanswered(g.id)? } else { None };
+        let result = reached.as_ref().map(|r| r.message);
+        let to_boss = if rests { self.unanswered(g.id, result)? } else { None };
         let blocked = if rests { self.blocked(g.id)? } else { None };
         let since = if old == state { since } else { now() };
         if old != state {
@@ -209,13 +257,15 @@ impl Store {
             waiting_on,
             to_boss,
             blocked,
+            reached,
         }))
     }
 
-    /// A member's latest message that names the boss, unless the boss wrote in the thread after it.
-    fn unanswered(&self, thread: i64) -> Result<Option<ToBoss>> {
+    /// A member's latest message that names the boss, or states the thread's `result`, unless the boss
+    /// wrote in the thread after it.
+    fn unanswered(&self, thread: i64, result: Option<i64>) -> Result<Option<ToBoss>> {
         let last = "SELECT id, sender, text FROM messages m WHERE group_id = ?1 AND kind = 'chat'
-                    AND instr(mentions, '\"boss\"') > 0
+                    AND (instr(mentions, '\"boss\"') > 0 OR id = ?3)
                     AND EXISTS (SELECT 1 FROM members WHERE group_id = ?1 AND name = m.sender)
                     AND NOT EXISTS (SELECT 1 FROM messages b WHERE b.group_id = ?1 AND b.sender = ?2 AND b.id > m.id)
                     ORDER BY id DESC LIMIT 1";
@@ -223,7 +273,7 @@ impl Store {
             let text: String = r.get(2)?;
             Ok(ToBoss { message: r.get(0)?, who: r.get(1)?, text: text.chars().take(200).collect() })
         };
-        Ok(self.conn.prepare_cached(last)?.query_row(params![thread, BOSS], row).optional()?)
+        Ok(self.conn.prepare_cached(last)?.query_row(params![thread, BOSS, result], row).optional()?)
     }
 
     /// What holds up the thread's blocked task, of several the one changed last.
@@ -249,8 +299,8 @@ impl Store {
         Ok(!self.conn.prepare(new)?.exists(params![thread, after, BOSS])?)
     }
 
-    /// The threads with a goal that have been at rest since before `than` and whose owner was not
-    /// told yet.
+    /// The threads with a goal and no result that have been at rest since before `than` and whose
+    /// owner was not told yet.
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
@@ -263,7 +313,7 @@ impl Store {
             let g = self.group(id)?;
             let Some(w) = self.work(&g)? else { continue };
             let since = chrono::DateTime::parse_from_rfc3339(&w.since);
-            if w.state == "idle" && since.is_ok_and(|s| s < than) {
+            if w.state == "idle" && w.reached.is_none() && since.is_ok_and(|s| s < than) {
                 let owner = self.lead(id)?;
                 if owner.waiting.is_some()
                     || self

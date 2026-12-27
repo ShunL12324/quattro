@@ -132,6 +132,7 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
+        let reached;
         let (msg, woken, group, routed, step, asked, moved) = {
             let db = self.db();
             let group_id = match &extra.step {
@@ -226,6 +227,9 @@ impl App {
                 }
                 _ => None,
             };
+            if plan.as_ref().is_some_and(|p| p.reached) && text.is_empty() {
+                bail!("say in one line what came of it");
+            }
             if let Some(p) = &plan {
                 let mut meta = extra.meta.take().unwrap_or_else(|| json!({}));
                 meta["step"] = serde_json::to_value(&p.said)?;
@@ -270,6 +274,7 @@ impl App {
                     .partition(|m| p.to.contains(&m.name));
             }
             let stepped = plan.is_some();
+            reached = plan.as_ref().is_some_and(|p| p.reached);
             let step = plan.map(|p| crate::work::carry_out(&db, &p, &msg)).transpose()?.flatten();
             let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
             for card in step.iter().chain(&asks_on) {
@@ -334,6 +339,9 @@ impl App {
             }
             self.emit(Event::Card { group_id, card });
             self.waiting_changed(group_id);
+        }
+        if reached {
+            self.thread_done(group_id);
         }
         self.deliver_live(group_id, &routed);
         for m in &woken {

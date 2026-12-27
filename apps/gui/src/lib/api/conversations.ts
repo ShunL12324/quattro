@@ -114,6 +114,9 @@ export interface ThreadWork {
   /** While nobody is at work there: what holds up a blocked task of it, in the words of whoever reported it, else
    *  the task's title. Absent without one and from an older daemon. */
   blocked?: string | null;
+  /** The result its owner stated, while nothing new came after it: the work is finished, and the thread stays open
+   *  until the boss closes it. Absent without one and from an older daemon. */
+  reached?: { text: string; message: number; by: string; at: string } | null;
 }
 
 /** What a member's message says about the work. All but `note` wake whom they are for. */
