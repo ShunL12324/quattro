@@ -217,23 +217,11 @@ pub(crate) enum Cmd {
         file: Option<PathBuf>,
     },
     /// Integrate a reviewed card, close it, and clean up its branch and worktree
-    Merge {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        /// Local source branch (default: q/<card>-<slug>)
-        #[arg(long)]
-        branch: Option<String>,
-    },
+    Merge(MergeArgs),
     /// Your card's worktree: its branch `q/<card>-<slug>` checked out in `<repo>.worktrees/<card>-<slug>`
     /// (made when missing, from the primary checkout's branch; the names `quattro merge` cleans up).
     /// Prints the folder
-    Worktree {
-        #[arg(value_parser = card_id)]
-        id: i64,
-        /// The name after `<card>-` (default: from the card's title)
-        #[arg(long)]
-        slug: Option<String>,
-    },
+    Worktree(WorktreeArgs),
     /// Add a member to the team (lead only). Without a name it gets a free one
     Recruit {
         name: Option<String>,
@@ -317,6 +305,30 @@ pub(crate) struct SaidArgs {
     #[arg(long = "attach")]
     pub(super) attach: Vec<PathBuf>,
     pub(super) text: Vec<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct MergeArgs {
+    #[arg(value_parser = card_id)]
+    pub(crate) id: i64,
+    /// Local source branch (default: q/<card>-<slug>)
+    #[arg(long)]
+    pub(crate) branch: Option<String>,
+    /// Repository path inside the project folder (for folders with several repositories)
+    #[arg(long)]
+    pub(crate) repo: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct WorktreeArgs {
+    #[arg(value_parser = card_id)]
+    pub(crate) id: i64,
+    /// The name after `<card>-` (default: from the card's title)
+    #[arg(long)]
+    pub(crate) slug: Option<String>,
+    /// Repository path inside the project folder (for folders with several repositories)
+    #[arg(long)]
+    pub(crate) repo: Option<String>,
 }
 
 #[derive(Subcommand)]
