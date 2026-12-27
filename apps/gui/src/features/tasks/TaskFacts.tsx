@@ -32,7 +32,7 @@ export function TaskResult({
             {shortWhen(result.at)}
           </time>
         </span>
-        <button type="button" className="btn mini ghost" onClick={() => onOpenMessage(result.message)}>
+        <button type="button" className="btn mini" onClick={() => onOpenMessage(result.message)}>
           {t("openInChat")}
         </button>
       </div>

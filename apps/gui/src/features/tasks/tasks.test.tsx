@@ -294,6 +294,14 @@ describe("Silver D6 tasks", () => {
       [...el.querySelectorAll(`.child-task-row[data-sub="${id}"] .task-flag`)].map((f) => f.textContent);
     expect(flags(11)).toEqual(["common:flag.blocked", "waitsOn"]);
     expect(flags(13)).toEqual(["common:flag.needs"]);
+
+    const stuck = { ...CARDS[1], open: { kind: "problem", by: "mira", at: "", message: 1, text: "x" } } as Card;
+    const once = render(
+      <TaskRow card={parent} cards={[parent, stuck]} members={MEMBERS} forms={{}} busy={new Set()} />,
+    );
+    expect([...once.querySelectorAll(".child-task-row .task-flag.bad")].map((f) => f.textContent)).toEqual([
+      "common:flag.blocked",
+    ]);
   });
 
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
@@ -511,6 +519,8 @@ describe("Silver D6 tasks", () => {
     expect(holds).toHaveLength(2);
     expect(holds[0]?.textContent).toContain("Should checkout accept gift cards?");
     expect(holds[1]?.textContent).toContain("Gateway timed out");
+    // A state is said once: only the card whose state the title line does not say names it
+    expect(holds.map((h) => h.querySelector(".task-hold-label")?.textContent)).toEqual([undefined, "open.problem"]);
     // Description precedes subtasks in DOM order
     const summary = page.querySelector(".task-summary")!;
     const subtasksSec = page.querySelector(".subtask-sec")!;
@@ -546,6 +556,8 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.blocked");
     const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
     expect(failedHold.textContent).toContain("429 quota exceeded");
+    // The line above the title says "blocked" already: the card starts with who and when
+    expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
     expect(page.querySelector(".card-links")).toBeNull();
@@ -574,6 +586,22 @@ describe("Silver D6 tasks", () => {
     const el = render(<NewTaskDialog groupId={1} onClose={onClose} />);
     const titleInput = el.querySelector<HTMLInputElement>("input.input")!;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    // Without a title: the error stays, and the main button is off, until a letter is there
+    const main = el.querySelector<HTMLButtonElement>("[data-submit]")!;
+    act(() => main.click());
+    expect(titleInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(titleInput);
+    expect(main.disabled).toBe(true);
+    const type = (text: string) =>
+      act(() => {
+        setValue.call(titleInput, text);
+        titleInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    type(" ");
+    expect(main.disabled).toBe(true);
+    type("E");
+    expect(main.disabled).toBe(false);
+    expect(titleInput.getAttribute("aria-invalid")).toBeNull();
     act(() => {
       setValue.call(titleInput, "Enter submits");
       titleInput.dispatchEvent(new Event("input", { bubbles: true }));

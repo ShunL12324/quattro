@@ -1402,6 +1402,13 @@ button.task-owner-line:active {
   white-space: nowrap;
 }
 
+/* New task: in a low window the description gives way, so that every field fits above the foot. */
+@media (max-height: 820px) {
+  .sheet-dialog[data-dialog="new-task"] textarea {
+    min-height: 88px;
+  }
+}
+
 /* Inline title + body editor inside task detail */
 .task-editor {
   display: flex;
