@@ -46,17 +46,6 @@ export const stageName = (stage: number) => i18n.t(`common:stage.${STAGES[Math.m
 
 export const STATUS_STAGE: Record<string, number> = { todo: 0, doing: 1, done: 2 };
 
-/** Group mark: two letters on a small tile. */
-export const groupMark = (name: string) => {
-  const parts = name
-    .trim()
-    .split(/[-_\s.]+/)
-    .filter(Boolean);
-  const s =
-    parts.length > 1 ? ([...parts[0]][0] ?? "") + ([...parts[1]][0] ?? "") : [...name.trim()].slice(0, 2).join("");
-  return s.toUpperCase();
-};
-
 /**
  * Portraits for a team, the same object for as long as the team is the same people: a member's
  * status or activity changing (every step it takes) must not re-render everything that draws faces.
