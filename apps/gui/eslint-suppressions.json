@@ -23,9 +23,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 4
     },
-    "@eslint-react/jsx-no-useless-fragment": {
-      "count": 1
-    },
     "@eslint-react/no-context-provider": {
       "count": 2
     },
@@ -80,12 +77,6 @@
     }
   },
   "src/app/Palette.tsx": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 3
-    },
-    "@typescript-eslint/no-meaningless-void-operator": {
-      "count": 1
-    },
     "@typescript-eslint/no-unnecessary-type-conversion": {
       "count": 1
     },
@@ -94,16 +85,6 @@
     },
     "max-lines-per-function": {
       "count": 2
-    }
-  },
-  "src/app/PauseRow.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/app/Rail.test.tsx": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "src/app/Rail.tsx": {
@@ -139,9 +120,6 @@
     "@eslint-react/use-state": {
       "count": 1
     },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -162,30 +140,6 @@
   },
   "src/app/settings/ChannelsSection.tsx": {
     "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 1
-    }
-  },
-  "src/design/helpers.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/design/index.tsx": {
-    "@eslint-react/dom-no-dangerously-set-innerhtml": {
-      "count": 2
-    },
-    "@eslint-react/no-array-index-key": {
-      "count": 2
-    },
-    "@eslint-react/no-class-component": {
-      "count": 1
-    }
-  },
-  "src/design/motion.ts": {
-    "no-promise-executor-return": {
       "count": 1
     }
   },
@@ -660,11 +614,6 @@
       "count": 1
     }
   },
-  "src/lib/format.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 2
-    }
-  },
   "src/lib/runlog.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -717,92 +666,17 @@
     }
   },
   "src/ui/Actions.tsx": {
-    "@eslint-react/dom-no-missing-button-type": {
-      "count": 3
-    },
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    },
-    "jsx-a11y-x/interactive-supports-focus": {
-      "count": 2
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Confirm.tsx": {
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    }
-  },
-  "src/ui/Dialog.test.tsx": {
-    "@eslint-react/dom-no-missing-button-type": {
-      "count": 4
-    }
-  },
-  "src/ui/Dialog.tsx": {
-    "@eslint-react/dom-no-missing-button-type": {
-      "count": 1
-    },
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    },
-    "jsx-a11y-x/no-noninteractive-element-interactions": {
-      "count": 1
-    }
-  },
-  "src/ui/Field.tsx": {
-    "@typescript-eslint/no-invalid-void-type": {
       "count": 1
     }
   },
   "src/ui/Form.tsx": {
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 2
-    },
     "quattro/layer-borders": {
       "count": 1
     }
   },
-  "src/ui/Key.tsx": {
-    "@eslint-react/no-array-index-key": {
-      "count": 1
-    }
-  },
-  "src/ui/Seg.tsx": {
-    "@eslint-react/dom-no-missing-button-type": {
-      "count": 1
-    },
-    "jsx-a11y-x/interactive-supports-focus": {
-      "count": 1
-    }
-  },
   "src/ui/Select.tsx": {
-    "@eslint-react/no-leaked-conditional-rendering": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "jsx-a11y-x/interactive-supports-focus": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/Since.test.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 2
-    }
-  },
-  "src/ui/confirmAction.ts": {
-    "no-promise-executor-return": {
-      "count": 1
-    }
-  },
-  "src/ui/tooltip.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     }
   }

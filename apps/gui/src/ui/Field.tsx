@@ -14,7 +14,7 @@ export function Field({
   onError,
 }: {
   value: string;
-  onSave: (v: string) => Promise<boolean> | void;
+  onSave: ((v: string) => Promise<boolean>) | ((v: string) => void);
   mono?: boolean;
   area?: boolean;
   placeholder?: string;

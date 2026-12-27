@@ -578,21 +578,19 @@ export default function App() {
               </section>
             </div>
           ) : (
-            <>
-              <section
-                className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}`}
-                data-remote={activeHost ? "" : undefined}
-                data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
-              >
-                {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
-                <GroupHeader />
-                <section className="main-body">
-                  <GroupViews groupId={active} view={CachedChat} />
-                  {/* (the detail pages: features/panel/DetailPage.tsx) */}
-                  <div className="chat-pages" />
-                </section>
+            <section
+              className={`main-card chat-pane plane${threadPane ? " with-threads" : ""}`}
+              data-remote={activeHost ? "" : undefined}
+              data-readonly={activeHost && activeHost.state !== "online" ? "" : undefined}
+            >
+              {threadPane && <ThreadPane key={`threads-${project}`} project={project!} />}
+              <GroupHeader />
+              <section className="main-body">
+                <GroupViews groupId={active} view={CachedChat} />
+                {/* (the detail pages: features/panel/DetailPage.tsx) */}
+                <div className="chat-pages" />
               </section>
-            </>
+            </section>
           )}
           {head && (
             <>
