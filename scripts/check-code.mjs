@@ -55,17 +55,17 @@ const BORDERS = [
     why: "opening and upgrading a database must work independently of engines, commands and paired computers",
   },
   {
-    in: ["engine/"],
+    in: ["engine.rs", "engine/"],
     not: ["axum", "crate::api", "crate::im", "crate::remote"],
     why: "an engine runs turns, wherever the message came from",
   },
   {
-    in: ["app/"],
+    in: ["app.rs", "app/"],
     not: ["axum", "crate::api", "crate::cli"],
     why: "app actions stay independent of HTTP and CLI layers",
   },
   {
-    in: ["changes/"],
+    in: ["changes.rs", "changes/"],
     not: [
       "axum",
       "crate::api",
@@ -78,7 +78,7 @@ const BORDERS = [
     why: "Git inspection reads repositories on disk, not HTTP, storage or turns",
   },
   {
-    in: ["cli/"],
+    in: ["cli.rs", "cli/"],
     not: [
       "axum",
       "crate::api",
@@ -107,7 +107,7 @@ const BORDERS = [
     why: "file and upload storage work on streams and paths, not HTTP routes or daemon state",
   },
   {
-    in: ["api/"],
+    in: ["api.rs", "api/"],
     not: ["crate::cli", "crate::scheduler"],
     why: "HTTP routes parse requests and call App or services, not CLI commands or the turn scheduler",
   },

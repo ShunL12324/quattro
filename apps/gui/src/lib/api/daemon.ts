@@ -126,7 +126,7 @@ export interface RemoteHost {
 /** A step of logging in to an IM channel. */
 type ImLoginStep = { state: "qr"; svg: string } | { state: "scanned" } | { state: "need_code" };
 
-/** An IM channel as the daemon reports it (crates/quattro/src/im/mod.rs, Status). */
+/** An IM channel as the daemon reports it (crates/quattro/src/im.rs, Status). */
 export interface ImStatus {
   id: string;
   name: string;
