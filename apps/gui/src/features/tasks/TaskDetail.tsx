@@ -134,6 +134,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const [saving, setSaving] = useState(false);
   const titleInputId = useId();
   const bodyInputId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const isEditing = !!edit;
 
@@ -198,6 +199,7 @@ export function TaskDetail({ card }: { card: Card }) {
     const trimmed = edit.title.trim();
     if (!trimmed) {
       setTitleErr(t("titleRequired"));
+      titleRef.current?.focus();
       return;
     }
     const patch: { title?: string; body?: string } = {};
@@ -362,6 +364,8 @@ export function TaskDetail({ card }: { card: Card }) {
           : !openKind && card.status === "doing"
             ? "doing"
             : "";
+  // a card under the title says its state only when the line above the title says another one
+  const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
   const kidRow = (k: Card) => (
     <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} showWaitNames />
   );
@@ -438,6 +442,7 @@ export function TaskDetail({ card }: { card: Card }) {
           >
             <div className="task-edit-head">
               <input
+                ref={titleRef}
                 id={titleInputId}
                 aria-label={t("titleLabel")}
                 autoFocus
@@ -449,7 +454,7 @@ export function TaskDetail({ card }: { card: Card }) {
                 placeholder={t("titlePlaceholder")}
                 onChange={(e) => {
                   write({ title: e.target.value });
-                  if (titleErr) setTitleErr(null);
+                  if (titleErr && e.target.value.trim()) setTitleErr(null);
                 }}
               />
               {titleErr && (
@@ -474,7 +479,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <button type="button" className="btn ghost mini" disabled={saving} onClick={stopEdit}>
                 {t("common:action.cancel")}
               </button>
-              <button type="submit" className="btn primary mini" disabled={saving}>
+              <button type="submit" className="btn primary mini" disabled={saving || !!titleErr}>
                 {t("common:action.save")}
               </button>
             </div>
@@ -487,7 +492,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <div className="task-hold warn">
                 <div className="task-hold-head">
                   <Icon name="chat" size={14} />
-                  <span className="task-hold-label">{t("common:flag.needs")}</span>
+                  {holdLabel(t("common:flag.needs"))}
                   <span className="task-hold-meta">
                     {shownName(askHold.sender)}
                     {" · "}
@@ -509,7 +514,7 @@ export function TaskDetail({ card }: { card: Card }) {
               >
                 <div className="task-hold-head">
                   <Icon name={OPEN_ICON[openHold.kind]} size={14} />
-                  <span className="task-hold-label">{t(`open.${openHold.kind}`)}</span>
+                  {holdLabel(t(`open.${openHold.kind}`))}
                   <span className="task-hold-meta">
                     {shownName(openHold.by)}
                     {" · "}
@@ -517,7 +522,7 @@ export function TaskDetail({ card }: { card: Card }) {
                       {shortWhen(openHold.at)}
                     </time>
                   </span>
-                  <button type="button" className="btn mini ghost" onClick={() => jumpToMessage(openHold.message)}>
+                  <button type="button" className="btn mini" onClick={() => jumpToMessage(openHold.message)}>
                     {t("openInChat")}
                   </button>
                 </div>
@@ -529,7 +534,7 @@ export function TaskDetail({ card }: { card: Card }) {
               <div className="task-hold bad">
                 <div className="task-hold-head">
                   <Icon name="warning" size={14} />
-                  <span className="task-hold-label">{t("common:flag.blocked")}</span>
+                  {holdLabel(t("common:flag.blocked"))}
                   <span className="task-hold-meta">
                     {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
                     <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
@@ -539,7 +544,7 @@ export function TaskDetail({ card }: { card: Card }) {
                   {failedTurn.member && failedTurn.run !== undefined && (
                     <button
                       type="button"
-                      className="btn mini ghost"
+                      className="btn mini"
                       onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
                     >
                       {t("openLog")}
@@ -558,7 +563,7 @@ export function TaskDetail({ card }: { card: Card }) {
                     <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
                       <Icon name="clock" size={14} />
                       <span className="waiting-label">{t("waitsFor")}</span>
-                      <span className="waiting-title clip fill">{target ? target.title : `#${wid}`}</span>
+                      <span className="waiting-title clip">{target ? target.title : `#${wid}`}</span>
                       {target && <span className="task-id">#{wid}</span>}
                     </button>
                   );

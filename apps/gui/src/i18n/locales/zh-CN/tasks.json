@@ -31,8 +31,7 @@
   "copiedId": "已复制编号",
   "complete": "标记完成",
   "reopen": "重新打开",
-  "waitsOn": "等 {{ids}}",
-  "waitsOnDetail": "等待 #{{id}} 完成",
+  "waitsOn": "等待 {{ids}}",
   "waitsOnTitle": "{{ids}} 做完后才能开始",
   "waitsFor": "等待",
   "answer": "回答",
@@ -61,13 +60,13 @@
   "assigneeLabel": "分配给",
   "parentLabel": "父任务",
   "parentNone": "无（独立任务）",
-  "afterLabel": "前置任务",
+  "afterLabel": "等待",
   "afterNone": "无",
   "links": {
     "title": "关联任务",
     "children": "子任务",
     "parent": "父任务",
-    "after": "前置",
+    "after": "等待",
     "unblocks": "后续",
     "open": "查看该任务",
     "gone": "已删除"
@@ -79,7 +78,7 @@
   "open": {
     "finished": "做完待验收",
     "question": "有问题要问",
-    "problem": "遇到问题",
+    "problem": "受阻",
     "sent_back": "退回再改"
   },
   "finished": {

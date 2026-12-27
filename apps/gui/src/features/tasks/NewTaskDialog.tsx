@@ -1,5 +1,5 @@
 // New task dialog (B3: POST /cards with title, body, assignee, optional parent and prerequisite).
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
@@ -27,6 +27,7 @@ export function NewTaskDialog({
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
   const forms = useForms(members);
   const titleId = useId();
+  const titleRef = useRef<HTMLInputElement>(null);
   const bodyId = useId();
 
   const empty = { title: "", body: "", assignee: "", parent: defaultParent ? String(defaultParent) : "", after: "" };
@@ -74,6 +75,7 @@ export function NewTaskDialog({
     const trimmed = title.trim();
     if (!trimmed) {
       setError(t("titleRequired"));
+      titleRef.current?.focus();
       return;
     }
     if (saving) return;
@@ -100,17 +102,19 @@ export function NewTaskDialog({
 
   return (
     <Dialog
+      name="new-task"
       title={defaultParent ? t("newSubtask") : t("newTask")}
       onClose={onClose}
       foot={
         <DialogFoot
           secondary={{ label: t("common:action.cancel"), onClick: () => (setForm(empty, false), onClose()) }}
-          primary={{ label: t("addTask"), onClick: () => void submit(), busy: saving }}
+          primary={{ label: t("addTask"), onClick: () => void submit(), disabled: !!error, busy: saving }}
         />
       }
     >
       <Field label={t("titleLabel")} htmlFor={titleId} error={error}>
         <input
+          ref={titleRef}
           id={titleId}
           className="input"
           value={title}
@@ -119,7 +123,7 @@ export function NewTaskDialog({
           aria-invalid={error ? "true" : undefined}
           onChange={(e) => {
             write({ title: e.target.value });
-            if (error) setError(null);
+            if (error && e.target.value.trim()) setError(null);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
