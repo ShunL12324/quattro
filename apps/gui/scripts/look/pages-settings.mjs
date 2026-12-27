@@ -153,6 +153,8 @@ function buildStats7d() {
     cache_write: Math.round(u.cache_write * r),
     output: Math.round(u.output * r),
   });
+  const size = (u) => u.input + u.cache_read + u.cache_write + u.output;
+  const bySize = (a, b) => size(b.total) - size(a.total);
   return {
     range: "7d",
     from: fromDate.toISOString(),
@@ -174,7 +176,7 @@ function buildStats7d() {
       { engine: "claude", model: null, total: frac(cTot, 0.17) },
       { engine: "codex", model: "gpt-5.4-mini", total: frac(xTot, 0.28) },
       { engine: "codex", model: null, total: frac(xTot, 0.14) },
-    ],
+    ].sort(bySize),
     threads: [
       {
         group_id: 101,
@@ -290,7 +292,7 @@ function buildStats7d() {
         engines: [{ engine: "claude", total: frac(cTot, 0.02) }],
         unreported: 0,
       },
-    ],
+    ].sort(bySize),
     first: new Date(2026, 8, 13, 9, 0, 0, 0).toISOString(),
     models_since: new Date(2026, 11, 23, 0, 0, 0, 0).toISOString(),
   };
@@ -501,7 +503,7 @@ export const SETTINGS_SCREENS = [
       await w.run(0.25);
       const box = await w.page.locator(".stats-wave-plot").boundingBox();
       if (box) {
-        await w.page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.5);
+        await w.page.mouse.move(box.x + box.width * 0.68, box.y + box.height * 0.5);
       }
       await w.run(0.35);
     },
