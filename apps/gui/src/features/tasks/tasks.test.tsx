@@ -20,6 +20,9 @@ const loadCardBodySpy = vi.fn();
 const setStageOpenSpy = vi.fn();
 const openMemberSpy = vi.fn();
 const showMemberLogSpy = vi.fn();
+const openGroupSpy = vi.fn();
+const draftSpy = vi.fn();
+const loadThroughSpy = vi.fn();
 
 // the fixtures are hoisted with the vi.mock factories that read them
 const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
@@ -103,7 +106,12 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
       updated_at: "2026-12-15T09:55:00Z",
     },
   ];
-  const STORE_STATE: { messages: Message[]; asks: Message[] } = { messages: [], asks: [] };
+  const STORE_STATE: {
+    active: number | null;
+    taskDetail: number | null;
+    messages: Record<number, Message[]>;
+    asks: Record<number, Message[]>;
+  } = { active: 1, taskDetail: 10, messages: { 1: [] }, asks: { 1: [] } };
   return { MEMBERS, CARDS, STORE_STATE };
 });
 
@@ -136,14 +144,19 @@ vi.mock("../../lib/store", () => {
     groups: [],
     cards: { 1: CARDS },
     members: { 1: MEMBERS },
+    get active() {
+      return STORE_STATE.active;
+    },
     get messages() {
-      return { 1: STORE_STATE.messages };
+      return STORE_STATE.messages;
     },
     get asks() {
-      return { 1: STORE_STATE.asks };
+      return STORE_STATE.asks;
     },
     openCard: null,
-    taskDetail: 10,
+    get taskDetail() {
+      return STORE_STATE.taskDetail;
+    },
   };
   return {
     useTeam: () => MEMBERS,
@@ -151,14 +164,16 @@ vi.mock("../../lib/store", () => {
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
     actions: {
+      open: (...args: unknown[]) => openGroupSpy(...args),
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
+      loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
       setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
       fail: vi.fn(),
-      draft: vi.fn(),
+      draft: (...args: unknown[]) => draftSpy(...args),
     },
   };
 });
@@ -177,8 +192,16 @@ beforeEach(() => {
   setStageOpenSpy.mockReset();
   openMemberSpy.mockReset();
   showMemberLogSpy.mockReset();
-  STORE_STATE.messages = [];
-  STORE_STATE.asks = [];
+  openGroupSpy.mockReset().mockImplementation(async (id: number) => {
+    STORE_STATE.active = id;
+    STORE_STATE.taskDetail = null;
+  });
+  draftSpy.mockReset();
+  loadThroughSpy.mockReset().mockResolvedValue(undefined);
+  STORE_STATE.active = 1;
+  STORE_STATE.taskDetail = 10;
+  STORE_STATE.messages = { 1: [] };
+  STORE_STATE.asks = { 1: [] };
 
   const proto = HTMLElement.prototype as HTMLElement & {
     showPopover: () => void;
@@ -504,7 +527,7 @@ describe("Silver D6 tasks", () => {
       created_at: "2026-12-15T10:10:00Z",
       meta: { options: ["Yes", "No"] },
     } as unknown as Message;
-    STORE_STATE.asks = [askMsg];
+    STORE_STATE.asks = { 1: [askMsg] };
 
     const needsCard: Card = {
       ...CARDS[0],
@@ -535,21 +558,23 @@ describe("Silver D6 tasks", () => {
     expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
 
     // Failed turn on a blocked task shows error + Open log, and names unmet prerequisites once (not duplicated in CardLinks)
-    STORE_STATE.asks = [];
-    STORE_STATE.messages = [
-      {
-        id: 601,
-        group_id: 1,
-        sender: "system",
-        text: "",
-        kind: "system",
-        created_at: "2026-12-15T10:20:00Z",
-        meta: {
-          code: "turn_failed",
-          params: { member: "mira", error: "429 quota exceeded", run: 77, card: { id: 11 } },
-        },
-      } as unknown as Message,
-    ];
+    STORE_STATE.asks = { 1: [] };
+    STORE_STATE.messages = {
+      1: [
+        {
+          id: 601,
+          group_id: 1,
+          sender: "system",
+          text: "",
+          kind: "system",
+          created_at: "2026-12-15T10:20:00Z",
+          meta: {
+            code: "turn_failed",
+            params: { member: "mira", error: "429 quota exceeded", run: 77, card: { id: 11 } },
+          },
+        } as unknown as Message,
+      ],
+    };
     if (root) act(() => root!.unmount());
     render(<TaskDetail card={CARDS[1]} />);
     page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
@@ -767,5 +792,119 @@ describe("Silver D6 tasks", () => {
     act(() => moreBtn.click());
     act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
     expect(page.querySelector<HTMLTextAreaElement>(".task-editor textarea")!.value).toBe(fullCardBody);
+  });
+
+  it("switches to the task's thread when jumping to messages or citing from Headquarters", async () => {
+    const threadCard: Card = {
+      ...CARDS[0],
+      id: 42,
+      group_id: 2,
+      flags: ["needs"],
+      asks: 801,
+      open: { kind: "problem", by: "iris", at: "2026-12-15T10:12:00Z", message: 802, text: "Stuck" },
+      result: { text: "Handed in", message: 803, by: "iris", at: "2026-12-15T10:15:00Z" },
+    };
+    const askMsg = {
+      id: 801,
+      group_id: 2,
+      sender: "iris",
+      text: "Approve?",
+      kind: "ask",
+      created_at: "2026-12-15T10:10:00Z",
+    } as unknown as Message;
+    const relatedMsg = {
+      id: 804,
+      group_id: 2,
+      sender: "mira",
+      text: "Working on #card-42",
+      kind: "chat",
+      created_at: "2026-12-15T10:14:00Z",
+    } as unknown as Message;
+    STORE_STATE.active = 1;
+    STORE_STATE.taskDetail = 42;
+    STORE_STATE.asks = { 2: [askMsg] };
+    STORE_STATE.messages = { 2: [relatedMsg] };
+
+    const chat2 = document.createElement("div");
+    chat2.dataset.chatGroup = "2";
+    const row801 = document.createElement("article");
+    row801.id = "g2-m801";
+    row801.tabIndex = -1;
+    row801.scrollIntoView = vi.fn();
+    const row804 = document.createElement("article");
+    row804.id = "g2-m804";
+    row804.tabIndex = -1;
+    row804.scrollIntoView = vi.fn();
+    const composer2 = document.createElement("div");
+    composer2.className = "composer";
+    const textarea2 = document.createElement("textarea");
+    composer2.append(textarea2);
+    chat2.append(row801, row804, composer2);
+    document.body.append(chat2);
+
+    try {
+      render(<TaskDetail card={threadCard} />);
+      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+
+      // Answer jump switches from Headquarters (1) to thread (2) and focuses g2-m801
+      await act(async () => {
+        page.querySelector<HTMLButtonElement>(".task-hold.warn button")!.click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(openGroupSpy).toHaveBeenCalledWith(2);
+      expect(row801.scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(row801);
+
+      // Related message jump also switches from Headquarters (1) to thread (2)
+      STORE_STATE.active = 1;
+      STORE_STATE.taskDetail = 42;
+      openGroupSpy.mockClear();
+      await act(async () => {
+        page.querySelector<HTMLButtonElement>(".task-msg")!.click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(openGroupSpy).toHaveBeenCalledWith(2);
+      expect(row804.scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(row804);
+
+      // Cite in chat from TaskDetail drafts into thread 2, switches to thread 2, and focuses its composer
+      STORE_STATE.active = 1;
+      STORE_STATE.taskDetail = 42;
+      openGroupSpy.mockClear();
+      draftSpy.mockClear();
+      const moreBtn = page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!;
+      act(() => moreBtn.click());
+      await act(async () => {
+        page.querySelector<HTMLButtonElement>('[data-action-id="cite"]')!.click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(draftSpy).toHaveBeenCalledWith(2, expect.any(Function));
+      expect(openGroupSpy).toHaveBeenCalledWith(2);
+      expect(document.activeElement).toBe(textarea2);
+
+      // Cite in chat from TaskRow context menu also switches from Headquarters (1) to thread (2)
+      if (root) act(() => root!.unmount());
+      STORE_STATE.active = 1;
+      openGroupSpy.mockClear();
+      draftSpy.mockClear();
+      textarea2.blur();
+      const el = render(
+        <TaskRow card={threadCard} cards={[threadCard]} members={MEMBERS} forms={{}} busy={new Set()} />,
+      );
+      act(() => {
+        el.querySelector<HTMLElement>(".task-card")!.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+        );
+      });
+      await act(async () => {
+        el.querySelector<HTMLButtonElement>('[data-action-id="cite"]')!.click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(draftSpy).toHaveBeenCalledWith(2, expect.any(Function));
+      expect(openGroupSpy).toHaveBeenCalledWith(2);
+      expect(document.activeElement).toBe(textarea2);
+    } finally {
+      chat2.remove();
+    }
   });
 });

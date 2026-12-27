@@ -631,7 +631,11 @@ export default function App() {
       {inboxOpen && <Inbox onClose={() => setInboxOpen(false)} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {head && taskCard && <TaskDetail key={taskCard.id} card={taskCard} />}
+      {head && taskCard && (
+        <ChatGroup value={taskCard.group_id}>
+          <TaskDetail key={taskCard.id} card={taskCard} />
+        </ChatGroup>
+      )}
       {head && member && (
         <MachineContext.Provider value={groupRef(member.group).host}>
           <MemberWindow key={`${member.group}:${member.name}`} groupId={member.group} name={member.name} />

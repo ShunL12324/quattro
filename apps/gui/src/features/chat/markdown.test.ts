@@ -1,9 +1,12 @@
 // Windows paths in messages keep their backslashes; Markdown's own escapes still work.
-import { createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { initI18n } from "../../i18n";
+import { type Card, type Group, remoteKey } from "../../lib/api";
+import { ChatGroup, findCard, getState } from "../../lib/store";
 import { MarkdownBody } from "./Markdown";
 import { separateLists, tokenize } from "./tokenize";
 
@@ -62,6 +65,87 @@ describe("card references", () => {
     expect(tok("run `#12`")).toBe("run `#12`");
     expect(tok("[#12](https://x/pull/12)")).toBe("[#12](https://x/pull/12)");
     expect(tok("[PR #12](https://x/pull/12)")).toBe("[PR #12](https://x/pull/12)");
+  });
+
+  describe("TaskRef resolution across project threads and hosts", () => {
+    const saved = { active: getState().active, groups: getState().groups, cards: getState().cards };
+    const mount = (node: ReactNode) => {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      act(() => root.render(node));
+      const markup = host.innerHTML;
+      act(() => root.unmount());
+      host.remove();
+      return markup;
+    };
+    afterEach(() => {
+      Object.assign(getState(), saved);
+    });
+
+    it("resolves thread chips from Headquarters, sibling threads, and outside ChatGroup while respecting host and project boundaries", () => {
+      const remoteMain = remoteKey(1, 1);
+      const remoteThread = remoteKey(1, 2);
+      const groups = [
+        { id: 1, name: "alpha" },
+        { id: 2, name: "alpha", project: 1, title: "Thread A" },
+        { id: 3, name: "alpha", project: 1, title: "Thread B" },
+        { id: 10, name: "beta" },
+        { id: remoteMain, name: "remote-alpha", host: 1 },
+        { id: remoteThread, name: "remote-alpha", project: remoteMain, host: 1, title: "Remote thread" },
+      ] as Group[];
+      const card = (id: number, group_id: number, title: string) => ({ id, group_id, title }) as Card;
+      const cards: Record<number, Card[]> = {
+        1: [card(1, 1, "Main card")],
+        2: [card(20, 2, "Thread A card")],
+        3: [card(30, 3, "Thread B card")],
+        10: [card(40, 10, "Other project card")],
+        [remoteMain]: [card(20, remoteMain, "Remote main card")],
+        [remoteThread]: [card(50, remoteThread, "Remote thread card")],
+      };
+      Object.assign(getState(), { active: 1, groups, cards });
+
+      // Outside ChatGroup (e.g. TaskDetail without provider) while Headquarters is active: resolves thread cards
+      const outside = mount(
+        createElement(MarkdownBody, {
+          text: "see #card-20, #card-30, #card-40, #card-50",
+          names: new Set<string>(),
+        }),
+      );
+      expect(outside).toContain('class="task-ref"');
+      expect(outside).toContain("Thread A card");
+      expect(outside).toContain("Thread B card");
+      expect(outside).not.toContain("Other project card");
+      expect(outside).not.toContain("Remote thread card");
+
+      // Inside a thread's ChatGroup: resolves sibling thread and main cards, not remote card with same id
+      const inThread = mount(
+        createElement(
+          ChatGroup.Provider,
+          { value: 3 },
+          createElement(MarkdownBody, { text: "see #20 and #1", names: new Set<string>() }),
+        ),
+      );
+      expect(inThread).toContain("Thread A card");
+      expect(inThread).toContain("Main card");
+      expect(inThread).not.toContain("Remote main card");
+
+      // Inside a paired computer's ChatGroup: resolves that paired project's cards, never local ones
+      const inRemote = mount(
+        createElement(
+          ChatGroup.Provider,
+          { value: remoteMain },
+          createElement(MarkdownBody, { text: "see #20, #50, #30", names: new Set<string>() }),
+        ),
+      );
+      expect(inRemote).toContain("Remote main card");
+      expect(inRemote).toContain("Remote thread card");
+      expect(inRemote).not.toContain("Thread A card");
+      expect(inRemote).not.toContain("Thread B card");
+
+      expect(findCard(getState(), 20, remoteThread)?.title).toBe("Remote main card");
+      expect(findCard(getState(), 30, remoteThread)).toBeUndefined();
+    });
   });
 });
 
