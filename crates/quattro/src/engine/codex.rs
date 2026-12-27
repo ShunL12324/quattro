@@ -43,7 +43,7 @@ struct Server {
     /// frames to send; an empty one closes the connection
     out: mpsc::UnboundedSender<String>,
     /// the server process (ended when the server is put away)
-    pid: u32,
+    process: ServerProcess,
     home: PathBuf,
     next: AtomicI64,
     answers: Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>,
@@ -62,7 +62,7 @@ fn slot() -> &'static tokio::sync::Mutex<Option<Arc<Server>>> {
     SERVER.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
-/// Where the running server listens: `{pid, port}` (its token is in [`token_file`]).
+/// Where the running server listens: `{pid, started, port}` (its token is in [`token_file`]).
 fn server_file(home: &Path) -> PathBuf {
     home.join("codex-server.json")
 }
@@ -94,7 +94,10 @@ async fn running(home: &Path) -> Option<Arc<Server>> {
     let pid = u32::try_from(v.get("pid")?.as_u64()?).ok()?;
     let port = u16::try_from(v.get("port")?.as_u64()?).ok()?;
     let token = std::fs::read_to_string(token_file(home)).ok()?;
-    connect(home, pid, port, token.trim()).await.ok()
+    // Old daemons did not save a start time. We can still reconnect, but a wrapper's PID
+    // alone cannot prove that the process on the other end still belongs to this server.
+    let process = ServerProcess { pid, started: v.get("started").and_then(Value::as_u64) };
+    connect(home, process, port, token.trim()).await.ok()
 }
 
 /// Starts a server on a free local port, on its own (it outlives this daemon), with a new token.
@@ -116,22 +119,23 @@ async fn start(home: &Path, path: &str) -> Result<Arc<Server>> {
     cmd.process_group(0);
     let mut child = cmd.spawn().context("starting codex app-server (is Codex installed and on PATH?)")?;
     let pid = child.id().context("codex app-server exited at once")?;
+    let process = ServerProcess { pid, started: process_start(pid) };
     // reaped when it ends (it is not ended with this daemon)
     tokio::spawn(async move {
         let _ = child.wait().await;
     });
     let deadline = Instant::now() + START;
     let srv = loop {
-        match connect(home, pid, port, &token).await {
+        match connect(home, process, port, &token).await {
             Ok(s) => break s,
             Err(e) if Instant::now() > deadline => {
-                end_process(pid).await;
+                end_process(process).await;
                 return Err(e.context("codex app-server did not start listening"));
             }
             Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
         }
     };
-    std::fs::write(server_file(home), json!({ "pid": pid, "port": port }).to_string())?;
+    std::fs::write(server_file(home), json!({ "pid": pid, "started": process.started, "port": port }).to_string())?;
     Ok(srv)
 }
 
@@ -167,7 +171,7 @@ pub fn preview(launch: &super::launch::Launch, home: &Path, env: &[(String, Stri
 }
 
 /// Connects to the server and introduces this daemon (`initialize`).
-async fn connect(home: &Path, pid: u32, port: u16, token: &str) -> Result<Arc<Server>> {
+async fn connect(home: &Path, process: ServerProcess, port: u16, token: &str) -> Result<Arc<Server>> {
     let mut req = format!("ws://127.0.0.1:{port}").into_client_request()?;
     req.headers_mut().insert("Authorization", HeaderValue::from_str(&format!("Bearer {token}"))?);
     let (ws, _) = tokio::time::timeout(Duration::from_secs(5), tokio_tungstenite::connect_async(req))
@@ -177,7 +181,7 @@ async fn connect(home: &Path, pid: u32, port: u16, token: &str) -> Result<Arc<Se
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let srv = Arc::new(Server {
         out: tx,
-        pid,
+        process,
         home: home.to_path_buf(),
         next: AtomicI64::new(1),
         answers: Mutex::new(HashMap::new()),
@@ -226,8 +230,33 @@ async fn connect(home: &Path, pid: u32, port: u16, token: &str) -> Result<Arc<Se
     Ok(srv)
 }
 
+#[derive(Clone, Copy, Default)]
+struct ServerProcess {
+    pid: u32,
+    started: Option<u64>,
+}
+
+fn process_start(pid: u32) -> Option<u64> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+    let pid = Pid::from_u32(pid);
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing());
+    Some(sys.process(pid)?.start_time()).filter(|time| *time != 0)
+}
+
+impl ServerProcess {
+    fn still_running(self) -> bool {
+        self.started.is_some() && process_start(self.pid) == self.started
+    }
+}
+
 /// Ends the server process (and what it runs).
-async fn end_process(pid: u32) {
+async fn end_process(process: ServerProcess) {
+    if !process.still_running() {
+        return;
+    }
+    let pid = process.pid;
     #[cfg(windows)]
     let mut cmd = {
         let mut c = Command::new("taskkill");
@@ -866,9 +895,14 @@ pub async fn end_left(home: &Path) {
 }
 
 async fn put_away(s: &Server) {
-    s.alive.store(false, Ordering::SeqCst);
+    let alive = s.alive.swap(false, Ordering::SeqCst);
     let _ = s.out.send(String::new());
-    end_process(s.pid).await;
+    if alive {
+        if s.process.started.is_none() {
+            return; // keep the connection details for the next turn
+        }
+        end_process(s.process).await;
+    }
     let _ = std::fs::remove_file(server_file(&s.home));
 }
 
@@ -883,6 +917,15 @@ pub async fn forget(thread: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_pid_alone_cannot_identify_a_server_after_timeout_or_disconnect() {
+        let pid = std::process::id();
+        let started = process_start(pid).unwrap();
+        assert!(ServerProcess { pid, started: Some(started) }.still_running());
+        assert!(!ServerProcess { pid, started: Some(started - 1) }.still_running());
+        assert!(!ServerProcess { pid, started: None }.still_running());
+    }
 
     #[test]
     fn only_a_failed_post_with_a_delivery_error_needs_a_reminder() {
@@ -902,7 +945,7 @@ mod tests {
             let (out, _requests) = mpsc::unbounded_channel();
             let srv = Server {
                 out,
-                pid: 0,
+                process: ServerProcess::default(),
                 home: PathBuf::new(),
                 next: AtomicI64::new(1),
                 answers: Mutex::default(),
@@ -954,7 +997,7 @@ mod tests {
             crate::asides::tests::replay("codex", async |ctx| {
                 let (out, mut requests) = mpsc::unbounded_channel::<String>();
                 let srv = Server {
-                    out, pid: 0, home: PathBuf::new(), next: AtomicI64::new(1), answers: Mutex::default(),
+                    out, process: ServerProcess::default(), home: PathBuf::new(), next: AtomicI64::new(1), answers: Mutex::default(),
                     threads: Mutex::default(), loaded: Mutex::default(), turns: AtomicUsize::new(1), alive: AtomicBool::new(true),
                 };
                 let posted = AtomicBool::new(posted_before);
@@ -990,7 +1033,7 @@ mod tests {
             let (out, mut requests) = mpsc::unbounded_channel::<String>();
             let srv = Server {
                 out,
-                pid: 0,
+                process: ServerProcess::default(),
                 home: PathBuf::new(),
                 next: AtomicI64::new(1),
                 answers: Mutex::default(),

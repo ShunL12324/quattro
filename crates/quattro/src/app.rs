@@ -71,6 +71,8 @@ pub struct App {
     pub wake: Notify,
     /// member id -> running turn
     pub running: Mutex<HashMap<i64, RunHandle>>,
+    /// Members awaiting process cleanup. Resume drains this before allowing new work.
+    pub pause_sweeps: Mutex<Vec<Member>>,
     /// member id -> since when it is idle, while its engine still holds it in memory
     pub idle: Mutex<HashMap<i64, crate::scheduler::Idle>>,
     /// Handing over to a newer daemon after an update.
@@ -221,6 +223,7 @@ impl App {
             library_edit: Mutex::new(()),
             wake: Notify::new(),
             running: Mutex::new(HashMap::new()),
+            pause_sweeps: Mutex::default(),
             idle: Mutex::new(HashMap::new()),
             handover: Default::default(),
             im: crate::im::Hub::default(),
@@ -376,14 +379,17 @@ impl App {
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
         // a project's threads go with it
-        let (g, threads, waited) = {
+        let (g, threads, waited, paused) = {
             let db = self.db();
-            (db.group(id)?, db.threads(id)?, db.waiters(id)?)
+            (db.group(id)?, db.threads(id)?, db.waiters(id)?, db.paused_since(id)?.is_some())
         };
         for t in threads {
             self.delete_chat(t.id)?;
         }
         self.delete_chat(id)?;
+        if paused {
+            crate::pause::changed(self)?;
+        }
         // (those that waited on one that was done were told then)
         if g.closed_at.is_none() {
             self.thread_gone(&g, waited);
@@ -629,17 +635,18 @@ impl App {
 
     /// Posts a message and routes it to whoever it wakes.
     pub fn post(&self, group_id: i64, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
-        self.post_waking(group_id, sender, text, extra, &[])
+        self.post_waking(group_id, sender, text, extra, &[], None)
     }
 
     /// Posts a message; a system notice wakes the members in `notify` (others wake no one).
-    fn post_waking(
+    pub(crate) fn post_waking(
         &self,
         group_id: i64,
         sender: &str,
         text: &str,
         extra: &MessageExtra,
         notify: &[&str],
+        original: Option<&Message>,
     ) -> Result<Message> {
         let mut extra = extra.clone();
         // the sender's own turn in progress, if it is a member working now (never an older turn)
@@ -688,8 +695,14 @@ impl App {
         if text.is_empty() && extra.attachments.is_empty() {
             return Err(coded("message_empty", json!({}), "empty message"));
         }
-        let (msg, woken, group, routed, step, asked) = {
+        let (msg, woken, group, routed, step, asked, moved) = {
             let db = self.db();
+            let group_id = match &extra.step {
+                Some(s) if s.kind == crate::model::SaidKind::Answer && sender != SYSTEM && sender != BOSS => {
+                    db.answer_thread(group_id, s.answers.context("which message do you answer?")?)?
+                }
+                _ => group_id,
+            };
             // (a notice still lands: a wake-up that fires waits there with the rest)
             if sender != SYSTEM {
                 db.check_open(group_id)?;
@@ -796,6 +809,8 @@ impl App {
             };
             // (a question to the boss, or the boss's answer, changes the card it is about)
             let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
+            // Commit the copy, both directions of the move and its deliveries before waking anyone.
+            let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
             let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
 
@@ -852,8 +867,19 @@ impl App {
                     routed.push(m.id);
                 }
             }
-            (msg, woken, group, routed, step, asked)
+            let moved = if let Some((tx, source)) = moving {
+                let left = crate::work::link_move(&db, source, &msg)?;
+                tx.commit()?;
+                Some(left)
+            } else {
+                None
+            };
+            (msg, woken, group, routed, step, asked, moved)
         };
+        let group_id = msg.group_id;
+        if let Some(message) = moved {
+            self.emit(Event::Message { group_id: message.group_id, message });
+        }
         // a note is for its members only: the app never shows it (crate::alerts)
         if !extra.note {
             self.emit(Event::Message { group_id, message: msg.clone() });
@@ -1004,7 +1030,7 @@ impl App {
             Err(_) => return,
         };
         let extra = MessageExtra { note: true, ..MessageExtra::default() };
-        if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead]) {
+        if let Err(e) = self.post_waking(group_id, SYSTEM, text, &extra, &[&lead], None) {
             eprintln!("quattro: a note to the lead failed: {e:#}");
         }
     }
@@ -1027,7 +1053,7 @@ impl App {
 
     pub(crate) fn post_notice(&self, group_id: i64, notice: crate::coded::Notice, to: &[&str]) -> Result<Message> {
         let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
-        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to)
+        self.post_waking(group_id, SYSTEM, &notice.text, &extra, to, None)
     }
 
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
@@ -1625,14 +1651,19 @@ impl App {
             self.require_planner(group_id, by)?;
         }
         let before = self.db().card(group_id, id)?;
-        if patch.status.as_deref() == Some("done") && before.status != "done" && by != BOSS && by != lead {
-            if before.assignee.as_deref() != Some(by) {
+        let member_closing = patch.status.as_deref() == Some("done") && by != BOSS && by != lead;
+        let check_owner = |card: &Card| -> Result<()> {
+            if card.assignee.as_deref() != Some(by) {
                 return Err(coded(
                     "card_done_lead_only",
                     json!({ "card": id, "lead": lead }),
                     format!("#card-{id} is not yours: its assignee or @{lead} closes it"),
                 ));
             }
+            Ok(())
+        };
+        if member_closing && before.status != "done" {
+            check_owner(&before)?;
             let cwd = self.db().group(group_id)?.cwd;
             if let Some(branch) = crate::facts::unmerged(std::path::Path::new(&cwd), id)? {
                 return Err(coded(
@@ -1645,7 +1676,16 @@ impl App {
                 ));
             }
         }
-        let card = self.change_cards(group_id, by, |db| db.update_card(group_id, id, &patch))?;
+        let (before, card) = self.change_cards(group_id, by, |db| {
+            let current = db.card(group_id, id)?;
+            if member_closing && current.status != "done" {
+                check_owner(&current)?;
+                if before.status == "done" {
+                    bail!("#card-{id} was reopened; try closing it again");
+                }
+            }
+            Ok((current, db.update_card(group_id, id, &patch)?))
+        })?;
         // given to someone else: they are told, and what it still waits on
         if let Some(to) = card.assignee.as_deref()
             && patch.assignee.is_some()
