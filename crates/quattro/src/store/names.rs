@@ -4,7 +4,7 @@
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
-use super::{MEMBER_COLS, Store, member_row};
+use super::{MEMBER_COLS, MemberConfig, Store, member_row};
 use crate::model::Member;
 
 /// Where a member's name is written, besides its own row (each table has a `group_id`).
@@ -40,9 +40,32 @@ impl Store {
 
     /// Gives one of a project's people another name, in its main chat and every thread. `person`:
     /// the row in main. The caller has checked that the name is free.
+    #[cfg(test)]
     pub fn rename_member(&self, person: i64, to: &str) -> Result<()> {
         let Member { group_id: project, name: from, .. } = self.member(person)?;
         let tx = self.conn.unchecked_transaction()?;
+        Self::rename_in(&tx, project, person, &from, to)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Renames (when `to` is `Some`) and updates one of a project's people across main and every
+    /// thread in a single transaction. `person`: the row in main.
+    pub fn edit_member(&self, person: i64, to: Option<&str>, cfg: &MemberConfig) -> Result<Vec<Member>> {
+        let Member { group_id: project, name: from, .. } = self.member(person)?;
+        let places = self.places(person)?;
+        let tx = self.conn.unchecked_transaction()?;
+        if let Some(to) = to {
+            Self::rename_in(&tx, project, person, &from, to)?;
+        }
+        for p in &places {
+            self.configure_member(p.id, cfg)?;
+        }
+        tx.commit()?;
+        self.places(person)
+    }
+
+    fn rename_in(tx: &rusqlite::Transaction<'_>, project: i64, person: i64, from: &str, to: &str) -> Result<()> {
         for (table, column) in WRITTEN {
             tx.execute(
                 &format!("UPDATE {table} SET {column} = ?3 WHERE {column} = ?2 AND group_id IN ({PROJECT})"),
@@ -63,7 +86,6 @@ impl Store {
             "INSERT OR REPLACE INTO renames (project, old, person) VALUES (?, ?, ?)",
             params![project, from, person],
         )?;
-        tx.commit()?;
         Ok(())
     }
 }
