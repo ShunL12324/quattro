@@ -237,6 +237,7 @@ function Fold({ children }: { children: ReactNode }) {
 
   return (
     <div ref={box} className={`fold ${tall ? "is-tall" : ""} ${open ? "is-open" : ""}`}>
+      {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- clicking folded text expands it; keyboard users use the fold-toggle button below */}
       <div
         className="fold-clip"
         style={tall ? { maxHeight: open ? full : FOLD_H } : undefined}

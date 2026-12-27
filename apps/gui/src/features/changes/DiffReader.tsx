@@ -47,6 +47,8 @@ export function FileCounts({
   );
 }
 
+const NO_MORE: Action[] = [];
+
 /** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
  *  stands there while the lines are read, and when they cannot be. */
 export function DiffPage({
@@ -58,7 +60,7 @@ export function DiffPage({
   sub,
   commits,
   oneFile = false,
-  more = [],
+  more = NO_MORE,
 }: {
   back: string;
   detail: { shown: { value?: DiffText; error?: unknown } | null; close: () => void; retry: () => void };

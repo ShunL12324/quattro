@@ -119,80 +119,78 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   };
 
   return (
-    <>
-      <div className="group-settings">
-        <Setting
-          label={t("settings.name")}
-          error={nameError}
-          onEscape={() => {
-            setNameErr(null);
-            setNameReset((n) => n + 1);
-          }}
-        >
+    <div className="group-settings">
+      <Setting
+        label={t("settings.name")}
+        error={nameError}
+        onEscape={() => {
+          setNameErr(null);
+          setNameReset((n) => n + 1);
+        }}
+      >
+        <Field
+          key={`${group.id}-name-${nameReset}`}
+          value={group.name}
+          validate={(v) => (v.trim() ? null : t("settings.nameRequired"))}
+          onError={setErr(setNameErr)}
+          onSave={(v) => save({ name: v.trim() }, setErr(setNameErr))}
+        />
+      </Setting>
+
+      <Setting
+        label={t("settings.cwd")}
+        help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}
+        error={remote ? null : cwdError}
+        onEscape={
+          remote
+            ? undefined
+            : () => {
+                setCwdErr(null);
+                setCwdReset((n) => n + 1);
+              }
+        }
+      >
+        {remote ? (
+          <div className="pset-static mono">{group.cwd}</div>
+        ) : (
           <Field
-            key={`${group.id}-name-${nameReset}`}
-            value={group.name}
-            validate={(v) => (v.trim() ? null : t("settings.nameRequired"))}
-            onError={setErr(setNameErr)}
-            onSave={(v) => save({ name: v.trim() }, setErr(setNameErr))}
+            key={`${group.id}-cwd-${cwdReset}`}
+            mono
+            value={group.cwd}
+            validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
+            onError={setErr(setCwdErr)}
+            onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
+          />
+        )}
+      </Setting>
+
+      {!remote && (
+        <Setting label={t("settings.im")} help={t("settings.imHint")}>
+          <Select
+            label={t("settings.im")}
+            value={group.im_channel ?? ""}
+            onChange={(v) => void save({ im_channel: v || null })}
+            items={[
+              { id: "", label: t("settings.imNone") },
+              ...channels.map((c) => ({
+                id: c.id,
+                label: channelName(c.id),
+                tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
+              })),
+            ]}
           />
         </Setting>
+      )}
 
-        <Setting
-          label={t("settings.cwd")}
-          help={remote ? t("settings.cwdRemote") : t("settings.cwdHint")}
-          error={remote ? null : cwdError}
-          onEscape={
-            remote
-              ? undefined
-              : () => {
-                  setCwdErr(null);
-                  setCwdReset((n) => n + 1);
-                }
-          }
-        >
-          {remote ? (
-            <div className="pset-static mono">{group.cwd}</div>
-          ) : (
-            <Field
-              key={`${group.id}-cwd-${cwdReset}`}
-              mono
-              value={group.cwd}
-              validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
-              onError={setErr(setCwdErr)}
-              onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
-            />
-          )}
-        </Setting>
-
-        {!remote && (
-          <Setting label={t("settings.im")} help={t("settings.imHint")}>
-            <Select
-              label={t("settings.im")}
-              value={group.im_channel ?? ""}
-              onChange={(v) => void save({ im_channel: v || null })}
-              items={[
-                { id: "", label: t("settings.imNone") },
-                ...channels.map((c) => ({
-                  id: c.id,
-                  label: channelName(c.id),
-                  tag: c.logged_in && !c.stale ? undefined : t("settings.imLoggedOut"),
-                })),
-              ]}
-            />
-          </Setting>
-        )}
-
-        {!remote && (
-          <div className="danger-zone">
-            <b>{t("settings.dangerZone")}</b>
-            <small>{t("settings.dangerHint")}</small>
-            <button type="button" className="btn mini danger" onClick={() => void remove()}>
-              {t("settings.delete")}
-            </button>
-          </div>
-        )}
-      </div>
-    </>
+      {!remote && (
+        <div className="danger-zone">
+          <b>{t("settings.dangerZone")}</b>
+          <small>{t("settings.dangerHint")}</small>
+          <button type="button" className="btn mini danger" onClick={() => void remove()}>
+            {t("settings.delete")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

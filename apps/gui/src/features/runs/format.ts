@@ -35,7 +35,7 @@ export const contextShown = (c: NonNullable<Run["context"]>) =>
   c.size ? `${Math.round((c.used / c.size) * 100)}%` : amount(c.used);
 
 /** A turn's length so far: seconds from when it started to when it ended (or now). */
-export const runSeconds = (run: Pick<Run, "started_at" | "ended_at">, now = Date.now()) =>
+const runSeconds = (run: Pick<Run, "started_at" | "ended_at">, now = Date.now()) =>
   Math.max(0, Math.round(((run.ended_at ? Date.parse(run.ended_at) : now) - Date.parse(run.started_at)) / 1000));
 
 /** A turn's length, re-read every second while it runs (unless the caller passes its own `now`). */
@@ -122,10 +122,6 @@ export function subject(a: Action, compact: boolean): string {
   return rest.length > 24 && tail ? `${program} … ${tail}` : `${program} ${rest}`.trim();
 }
 
-/** Whether two steps are the same one. */
-export const sameAction = (a: Action | null | undefined, b: Action | null | undefined) =>
-  !!a && !!b && a.kind === b.kind && a.target === b.target;
-
 // ---------------------------------------------------------------- a working member's turn
 
 /** A working member's running turn (kept current by run events; read once if none came yet) and its
@@ -177,14 +173,6 @@ export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
   const recent = (run?.recent ?? (run !== undefined && run.recent === undefined ? read : null))?.slice(-RECENT) ?? null;
   return { run, recent };
 }
-
-/** "12 步 · 1,234,567 tokens", or that no usage was reported yet (never a zero). */
-export const countText = (run: Run) =>
-  `${run.steps} ${i18n.t("chat:run.stepUnit", { count: run.steps })} · ${
-    run.tokens
-      ? i18n.t("chat:run.usage.tokens", { n: exact(tokenSum(run.tokens)) })
-      : i18n.t("chat:run.usage.unreported")
-  }`;
 
 /** A member's latest turn while its card is open and it is not working: the context it left and when
  *  it ended (for "已空闲 18 分钟"). undefined until read; null when it has none. */

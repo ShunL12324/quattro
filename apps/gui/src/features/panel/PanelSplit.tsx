@@ -57,11 +57,13 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
   };
 
   return (
+    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- WAI-ARIA focusable window splitter uses role="separator" with Arrow/Home keys
     <div
       className="panel-split"
       role="separator"
       aria-orientation="horizontal"
       aria-label={t("resizeViews", { above: t(`views.${above}`), below: t(`views.${below}`) })}
+      // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable WAI-ARIA window splitter requires tabIndex={0}
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}

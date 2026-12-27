@@ -42,7 +42,11 @@ it("says why the changes could not be read, and Retry reads them again", async (
   expect(pane()?.textContent).toContain("no access");
 
   let answer = (_: { roots: ChangeRoot[] }) => {};
-  changes.mockReturnValueOnce(new Promise((done) => (answer = done)));
+  changes.mockReturnValueOnce(
+    new Promise((done) => {
+      answer = done;
+    }),
+  );
   act(() => pane()!.querySelector("button")!.click());
   expect(pane()?.dataset.state).toBe("loading");
   await act(async () => answer({ roots }));

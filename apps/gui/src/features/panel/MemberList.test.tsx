@@ -9,7 +9,7 @@ import type { Read } from "../space/model";
 import { shop } from "../space/scenes";
 import { MemberList } from "./MemberList";
 
-const store = vi.hoisted(() => ({ state: {} as object }));
+const store = vi.hoisted(() => ({ state: {} }));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   useStore: (select: (s: unknown) => unknown) => select(store.state),

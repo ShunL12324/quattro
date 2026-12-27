@@ -64,7 +64,7 @@ const withHelp = (name: string, text: string) => (
 export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member }) {
   const { t } = useTranslation(["members", "common"]);
   const api = useStore((s) => s.api)!;
-  const members = useStore((s) => s.members[groupId] ?? EMPTY) as Member[];
+  const members = useStore((s) => s.members[groupId] ?? EMPTY);
   const takenNames = useMemo(
     () => new Set(members.filter((x) => x.name !== m.name).map((x) => x.name.toLowerCase())),
     [members, m.name],
