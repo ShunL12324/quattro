@@ -460,7 +460,15 @@ function ThreadRow({
       </span>
       <span
         className="thread-last"
-        data-need={draft ? undefined : (down ?? (count || toBoss || state === "stopped" ? "ask" : undefined))}
+        data-need={
+          draft
+            ? undefined
+            : down === "failed"
+              ? "failed"
+              : count || toBoss || down || state === "stopped"
+                ? "ask"
+                : undefined
+        }
         aria-description={count ? t("rail.waiting", { count }) : toBoss ? t("threads.needs") : undefined}
       >
         <span
