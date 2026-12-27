@@ -78,7 +78,7 @@ impl Words {
 
     /// What a project's own chat is called beside its threads (`main` on an older paired computer).
     pub fn main_chat(&self, headquarters: bool) -> String {
-        if headquarters { self.pick("总部", "Headquarters") } else { "main".into() }
+        if headquarters { self.pick("主线", "Main thread") } else { "main".into() }
     }
 
     pub fn which_chat(&self) -> String {
@@ -97,13 +97,13 @@ impl Words {
     }
 
     pub fn chat_closed(&self, chat: &str) -> String {
-        if self.zh { format!("{chat} 已经完成了。") } else { format!("{chat} is done.") }
+        if self.zh { format!("{chat} 已经关闭了。") } else { format!("{chat} is closed.") }
     }
 
     pub fn chat_gone(&self) -> String {
         self.pick(
-            "那个已经完成或不在了，这句还留着：换一个编号，或回 + 新开一个。",
-            "That one is done or gone. Your message is still kept: pick another number, or send + for a new thread.",
+            "那个已经关闭或不在了，这句还留着：换一个编号，或回 + 新开一个。",
+            "That one is closed or gone. Your message is still kept: pick another number, or send + for a new thread.",
         )
     }
 
@@ -186,11 +186,11 @@ impl Words {
     pub fn help_headquarters(&self, channel: &str) -> String {
         if self.zh {
             format!(
-                "直接打字：发给当前项目的总部，由那里的负责人转给对的 thread。\n引用一条消息：直接回到它那边。\n只有一个问题在等你时，回 A 或「好」就是回答它。\n+ 内容 新开一个 thread\n? 等你的和在做的\n/list 列出项目，/编号 换项目，/unbind 让项目离开{channel}\n. 补发暂存的消息"
+                "直接打字：发给当前项目的主线，由那里的负责人转给对的 thread。\n引用一条消息：直接回到它那边。\n只有一个问题在等你时，回 A 或「好」就是回答它。\n+ 内容 新开一个 thread\n? 等你的和在做的\n/list 列出项目，/编号 换项目，/unbind 让项目离开{channel}\n. 补发暂存的消息"
             )
         } else {
             format!(
-                "Just write: it goes to the current project's Headquarters, and the lead there passes it to the right thread.\nQuote a message: your answer goes straight to where it is from.\nWhile only one question waits for you, A or yes answers it.\n+ text begins a new thread\n? what waits for you and what is at work\n/list projects, /N changes to one, /unbind takes it off {channel}\n. send what was held back"
+                "Just write: it goes to the current project's main thread, and the lead there passes it to the right thread.\nQuote a message: your answer goes straight to where it is from.\nWhile only one question waits for you, A or yes answers it.\n+ text begins a new thread\n? what waits for you and what is at work\n/list projects, /N changes to one, /unbind takes it off {channel}\n. send what was held back"
             )
         }
     }

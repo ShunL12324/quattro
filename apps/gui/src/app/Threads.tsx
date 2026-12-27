@@ -17,6 +17,7 @@ import {
   arrange,
   failedOf,
   projectOf,
+  sameParts,
   standingOf,
   stateOf,
   threadsOf,
@@ -189,15 +190,14 @@ export function ThreadList({
   const [menu, setMenu] = useState<{ id: number; pos: { x: number; y: number }; row: HTMLElement } | null>(null);
 
   const threads = useMemo(() => threadsOf(groups, project), [groups, project]);
-  // the order holds while the pointer is over the list; a thread that came or went changes it at once
+  // the order holds while the pointer is over the list; a thread that came, went, closed or opened changes it at once
   const wanted = useMemo(() => arrange(threads), [threads]);
   const [held, setHeld] = useState(wanted);
-  const sameSet = held.length === wanted.length && wanted.every((r) => held.some((h) => h.id === r.id));
-  const hold = over && sameSet;
+  const hold = over && sameParts(held, wanted);
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
-  // rows glide to a new place, and the headings and "more" of their parts with them
+  // rows glide to a new place, and the headings of their parts with them
   const places = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();

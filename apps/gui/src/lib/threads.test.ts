@@ -5,6 +5,7 @@ import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
 import {
   arrange,
   draftThread,
+  sameParts,
   type Seen,
   several,
   standingOf,
@@ -36,6 +37,14 @@ it("the list has open and closed threads, the latest first in each, whatever sta
     "6 closed",
     "4 closed",
   ]);
+});
+
+it("an order can be held while messages come, but not when a thread closes, opens or comes", () => {
+  const [a, b] = [thread(2, "2026-12-24T09:00:00Z"), thread(3, "2026-12-24T10:00:00Z")];
+  const held = arrange([a, b]);
+  expect(sameParts(held, arrange([{ ...a, last_at: "2026-12-24T11:00:00Z" }, b]))).toBe(true);
+  expect(sameParts(held, arrange([{ ...a, closed_at: "2026-12-24T11:00:00Z" }, b]))).toBe(false);
+  expect(sameParts(held, arrange([a]))).toBe(false);
 });
 
 it("a thread says that it failed or was stopped before that it waits, and at work before a helper that failed", () => {
