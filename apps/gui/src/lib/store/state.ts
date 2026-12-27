@@ -16,17 +16,12 @@ import type {
   Run,
   UsageSettings,
 } from "../api";
+import type { PanelTab, SettingsSection } from "../model/navigation";
 import { EMPTY, type Teammate } from "./selectors";
 
 export const CACHED_VIEWS = 4;
 /** Inline attachments in a retained chat belong to its group even while another is open. */
 export const ChatGroup = createContext<number | null>(null);
-
-/** The side panel's tabs: the project's, the same in all its threads. */
-export type PanelTab = "changes" | "graph" | "files" | "library" | "settings";
-
-export type SettingsSection =
-  "appearance" | "notifications" | "channels" | "remote" | "updates" | "about" | "engines" | "statistics";
 
 export interface State {
   api: Api | null;

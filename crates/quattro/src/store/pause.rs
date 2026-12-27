@@ -7,18 +7,6 @@ use rusqlite::{OptionalExtension, params};
 use super::Store;
 use crate::model::now;
 
-/// `pauses.project` 0: everything on this computer.
-pub(super) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS pauses (
-    project INTEGER PRIMARY KEY,
-    since TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS pause_cut (
-    member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
-    since TEXT NOT NULL,
-    commands TEXT NOT NULL DEFAULT '[]'
-);";
-
 /// The chats (projects and their threads) that are paused.
 pub(super) const PAUSED: &str =
     "SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id))";
