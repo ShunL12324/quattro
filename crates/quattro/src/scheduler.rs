@@ -567,6 +567,7 @@ fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
 
 #[cfg(test)]
 mod tests {
+    use super::idle::still_there;
     use super::*;
     use crate::app::Config;
     use crate::model::{BOSS, Message, Said, SaidKind};

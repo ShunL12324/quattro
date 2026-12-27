@@ -1,4 +1,4 @@
-//! Claim pending messages and assemble the member's prompt from the same database snapshot.
+//! Claim pending messages and assemble the context for the member's wake prompt.
 
 use super::{Turn, announce, register};
 use crate::app::App;
