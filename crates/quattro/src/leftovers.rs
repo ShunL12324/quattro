@@ -330,27 +330,35 @@ pub fn stop(home: &Path, group_id: i64, pid: u32) -> anyhow::Result<usize> {
         .iter()
         .find(|p| p.pid == pid && p.tag.as_ref().is_some_and(|(g, _)| *g == group_id))
         .ok_or_else(|| anyhow::anyhow!("no process {pid} of this project's members is running"))?;
-    Ok(end_trees(&procs, &[target.pid]))
+    Ok(end_trees(&procs, &[(target.pid, target.start)]))
+}
+
+// A ticket can survive its wrapper. Never follow a reused root into an unrelated tree.
+fn process_tree(procs: &[Proc], roots: &[(u32, u64)]) -> Vec<(u32, u64)> {
+    let mut tree: Vec<_> =
+        procs.iter().map(|p| (p.pid, p.start)).filter(|key| key.1 != 0 && roots.contains(key)).collect();
+    let mut i = 0;
+    while i < tree.len() {
+        let (parent, start) = tree[i];
+        for p in procs.iter().filter(|p| p.parent == Some(parent) && p.start >= start) {
+            if !tree.contains(&(p.pid, p.start)) {
+                tree.push((p.pid, p.start));
+            }
+        }
+        i += 1;
+    }
+    tree
 }
 
 /// Ends these processes and everything they started (children first); how many there were.
-pub fn end_trees(procs: &[Proc], pids: &[u32]) -> usize {
-    // descendants, by walking down the parent links
-    let mut tree = pids.to_vec();
-    let mut i = 0;
-    while i < tree.len() {
-        let (parent, start) = (tree[i], procs.iter().find(|p| p.pid == tree[i]).map_or(0, |p| p.start));
-        let started = |p: &&Proc| p.parent == Some(parent) && p.start >= start;
-        let more: Vec<u32> = procs.iter().filter(started).map(|p| p.pid).filter(|p| !tree.contains(p)).collect();
-        tree.extend(more);
-        i += 1;
-    }
+pub fn end_trees(procs: &[Proc], roots: &[(u32, u64)]) -> usize {
+    let tree = process_tree(procs, roots);
     let mut sys = System::new();
-    let pids: Vec<Pid> = tree.iter().map(|p| Pid::from_u32(*p)).collect();
+    let pids: Vec<Pid> = tree.iter().map(|(pid, _)| Pid::from_u32(*pid)).collect();
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, ProcessRefreshKind::nothing());
     let mut stopped = 0;
-    for pid in pids.iter().rev() {
-        if sys.process(*pid).is_some_and(|p| p.kill()) {
+    for (pid, start) in tree.into_iter().rev() {
+        if sys.process(Pid::from_u32(pid)).is_some_and(|p| p.start_time() == start && p.kill()) {
             stopped += 1;
         }
     }
@@ -490,6 +498,18 @@ mod tests {
             temp: None,
         };
         assert_eq!(l.open(), ["node (pid 7, running 40 min)", "qshot loop in iTerm on mac (undo: pkill -f qshot)"]);
+    }
+
+    #[test]
+    fn a_surviving_build_does_not_own_its_wrappers_reused_pid() {
+        let procs = [
+            p(10, 1, 500, "stranger", None),
+            p(11, 10, 510, "stranger-child", None),
+            p(12, 10, 300, "cargo", Some("kai")),
+            p(13, 12, 310, "rustc", Some("kai")),
+        ];
+        assert_eq!(process_tree(&procs, &[(10, 200), (12, 300)]), [(12, 300), (13, 310)]);
+        assert!(process_tree(&procs, &[(10, 200), (14, 100)]).is_empty());
     }
 
     /// Quattro's own processes are nobody's leftovers, whichever member's turn started them: a
