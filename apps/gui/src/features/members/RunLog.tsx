@@ -46,7 +46,7 @@ export function RunLog({
 }) {
   const { t, i18n } = useTranslation("members");
   // step titles are built in the app's language: parsed again when it changes
-  const steps = useMemo(() => readableRun(text ?? ""), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  const steps = useMemo(() => readableRun(text ?? ""), [text, i18n.language]); // eslint-disable-line react-hooks/exhaustive-deps -- readableRun formats step titles in the active locale
   const [raw, setRaw] = useState(false);
   if (error !== undefined && error !== null) {
     return (

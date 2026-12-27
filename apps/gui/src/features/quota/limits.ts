@@ -1,7 +1,6 @@
 // The engines' allowances, outside the components (#664): when a window resets, and whether a
 // member's engine is used up.
 import { currentLocale } from "../../i18n";
-import { type Engine } from "../../lib/api";
 import { hhmm } from "../../lib/format";
 import { useStore } from "../../lib/store";
 
@@ -22,6 +21,6 @@ export function resetText(iso: string, now = Date.now()): string | null {
 }
 
 /** Whether a member's engine can run no turns now (its allowance used up). */
-export function useEngineLimited(engine: Engine | string) {
-  return useStore((s) => !!s.quota[engine]?.limited);
+export function useEngineLimited(engine: string) {
+  return useStore((s) => s.quota[engine]?.limited === true);
 }

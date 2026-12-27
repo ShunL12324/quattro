@@ -45,7 +45,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     const last = localStorage.getItem(TARGET(groupId)) ?? "";
     return folders.includes(last) ? last : "";
   });
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [batches, setBatches] = useState<Batch[]>([]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -152,6 +152,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <Icon name="back" size={14} />
           {t("back")}
         </button>
+        {/* eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- handles Escape from the open folder dropdown menu inside */}
         <div
           className="collection-wrap"
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && closeMenu()}

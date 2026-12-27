@@ -38,6 +38,7 @@ function split(prompt: string): [string, string] {
 
 /** A decision answered while on screen: the card settles into its one line (design's respond()). A class,
  *  as only that is told right before the change: its open height is read then, not at every render. */
+// eslint-disable-next-line @eslint-react/no-class-component -- React only provides getSnapshotBeforeUpdate on class components
 class Settle extends Component<{ answered: boolean; card: RefObject<HTMLElement | null> }> {
   getSnapshotBeforeUpdate(prev: Readonly<{ answered: boolean }>) {
     return this.props.answered && !prev.answered ? (this.props.card.current?.offsetHeight ?? null) : null;
@@ -226,7 +227,7 @@ export function Decision({
         type="button"
         className="btn primary"
         disabled={!ready}
-        onClick={confirm}
+        onClick={() => void confirm()}
         {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
       >
         {busy && <Icon name="stage-active" size={15} />}

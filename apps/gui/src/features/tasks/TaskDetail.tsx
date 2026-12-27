@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
+import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
@@ -35,10 +35,10 @@ const SUBTASKS = 50;
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
-  const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY) as Card[];
+  const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
   const members = useTeam(card.group_id);
-  const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY) as Message[];
-  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY) as Message[];
+  const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
+  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(

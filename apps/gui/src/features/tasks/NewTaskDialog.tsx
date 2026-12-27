@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
 import { useForms } from "../../design/helpers";
-import { type Card, errorText } from "../../lib/api";
+import { errorText } from "../../lib/api";
 import { shownName } from "../../lib/format";
 import { actions, EMPTY, useStore, useTeam } from "../../lib/store";
 import { Dialog } from "../../ui/Dialog";
@@ -24,7 +24,7 @@ export function NewTaskDialog({
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api)!;
   const members = useTeam(groupId);
-  const cards = useStore((s) => s.cards[groupId] ?? EMPTY) as Card[];
+  const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const forms = useForms(members);
   const titleId = useId();
   const titleRef = useRef<HTMLInputElement>(null);
