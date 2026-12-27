@@ -1,5 +1,4 @@
 [
-  "dep:package.json:motion",
   "export:scripts/layout/overlay.mjs:runningRun",
   "export:src/features/space/arrows.ts:crosses",
   "export:src/features/space/figures-clay.ts:HEAD",
@@ -16,14 +15,7 @@
   "export:src/features/space/shaders.ts:flat",
   "export:src/features/stats/math.ts:evalCubic",
   "export:src/features/stats/mockData.ts:currentMockPreset",
-  "export:src/i18n/index.ts:NAMESPACES",
-  "export:src/lib/api.ts:unreachableError",
-  "export:src/lib/format.ts:INTERRUPTED",
   "type:src/features/graph/layout.ts:GraphSegment",
   "type:src/features/office/band/who.ts:Person",
-  "type:src/features/space/layout.ts:Row",
-  "type:src/i18n/index.ts:Namespace",
-  "type:src/lib/notice.ts:NoticeCode",
-  "type:src/lib/prefs.ts:MotionPref",
-  "type:src/lib/threads.ts:Part"
+  "type:src/features/space/layout.ts:Row"
 ]
