@@ -5,6 +5,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 if (!process.env.GITHUB_ACTIONS) throw new Error("this installs apps: only for GitHub's machines");
 const NEW = process.env.VERSION ?? "";
@@ -14,7 +15,6 @@ const out = path.resolve(process.argv[2]);
 const report = path.join(out, "report");
 fs.mkdirSync(report, { recursive: true });
 const home = path.join(os.homedir(), ".quattro");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 28 }).trim();
 const soft = (cmd, ...args) => {
   try {
@@ -41,7 +41,9 @@ const until = async (test, ms = 60_000) => {
     let got;
     try {
       got = await test();
-    } catch {}
+    } catch {
+      // not there yet: asked again until the time is up
+    }
     if (got || Date.now() > end) return got;
     await sleep(300);
   }
