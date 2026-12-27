@@ -586,6 +586,17 @@ mod tests {
             let found = to_end(&processes(d.home.path()), d.group, &[]);
             found.get("kai").into_iter().flatten().map(|f| f.pid).collect()
         };
+        // How many are left once `want` are, or at the end of the limit: a killed process may stay in
+        // the system's list for a moment (a few milliseconds on a Mac).
+        let settled = |want: usize| {
+            for _ in 0..100 {
+                if left(&a).len() == want {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            left(&a).len()
+        };
         let mut seen = left(&a);
         seen.sort();
         let mut expected = mine.clone();
@@ -595,10 +606,10 @@ mod tests {
         // `leftover stop`
         let refused = [theirs, unknown].map(|pid| stop(a.home.path(), a.group, pid).is_err());
         let one = stop(a.home.path(), a.group, mine[0]).unwrap_or(0);
-        let after_stop = left(&a).len();
+        let after_stop = settled(2);
         // a member's turn ended by a pause: all it left
         let ended = end_started(&a.app, std::slice::from_ref(&a.kai));
-        let after_member = left(&a).len();
+        let after_member = settled(0);
         // the project's pause, which works in the background
         own.push(left_running(&env_a));
         under(a.home.path(), own[3].id());

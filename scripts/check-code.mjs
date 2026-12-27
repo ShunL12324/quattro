@@ -12,18 +12,21 @@ const LONGEST = 800;
 
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
 const LONG = {
-  "crates/quattro/src/api.rs": 1760,
-  "crates/quattro/src/engine/claude.rs": 1710,
-  "crates/quattro/src/engine/codex.rs": 956,
-  "crates/quattro/src/scheduler.rs": 837,
   "crates/quattro/src/work.rs": 870,
 };
+
+const engineModules = ["agy", "claude", "codex"];
 
 /**
  * Who may not use what, tests aside. `in` is the start of a path under crates/quattro/src, `not` a
  * name as the code writes it. New ones come with the split of the large files.
  */
 const BORDERS = [
+  ...engineModules.map((engine) => ({
+    in: [`engine/${engine}.rs`, `engine/${engine}/`],
+    peers: engineModules.filter((name) => name !== engine),
+    why: "engine implementations share the engine interface and do not call one another",
+  })),
   {
     in: ["store", "model.rs"],
     not: ["axum", "crate::api", "crate::app", "crate::scheduler"],
@@ -71,7 +74,61 @@ const BORDERS = [
     // (`crate::engine` is allowed for the names of the engines)
     why: "the command line talks to the daemon over HTTP and builds no daemon state",
   },
+  {
+    in: ["uploads.rs", "attachments.rs", "files.rs"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::app",
+      "crate::store",
+      "crate::scheduler",
+      "crate::engine",
+      "crate::im",
+      "crate::remote",
+      "crate::cli",
+    ],
+    why: "file and upload storage work on streams and paths, not HTTP routes or daemon state",
+  },
+  {
+    in: ["api/"],
+    not: ["crate::cli", "crate::scheduler"],
+    why: "HTTP routes parse requests and call App or services, not CLI commands or the turn scheduler",
+  },
 ];
+
+// A use tree can name a peer directly, through an alias, or inside nested groups.
+function* enginePeers(code, peers) {
+  const source = code.replace(
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^\\'\n])'|\b(?:br|r)(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"/g,
+    (literal) => literal.replace(/[^\n]/g, " "),
+  );
+  for (const match of source.matchAll(
+    /\buse\s+([^;]+);|\b(?:super|engine)\s*::\s*(?=(\w+))/g,
+  )) {
+    if (match[2]) {
+      if (peers.includes(match[2]))
+        yield { name: match[2], index: match.index };
+      continue;
+    }
+    const groups = [];
+    let path = [];
+    for (const token of match[1].matchAll(/\w+|[{},]/g)) {
+      const name = token[0];
+      if (name === "{") groups.push(path);
+      else if (name === "}") path = groups.pop() ?? [];
+      else if (name === ",") path = groups.at(-1) ?? [];
+      else {
+        if (peers.includes(name) && ["super", "engine"].includes(path.at(-1))) {
+          yield {
+            name,
+            index: match.index + match[0].indexOf(match[1]) + token.index,
+          };
+        }
+        path = [...path, name];
+      }
+    }
+  }
+}
 
 const problems = [];
 const longNow = new Set();
@@ -123,6 +180,13 @@ for (const file of files) {
   for (const border of BORDERS.filter((b) =>
     b.in.some((p) => file.slice(daemon.length).startsWith(p)),
   )) {
+    if (border.peers) {
+      for (const { name, index } of enginePeers(code, border.peers)) {
+        const line = code.slice(0, index).split("\n").length;
+        problems.push(`${file}:${line}: uses ${name}: ${border.why}`);
+      }
+      continue;
+    }
     const used = code.replace(/\/\/.*/g, "");
     // `crate::app`, and `app` in `use crate::{app::App, store}`
     for (const m of used.matchAll(

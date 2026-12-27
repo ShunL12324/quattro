@@ -1,0 +1,39 @@
+{
+  "scripts/heavy.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  },
+  "scripts/many.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "no-unmodified-loop-condition": {
+      "count": 1
+    }
+  },
+  "scripts/requests.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "no-unmodified-loop-condition": {
+      "count": 1
+    }
+  },
+  "scripts/threads.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "no-unmodified-loop-condition": {
+      "count": 2
+    },
+    "require-atomic-updates": {
+      "count": 1
+    }
+  },
+  "ux/env.mjs": {
+    "no-promise-executor-return": {
+      "count": 1
+    }
+  }
+}
