@@ -117,12 +117,13 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
     for (const { one } of z.people) most.set(one.name, Math.max(most.get(one.name) ?? 0, strength(one)));
   for (const z of zones) z.people = z.people.filter(({ one }) => strength(one) === most.get(one.name));
 
-  // (Headquarters is no piece of work: only what goes on there is seen. A talk that rests is not seen either)
+  // (Headquarters is no piece of work: it is seen while somebody does something there, or a task there asks or is
+  // stuck; a task in progress with nobody at it does not count. A talk that rests is not seen either)
   for (const z of zones)
     if (z.goal === null) z.people = z.people.filter(({ one, at }) => at !== null || strength(one) === 2);
   zones = zones.filter(({ id, steps, people, goal, held, standing }) =>
     goal === null
-      ? steps.length || people.some((p) => strength(p.one) === 2)
+      ? steps.some((x) => x.state === "ask" || x.state === "bad") || people.some((p) => strength(p.one) === 2)
       : id === here || steps.length || people.length || goal || held || standing !== "idle",
   );
   // who answers for a thread stands at its goal, as long as they are nowhere else

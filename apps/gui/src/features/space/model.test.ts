@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 
 import { initI18n } from "../../i18n";
-import type { Member } from "../../lib/api";
+import type { Card, Member } from "../../lib/api";
 import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
 import { branches, many, quiet, type Scene, SCENES, shop, small } from "./scenes";
 
@@ -110,6 +110,28 @@ test("in Headquarters who only waits, without a task, is not seen", () => {
     cards: { ...read.cards, [project]: [] },
   };
   expect(modelOf(none, project, forms, null).zones.some((z) => z.id === project)).toBe(false);
+});
+
+test("Headquarters is not seen for a task nobody is at, only for one that is worked on, asks or is stuck", () => {
+  const { read, project, forms } = many;
+  const [one] = read.members[project];
+  const [some] = Object.values(read.cards).flat();
+  const task: Card = {
+    ...some,
+    ...{ id: 900, status: "doing", assignee: one.name, flags: [], children: [], after: [], waiting_on: [] },
+    ...{ parent: null, open: null, asks: null },
+  };
+  const seen = (card: Card, does: Partial<Member> = {}) => {
+    const member: Member = { ...one, status: "idle", action: null, waiting: null, ...does };
+    const members = { ...read.members, [project]: [member] };
+    const cards = { ...read.cards, [project]: [card] };
+    const m = modelOf({ ...read, liveRuns: {}, asks: {}, members, cards }, project, forms, null);
+    return m.zones.some((z) => z.id === project);
+  };
+  expect(seen(task)).toBe(false);
+  expect(seen(task, { status: "working" })).toBe(true);
+  expect(seen({ ...task, flags: ["needs"] })).toBe(true);
+  expect(seen({ ...task, flags: ["blocked"] })).toBe(true);
 });
 
 test("nothing going on: nobody does anything, nothing is held up", () => {
