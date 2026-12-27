@@ -310,13 +310,13 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 );
 "#;
 
-const MEMBER_COLS: &str = "id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
+pub(super) const MEMBER_COLS: &str = "id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
 
 /// Every group and thread, for [`group_row`].
-const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split,
+pub(super) const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split,
     COALESCE((SELECT p.thread_tasks FROM groups p WHERE p.id = groups.project), thread_tasks) AS tasks FROM groups";
 
-fn group_row(r: &Row) -> rusqlite::Result<Group> {
+pub(super) fn group_row(r: &Row) -> rusqlite::Result<Group> {
     Ok(Group {
         id: r.get("id")?,
         name: r.get("name")?,
@@ -337,7 +337,7 @@ fn group_row(r: &Row) -> rusqlite::Result<Group> {
     })
 }
 
-fn member_row(r: &Row) -> rusqlite::Result<Member> {
+pub(super) fn member_row(r: &Row) -> rusqlite::Result<Member> {
     Ok(Member {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
@@ -362,7 +362,7 @@ fn member_row(r: &Row) -> rusqlite::Result<Member> {
     })
 }
 
-fn message_row(r: &Row) -> rusqlite::Result<Message> {
+pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
     let mentions: String = r.get("mentions")?;
     Ok(Message {
         id: r.get("id")?,
@@ -415,7 +415,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
     })
 }
 
-fn run_row(r: &Row) -> rusqlite::Result<Run> {
+pub(super) fn run_row(r: &Row) -> rusqlite::Result<Run> {
     Ok(Run {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
@@ -436,7 +436,6 @@ fn run_row(r: &Row) -> rusqlite::Result<Run> {
     })
 }
 
-/// Brings an older database up to the current schema.
 /// How many times members may wake each other before the boss speaks again (a group's default).
 pub const CHAIN_BUDGET: i64 = 100;
 
@@ -493,6 +492,7 @@ fn add_columns(conn: &Connection, cols: &[(&str, &str, &str)]) -> Result<()> {
     Ok(())
 }
 
+/// Brings an older database up to the current schema.
 fn migrate(conn: &Connection) -> Result<()> {
     // version 1: the relay budget counts only members waking members, so the old default (30)
     // moves to the new one; a group set to anything else keeps it
@@ -715,10 +715,10 @@ pub struct RemoteFocus {
     pub tasks: bool,
 }
 
-/// Optional parts of a message beyond its text.
 /// A message member `?3` may see: anything but a note for others (crate::alerts).
 const MINE: &str = "(kind != 'note' OR instr(mentions, '\"' || ?3 || '\"') > 0)";
 
+/// Optional parts of a message beyond its text.
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct MessageExtra {
     pub reply_to: Option<i64>,
@@ -831,7 +831,7 @@ pub fn derived_status<'a>(children: impl IntoIterator<Item = &'a str>) -> &'stat
 
 /// Whether `to` can be reached from `from` along `edges` (a → b: a waits on b, or a is the
 /// parent of b, whose status waits on its children's).
-fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
+pub(super) fn reaches(edges: &[(i64, i64)], from: i64, to: i64) -> bool {
     let mut seen = std::collections::HashSet::new();
     let mut todo = vec![from];
     while let Some(x) = todo.pop() {
@@ -920,8 +920,6 @@ impl Store {
         migrate(&conn).unwrap();
         Self { conn }
     }
-
-    // ------------------------------------------------------------ groups
 
     pub fn groups(&self) -> Result<Vec<Group>> {
         let mut st = self.conn.prepare(&format!("{GROUPS} ORDER BY id"))?;
@@ -1175,8 +1173,6 @@ impl Store {
         Ok(self.conn.query_row(sql, [group_id], |r| r.get(0))?)
     }
 
-    // ------------------------------------------------------------ members
-
     pub fn members(&self, group_id: i64) -> Result<Vec<Member>> {
         let sql =
             format!("SELECT {MEMBER_COLS} FROM members WHERE group_id = ? AND removed = 0 ORDER BY is_lead DESC, id");
@@ -1235,7 +1231,7 @@ impl Store {
     }
 
     // Deleting the last project frees its row IDs, but its members' folders survive.
-    fn next_member_id(&self) -> Result<i64> {
+    pub(super) fn next_member_id(&self) -> Result<i64> {
         let mut id: i64 = self.conn.query_row("SELECT COALESCE(MAX(id), 0) + 1 FROM members", [], |r| r.get(0))?;
         if let Some(home) = self.conn.path().and_then(|file| Path::new(file).parent()) {
             let members = home.join("members");
@@ -1433,8 +1429,6 @@ impl Store {
         Ok(())
     }
 
-    // ------------------------------------------------------------ leftovers
-
     /// Registered items and kept processes: the group's, or one member's.
     pub fn leftover_rows(&self, group_id: i64, member: Option<&str>) -> Result<Vec<LeftoverRow>> {
         let mut st = self.conn.prepare(
@@ -1605,8 +1599,6 @@ impl Store {
         Ok(())
     }
 
-    // ------------------------------------------------------------ messages
-
     pub fn insert_message(
         &self,
         group_id: i64,
@@ -1636,8 +1628,6 @@ impl Store {
         let id = self.conn.last_insert_rowid();
         Ok(self.conn.query_row("SELECT * FROM messages WHERE id = ?", [id], message_row)?)
     }
-
-    // ------------------------------------------------------------ wake-ups (crate::wakeups)
 
     /// Count short timers among the last `limit` relevant events. A post by this member or
     /// the boss, or a different kind of wake-up for this member, breaks a consecutive streak.
@@ -1728,8 +1718,6 @@ impl Store {
         )?;
         Ok(())
     }
-
-    // ------------------------------------------------------------ cross-group messages (crate::relay)
 
     /// Notes a delivery as taken (`relay_received`): a repeat of it is skipped.
     pub fn mark_relay_received(&self, receipt: &str) -> Result<()> {
@@ -1982,8 +1970,6 @@ impl Store {
         )?)
     }
 
-    // ------------------------------------------------------------ inbox
-
     pub fn route(&self, member_id: i64, message_id: i64) -> Result<()> {
         self.conn.execute(
             "INSERT OR IGNORE INTO inbox (member_id, message_id) VALUES (?, ?)",
@@ -2132,8 +2118,6 @@ impl Store {
         Ok(())
     }
 
-    // ------------------------------------------------------------ cards
-
     /// A group's cards, with their subtasks and dependencies filled in.
     pub fn cards(&self, group_id: i64) -> Result<Vec<Card>> {
         self.list_cards(group_id, false)
@@ -2279,7 +2263,14 @@ impl Store {
         Ok((card, handoff))
     }
 
-    fn insert_card(&self, group_id: i64, title: &str, body: &str, assignee: Option<&str>, by: &str) -> Result<i64> {
+    pub(super) fn insert_card(
+        &self,
+        group_id: i64,
+        title: &str,
+        body: &str,
+        assignee: Option<&str>,
+        by: &str,
+    ) -> Result<i64> {
         let t = now();
         self.conn.execute(
             "INSERT INTO cards (group_id, title, body, assignee, created_by, created_at, updated_at, since) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -2318,7 +2309,7 @@ impl Store {
 
     /// Checks and applies a change to a card (in the caller's transaction), then brings the
     /// parents' statuses in line.
-    fn apply(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<()> {
+    pub(super) fn apply(&self, group_id: i64, id: i64, p: &CardPatch) -> Result<()> {
         let cards = self.cards(group_id)?;
         let card = cards.iter().find(|c| c.id == id).with_context(|| format!("no card #{id}"))?;
         let find = |x: i64| cards.iter().find(|c| c.id == x).with_context(|| format!("no card #{x}"));
@@ -2452,8 +2443,6 @@ impl Store {
         }
         Ok(())
     }
-
-    // ------------------------------------------------------------ runs
 
     pub fn create_run(&self, m: &Member, log_path: &str) -> Result<Run> {
         self.conn.execute(
@@ -2661,7 +2650,7 @@ mod tests {
         assert_eq!(s.group(a.id).unwrap().chain_budget, 30);
     }
 
-    fn setup() -> (Store, Group, Member) {
+    pub(super) fn setup() -> (Store, Group, Member) {
         let s = Store::memory();
         let g = s.create_group("demo", "/tmp/demo").unwrap();
         let cfg = MemberConfig { engine: Some("claude".into()), ..Default::default() };
