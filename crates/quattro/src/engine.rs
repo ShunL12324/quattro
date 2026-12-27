@@ -112,7 +112,7 @@ pub struct TurnCtx<'a> {
     pub usage: &'a (dyn Fn(Option<crate::model::TokenReport<'_>>, Option<crate::model::ContextUse>) + Send + Sync),
     /// Reports the engine account's usage allowance as the engine pushed it during the turn: only
     /// the limits it names (crate::engine::quota).
-    pub quota: &'a (dyn Fn(crate::engine::quota::Quota) + Send + Sync),
+    pub quota: &'a (dyn Fn(quota::Quota) + Send + Sync),
     /// What the member kept for itself on its task (crate::work::kept): given back once the engine has
     /// shortened its memory. (Claude Code asks for it itself: the hook in its settings.)
     pub kept: &'a (dyn Fn() -> Option<String> + Send + Sync),

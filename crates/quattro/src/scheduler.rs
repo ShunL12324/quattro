@@ -251,7 +251,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let result = run_engine(&app, &mut t, &retries).await;
     if agy {
         app.quota.agy_turn(false);
-        crate::engine::quota::after_agy_turn(&app);
+        engine::quota::after_agy_turn(&app);
     }
     let out = result.unwrap_or_else(|e| Outcome { error: Some(format!("{e:#}")), ..Default::default() });
     // the turn is over: messages from now on wait for the next one
@@ -273,8 +273,8 @@ async fn run_engine(app: &Arc<App>, t: &mut Turn, retries: &std::sync::atomic::A
     let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
     // the turn's latest steps (a turn followed on goes on from those it had)
     let recent = std::sync::Mutex::new(t.run.recent.clone());
-    let asides = crate::engine::asides::Asides::new(app, t.group.id, &t.member.name, t.run.id);
-    let circles = crate::engine::circles::Circles::new(app, &t.member, &t.run, &cwd);
+    let asides = engine::asides::Asides::new(app, t.group.id, &t.member.name, t.run.id);
+    let circles = engine::circles::Circles::new(app, &t.member, &t.run, &cwd);
     // the turn's steps and changed files, on the run (a turn followed on goes on from its counts)
     let stats = std::sync::Mutex::new(Stats { steps: t.run.steps, files: t.run.files.clone() });
     let scratch = app.scratch_dir(member_id);
@@ -297,7 +297,7 @@ async fn run_engine(app: &Arc<App>, t: &mut Turn, retries: &std::sync::atomic::A
         circles.changed(&files);
         updates.step(files, &cwd, &scratch);
     };
-    let quota = |q: crate::engine::quota::Quota| app.quota.report(app, q, true);
+    let quota = |q: engine::quota::Quota| app.quota.report(app, q, true);
     let retried = |error: &str| {
         let n = retries.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         crate::work::alerts::retried(app, &t.member, n, error);
