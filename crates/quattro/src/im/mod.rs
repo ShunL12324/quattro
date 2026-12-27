@@ -58,6 +58,8 @@ pub struct Hub {
     pollers: Mutex<HashMap<&'static str, CancellationToken>>,
     /// One push at a time per daemon (the budget is counted in order).
     send_lock: tokio::sync::Mutex<()>,
+    /// One [`flush`] at a time (a login can meet a message): each held push goes out once.
+    flushing: tokio::sync::Mutex<()>,
     /// Pushes going out now (a handover lets them finish).
     pub sending: AtomicUsize,
 }
@@ -89,6 +91,7 @@ impl Default for Hub {
             stash: Mutex::default(),
             pollers: Mutex::default(),
             send_lock: tokio::sync::Mutex::new(()),
+            flushing: tokio::sync::Mutex::new(()),
             sending: AtomicUsize::new(0),
         }
     }
@@ -245,6 +248,10 @@ pub fn begin_login(app: &Arc<App>, id: &str) -> Result<()> {
         let error = match result {
             Ok(auth) => match logged_in(&a, cid, auth) {
                 Ok(()) => {
+                    // what waited for the login (it stays held if the channel wants a message first)
+                    if let Err(e) = flush(&a, ch.as_ref()).await {
+                        eprintln!("quattro: {cid}: what was held for the login: {e:#}");
+                    }
                     spawn_poller(&a, ch.clone());
                     None
                 }
@@ -989,11 +996,12 @@ fn pushes_line(app: &App, ch: &dyn Channel, w: Words) -> Result<Option<String>> 
 pub enum Pushed {
     /// It reached the boss.
     Sent,
-    /// The channel takes no pushes until the boss writes: held until then.
+    /// The channel takes no pushes until the boss writes, or logs in again after the login expired:
+    /// held until then.
     Held,
     /// The group is on no channel.
     NoChannel,
-    /// The channel is logged out (or its login expired).
+    /// The boss logged the channel out: the push is not kept.
     LoggedOut,
     /// The boss writes to the group from the IM of a paired computer: the push is held for that
     /// computer, which pushes it (crate::im::remote).
@@ -1063,7 +1071,8 @@ pub async fn push(app: &Arc<App>, group_id: i64, message: &Message) -> Result<Pu
     };
     let ch = app.im.channel(&cid)?;
     let st = app.db().channel_state(&cid)?;
-    if st.auth.is_none() || st.stale {
+    // (an expired login comes back: until then the push is held, below)
+    if st.auth.is_none() {
         return Ok(Pushed::LoggedOut);
     }
     if !can_push(&st, ch.as_ref()) {
@@ -1129,7 +1138,8 @@ fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, st: &Channel
 
 /// Sends the text, then up to two of `files` while the budget allows; the text says how many are
 /// not sent (`missing`: those not at hand). False when the channel refused the text (the push is
-/// held).
+/// held). Once the text is out the push is sent, whatever becomes of its files: the boss is told
+/// which did not come ([`tell_unsent`]).
 async fn send_with_media(
     app: &App,
     ch: &dyn Channel,
@@ -1164,29 +1174,72 @@ async fn send_with_media(
                 refused = true;
             }
         }
+        let mut unsent = vec![];
         if !refused {
+            let mut closed = false;
             for path in media {
-                let Ok(bytes) = std::fs::read(&path) else { continue };
                 let name = crate::attachments::display_name(&path);
-                let item = if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name, bytes } };
-                match ch.send(&auth, &token, item).await {
-                    Ok(()) => sent += 1,
-                    Err(e) => {
-                        note_refusal(app, cid, e)?;
-                        break;
+                let Some(bytes) = std::fs::read(&path).ok().filter(|_| !closed) else {
+                    unsent.push(name);
+                    continue;
+                };
+                let file = name.clone();
+                let item =
+                    if is_image(&name) { Outbound::Image { bytes } } else { Outbound::File { name: file, bytes } };
+                if let Err(e) = ch.send(&auth, &token, item).await {
+                    closed = !matches!(e, SendError::Other(_));
+                    if let Err(e) = note_refusal(app, cid, e) {
+                        eprintln!("quattro: {cid}: sending {name}: {e:#}");
                     }
+                    unsent.push(name);
+                } else {
+                    sent += 1;
                 }
             }
         }
         let db = app.db();
+        if !unsent.is_empty() {
+            let mut all = db.im_unsent(cid)?;
+            all.append(&mut unsent);
+            db.set_im_unsent(cid, &all)?;
+        }
         let mut st = db.channel_state(cid)?;
         st.sent += sent;
         db.save_channel_state(&st)?;
         anyhow::Ok(!refused)
     }
     .await;
+    if matches!(result, Ok(true))
+        && let Err(e) = tell_unsent(app, ch).await
+    {
+        eprintln!("quattro: {cid}: {e:#}");
+    }
     app.im.sending.fetch_sub(1, Ordering::SeqCst);
     result
+}
+
+/// Tells the boss which files did not come with their message, as soon as the channel takes a
+/// message (under the send lock). True: told.
+async fn tell_unsent(app: &App, ch: &dyn Channel) -> Result<bool> {
+    let cid = ch.id();
+    let (st, names) = {
+        let db = app.db();
+        (db.channel_state(cid)?, db.im_unsent(cid)?)
+    };
+    if names.is_empty() || !can_push(&st, ch) {
+        return Ok(false);
+    }
+    let (Some(auth), Some(token)) = (auth_of(&st), st.reply_token.clone()) else { return Ok(false) };
+    if let Err(e) = ch.send(&auth, &token, Outbound::Text(Words::new(&st.lang).files_failed(&names))).await {
+        note_refusal(app, cid, e)?;
+        return Ok(false);
+    }
+    let db = app.db();
+    db.set_im_unsent(cid, &[])?;
+    let mut st = db.channel_state(cid)?;
+    st.sent += 1;
+    db.save_channel_state(&st)?;
+    Ok(true)
 }
 
 fn note_refusal(app: &App, cid: &str, e: SendError) -> Result<()> {
@@ -1240,17 +1293,25 @@ fn media_of(g: &Group, ms: &[Message]) -> Vec<PathBuf> {
 
 /// Sends what was held back for the channel (decisions already answered are left out), as one
 /// push per group: this computer's groups first, then those on paired computers. Returns how
-/// many messages were held.
+/// many messages there were to send (a line about files that did not come is one too): with none,
+/// the boss heard nothing.
 async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let cid = ch.id();
+    let _one = app.im.flushing.lock().await;
+    let told = {
+        let _guard = app.im.send_lock.lock().await;
+        tell_unsent(app, ch).await.unwrap_or_else(|e| {
+            eprintln!("quattro: {cid}: {e:#}");
+            false
+        })
+    };
     // (a held push leaves the outbox once it went out, or is no longer to send: one the channel
     // refuses again, or a failure on the way, keeps it and every one after it for next time)
     let held = app.db().outbox(cid)?;
     let held_there = app.db().outbox_remote(cid)?;
     if held.is_empty() && held_there.is_empty() {
-        return Ok(0);
+        return Ok(usize::from(told));
     }
-    let n = held.len() + held_there.len();
     let w = Words::new(&app.db().channel_state(cid)?.lang);
     let mut by_group: Vec<(i64, Vec<(i64, Message)>)> = vec![];
     let mut gone = vec![];
@@ -1269,6 +1330,25 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         }
     }
     app.db().outbox_remove(&gone)?;
+    // groups on paired computers: a decision answered there meanwhile is left out (when it can tell)
+    let mut there: Vec<(RemoteFocus, Vec<(i64, Message)>)> = vec![];
+    let mut gone = vec![];
+    for (entry, f, m) in held_there {
+        if m.kind == "ask"
+            && let Some(api) = remote::api(app, f.host)
+            && let Ok(open) = api.get::<Vec<Message>>(&format!("/groups/{}/asks", f.group)).await
+            && !open.iter().any(|a| a.id == m.id)
+        {
+            gone.push(entry);
+            continue;
+        }
+        match there.iter_mut().find(|(g, _)| g.host == f.host && g.group == f.group) {
+            Some((_, list)) => list.push((entry, m)),
+            None => there.push((f, vec![(entry, m)])),
+        }
+    }
+    app.db().outbox_remote_remove(&gone)?;
+    let n = by_group.iter().map(|(_, l)| l.len()).sum::<usize>() + there.iter().map(|(_, l)| l.len()).sum::<usize>();
     let mut first = true;
     for (gid, list) in by_group {
         let g = app.db().group(gid)?;
@@ -1292,24 +1372,6 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         msgs.iter().for_each(|m| threads::note(app, ch, Who::Lead, &from, Some(m.id), &text, None));
         app.db().outbox_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
-    // groups on paired computers: a decision answered there meanwhile is left out (when it can tell)
-    let mut there: Vec<(RemoteFocus, Vec<(i64, Message)>)> = vec![];
-    let mut gone = vec![];
-    for (entry, f, m) in held_there {
-        if m.kind == "ask"
-            && let Some(api) = remote::api(app, f.host)
-            && let Ok(open) = api.get::<Vec<Message>>(&format!("/groups/{}/asks", f.group)).await
-            && !open.iter().any(|a| a.id == m.id)
-        {
-            gone.push(entry);
-            continue;
-        }
-        match there.iter_mut().find(|(g, _)| g.host == f.host && g.group == f.group) {
-            Some((_, list)) => list.push((entry, m)),
-            None => there.push((f, vec![(entry, m)])),
-        }
-    }
-    app.db().outbox_remote_remove(&gone)?;
     for (f, list) in there {
         let st = app.db().channel_state(cid)?;
         let mut parts = vec![];
@@ -1330,7 +1392,7 @@ async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
         app.db().outbox_remote_remove(&list.iter().map(|(entry, _)| *entry).collect::<Vec<_>>())?;
     }
     emit_status(app);
-    Ok(n)
+    Ok(n.max(usize::from(told)))
 }
 
 // ---------------------------------------------------------------- for the lead's prompt
@@ -1368,8 +1430,10 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
     let away = boss_away(app, g);
     let db = app.db();
     let st = db.channel_state(cid).ok()?;
-    let reachable = if st.auth.is_none() || st.stale {
+    let reachable = if st.auth.is_none() {
         "logged out (pushes blocked)"
+    } else if st.stale {
+        "login expired; pushes held until boss logs in again"
     } else if can_push(&st, ch.as_ref()) {
         "pushes go out"
     } else {
@@ -1428,11 +1492,14 @@ pub(super) mod tests {
     use crate::app::Config;
     use crate::store::{MessageExtra, Store};
     use futures_util::future::BoxFuture;
+    use std::collections::VecDeque;
 
     /// A channel that takes every push except those for one group (its window closed for it).
     pub(in crate::im) struct Fake {
         pub refuse: &'static str,
         pub sent: Mutex<Vec<String>>,
+        /// What becomes of the next files; those after them arrive.
+        pub files: Mutex<VecDeque<SendError>>,
     }
 
     impl Channel for Fake {
@@ -1456,14 +1523,16 @@ pub(super) mod tests {
             _: mpsc::UnboundedSender<LoginStep>,
             _: mpsc::UnboundedReceiver<String>,
         ) -> BoxFuture<'_, Result<Auth>> {
-            unimplemented!()
+            Box::pin(async { Ok(Auth { data: serde_json::json!({}), owner: "boss".into() }) })
         }
         fn poll<'a>(&'a self, _: &'a Auth, _: &'a str) -> BoxFuture<'a, Result<channel::Batch, PollError>> {
-            unimplemented!()
+            Box::pin(std::future::pending())
         }
         fn send<'a>(&'a self, _: &'a Auth, _: &'a str, item: Outbound) -> BoxFuture<'a, Result<(), SendError>> {
             Box::pin(async move {
-                let Outbound::Text(t) = item else { return Ok(()) };
+                let Outbound::Text(t) = item else {
+                    return self.files.lock().unwrap().pop_front().map_or(Ok(()), Err);
+                };
                 if t.contains(self.refuse) {
                     return Err(SendError::WindowClosed);
                 }
@@ -1505,7 +1574,7 @@ pub(super) mod tests {
                 db.outbox_add("wechat", g.id, m.unwrap().id).unwrap();
             }
         }
-        let ch = Fake { refuse: "bravo", sent: Default::default() };
+        let ch = Fake { refuse: "bravo", sent: Default::default(), files: Default::default() };
         assert_eq!(flush(&app, &ch).await.unwrap(), 3);
         let sent = ch.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);
@@ -1513,6 +1582,164 @@ pub(super) mod tests {
         let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
         std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// A file that fails after its text went out: the text is not sent again, what is held after it
+    /// goes on, and the boss is told, at once or when the channel takes something again.
+    #[tokio::test]
+    async fn a_failed_file_does_not_send_its_text_again() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let hold = |name: &str, file: bool| {
+            let db = app.db();
+            let g = db.create_group(name, &home.path().to_string_lossy()).unwrap();
+            let path = home.path().join(format!("{name}.txt"));
+            std::fs::write(&path, "x").unwrap();
+            let attachments = if file { vec![path.to_string_lossy().into_owned()] } else { vec![] };
+            let extra = MessageExtra { attachments, ..Default::default() };
+            let m = db.insert_message(g.id, "lead", &format!("news from {name}"), &[], "chat", &extra).unwrap();
+            db.outbox_add("wechat", g.id, m.id).unwrap();
+        };
+        {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+        }
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
+        let sent = || std::mem::take(&mut *ch.sent.lock().unwrap());
+        hold("alpha", true);
+        hold("bravo", false);
+        ch.files.lock().unwrap().push_back(SendError::Other(anyhow::anyhow!("upload failed")));
+        flush(&app, &ch).await.unwrap();
+        let out = sent();
+        assert_eq!(out.len(), 3, "{out:?}");
+        assert!(out[0].contains("news from alpha") && out[2].contains("news from bravo"), "{out:?}");
+        assert_eq!(out[1], "Could not be sent here: alpha.txt. See it in the Quattro app.");
+        assert_eq!(app.db().channel_state("wechat").unwrap().sent, 3);
+        flush(&app, &ch).await.unwrap();
+        assert!(sent().is_empty(), "once");
+
+        // the channel closes at the file: told when the boss writes again
+        hold("charlie", true);
+        ch.files.lock().unwrap().push_back(SendError::WindowClosed);
+        flush(&app, &ch).await.unwrap();
+        assert_eq!(sent().len(), 1);
+        assert_eq!(app.db().outbox_count("wechat").unwrap(), 0);
+        let mut st = app.db().channel_state("wechat").unwrap();
+        st.window_closed = false;
+        app.db().save_channel_state(&st).unwrap();
+        flush(&app, &ch).await.unwrap();
+        assert_eq!(sent(), ["Could not be sent here: charlie.txt. See it in the Quattro app."]);
+    }
+
+    /// "." counts what goes out, not a question answered meanwhile; with nothing else held, it says so.
+    #[tokio::test]
+    async fn a_dot_counts_what_goes_out() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let hold = |g: i64, ask: bool| {
+            let db = app.db();
+            let extra = MessageExtra { ask, ..Default::default() };
+            let kind = if ask { "ask" } else { "chat" };
+            let m = db.insert_message(g, "lead", "held", &[], kind, &extra).unwrap();
+            db.outbox_add("wechat", g, m.id).unwrap();
+            m.id
+        };
+        let g = {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.lang = "en".into();
+            db.save_channel_state(&st).unwrap();
+            db.create_group("work", &home.path().to_string_lossy()).unwrap().id
+        };
+        let answered = || {
+            let ask = hold(g, true);
+            app.post(g, BOSS, "yes", &MessageExtra { reply_to: Some(ask), ..Default::default() }).unwrap();
+            assert!(app.db().open_asks(g).unwrap().is_empty());
+        };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
+        let dot = async |id: &str| {
+            let m = Inbound { id: id.into(), from: "boss".into(), text: ".".into(), ..Default::default() };
+            receive(&app, &ch, m).await.unwrap();
+            std::mem::take(&mut *ch.sent.lock().unwrap())
+        };
+        answered();
+        assert_eq!(dot("1").await, ["Nothing held back."]);
+        answered();
+        hold(g, false);
+        let sent = dot("2").await;
+        assert!(sent.len() == 1 && sent[0].starts_with("📬 1 held message(s)"), "{sent:?}");
+        // files that did not come: that line is the answer
+        app.db().set_im_unsent("wechat", &["a.txt".into()]).unwrap();
+        assert_eq!(dot("3").await, ["Could not be sent here: a.txt. See it in the Quattro app."]);
+    }
+
+    /// While the login is expired a push waits, and goes out once with the next login; after a
+    /// logout it is not kept.
+    #[tokio::test]
+    async fn a_push_waits_for_an_expired_login() {
+        let ch = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
+        TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![ch.clone() as Arc<dyn Channel>]));
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        TEST_CHANNELS.with(|c| *c.borrow_mut() = None);
+        let g = app.db().create_group("work", &home.path().to_string_lossy()).unwrap().id;
+        let claude = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        app.db().create_member(g, "lead", true, &claude).unwrap();
+        bind(&app, g, Some("wechat")).unwrap();
+        {
+            let db = app.db();
+            let mut st = db.channel_state("wechat").unwrap();
+            st.auth = Some(serde_json::json!({}));
+            st.owner = Some("boss".into());
+            st.reply_token = Some("t".into());
+            st.stale = true;
+            db.save_channel_state(&st).unwrap();
+        }
+        let f = RemoteFocus {
+            host: 2,
+            group: 5,
+            name: "far".into(),
+            computer: "Mac".into(),
+            project: None,
+            threads: false,
+            split: false,
+            tasks: false,
+        };
+        let news = |text: &str| app.post(g, "lead", text, &MessageExtra { im: true, ..Default::default() }).unwrap();
+        let (here, there) = (news("from here"), news("from there"));
+        assert_eq!(push(&app, g, &here).await.unwrap(), Pushed::Held);
+        assert_eq!(remote::push(&app, "wechat", &f, None, &there).await.unwrap(), Pushed::Held);
+        assert!(ch.sent.lock().unwrap().is_empty());
+
+        begin_login(&app, "wechat").unwrap();
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while app.db().outbox_count("wechat").unwrap() > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("sent with the login");
+        let sent = ch.sent.lock().unwrap().join("\n");
+        assert_eq!((sent.matches("from here").count(), sent.matches("from there").count()), (1, 1), "{sent}");
+
+        logout(&app, "wechat").unwrap();
+        assert_eq!(push(&app, g, &news("later")).await.unwrap(), Pushed::LoggedOut);
+        assert_eq!(remote::push(&app, "wechat", &f, None, &there).await.unwrap(), Pushed::LoggedOut);
+        assert_eq!(app.db().outbox_count("wechat").unwrap(), 0);
     }
 
     /// The files that go with a push: those the channel takes, at most two and the pushes left;
@@ -1553,7 +1780,7 @@ pub(super) mod tests {
             db.save_channel_state(&st).unwrap();
             db.create_group("work", &home.path().to_string_lossy()).unwrap()
         };
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let m = Inbound { id: "1".into(), from: "boss".into(), text: "look at this".into(), ..Default::default() };
         let file = channel::MediaRef { kind: MediaKind::File, name: None, data: serde_json::json!({}) };
         let cut = receive(&app, &ch, Inbound { media: vec![file], ..m.clone() });
@@ -1585,7 +1812,7 @@ pub(super) mod tests {
             db.create_group("other", &cwd).unwrap();
             db.create_group("work", &cwd).unwrap()
         };
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let inbound = |id: &str, text: &str| Inbound {
             id: id.into(),
             from: "boss".into(),
@@ -1640,7 +1867,7 @@ pub(super) mod tests {
             ..Default::default()
         };
         let asked = app.post(g.id, "lead", "发吗？", &ask).unwrap();
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         let inbound = |id: &str, text: &str| Inbound {
             id: id.into(),
             from: "boss".into(),
@@ -1669,7 +1896,7 @@ pub(super) mod tests {
     /// relayed back and pushed here, then taken off the host's queue.
     #[test]
     fn groups_on_a_paired_computer() {
-        let fake = Arc::new(Fake { refuse: "never", sent: Default::default() });
+        let fake = Arc::new(Fake { refuse: "never", sent: Default::default(), files: Default::default() });
         TEST_CHANNELS.with(|c| *c.borrow_mut() = Some(vec![fake.clone() as Arc<dyn Channel>]));
         crate::remote::host::tests::with_pair(async |pair| {
             let (host, guest) = (pair.host.clone(), pair.guest.clone());
@@ -1739,6 +1966,15 @@ pub(super) mod tests {
             assert!(host.db().open_asks(1).unwrap().is_empty(), "answered");
             let answer = host.db().last_boss_message(1).unwrap().unwrap();
             assert_eq!(answer.answer.map(|a| (a.ask, a.choice)), Some((asked.id, "B".into())));
+
+            // held here, but answered there: nothing to send, and "." says so
+            {
+                let db = guest.db();
+                let f = db.channel_state("wechat").unwrap().focus_remote.unwrap();
+                db.outbox_remote_add("wechat", &f, &asked).unwrap();
+            }
+            say(".").await;
+            assert_eq!(last(), "Nothing held back.");
 
             // the same held push coming twice while the first is on its way is pushed once
             let api = crate::remote::guest::hosts(&guest).into_iter().find_map(|(_, _, a)| a).unwrap();
@@ -1845,7 +2081,7 @@ pub(super) mod tests {
             db.outbox_remote_add("wechat", &f, &m).unwrap();
             assert_eq!(db.outbox_count("wechat").unwrap(), 1);
         }
-        let ch = Fake { refuse: "never", sent: Default::default() };
+        let ch = Fake { refuse: "never", sent: Default::default(), files: Default::default() };
         assert_eq!(flush(&app, &ch).await.unwrap(), 1);
         let sent = ch.sent.lock().unwrap().clone();
         assert_eq!(sent.len(), 1);

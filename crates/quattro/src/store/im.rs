@@ -86,9 +86,22 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Files that did not reach the boss though their message did, by name: until the boss is told.
+    pub fn im_unsent(&self, channel: &str) -> Result<Vec<String>> {
+        let names = self.conn.query_row("SELECT unsent FROM im_channels WHERE id = ?", [channel], |r| r.get(0));
+        Ok(serde_json::from_str(&names.optional()?.unwrap_or_else(|| "[]".to_string())).unwrap_or_default())
+    }
+
+    pub fn set_im_unsent(&self, channel: &str, names: &[String]) -> Result<()> {
+        let names = serde_json::to_string(names)?;
+        self.conn.execute("UPDATE im_channels SET unsent = ? WHERE id = ?", params![names, channel])?;
+        Ok(())
+    }
+
     /// Another account is on the channel: nothing said before is in its chat.
     pub fn im_forget(&self, channel: &str) -> Result<()> {
         self.conn.execute("DELETE FROM im_said WHERE channel = ?", [channel])?;
+        self.set_im_unsent(channel, &[])?;
         self.im_ask(channel, None)
     }
 
