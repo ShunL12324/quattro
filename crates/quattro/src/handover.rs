@@ -227,6 +227,47 @@ mod tests {
         }
     }
 
+    /// Kai's scratch folder cannot be made (a file is in its place): its turn ends at once, with its
+    /// message back and the reason told; Mira's still starts, and the switch waits for nobody.
+    #[tokio::test]
+    async fn a_turn_that_cannot_start_holds_up_nobody() {
+        let home = tempfile::tempdir().unwrap();
+        let cfg =
+            Config { home: home.path().into(), port: 0, max_running: 8, bin: Default::default(), token: String::new() };
+        let app = App::new(cfg, Store::memory());
+        let of = |engine: &str| MemberConfig { engine: Some(engine.into()), ..Default::default() };
+        let (group, lead, kai, mira) = {
+            let db = app.db();
+            let g = db.create_group("demo", &home.path().to_string_lossy()).unwrap().id;
+            let lead = db.create_member(g, "lead", true, &of("claude")).unwrap();
+            let kai = db.create_member(g, "kai", false, &of("claude")).unwrap();
+            (g, lead, kai, db.create_member(g, "mira", false, &of("agy")).unwrap())
+        };
+        let d = Desk { app, group, lead, kai, mira, _home: home };
+        let scratch = d.app.scratch_dir(d.kai.id);
+        std::fs::create_dir_all(scratch.parent().unwrap()).unwrap();
+        std::fs::write(&scratch, "").unwrap();
+        d.app.db().request_reload(d.kai.id, false).unwrap();
+        d.say("@kai go");
+        d.say("@mira go");
+        let turns = d.begin();
+        assert_eq!(turns.len(), 1, "mira's");
+        let kai = d.app.db().member(d.kai.id).unwrap();
+        assert_eq!(kai.status, "error");
+        assert!(!d.app.running.lock().unwrap().contains_key(&kai.id));
+        let run = d.app.db().runs(d.group, Some("kai"), None, 5).unwrap().remove(0);
+        assert_eq!((run.status.as_str(), run.error.is_some(), run.ended_at.is_some()), ("failed", true, true));
+        assert_eq!(d.app.db().pending(kai.id).unwrap().len(), 1, "its message is back");
+        assert!(d.app.db().take_reload(kai.id).unwrap(), "the reload is still to come");
+        let told = d.app.db().messages(d.group, 0, None, 50).unwrap();
+        assert!(told.iter().any(|m| m.text.starts_with("kai's turn failed")), "{told:?}");
+
+        // the next daemon takes over once mira is done
+        settle(&d.app, &turns[0], Default::default(), 0);
+        d.app.hand_over();
+        assert!(d.app.leave_for_successor().unwrap());
+    }
+
     /// The lead starts though the switch waits and the limit is reached, and hears what the boss
     /// writes to it at work; another member waits for a place, as without an update.
     #[tokio::test]

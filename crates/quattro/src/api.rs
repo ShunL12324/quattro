@@ -1646,8 +1646,9 @@ async fn guide(
 
 // ---------------------------------------------------------------- remote control (crate::remote)
 
-async fn remote_host(State(app): AppState) -> Json<Value> {
-    Json(crate::remote::host::status(&app))
+async fn remote_host(State(app): AppState) -> ApiResult {
+    crate::remote::ready(&app)?;
+    ok(crate::remote::host::status(&app))
 }
 
 #[derive(Deserialize)]
@@ -1683,8 +1684,9 @@ async fn remote_revoke(State(app): AppState, Path(id): Path<i64>) -> ApiResult {
     ok(json!({ "ok": true }))
 }
 
-async fn remote_hosts(State(app): AppState) -> Json<Value> {
-    Json(crate::remote::guest::list(&app))
+async fn remote_hosts(State(app): AppState) -> ApiResult {
+    crate::remote::ready(&app)?;
+    ok(crate::remote::guest::list(&app))
 }
 
 #[derive(Deserialize)]
@@ -1693,9 +1695,10 @@ struct NewHost {
     address: Option<String>,
 }
 
-async fn remote_add(State(app): AppState, Json(b): Json<NewHost>) -> Json<Value> {
+async fn remote_add(State(app): AppState, Json(b): Json<NewHost>) -> ApiResult {
+    crate::remote::ready(&app)?;
     let address = b.address.as_deref().map(str::trim).filter(|a| !a.is_empty());
-    Json(crate::remote::guest::add(&app, &b.code, address))
+    ok(crate::remote::guest::add(&app, &b.code, address))
 }
 
 async fn remote_forget(State(app): AppState, Path(id): Path<i64>) -> ApiResult {

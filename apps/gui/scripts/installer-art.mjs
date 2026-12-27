@@ -234,9 +234,7 @@ function hidpiTiff(images) {
   return Buffer.concat([head, ...chunks]);
 }
 
-const browser = await launchBrowser({ channel: process.env.LAYOUT_BROWSER ?? "chrome" }).catch(() =>
-  launchBrowser({ channel: "msedge" }),
-);
+const browser = await launchBrowser();
 try {
   // the app icon, each size drawn at that size
   const page = await browser.newPage({ deviceScaleFactor: 1 });

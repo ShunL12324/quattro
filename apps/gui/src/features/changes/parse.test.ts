@@ -113,4 +113,57 @@ describe("parseDiff", () => {
     expect(split[2].left).toBeNull();
     expect(split[2].right?.text).toBe("const year = 2026;");
   });
+
+  it("keeps deleted `-- ` lines and added `++ ` lines inside a hunk instead of treating them as headers", () => {
+    const diff = [
+      "diff --git a/query.sql b/query.sql",
+      "--- a/query.sql",
+      "+++ b/query.sql",
+      "@@ -1,3 +1,3 @@",
+      "--- old comment",
+      "+++ new heading",
+      " SELECT 1;",
+      "-SELECT 2;",
+      "+SELECT 3;",
+    ].join("\n");
+    const res = parseDiff(diff);
+    expect(res.files).toBe(1);
+    expect(res.removed).toBe(2);
+    expect(res.added).toBe(2);
+    expect(res.items.filter((i) => i.type === "line").map((i) => i.line)).toEqual([
+      { kind: "del", oldNum: 1, newNum: null, text: "-- old comment" },
+      { kind: "add", oldNum: null, newNum: 1, text: "++ new heading" },
+      { kind: "ctx", oldNum: 2, newNum: 2, text: "SELECT 1;" },
+      { kind: "del", oldNum: 3, newNum: null, text: "SELECT 2;" },
+      { kind: "add", oldNum: null, newNum: 3, text: "SELECT 3;" },
+    ]);
+  });
+
+  it("handles single-line hunks with omitted counts and no-newline markers before the next file", () => {
+    const diff = [
+      "--- a/one.sql",
+      "+++ b/one.sql",
+      "@@ -1 +1 @@",
+      "--- note",
+      "\\ No newline at end of file",
+      "+++ note",
+      "\\ No newline at end of file",
+      "--- a/two.sql",
+      "+++ b/two.sql",
+      "@@ -1 +1 @@",
+      "-a",
+      "+b",
+    ].join("\n");
+    const res = parseDiff(diff);
+    expect(res.files).toBe(2);
+    expect(res.removed).toBe(2);
+    expect(res.added).toBe(2);
+    expect(res.items.filter((i) => i.type === "file").map((i) => i.path)).toEqual(["one.sql", "two.sql"]);
+    expect(res.items.filter((i) => i.type === "line").map((i) => i.line)).toEqual([
+      { kind: "del", oldNum: 1, newNum: null, text: "-- note" },
+      { kind: "add", oldNum: null, newNum: 1, text: "++ note" },
+      { kind: "del", oldNum: 1, newNum: null, text: "a" },
+      { kind: "add", oldNum: null, newNum: 1, text: "b" },
+    ]);
+  });
 });
