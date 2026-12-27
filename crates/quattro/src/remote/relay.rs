@@ -613,7 +613,7 @@ async fn receive_files(
             anyhow::Ok(chunk.map(|chunk| (chunk, res)))
         });
         let shown = crate::attachments::display_name(Path::new(name));
-        let (path, _) = crate::api::save_upload(&dir, &shown, axum::body::Body::from_stream(body)).await?;
+        let (path, _) = crate::uploads::save_upload(&dir, &shown, body).await?;
         // Roll back completed files too if another file fails or the task is cancelled.
         stored.insert(name, tempfile::TempPath::try_from_path(path)?);
     }

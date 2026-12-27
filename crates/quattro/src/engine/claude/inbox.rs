@@ -5,7 +5,6 @@ use crate::engine::{parse_json, str_at};
 use anyhow::{Context, Result};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::time::Duration;
 
 #[cfg(test)]
 use super::INBOX;
@@ -46,6 +45,7 @@ fn peer_token(live: &Live) -> Option<String> {
 
 #[cfg(windows)]
 async fn write_socket(path: &str, bytes: &[u8]) -> Result<()> {
+    use std::time::Duration;
     use tokio::net::windows::named_pipe::ClientOptions;
     const PIPE_BUSY: i32 = 231;
     let mut tries = 0;
