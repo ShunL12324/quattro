@@ -227,6 +227,7 @@ function useSay(model: Model): Say {
       count: (done, count) => t("space.count", { done, count }),
       far: (done, total) => t("space.far", { done, total }),
       steps: (done, count) => t("space.steps", { done, count }),
+      more: (count) => t("space.more", { count }),
       past: (count) => t("space.past", { count }),
       others: (count) => t("space.others", { count }),
       calls: (thread) => t("space.calls", { thread }),

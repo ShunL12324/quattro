@@ -5,7 +5,10 @@ import { arrange, type Memory, seenOf, type Shape } from "./layout";
 import { modelOf, type One } from "./model";
 import { many, shop } from "./scenes";
 
-const thread = (id: number, w = 300, d = 240): Shape => ({ id, w, d, s: 1, people: 3, lines: () => 3 });
+const thread = (id: number, w = 300, d = 240): Shape => ({
+  ...{ id, w, d, s: 1, people: 3, lines: () => 3 },
+  folk: [1, 2, 3].map((step) => ({ at: `${step}`, step, x: (step - 2) * 90, z: 0, k: 0.7, name: 30 })),
+});
 const slim = { w: 388, h: 636 };
 const none = (): Memory => ({ at: new Map(), cols: 0, rows: 0 });
 const lay = (threads: Shape[], links: Parameters<typeof arrange>[1], kept: Memory, size = slim) => {
@@ -69,7 +72,7 @@ test("a panel of any size has a place in it for every thread", () => {
           for (const a of places.values()) {
             const what = `${w}x${h}, ${n} threads of ${wide}x${deep}`;
             expect(
-              a.k > 0 && Object.values({ ...a, ...a.row, row: 0, named: 0, words: 0 }).every(Number.isFinite),
+              a.k > 0 && Object.values({ ...a, ...a.row, row: 0, named: 0, words: 0, tags: 0 }).every(Number.isFinite),
               what,
             ).toBe(true);
             // (a map is never less than 20 pixels: where so many have no room, it is enough that they are there)
@@ -125,6 +128,7 @@ test("where only one person of a thread has room, it is who waits for the boss, 
     const z = zones.find((z) => z.id === id)!;
     const all = z.people.map(({ one, at }) => ({
       does: does[one.name] ?? one.does,
+      on: at !== null,
       is: z.steps.find((s) => s.id === at)?.state || undefined,
     }));
     return seenOf(all, room).map((i) => z.people[i].one.name);
@@ -152,16 +156,21 @@ test("in a low panel the words of a thread are not over the next one", () => {
         boxes.forEach((a, i) => {
           expect(a.x[1], `${w}x${h}, ${n}`).toBeLessThan(w + 1);
           for (const b of boxes.slice(i + 1))
-            expect(Math.abs(a.y - b.y) > 40 || a.x[1] <= b.x[0] + 1 || b.x[1] <= a.x[0] + 1, `${w}x${h}, ${n}`).toBe(
-              true,
-            );
+            expect(
+              Math.abs(a.y - b.y) > words.lines * 18 - 1 || a.x[1] <= b.x[0] + 1 || b.x[1] <= a.x[0] + 1,
+              `${w}x${h}, ${n}`,
+            ).toBe(true);
         });
       }
 });
 
 test("a crowd in the panel of a common window: everybody has a place of their own, on nobody's map", () => {
   const { zones } = modelOf(shop.read, shop.project, shop.forms, null);
-  const shapes = zones.map(({ id, front }) => ({ ...thread(id, 420, 300), people: front.length }));
+  const shapes = zones.map(({ id, front }) => ({
+    ...{ ...thread(id, 420, 300), people: front.length },
+    // (more of them at one step than it has room for)
+    folk: front.map(({ one }, i) => ({ at: "1", step: 1, x: 20 * i, z: 0, k: 0.7, name: 8 * one.name.length })),
+  }));
   for (const size of [
     { w: 366, h: 600 },
     { w: 480, h: 790 },

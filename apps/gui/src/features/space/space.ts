@@ -4,7 +4,7 @@ import { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } from "
 
 import type { Act } from "../office/live/acts";
 import { drawArrows, type Ways } from "./arrows";
-import { clamp, Eye, fit, give, PASSING, RESTING, type View, within } from "./camera";
+import { clamp, Eye, fit, give, PASSING, RESTING, toZone, type View, within } from "./camera";
 import { PALETTE, reflections } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import { Loop } from "./loop";
@@ -235,8 +235,11 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     probe.look({ ...goal, s });
     const b = probe.floor(x, y);
     if (a && b) {
-      goal.x += a.x - b.x;
-      goal.z += a.z - b.z;
+      // (between two threads the nearest one comes there: there is nothing to come closer to)
+      const [dx, dz] = by > 0 ? toZone(a, spots()) : [0, 0];
+      const part = 1 - Math.exp(-2 * by);
+      goal.x += a.x - b.x + part * dx;
+      goal.z += a.z - b.z + part * dz;
     }
     goal.s = s;
     mode = "free";
@@ -429,7 +432,15 @@ export function mountSpace(host: HTMLElement, calls: Calls): Space {
     const shapes = model.zones.map((zone): Shape => {
       const { route, at } = maps.get(zone.id)!;
       const lines = (w: number) => names.told(zone, route, w, 4, "", say).lines;
-      return { id: zone.id, w: at.plan.w, d: at.plan.d, s: at.s, people: zone.front.length, lines };
+      return {
+        id: zone.id,
+        w: at.plan.w,
+        d: at.plan.d,
+        s: at.s,
+        people: zone.front.length,
+        folk: names.folk(zone, route, at.plan.nodes),
+        lines,
+      };
     });
     lot = arrange(shapes, model.links, kept, size, names.k, probe);
     const { places } = lot;
