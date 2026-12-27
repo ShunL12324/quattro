@@ -33,6 +33,16 @@ describe("a daemon that cannot be reached", () => {
     expect(errorText(new ApiError(null, {}, "no such group"))).toBe("no such group");
   });
 
+  it("formats non-Error objects and primitives without [object Object]", () => {
+    expect(errorText({ message: "dialog cancelled" })).toBe("dialog cancelled");
+    expect(errorText({ error: "disk full" })).toBe("disk full");
+    expect(errorText({ code: 500 })).toBe('{"code":500}');
+    expect(errorText("plain error")).toBe("plain error");
+    expect(errorText(404)).toBe("404");
+    expect(errorText(null)).toBe("");
+    expect(errorText(undefined)).toBe("");
+  });
+
   it("makes a read wait for the daemon and ask again", async () => {
     const fetch = vi
       .fn()
