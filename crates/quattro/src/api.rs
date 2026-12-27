@@ -223,6 +223,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/api/remote/nearby", get(remote_nearby))
         .route("/api/r/{host}/{*rest}", axum::routing::any(crate::remote::guest::proxy))
         .route("/api/reach", get(relay_reach))
+        .route("/api/wakeups", get(all_wakeups))
         .route(&format!("{g}/wakeups"), get(list_wakeups).post(create_wakeup))
         .route(&format!("{g}/wakeups/{{id}}"), axum::routing::delete(cancel_wakeup))
         .route(&format!("{g}/relay-out"), post(relay_out))

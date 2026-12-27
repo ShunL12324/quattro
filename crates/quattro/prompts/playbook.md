@@ -13,6 +13,7 @@ This is what you cannot know by yourself. Advice comes with its reason: when you
 ## Turns
 
 - You run when something wakes you: a message to you, work, a wake-up you set. You then get all messages you have not seen; `quattro read` shows new ones during a long turn. Whatever wakes a member costs a turn.
+- When the boss asks for recurring work, set it once with --repeat daily, weekdays, weekends, mon,wed or monthly:15 (1-31, last day in shorter months). Times follow the computer's local clock. The thread owner or project lead can use --for NAME. List with quattro wake and stop with --cancel ID. Closing the thread ends its repeats.
 - To wait, set a wake-up and end the turn: an open turn uses up context and holds up your messages. `quattro wake --when` is for something that ends by itself, such as a build.
 
 ## Working
@@ -33,7 +34,8 @@ quattro team                                           # who is there, and at wh
 quattro now                                            # who is free, what could start, what waits
 quattro board                                          # the cards; `quattro card …` edits them
 quattro worktree CARD [--slug S]
-quattro wake --in 20m | --at 14:30 "note"
+quattro wake --in 20m | --at 14:30 | --at 2027-01-15T09:00 "note"
+quattro wake --repeat mon,wed --at 09:00 [--for NAME] "what to do each time"
 quattro wake --when [--every 2m] "note" -- CMD ARGS    # when CMD exits 0 (no shell; use `bash -c "…"`)
 quattro wake [--cancel ID]                             # list or cancel
 quattro heavy -- CMD ARGS                              # alone: the queue

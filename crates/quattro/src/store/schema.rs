@@ -251,7 +251,7 @@ CREATE TABLE IF NOT EXISTS relay_out (
     created_at TEXT NOT NULL
 );
 -- A member's wake-up (crate::wakeups): at a time (due_at), or when a command it runs now and then
--- succeeds (cmd: JSON list, run in cwd every `every` seconds). Removed when it fires or is cancelled.
+-- succeeds (cmd: JSON list, run in cwd every `every` seconds). A repeating timer advances when fired.
 CREATE TABLE IF NOT EXISTS wakeups (
     -- never reused: a wake-up's number in the chat stays its own
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -523,6 +523,19 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
     // what a thread is for (store/work.rs): only added to, so an older version still opens it
     conn.execute_batch(WORK_SCHEMA)?;
     conn.execute_batch(PAUSE_SCHEMA)?;
+    add_columns(
+        conn,
+        &[
+            ("wakeups", "repeat", "TEXT"),
+            ("wakeups", "runs", "INTEGER NOT NULL DEFAULT 0"),
+            ("wakeups", "last_fired_at", "TEXT"),
+            ("wakeups", "last_run_status", "TEXT"),
+            ("wakeups", "last_run_error", "TEXT"),
+            ("wakeups", "last_run_at", "TEXT"),
+            ("wakeups", "last_msg_id", "INTEGER"),
+            ("wakeups", "last_skipped_at", "TEXT"),
+        ],
+    )?;
     for (table, column, kind) in WORK_COLUMNS {
         if !conn.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")?.exists([table, column])? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind};"))?;
@@ -570,6 +583,7 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS runs_member ON runs(member_id, started_at, ended_at, tokens);
          CREATE INDEX IF NOT EXISTS runs_started ON runs(unixepoch(started_at), id, group_id, engine, ended_at, tokens);
+         CREATE INDEX IF NOT EXISTS wakeups_member ON wakeups(member_id);
          CREATE INDEX IF NOT EXISTS token_hours_time ON token_hours(hour);
          CREATE INDEX IF NOT EXISTS runs_card ON runs(group_id, card_id, tokens) WHERE card_id IS NOT NULL;
          CREATE INDEX IF NOT EXISTS messages_ask ON messages(group_id, id) WHERE kind = 'ask';
@@ -616,6 +630,36 @@ impl Store {
 mod tests {
     use super::*;
     use crate::store::{MemberConfig, tests::setup};
+
+    #[test]
+    fn existing_wakeups_survive_schedule_upgrade() {
+        let (s, g, member) = setup();
+        for column in [
+            "repeat",
+            "runs",
+            "last_fired_at",
+            "last_run_status",
+            "last_run_error",
+            "last_run_at",
+            "last_msg_id",
+            "last_skipped_at",
+        ] {
+            s.sql(&format!("ALTER TABLE wakeups DROP COLUMN {column}"));
+        }
+        s.conn
+            .execute(
+                "INSERT INTO wakeups(group_id, member_id, member, note, due_at, created_at)
+             VALUES (?, ?, ?, 'check build', '2027-01-02T03:04:00+00:00', '2027-01-01T00:00:00+00:00')",
+                rusqlite::params![g.id, member.id, member.name],
+            )
+            .unwrap();
+        migrate(&s.conn).unwrap();
+        migrate(&s.conn).unwrap();
+        let rows = s.wakeups(g.id).unwrap();
+        assert_eq!(rows[0].due_at.as_deref(), Some("2027-01-02T03:04:00+00:00"));
+        assert!(rows[0].repeat.is_none());
+        assert_eq!(rows[0].runs, 0);
+    }
 
     #[test]
     fn review_becomes_doing_only_when_upgrading_a_database_without_flags() {

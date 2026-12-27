@@ -261,7 +261,7 @@ impl App {
             let asked = (extra.ask || sender == BOSS).then(|| db.asked_cards(group_id)).transpose()?;
             // Commit the copy, both directions of the move and its deliveries before waking anyone.
             let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
-            let waking = extra.wakeup.map(|id| db.begin_wakeup(id)).transpose()?;
+            let waking = extra.wakeup.as_deref().map(|w| db.begin_wakeup(w)).transpose()?;
             let msg = db.insert_message(group_id, sender, text, &mentions, kind, extra)?;
             let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
 
@@ -327,6 +327,9 @@ impl App {
                 None
             };
             if let Some(tx) = waking {
+                if let Some(w) = extra.wakeup.as_deref().filter(|w| w.repeat.is_some()) {
+                    db.record_wakeup(w, &msg)?;
+                }
                 tx.commit()?;
             }
             (msg, woken, group, routed, step, asked, moved)

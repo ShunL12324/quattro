@@ -446,13 +446,11 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             (false, true) => ("stopped", "stopped"),
             (false, false) => ("failed", "error"),
         };
-        if out.ok {
-            db.ack_run(t.run.id)?;
-        } else {
-            db.release_run(t.run.id)?;
-        }
         let error = out.error.as_deref().filter(|_| paused.is_none());
-        let run = db.finish_run(t.run.id, run_status, error)?;
+        let (run, changed) = db.settle_run(t.run.id, run_status, error, paused.is_some())?;
+        if changed {
+            app.emit(Event::WakeupsChanged { group_id: t.group.id });
+        }
         // dismissed during the turn (and maybe back already): the turn ended because of that, so
         // it leaves the member as it is, says nothing and wakes nobody (GitHub #2)
         if dismissed {
