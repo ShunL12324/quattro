@@ -450,10 +450,10 @@ impl Progress {
 /// A tool command of the member still runs on this computer (a build, a test, a download, with
 /// everything it started): a quiet turn waiting on it is not stalled. Reads every process, so it is
 /// asked only once a turn has gone quiet.
-pub(crate) async fn command_running(member: &Member) -> bool {
-    let (group_id, name) = (member.group_id, member.name.clone());
+pub(crate) async fn command_running(home: &Path, member: &Member) -> bool {
+    let (home, group_id, name) = (home.to_path_buf(), member.group_id, member.name.clone());
     tokio::task::spawn_blocking(move || {
-        let procs = crate::leftovers::processes();
+        let procs = crate::leftovers::processes(&home);
         crate::leftovers::found_older(&procs, group_id, u64::MAX).contains_key(&name)
     })
     .await
