@@ -24,6 +24,7 @@ pub mod tls;
 mod windns;
 
 use std::net::IpAddr;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -76,9 +77,38 @@ struct HostEntry {
     token: String,
 }
 
+struct State {
+    saved: Saved,
+    /// Set when `state.json` existed on startup (or retry) but could not be read or parsed;
+    /// blocks writes until the file is readable again or removed.
+    load_error: Option<String>,
+}
+
+impl Deref for State {
+    type Target = Saved;
+    fn deref(&self) -> &Saved {
+        &self.saved
+    }
+}
+
+impl DerefMut for State {
+    fn deref_mut(&mut self) -> &mut Saved {
+        &mut self.saved
+    }
+}
+
+fn load_state(path: &Path) -> std::result::Result<Saved, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| format!("could not read remote pairing file {}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
+        Err(e) => Err(format!("could not read remote pairing file {}: {e}", path.display())),
+    }
+}
+
 pub struct Remote {
     dir: PathBuf,
-    saved: Mutex<Saved>,
+    saved: Mutex<State>,
     host: Mutex<host::Runtime>,
     guest: Mutex<guest::Runtime>,
     /// Turning the host on or off, one at a time (starting waits for the port).
@@ -88,13 +118,16 @@ pub struct Remote {
 impl Remote {
     pub fn new(home: &Path) -> Self {
         let dir = home.join("remote");
-        let saved = std::fs::read(dir.join("state.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let state = match load_state(&dir.join("state.json")) {
+            Ok(saved) => State { saved, load_error: None },
+            Err(err) => {
+                eprintln!("quattro: {err}");
+                State { saved: Saved::default(), load_error: Some(err) }
+            }
+        };
         Self {
             dir,
-            saved: Mutex::new(saved),
+            saved: Mutex::new(state),
             host: Default::default(),
             guest: Default::default(),
             toggle: Default::default(),
@@ -106,8 +139,32 @@ impl Remote {
         self.saved().devices.iter().find(|d| d.id == id).map(|d| d.name.clone())
     }
 
-    fn saved(&self) -> MutexGuard<'_, Saved> {
+    fn saved(&self) -> MutexGuard<'_, State> {
         self.saved.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Retries loading `state.json` if an earlier load failed. Returns `Ok(true)` when a failed
+    /// load just recovered from disk, `Ok(false)` when already loaded, or `Err` while still broken.
+    fn ensure_loaded_locked(&self, st: &mut State) -> Result<bool> {
+        if st.load_error.is_none() {
+            return Ok(false);
+        }
+        match load_state(&self.dir.join("state.json")) {
+            Ok(saved) => {
+                st.saved = saved;
+                st.load_error = None;
+                Ok(true)
+            }
+            Err(err) => {
+                st.load_error = Some(err.clone());
+                Err(anyhow::anyhow!("{err}"))
+            }
+        }
+    }
+
+    pub(crate) fn ensure_loaded(&self) -> Result<bool> {
+        let mut st = self.saved();
+        self.ensure_loaded_locked(&mut st)
     }
 
     fn host_rt(&self) -> MutexGuard<'_, host::Runtime> {
@@ -125,13 +182,14 @@ impl Remote {
 
     /// Changes what is kept and writes it when `f` returns `Some`; leaves memory unchanged on error.
     fn update_if<T>(&self, f: impl FnOnce(&mut Saved) -> Option<T>) -> Result<Option<T>> {
-        let mut s = self.saved();
-        let mut next = s.clone();
+        let mut st = self.saved();
+        self.ensure_loaded_locked(&mut st)?;
+        let mut next = st.saved.clone();
         let Some(out) = f(&mut next) else { return Ok(None) };
         let bytes = serde_json::to_vec_pretty(&next)?;
         std::fs::create_dir_all(&self.dir)?;
         crate::auth::write_private(&self.dir.join("state.json"), &bytes)?;
-        *s = next;
+        st.saved = next;
         Ok(Some(out))
     }
 
@@ -139,6 +197,15 @@ impl Remote {
         s.next_id += 1;
         s.next_id
     }
+}
+
+/// Ensures `state.json` was loaded cleanly; if a startup load error just recovered, starts the
+/// host listener (if enabled) and guest links that were skipped at startup.
+pub fn ready(app: &Arc<App>) -> Result<()> {
+    if app.remote.ensure_loaded()? {
+        start(app);
+    }
+    Ok(())
 }
 
 /// Whether remote control may listen on the home network: only the boss's own daemon (a release
@@ -279,5 +346,81 @@ mod tests {
         assert!(reloaded.saved().enabled);
         assert_eq!(reloaded.saved().hosts.len(), 1);
         assert_eq!(reloaded.saved().hosts[0].id, 1);
+    }
+
+    #[tokio::test]
+    async fn broken_state_file_is_kept_and_blocks_overwrite_until_recovered() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("remote");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        std::fs::write(&path, "{not valid json").unwrap();
+
+        let cfg = crate::app::Config {
+            home: home.path().to_path_buf(),
+            port: 0,
+            max_running: 1,
+            bin: Default::default(),
+            token: "local".into(),
+        };
+        let app = App::new(cfg, crate::store::Store::memory());
+        assert!(ready(&app).is_err());
+        assert!(host::start(&app).await.is_err());
+        // The malformed file stays intact on disk for recovery.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not valid json");
+
+        // Replacing it with valid pairings lets retry recover without wiping saved entries.
+        let valid = Saved {
+            enabled: false,
+            next_id: 2,
+            devices: vec![Device {
+                id: 1,
+                name: "laptop".into(),
+                os: "macos".into(),
+                token_hash: hash("tok"),
+                paired_at: "2026-01-01T00:00:00Z".into(),
+                last_seen: None,
+            }],
+            hosts: vec![HostEntry {
+                id: 2,
+                name: "studio".into(),
+                address: "127.0.0.1:1".into(),
+                fingerprint: "aa".repeat(32),
+                token: "tok2".into(),
+            }],
+        };
+        std::fs::write(&path, serde_json::to_vec_pretty(&valid).unwrap()).unwrap();
+
+        ready(&app).unwrap();
+        app.remote.update(|s| s.enabled = true).unwrap();
+        assert!(app.remote.saved().enabled);
+        assert_eq!(app.remote.saved().devices.len(), 1);
+        assert_eq!(app.remote.saved().hosts.len(), 1);
+
+        let reloaded = Remote::new(home.path());
+        assert!(reloaded.ensure_loaded().is_ok());
+        assert!(reloaded.saved().enabled);
+        assert_eq!(reloaded.saved().devices[0].name, "laptop");
+        assert_eq!(reloaded.saved().hosts[0].name, "studio");
+    }
+
+    #[test]
+    fn unreadable_state_file_is_not_treated_as_missing() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("remote").join("state.json");
+        // A directory at state.json makes std::fs::read fail with a non-NotFound error on every OS.
+        std::fs::create_dir_all(&path).unwrap();
+
+        let remote = Remote::new(home.path());
+        assert!(remote.ensure_loaded().is_err());
+        assert!(remote.update(|s| s.enabled = true).is_err());
+        assert!(path.is_dir());
+
+        // Removing the broken path lets it initialize cleanly as NotFound on retry.
+        std::fs::remove_dir(&path).unwrap();
+        assert!(remote.ensure_loaded().unwrap());
+        assert!(!remote.saved().enabled);
+        remote.update(|s| s.enabled = true).unwrap();
+        assert!(path.is_file());
     }
 }
