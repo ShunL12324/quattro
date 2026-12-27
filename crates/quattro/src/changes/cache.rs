@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use super::{Changes, FileChange, History, MAX_ROOTS, Root, canon, discover, inspect};
+use crate::lock::lock;
 
 /// Repositories read at the same time (so also the git processes).
 const MAX_WORKERS: usize = 8;
@@ -38,8 +39,8 @@ impl GroupChanges {
     async fn refresh(&self, since: Instant, previous: Option<Instant>) -> Result<Arc<Changes>> {
         // Concurrent opens share one scan. A turn ending mid-scan queues a newer one.
         let mut memo = self.scan.clone().lock_owned().await;
-        let since = since.max(*self.invalidated.lock().unwrap());
-        let latest = self.latest.lock().unwrap().clone();
+        let since = since.max(*lock(&self.invalidated));
+        let latest = lock(&self.latest).clone();
         if let Some((started, roots)) = &latest
             && *started >= since
             && Some(*started) != previous
@@ -58,7 +59,7 @@ impl GroupChanges {
                     partial.send_replace(Arc::new(Changes { roots: ready.to_vec(), roots_hidden: 0 }));
                 }
             }));
-            *latest.lock().unwrap() = Some((started, roots.clone()));
+            *lock(&latest) = Some((started, roots.clone()));
             partial.send_replace(Default::default());
             roots
         })
@@ -103,7 +104,7 @@ pub struct Snapshot {
 impl Cache {
     pub async fn get(&self, id: i64, dir: PathBuf, fresh: bool) -> Result<Snapshot> {
         let group = {
-            let mut groups = self.groups.lock().unwrap();
+            let mut groups = lock(&self.groups);
             if groups.get(&id).is_none_or(|g| g.dir != dir) {
                 groups.insert(
                     id,
@@ -120,7 +121,7 @@ impl Cache {
         };
         let whole = |changes| Snapshot { changes, stale: false, partial: false };
         let since = Instant::now() - Duration::from_secs(2);
-        let cached = group.latest.lock().unwrap().clone();
+        let cached = lock(&group.latest).clone();
         let Some((started, changes)) = cached else {
             return if fresh { Ok(whole(group.refresh(since, None).await?)) } else { group.first(since).await };
         };
@@ -129,7 +130,7 @@ impl Cache {
             // reader already refreshed that snapshot, share its result.
             return Ok(whole(group.refresh(since, Some(started)).await?));
         }
-        let stale = started < since || started < *group.invalidated.lock().unwrap();
+        let stale = started < since || started < *lock(&group.invalidated);
         if stale {
             group.background(since);
         }
@@ -137,15 +138,15 @@ impl Cache {
     }
 
     pub fn turn_ended(&self, id: i64) {
-        if let Some(group) = self.groups.lock().unwrap().get(&id).cloned() {
+        if let Some(group) = lock(&self.groups).get(&id).cloned() {
             let since = Instant::now();
-            *group.invalidated.lock().unwrap() = since;
+            *lock(&group.invalidated) = since;
             group.background(since);
         }
     }
 
     pub fn remove(&self, id: i64) {
-        self.groups.lock().unwrap().remove(&id);
+        lock(&self.groups).remove(&id);
     }
 }
 

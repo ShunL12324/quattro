@@ -43,6 +43,7 @@ use self::outbox::can_push;
 pub use self::outbox::{passed_on, push, settle};
 pub use self::threads::facts_text;
 use crate::app::App;
+use crate::lock::lock;
 use crate::model::{Group, Message};
 use crate::store::{ChannelState, RemoteFocus};
 
@@ -93,10 +94,6 @@ impl Hub {
     fn channel(&self, id: &str) -> Result<Arc<dyn Channel>> {
         self.channels.iter().find(|c| c.id() == id).cloned().with_context(|| format!("no IM channel {id:?}"))
     }
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn now_ms() -> i64 {

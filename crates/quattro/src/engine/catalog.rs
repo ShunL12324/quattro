@@ -84,7 +84,7 @@ fn failed_recently(c: &Cache, engine: &str) -> Option<String> {
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 
 fn with<T>(f: impl FnOnce(&mut Cache) -> T) -> T {
-    f(CACHE.lock().unwrap().get_or_insert_with(Cache::default))
+    f(crate::lock::lock(&CACHE).get_or_insert_with(Cache::default))
 }
 
 /// Loads the saved lists and keeps every engine's list fresh for the daemon's lifetime.

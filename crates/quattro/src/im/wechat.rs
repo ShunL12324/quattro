@@ -495,7 +495,7 @@ fn inbound(m: &Value) -> Inbound {
 fn regex_quote_ids(text: &str) -> String {
     use std::sync::LazyLock;
     static IDS: LazyLock<regex::Regex> =
-        LazyLock::new(|| regex::Regex::new(r#""(message_id|msg_id|svr_id)"\s*:\s*(\d{16,})"#).expect("id pattern"));
+        LazyLock::new(|| crate::text::pattern(r#""(message_id|msg_id|svr_id)"\s*:\s*(\d{16,})"#));
     IDS.replace_all(text, r#""$1":"$2""#).into_owned()
 }
 
@@ -515,11 +515,10 @@ fn unhex(s: &str) -> Result<[u8; 16]> {
 /// A media key arrives as base64 of the 16 raw bytes, or of their 32-character hex text.
 fn parse_key(b64: &str) -> Result<[u8; 16]> {
     let raw = B64.decode(b64).context("not base64")?;
-    match raw.len() {
-        16 => Ok(raw.try_into().expect("16 bytes")),
-        32 => unhex(std::str::from_utf8(&raw).context("not hex text")?),
-        n => bail!("unexpected key length {n}"),
+    if raw.len() == 32 {
+        return unhex(std::str::from_utf8(&raw).context("not hex text")?);
     }
+    raw.try_into().map_err(|raw: Vec<u8>| anyhow!("unexpected key length {}", raw.len()))
 }
 
 fn urlencode(s: &str) -> String {

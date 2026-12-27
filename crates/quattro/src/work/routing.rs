@@ -7,9 +7,10 @@ use anyhow::{Context, Result, bail};
 use super::at_hand::{AtHand, at_hand, only_one};
 use super::ending::nothing_open;
 use crate::app::App;
-use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind, cut};
+use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind};
 use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
+use crate::text::cut;
 
 /// How long a plain sentence waits for something else to wake its member.
 pub const HELD: Duration = Duration::from_secs(600);

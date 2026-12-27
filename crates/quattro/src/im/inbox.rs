@@ -733,7 +733,7 @@ mod tests {
         let sent = ch.sent.lock().unwrap().clone();
         let last = sent.last().unwrap();
         assert!(last.contains("1 message") && last.contains("“an old request from …”"), "{last}");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// On IM, a letter answers the decision a plain message answers, when it has that option;
@@ -789,6 +789,6 @@ mod tests {
         let answer = last(&app);
         assert_eq!(answer.answer, Some(crate::model::Answer { ask: asked.id, choice: "B".into() }));
         assert_eq!((answer.text.as_str(), answer.reply_to), ("先不发", Some(asked.id)));
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

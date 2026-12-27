@@ -38,7 +38,10 @@ pub async fn renew() -> bool {
 
 /// Asking the login shell can take seconds: not on the async runtime.
 async fn compute_off_runtime() -> OsString {
-    tokio::task::spawn_blocking(compute).await.expect("working out PATH")
+    tokio::task::spawn_blocking(compute).await.unwrap_or_else(|e| {
+        eprintln!("quattro: working out PATH: {e}");
+        std::env::var_os("PATH").unwrap_or_default()
+    })
 }
 
 /// The current PATH; callers wait while it is being worked out, so the shell runs once at a time.

@@ -177,20 +177,27 @@ impl Remote {
 
     /// Changes what is kept and writes it.
     fn update<T>(&self, f: impl FnOnce(&mut Saved) -> T) -> Result<T> {
-        Ok(self.update_if(|s| Some(f(s)))?.expect("update closure always returns Some"))
+        self.update_where(f, |_| true)
     }
 
     /// Changes what is kept and writes it when `f` returns `Some`; leaves memory unchanged on error.
     fn update_if<T>(&self, f: impl FnOnce(&mut Saved) -> Option<T>) -> Result<Option<T>> {
+        self.update_where(f, Option::is_some)
+    }
+
+    fn update_where<T>(&self, f: impl FnOnce(&mut Saved) -> T, changed: impl FnOnce(&T) -> bool) -> Result<T> {
         let mut st = self.saved();
         self.ensure_loaded_locked(&mut st)?;
         let mut next = st.saved.clone();
-        let Some(out) = f(&mut next) else { return Ok(None) };
+        let out = f(&mut next);
+        if !changed(&out) {
+            return Ok(out);
+        }
         let bytes = serde_json::to_vec_pretty(&next)?;
         std::fs::create_dir_all(&self.dir)?;
         crate::auth::write_private(&self.dir.join("state.json"), &bytes)?;
         st.saved = next;
-        Ok(Some(out))
+        Ok(out)
     }
 
     fn new_id(s: &mut Saved) -> i64 {

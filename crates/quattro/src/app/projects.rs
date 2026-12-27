@@ -10,9 +10,10 @@ use serde_json::json;
 use super::team::check_engine;
 use super::{App, forget_session};
 use crate::coded::coded;
-use crate::model::{BOSS, Event, Group, Member, Message, Origin, cut};
+use crate::model::{BOSS, Event, Group, Member, Message, Origin};
 use crate::store::{MemberConfig, MessageExtra};
 use crate::tasks::CardStatus;
+use crate::text::cut;
 
 /// What follows the `@name` at the start of `s` (`@scope/package` is no name).
 fn after_name(s: &str) -> Option<&str> {

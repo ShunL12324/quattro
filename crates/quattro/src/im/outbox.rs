@@ -500,7 +500,7 @@ mod tests {
         assert!(sent[0].contains("news from alpha"));
         let held: Vec<i64> = app.db().outbox("wechat").unwrap().into_iter().map(|(_, g, _)| g).collect();
         assert_eq!(held.len(), 2, "bravo's and charlie's stay held: {held:?}");
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// A file that fails after its text went out: the text is not sent again, what is held after it
@@ -576,7 +576,7 @@ mod tests {
         assert_eq!(media_to_send(vec![a.clone()], 10, Some(0)), (vec![], 1));
         assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
         assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
-        std::fs::remove_dir_all(&dir).ok();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Held pushes from a paired computer go out with the rest, labelled with where they come from.

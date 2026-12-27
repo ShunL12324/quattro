@@ -444,6 +444,7 @@ mod notify;
 mod settings;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(clippy::expect_used, reason = "there is no app without its window")]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -664,7 +665,7 @@ mod tests {
                     };
                     // On Windows, accepted sockets inherit non-blocking mode from the listener.
                     let _ = stream.set_nonblocking(false);
-                    stream.set_read_timeout(Some(Duration::from_secs(1))).ok();
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
                     let mut buf = [0u8; 2048];
                     let mut n = 0;
                     while n < buf.len() {

@@ -42,7 +42,7 @@ fn is_stored_name(name: &str) -> bool {
 /// A stored file's name as people gave it (the time stamp of `stored_name` left out).
 pub fn display_name(path: &Path) -> String {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    static STAMP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{8}-\d{9}-").expect("stamp pattern"));
+    static STAMP: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"^\d{8}-\d{9}-"));
     STAMP.replace(&name, "").into_owned()
 }
 
@@ -79,7 +79,7 @@ fn inline_links(text: &str) -> impl Iterator<Item = (Range<usize>, CowStr<'_>)> 
         let tail = text.get(label_end..span.end.checked_sub(1)?)?;
         let (_, tail) = tail.split_once("](")?;
         let value = tail.trim_start();
-        static DEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:<(?:\\.|[^>\\])*>|[^\s]+)").unwrap());
+        static DEST: LazyLock<Regex> = LazyLock::new(|| crate::text::pattern(r"^(?:<(?:\\.|[^>\\])*>|[^\s]+)"));
         let raw = DEST.find(value)?;
         let start = span.end - 1 - value.len();
         let raw = raw.as_str();

@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(app_origin.headers().get("access-control-max-age").unwrap(), "7200");
         let page = preflight("https://evil.example").send().await.unwrap();
         assert!(page.headers().get("access-control-allow-origin").is_none());
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
