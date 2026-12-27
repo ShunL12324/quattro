@@ -46,15 +46,18 @@ export const failedOf = (g: Group) =>
 export type Standing = ThreadState | "failed" | "quiet" | "blocked";
 /** The last message the boss has seen in each group (the store's `seen`). */
 export type Seen = Record<number, number>;
+const hasUnreadWord = (g: Group, seen: Seen) => (g.work?.to_boss?.message ?? 0) > (seen[g.id] ?? 0);
 export function standingOf(g: Group, seen: Seen): Standing {
   const state = stateOf(g);
   const owner = g.work?.owner ?? "";
   if (state === "done" || state === "asks") return state;
+  const unread = hasUnreadWord(g, seen);
+  // with its result nothing more is to come, whatever became of its owner's last turn
+  if (state === "idle" && g.work?.reached) return unread ? "quiet" : "idle";
   const failed = failedOf(g);
   if (failed === owner || (failed && state !== "working")) return "failed";
   if (state === "working") return state;
   if (g.stopped?.includes(owner)) return "stopped";
-  const unread = (g.work?.to_boss?.message ?? 0) > (seen[g.id] ?? 0);
   if (state === "idle" && unread) return "quiet";
   if (g.work?.blocked && !(state === "stopped" && g.work.to_boss)) return "blocked";
   return state === "stopped" ? "quiet" : state;

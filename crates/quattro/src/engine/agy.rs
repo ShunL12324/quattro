@@ -499,14 +499,25 @@ struct Turn {
     message: Option<String>,
     text_shown: Option<(tokio::time::Instant, String)>,
     thinking: bool,
-    /// The fullest the context was since the newest prompt.
+    /// The fullest the context was since the newest prompt, or since the summary after it.
     peak: i64,
+    /// It summarised in the middle of its work: what the member kept is due (crate::kept).
+    shortened: bool,
 }
 
 impl Turn {
     fn new(left: Left) -> Self {
         // the agent has the prompt: it works on it until its first step shows
-        Self { left, text: String::new(), began: 0, message: None, text_shown: None, thinking: true, peak: 0 }
+        Self {
+            left,
+            text: String::new(),
+            began: 0,
+            message: None,
+            text_shown: None,
+            thinking: true,
+            peak: 0,
+            shortened: false,
+        }
     }
 
     /// Gives the agent a message: the turn is over when the newest one is answered (one before it
@@ -539,6 +550,17 @@ impl Turn {
         (self.thinking, self.text_shown) = (true, None);
         (ctx.activity)(Activity::thinking());
         self.send(a, ctx, text)
+    }
+
+    /// What the member kept on its task, once after each summary in the middle of its work. (It is no
+    /// message that can be lost: the next summary brings it again.)
+    fn kept(&mut self, a: &Agent, ctx: &TurnCtx<'_>) -> Result<Option<oneshot::Receiver<Answer>>> {
+        if !std::mem::take(&mut self.shortened) {
+            return Ok(None);
+        }
+        let Some(note) = (ctx.kept)() else { return Ok(None) };
+        log(ctx.log, &format!("--- kept note ---\n{note}"));
+        self.send(a, ctx, &note).map(Some)
     }
 
     fn send(&mut self, a: &Agent, ctx: &TurnCtx<'_>, text: &str) -> Result<oneshot::Receiver<Answer>> {
@@ -590,6 +612,8 @@ impl Turn {
                     // it only grows, but for a summary
                     if used < self.peak / 10 * 9 {
                         lost = self.left.given.take();
+                        self.shortened = lost.is_none();
+                        self.peak = used;
                     }
                     self.peak = self.peak.max(used);
                     if lost.is_some() {
@@ -668,6 +692,8 @@ impl Turn {
                     progress.saw();
                     if let Some(text) = self.update(a, ctx, n, &v).filter(|_| !stopping) {
                         answer = self.again(a, ctx, &text)?;
+                    } else if !stopping && let Some(newer) = self.kept(a, ctx)? {
+                        answer = newer;
                     }
                 }
                 r = &mut answer => {
@@ -893,6 +919,49 @@ mod tests {
         })
         .await;
         assert_eq!(kept, ["I look."]);
+    }
+
+    /// A summary in the middle of its work: the member gets what it kept, once for each.
+    #[tokio::test]
+    async fn a_kept_note_follows_a_summary() {
+        let size = |used: i64| update(&json!({ "sessionUpdate": "usage_update", "used": used, "size": 1_000_000 }));
+        crate::asides::tests::replay("agy", async |ctx| {
+            let (out, mut requests) = mpsc::unbounded_channel();
+            let a = by_hand(out);
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let mut ctx = TurnCtx { kept: &|| Some("next: the list".into()), ..ctx };
+            let agent = async {
+                let mut given = vec![];
+                let mut lines = 1..;
+                let mut say = |v: Value| tx.send((lines.next().unwrap(), v)).unwrap();
+                while given.len() < 3 {
+                    let Out::Line(l) = requests.recv().await.unwrap() else { continue };
+                    let r = parse_json(&l).unwrap();
+                    given.push(str_at(&r, "/params/prompt/0/text").unwrap().to_string());
+                    if given.len() < 3 {
+                        let t = format!("t{}", given.len());
+                        say(update(&tool(&t)));
+                        say(update(&done(&t)));
+                        [150_000, 36_000, 37_000].map(size).into_iter().for_each(&mut say);
+                    } else {
+                        say(size(40_000));
+                        let answer = a.answers.lock().unwrap().remove(&r["id"].as_i64().unwrap()).unwrap();
+                        answer.send(Ok(json!({ "stopReason": "end_turn" }))).unwrap();
+                    }
+                }
+                given
+            };
+            let mut turn = Turn::new(Left { session: "s".into(), ..Default::default() });
+            let asked = turn.prompt(&a, &ctx, "go").unwrap();
+            let both = async { tokio::join!(turn.follow(&a, &mut ctx, asked, &mut rx), agent) };
+            let (out, given) = tokio::time::timeout(Duration::from_secs(5), both).await.unwrap();
+            assert!(out.unwrap().ok);
+            assert_eq!(given, ["go", "next: the list", "next: the list"]);
+            while let Ok(o) = requests.try_recv() {
+                assert!(!matches!(o, Out::Line(_)), "given without a summary");
+            }
+        })
+        .await;
     }
 
     /// A new session is the member's once it has the message, while the turn still runs.

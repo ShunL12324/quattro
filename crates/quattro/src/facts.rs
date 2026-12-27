@@ -361,6 +361,7 @@ fn hand_in(app: &App, group: &Group, card: i64, not_tried: Option<String>) -> (V
 pub fn post(app: &Arc<App>, group: &Group, sender: &str, text: &str, extra: &MessageExtra) -> Result<Message> {
     let mut extra = extra.clone();
     let Some(card) = resolve_hand_in(app, group, sender, &mut extra)? else {
+        extra.facts.extend(extra.not_tried.take().map(|t| format!("not tried: {}", t.trim())));
         return app.post(group.id, sender, text, &extra);
     };
     let (lines, facts) = hand_in(app, group, card, extra.not_tried.take());

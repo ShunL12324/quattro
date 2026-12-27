@@ -7,12 +7,14 @@
 //! - by what a member says about the work (`quattro done | question | answer | problem | back`,
 //!   [`crate::model::Said`]): whom it is for ([`plan`]);
 //! - by the owner's plain words to a member: the owner hands out the work;
-//! - by a card given, freed or finished, a wake-up, a thread waited on that is done.
+//! - by a card given, freed or finished, a wake-up, a thread waited on that has its result.
 //!
 //! Progress (`quattro note`) wakes nobody. Any other plain sentence to a member is held back
 //! ([`HELD`]): it comes along with the next thing that wakes them, or wakes them itself then. So
 //! nothing said to somebody is lost, whatever it was called.
 
+mod at_hand;
+mod ending;
 mod routing;
 mod shares;
 mod threads;
@@ -29,7 +31,8 @@ use crate::changes::Shared;
 use crate::coded::Notice;
 use crate::model::{Event, Shares, ThreadWork};
 
-pub(crate) use routing::{HELD, asked_on, carry_out, holds, plan, tick};
+pub(crate) use at_hand::{asked_on, meant, tick};
+pub(crate) use routing::{HELD, carry_out, holds, plan};
 pub(crate) use threads::{To, check_unmoved, link_move};
 
 /// How long a thread with a goal may be at rest before its owner is told, once.

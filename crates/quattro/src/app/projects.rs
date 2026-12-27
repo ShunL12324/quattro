@@ -329,14 +329,14 @@ impl App {
         }
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
-        let mut notice = crate::coded::Notice::thread_closed(by, id, title, result);
+        let mut notice = crate::coded::Notice::thread_closed(by, id, title, g.result.as_deref());
         if !left.is_empty() {
             notice.params["facts"] = json!(left);
         }
         self.system_message(told, notice);
         // (its lead no longer waits on the questions withdrawn)
         self.waiting_changed(id);
-        self.thread_done(&g);
+        self.thread_done(id);
         Ok(g)
     }
 
@@ -348,6 +348,7 @@ impl App {
         let g = {
             let db = self.db();
             db.set_nudged(id, false)?;
+            db.set_reached(id, None)?;
             db.reopen_thread(id)?
         };
         self.emit(Event::Group { group: g.clone() });

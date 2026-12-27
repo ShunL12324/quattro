@@ -40,7 +40,10 @@ out changes nothing, and neither does a missing text below a line, or the state 
   drop #1258: the first check showed it is not needed
 
 Dropped is not finished: the step leaves the count, and what waited for it waits for what it waited for.
-All lines are applied, or, when one is wrong, none.";
+All lines are applied, or, when one is wrong, none.
+
+Smaller steps pay: a member whose memory is full loses most of it in the middle of the work (measured
+for Claude: from about 153k to 16k tokens) and reads again; about 20% of its reading was that.";
 
 /// How a line, or a link, names a step.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
