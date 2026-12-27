@@ -188,14 +188,14 @@
   },
   "threads": {
     "list": "{{project}} 的 thread",
+    "open": "未关闭",
     "needs": "等你",
-    "busy": "在做",
     "still": "休息中",
-    "done": "已完成",
+    "lastAt": "最后一条消息 {{at}}\n{{state}}，从 {{since}} 起",
     "more_other": "再看 {{count}} 件",
     "you": "你",
     "line": "{{who}}：{{text}}",
-    "closed": "已完成",
+    "closed": "已关闭",
     "draft": "草稿",
     "split": "从「{{thread}}」分出来",
     "splitAt": "从「{{thread}}」分出来，点开看原来那句话",
@@ -210,15 +210,15 @@
     "actions": "thread 操作",
     "rename": "重命名",
     "name": "thread 的名字",
-    "close": "标为已完成",
+    "close": "关闭",
     "reopen": "重新打开",
     "unfinished": {
       "title": "「{{thread}}」还没收尾",
       "asks": "等你回答：{{list}}",
       "cards": "没做完的任务：{{list}}",
       "atWork": "正在干活：{{list}}",
-      "then": "现在标为已完成，问题会撤回，干活的人会停下，任务卡留着不动。",
-      "close": "仍然完成"
+      "then": "现在关闭，问题会撤回，干活的人会停下，任务卡留着不动。",
+      "close": "仍然关闭"
     },
     "about": "关于这个 thread",
     "goal": "目标",
@@ -234,9 +234,9 @@
       "waits": "在等",
       "asks": "等你",
       "stopped": "停住了",
-      "done": "已完成"
+      "done": "已关闭"
     },
-    "frontDesk": "总部",
+    "frontDesk": "主线",
     "stopped": "已停止",
     "waits": "等待中",
     "failed": "失败",
@@ -244,8 +244,8 @@
     "toOrigin": "回到它开始的地方",
     "places": "项目的页面",
     "finished": {
-      "title": "已完成的 thread",
-      "find": "查找已完成的 thread",
+      "title": "已关闭的 thread",
+      "find": "查找已关闭的 thread",
       "none": "没有找到匹配的 thread。"
     }
   },

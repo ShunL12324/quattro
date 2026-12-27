@@ -168,13 +168,6 @@ async function narrowHeader({ page, snap }) {
 
 const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
 
-/** The threads at rest, folded into one line, come out. */
-const showResting = async (page) => {
-  const line = page.locator('[data-part="still"]:visible .quiet-line[aria-expanded="false"]').first();
-  if (await line.count()) await line.click();
-  await page.waitForTimeout(200);
-};
-
 /** What members said to each other is folded into one line: looks up the conversation for `wanted`, and opens them. */
 const openTalk = async (page, wanted) => {
   const history = page.locator(".history:visible").first();
@@ -354,7 +347,6 @@ export const SCENARIOS = [
       // a narrow window has the list under the title
       const go = async (id) => {
         if (!(await page.locator(".thread-pane").count())) await page.locator(".thread-heading > button").click();
-        await showResting(page);
         await page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${id}"]`).click();
         await page.waitForTimeout(500);
       };
@@ -399,7 +391,6 @@ export const SCENARIOS = [
       await page.waitForTimeout(300);
 
       // split off a sentence; and where one was split off before
-      await showResting(page);
       await threadRow(page, "升级到一半断网").click();
       await page.waitForTimeout(500);
       if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
@@ -419,7 +410,7 @@ export const SCENARIOS = [
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
 
-      await page.locator('[data-part="done"]:visible .quiet-line').click();
+      await page.locator('[data-part="closed"]:visible .quiet-line').click();
       await page.waitForTimeout(400);
       out.push(...(await snap(await checks(page, all("dialog[open]")))));
       await page.locator("dialog[open] .finished-row").filter({ hasText: "每件事用自己的分支" }).click();
@@ -537,7 +528,6 @@ export const SCENARIOS = [
     threads: true,
     run: async (at) => {
       const { page } = at;
-      await showResting(page);
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(400);
       const out = await narrowHeader(at);
