@@ -877,6 +877,13 @@ fn to_disk(conn: &Connection) -> Result<()> {
 }
 
 impl Store {
+    pub(crate) fn atomic<T>(&self, change: impl FnOnce() -> Result<T>) -> Result<T> {
+        let tx = self.conn.unchecked_transaction()?;
+        let result = change()?;
+        tx.commit()?;
+        Ok(result)
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;")?;
@@ -942,9 +949,12 @@ impl Store {
     }
 
     pub fn create_group(&self, name: &str, cwd: &str) -> Result<Group> {
+        // Older versions could leave pauses for deleted projects. Do not give their IDs to new projects.
         // given here: a database made before keeps the old column defaults
         self.conn.execute(
-            "INSERT INTO groups (name, cwd, chain_budget, created_at, threads, thread_tasks) VALUES (?, ?, ?, ?, 1, 1)",
+            "INSERT INTO groups (id, name, cwd, chain_budget, created_at, threads, thread_tasks)
+             VALUES (MAX((SELECT COALESCE(MAX(id), 0) FROM groups),
+                         (SELECT COALESCE(MAX(project), 0) FROM pauses)) + 1, ?, ?, ?, ?, 1, 1)",
             params![name, cwd, CHAIN_BUDGET, now()],
         )?;
         self.group(self.conn.last_insert_rowid())
@@ -1142,8 +1152,10 @@ impl Store {
     }
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
-        self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
-        Ok(())
+        self.atomic(|| {
+            self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
+            self.unpause(id)
+        })
     }
 
     /// The boss spoke: members waking each other are counted anew.
@@ -1217,14 +1229,27 @@ impl Store {
         self.conn.query_row(&sql, [group_id], member_row).optional()?.context("the project has no lead")
     }
 
+    // Deleting the last project frees its row IDs, but its members' folders survive.
+    fn next_member_id(&self) -> Result<i64> {
+        let mut id: i64 = self.conn.query_row("SELECT COALESCE(MAX(id), 0) + 1 FROM members", [], |r| r.get(0))?;
+        if let Some(home) = self.conn.path().and_then(|file| Path::new(file).parent()) {
+            let members = home.join("members");
+            while members.join(id.to_string()).try_exists()? {
+                id += 1;
+            }
+        }
+        Ok(id)
+    }
+
     pub fn create_member(&self, group_id: i64, name: &str, is_lead: bool, cfg: &MemberConfig) -> Result<Member> {
         let engine = cfg.engine.as_deref().context("engine is required")?;
         // A new member starts having seen everything posted before it joined.
         let cursor = self.max_message_id(group_id)?;
         self.conn.execute(
-            "INSERT INTO members (group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO members (id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, cursor, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
+                self.next_member_id()?,
                 group_id,
                 name,
                 cfg.title.as_deref().unwrap_or(""),

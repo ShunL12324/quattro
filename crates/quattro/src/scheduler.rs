@@ -689,9 +689,11 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             if app.db().take_reload_wake(t.member.id).unwrap_or(false) && out.ok {
                 app.notify(t.group.id, crate::coded::Notice::reloaded(&t.member.name), &[&t.member.name]);
             }
-            if let Some((since, crate::pause::Cause::Boss)) = &paused {
-                crate::pause::settled(app, &m, since);
-            }
+            let interrupted = match &paused {
+                Some((since, crate::pause::Cause::Boss)) => Some(since.as_str()),
+                _ => None,
+            };
+            crate::pause::settled(app, &m, interrupted);
             if !out.ok && !out.stopped && paused.is_none() {
                 let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
                 let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
