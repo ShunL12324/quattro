@@ -3,6 +3,8 @@
 // views stay in step.
 import { useCallback, useSyncExternalStore } from "react";
 
+import { loadSavedDecisionDrafts, saveDecisionDrafts } from "./savedDrafts";
+
 export interface DecisionDraft {
   picked: string | null;
   text: string;
@@ -10,7 +12,7 @@ export interface DecisionDraft {
 
 const EMPTY_DRAFT: DecisionDraft = { picked: null, text: "" };
 
-const drafts = new Map<string, DecisionDraft>();
+const drafts = loadSavedDecisionDrafts();
 const listeners = new Map<string, Set<() => void>>();
 
 const draftKey = (groupId: number, messageId: number) => `${groupId}:${messageId}`;
@@ -34,6 +36,7 @@ function writeDraft(key: string, next: DecisionDraft) {
   if (prev.picked === next.picked && prev.text === next.text) return;
   if (!next.picked && !next.text) drafts.delete(key);
   else drafts.set(key, next);
+  saveDecisionDrafts(drafts);
   notify(key);
 }
 
@@ -51,6 +54,7 @@ export function useDecisionDraft(groupId: number, messageId: number): [DecisionD
 export function clearDecisionDraft(groupId: number, messageId: number) {
   const key = draftKey(groupId, messageId);
   if (!drafts.delete(key)) return;
+  saveDecisionDrafts(drafts);
   notify(key);
 }
 
@@ -64,8 +68,8 @@ export function pruneDecisionDrafts(groupId: number, openIds: readonly number[])
     const id = Number(key.slice(prefix.length));
     if (!open.has(id)) removed.push(key);
   }
-  for (const key of removed) {
-    drafts.delete(key);
-    notify(key);
-  }
+  if (!removed.length) return;
+  for (const key of removed) drafts.delete(key);
+  saveDecisionDrafts(drafts);
+  for (const key of removed) notify(key);
 }
