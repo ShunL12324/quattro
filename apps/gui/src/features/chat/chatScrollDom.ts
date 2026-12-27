@@ -19,13 +19,13 @@ export const UNDER_HEAD = 40;
 export const UNDER_DOCK = 80;
 export const PAD_END = UNDER_DOCK + 16;
 /** How long after the last scroller resize to keep re-pinning while wrapped rows finish measuring. */
-export const RESIZE_SETTLE_MS = 160;
+const RESIZE_SETTLE_MS = 160;
 /** Grace window after user scroll input where resize adjustment holds off so smooth scrolls stay intact (#374). */
-export const USER_SCROLL_GRACE_MS = 200;
+const USER_SCROLL_GRACE_MS = 200;
 /** Grace window after a programmatic reveal so a concurrent resize never fights its scroll or retry (#560). */
-export const REVEAL_GRACE_MS = 1000;
+const REVEAL_GRACE_MS = 1000;
 /** Keys that scroll the history list directly. */
-export const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 
 /** Measured row heights by group and row, kept when a conversation leaves the cached views: it opens
  *  again with its rows' real heights. Cleared when the UI or chat font size changes (#603). */
@@ -118,7 +118,7 @@ function countAwayUnread(shown: Message[], prev: number) {
   return { added, mentioned };
 }
 
-export interface RevealOptions {
+interface RevealOptions {
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   rows: Row[];
   id: number;
@@ -128,7 +128,7 @@ export interface RevealOptions {
 }
 
 /** Scrolls message `id`'s row into view and resolves with its element (null if not loaded or cancelled). */
-export function revealMessage({
+function revealMessage({
   virtualizer,
   rows,
   id,
