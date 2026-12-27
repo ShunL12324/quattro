@@ -24,7 +24,7 @@ async fn save(daemon: &super::Daemon, resource: &str, name: &str, dir: &Path) ->
         ["", "api", "r", _, "groups", _, tail @ ..] | ["", "api", "groups", _, tail @ ..] => tail,
         _ => return Err("Invalid download path".into()),
     };
-    if url.origin() != base.origin() || !matches!(route, ["file"] | ["attachments"] | ["library", "doc"]) {
+    if url.origin() != base.origin() || !matches!(route, ["file" | "attachments"] | ["library", "doc"]) {
         return Err("Invalid download path".into());
     }
     // The updater plugin has reqwest built so that no client can be made, not even for plain HTTP,
