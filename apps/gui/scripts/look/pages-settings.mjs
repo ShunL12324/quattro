@@ -102,7 +102,7 @@ const REMOTE_NEARBY = [
   { name: "Mac Mini", address: "192.168.1.72:47822" },
 ];
 
-/** Deterministic synthetic 7-day TokenStats matching apps/gui/src/features/stats/types.ts. */
+/** Deterministic synthetic 7-day TokenStats matching apps/gui/src/lib/api/tokenStats.ts. */
 function buildStats7d() {
   const fromDate = new Date(2026, 11, 21, 0, 0, 0, 0);
   const toDate = new Date(2026, 11, 27, 17, 0, 0, 0);
