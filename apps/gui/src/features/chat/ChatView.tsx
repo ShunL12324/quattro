@@ -8,7 +8,6 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { ChatLoading, EmptyGroup, OfflineBanner } from "../../app/Launch";
 import { Icon } from "../../design";
 import { useForms } from "../../design/helpers";
 import { type Card, errorText, type Member, type Message } from "../../lib/api";
@@ -37,6 +36,7 @@ import {
   useChatFind,
 } from "./chatFind";
 import { chatKeys } from "./chatKeys";
+import { ChatLoading, EmptyGroup, OfflineBanner } from "./ChatStates";
 import { Composer } from "./Composer";
 import { linkDecisionAnswers } from "./decisionLinks";
 import { NewThread } from "./Forks";
