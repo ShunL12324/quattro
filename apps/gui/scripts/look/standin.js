@@ -665,7 +665,16 @@ index 81c0f4a..5d11e90 100644
             [11, "Stock at the door", "working", 65, 180, "Rui", "Counting the shelves in the second hall."],
             [8, "What do people search for and not find?", "idle", 210, 205, "Dawei", "", { failed: true }],
             [12, "Faster start page", "idle", 260, 255, "Hao", "The first picture comes after 0.9 seconds."],
-            [13, "Returns without paper", "idle", 400, 390, "Fang", "The code replaces the slip in the parcel."],
+            [
+              13,
+              "Returns without paper",
+              "idle",
+              400,
+              390,
+              "Fang",
+              "The code replaces the slip in the parcel.",
+              { to_boss: { message: 100_000, who: "Fang", text: "The code replaces the slip in the parcel." } },
+            ],
             [14, "Weekly numbers for the shop owner", "idle", 1500, 1490, "Tao", "The first mail went out on Monday."],
             [
               15,
@@ -716,6 +725,12 @@ index 81c0f4a..5d11e90 100644
     });
     const others = groups.filter((g) => g.id !== MAIN && g.project !== MAIN);
     groups.splice(1, groups.length, ...open, ...closed, ...others);
+  }
+
+  // `--main 6`: only the Main thread, with so many at work
+  if (window.lookMain) {
+    groups.splice(1, groups.length, ...groups.filter((g) => g.id !== MAIN && g.project !== MAIN));
+    groups[0].at_work = TEAM.slice(0, window.lookMain).map((m) => m.name);
   }
 
   let send = () => {};

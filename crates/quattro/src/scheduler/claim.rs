@@ -78,6 +78,8 @@ pub(super) fn set_up(app: &Arc<App>, m: &Member, claimed: &mut Option<Turn>) -> 
         app.ask_desk_notes(&group, had)?;
     }
     let memory = crate::desk::told(app, &group, &member, &shown)?;
+    let kept = crate::kept::at_start(&app.db(), &member)?;
+    let memory = (memory.is_some() || kept.is_some()).then(|| memory.unwrap_or_default() + &kept.unwrap_or_default());
 
     let scratch_dir = app.scratch_dir(member.id);
     std::fs::create_dir_all(&scratch_dir)?;

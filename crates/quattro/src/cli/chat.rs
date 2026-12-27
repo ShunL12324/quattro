@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use crate::kept::Own;
 use crate::model::{BOSS, Card, Member, Message};
 use crate::prompts::format_message;
 
@@ -111,7 +112,20 @@ pub(super) fn back(ctx: &Ctx, card: i64, said: SaidArgs) -> Result<()> {
     say_step(ctx, said, json!({ "kind": "sent_back", "card": card }))
 }
 
-pub(super) fn note(ctx: &Ctx, said: SaidArgs) -> Result<()> {
+pub(super) fn note(ctx: &Ctx, own: Own, said: SaidArgs) -> Result<()> {
+    if own.kept {
+        let v: Value = ctx.client.json("GET", &ctx.path(&format!("/kept?member={}", urlencode(&ctx.me))), None)?;
+        if let Some(text) = v["text"].as_str() {
+            print!("{text}");
+        }
+        return Ok(());
+    }
+    if own.keep {
+        let body = json!({ "by": ctx.me, "card": own.card, "text": text_arg(said.file, said.text)? });
+        let card: Card = ctx.client.json("POST", &ctx.path("/kept"), Some(body))?;
+        println!("kept on #card-{} {}", card.id, card.title);
+        return Ok(());
+    }
     say_step(ctx, said, json!({ "kind": "note" }))
 }
 
@@ -251,6 +265,11 @@ fn post_step(ctx: &Ctx, said: SaidArgs, step: Value, not_tried: Option<String>, 
     let body =
         json!({ "sender": ctx.me, "text": text, "attachments": attachments, "step": step, "not_tried": not_tried });
     let v: Value = ctx.client.json("POST", &ctx.path("/messages"), Some(body))?;
+    let done = &v["meta"]["step"];
+    if done["kind"] == "finished" && done["card"].is_null() && v["wakes"].as_array().is_some_and(Vec::is_empty) {
+        println!("posted #{}: the result of this thread, for the boss, who decides when it is closed", v["id"]);
+        return Ok(());
+    }
     let card = v["meta"]["step"]["card"].as_i64().map(|c| format!(" on #card-{c}")).unwrap_or_default();
     println!("posted #{}{card}{}", v["id"], if note { String::new() } else { reached(&v) });
     print!("{}{}{}", could_ask(&v), known(&v), not_ticked(&v));

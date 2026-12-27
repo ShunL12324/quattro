@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
+import { Eye, fit } from "./camera";
 import { type Job, without } from "./model";
-import { arrange, type Before, GOAL, type Panel, PAST, routeOf } from "./plan";
+import { arrange, type Before, crewed, GOAL, LARGEST, MARGIN, type Panel, PAST, routeOf } from "./plan";
 
 const job = (id: number, state: Job["state"], ...after: number[]): Job => ({
   ...{ id, title: `Step ${id}`, who: "", state, says: "", after },
@@ -148,4 +149,31 @@ test("whoever stands at the goal has room above it", () => {
   };
   expect(above(true)).toBeGreaterThan(108 * 1.3);
   expect(above(true)).toBeGreaterThan(above(false));
+});
+
+test.each([
+  { w: 365, h: 140, top: 50, low: 12 },
+  { w: 365, h: 230, top: 50, low: 12 },
+  { w: 388, h: 636, top: 50, low: 12 },
+  { w: 1100, h: 300, top: 50, low: 12 },
+])("people without a map are whole and beside each other in $w x $h", (size) => {
+  const { plan } = arrange(routeOf([], false), words, size);
+  const eye = new Eye(size);
+  for (const n of [1, 6, 8, 12, 20]) {
+    const { w, d, crew } = crewed(plan, n, size);
+    const { cols, gap, line, first, size: high } = crew!;
+    const view = fit(eye, [{ x: 0, z: 0, w, d }], size, Math.log(LARGEST), [MARGIN, size.top, MARGIN, size.low]);
+    eye.look(view);
+    const k = Math.exp(view.s);
+    const lines = Math.ceil(n / cols);
+    const feet = Array.from({ length: lines }, (_, i) => eye.at(0, 0, first + i * line)[1]);
+    const what = `${n} people`;
+    expect(feet[0] - high * k, what).toBeGreaterThan(size.top - 8);
+    expect(feet[lines - 1], what).toBeLessThan(size.h - size.low + 1);
+    // (nobody's head reaches over the feet before them, and nobody stands in their neighbour)
+    for (let i = 1; i < lines; i++) expect(feet[i] - high * k, what).toBeGreaterThan(feet[i - 1] - 1);
+    expect(gap, what).toBeGreaterThan(1.1 * high);
+    expect(eye.at((-cols * gap) / 2, 0, first + (lines - 1) * line)[0], what).toBeGreaterThan(0);
+    expect(high * k, what).toBeGreaterThan(18);
+  }
 });

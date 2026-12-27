@@ -11,10 +11,7 @@ const daemon = "crates/quattro/src/";
 const LONGEST = 800;
 
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
-const LONG = {
-  "crates/quattro/src/api.rs": 1760,
-  "crates/quattro/src/work.rs": 870,
-};
+const LONG = {};
 
 const engineModules = ["agy", "claude", "codex"];
 
@@ -74,6 +71,26 @@ const BORDERS = [
     ],
     // (`crate::engine` is allowed for the names of the engines)
     why: "the command line talks to the daemon over HTTP and builds no daemon state",
+  },
+  {
+    in: ["uploads.rs", "attachments.rs", "files.rs"],
+    not: [
+      "axum",
+      "crate::api",
+      "crate::app",
+      "crate::store",
+      "crate::scheduler",
+      "crate::engine",
+      "crate::im",
+      "crate::remote",
+      "crate::cli",
+    ],
+    why: "file and upload storage work on streams and paths, not HTTP routes or daemon state",
+  },
+  {
+    in: ["api/"],
+    not: ["crate::cli", "crate::scheduler"],
+    why: "HTTP routes parse requests and call App or services, not CLI commands or the turn scheduler",
   },
 ];
 
