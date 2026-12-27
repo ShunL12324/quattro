@@ -87,6 +87,45 @@ SetFont "Microsoft YaHei UI" 9
   !insertmacro QUATTRO_MOVE_ASIDE_IF_LOCKED "quattro-app.exe"
 !macroend
 
+; Asks this user's running daemon (which runs from ~/.quattro/bin/) to hand over gracefully,
+; reading its published port and API token and verifying ownership first. Genuine failures on our
+; own daemon are surfaced to the installer log and error flag instead of being silently swallowed.
+!macro QUATTRO_HANDOVER_DAEMON
+  Push $0
+  Push $1
+  InitPluginsDir
+  FileOpen $0 "$PLUGINSDIR\handover.ps1" w
+  FileWrite $0 `$$h = if ($$env:QUATTRO_HOME) { $$env:QUATTRO_HOME } else { Join-Path $$env:USERPROFILE '.quattro' }$\r$\n`
+  FileWrite $0 `if (-not (Test-Path -LiteralPath $$h)) { exit 0 }$\r$\n`
+  FileWrite $0 `$$port = $$null$\r$\n`
+  FileWrite $0 `$$dj = Join-Path $$h 'daemon.json'$\r$\n`
+  FileWrite $0 `if (Test-Path -LiteralPath $$dj) { try { $$p = [int]((Get-Content -LiteralPath $$dj -Raw | ConvertFrom-Json).port); if ($$p -ge 1 -and $$p -le 65535) { $$port = $$p } } catch {} }$\r$\n`
+  FileWrite $0 `if (-not $$port) { if (Test-Path -LiteralPath (Join-Path $$h 'quattro.db')) { $$p = 0; if ($$env:QUATTRO_PORT -and [int]::TryParse($$env:QUATTRO_PORT, [ref]$$p) -and $$p -ge 1 -and $$p -le 65535) { $$port = $$p } else { $$port = 47821 } } else { exit 0 } }$\r$\n`
+  FileWrite $0 `try { $$health = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:$$port/api/health" -TimeoutSec 2 } catch { exit 0 }$\r$\n`
+  FileWrite $0 `if (-not $$health -or $$health.ok -ne $$true) { exit 0 }$\r$\n`
+  FileWrite $0 `$$norm = { param($$p) $$s = ([string]$$p -replace '^\\\\\?\\UNC\\', '\\' -replace '^\\\\\?\\', '').TrimEnd('\', '/'); try { (New-Object -ComObject Scripting.FileSystemObject).GetFolder($$s).Path.TrimEnd('\') } catch { [System.IO.Path]::GetFullPath($$s).TrimEnd('\') } }$\r$\n`
+  FileWrite $0 `$$hasHome = [bool]($$health.PSObject.Properties['home'] -and $$health.home)$\r$\n`
+  FileWrite $0 `if ($$hasHome -and ((& $$norm $$health.home) -ine (& $$norm $$h))) { exit 0 }$\r$\n`
+  FileWrite $0 `$$headers = @{}$\r$\n`
+  FileWrite $0 `$$tf = Join-Path $$h 'token'$\r$\n`
+  FileWrite $0 `if (Test-Path -LiteralPath $$tf) { $$t = Get-Content -LiteralPath $$tf -Raw -ErrorAction SilentlyContinue; if ($$t) { $$t = $$t.Trim() }; if ($$t) { $$headers['Authorization'] = "Bearer $$t" } }$\r$\n`
+  FileWrite $0 `try { Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$$port/api/handover" -Headers $$headers -TimeoutSec 5 | Out-Null } catch {$\r$\n`
+  FileWrite $0 `  $$code = $$null; try { $$code = [int]$$_.Exception.Response.StatusCode } catch {}$\r$\n`
+  FileWrite $0 `  if (-not $$hasHome -and $$code -eq 401) { exit 0 }$\r$\n`
+  FileWrite $0 `  [Console]::Error.WriteLine($$_.Exception.Message); exit 1 }$\r$\n`
+  FileClose $0
+  ClearErrors
+  nsExec::ExecToStack `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\handover.ps1"`
+  Pop $0
+  Pop $1
+  ${If} $0 != 0
+    DetailPrint "quattro: daemon handover failed (exit $0): $1"
+    SetErrors
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend
+
 ; Uninstalling (also the "uninstall before installing" step of a manual upgrade): the running
 ; daemon is asked to hand over — it finishes its turns and exits; a newer app starts its own.
 !macro NSIS_HOOK_PREUNINSTALL
@@ -94,5 +133,5 @@ SetFont "Microsoft YaHei UI" 9
   !insertmacro QUATTRO_CLEAR_OLD
   ; what a click on a notification starts (src/notify_windows.rs; the app writes it again at its start)
   DeleteRegKey HKCU "Software\Classes\CLSID\{3B0C7F52-6D1E-4F0A-9A57-C2E84D91B6A3}"
-  nsExec::Exec `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:47821/api/handover' -TimeoutSec 2 | Out-Null } catch {}"`
+  !insertmacro QUATTRO_HANDOVER_DAEMON
 !macroend
