@@ -10,10 +10,10 @@ import { ChatFindBar } from "../features/chat/ChatFindBar";
 import type { Message } from "../lib/api";
 import { chatMessageId, jumpToMessage as jumpTo } from "../lib/focus";
 import { askPrompt, hhmm, plain } from "../lib/format";
+import { isMac } from "../lib/platform";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { mainOf } from "../lib/threads";
 import { tip } from "../ui/tooltip";
-import { isMac } from "./platform";
 import { HostLabel } from "./Rail";
 import { ChatMenu, ThreadHeading } from "./Threads";
 
@@ -146,7 +146,7 @@ function subjectOf(ask: Message) {
  */
 function DecisionPin({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["app", "common"]);
-  const asks = useStore((s) => s.asks[groupId] ?? EMPTY) as Message[];
+  const asks = useStore<Message[]>((s) => s.asks[groupId] ?? EMPTY);
   const waiting = useMemo(() => [...asks].sort((a, b) => a.id - b.id), [asks]);
   const ask = waiting[0];
   const many = waiting.length > 1;
@@ -229,6 +229,7 @@ function DecisionPin({ groupId }: { groupId: number }) {
         <b className="pill count">{waiting.length}</b>
         <Icon name="chevron-down" size={14} />
       </button>
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- popover handles Escape and arrow-key roving focus across child decision buttons */}
       <div
         ref={list}
         id={listId}

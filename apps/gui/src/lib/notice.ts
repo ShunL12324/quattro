@@ -75,7 +75,7 @@ export interface NoticeParams {
     output: string;
   };
 }
-export type NoticeCode = keyof NoticeParams;
+type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
 
 /** Who did it, as the reader sees it ("boss" is the reader). */

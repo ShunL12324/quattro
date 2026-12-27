@@ -187,7 +187,7 @@ export function toolKind(tool: string): ToolKind {
 }
 
 /** What the daemon writes on a run (and its member) a restart cut short: crate::model::INTERRUPTED. */
-export const INTERRUPTED = "interrupted: the daemon stopped";
+const INTERRUPTED = "interrupted: the daemon stopped";
 
 /** A run's error as shown: a restart in the app's language, an engine's own words as they are. */
 export const runError = (error: string) => (error === INTERRUPTED ? i18n.t("activity:interrupted") : error);
