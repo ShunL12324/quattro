@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Group } from "../lib/api";
 import { ThreadList } from "./Threads";
 
-const store = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} }));
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   useTeam: () => [],
