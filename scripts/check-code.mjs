@@ -19,7 +19,6 @@ const LONG = {
   "crates/quattro/src/engine/codex.rs": 956,
   "crates/quattro/src/im/mod.rs": 1487,
   "crates/quattro/src/scheduler.rs": 837,
-  "crates/quattro/src/store.rs": 2577,
   "crates/quattro/src/work.rs": 870,
 };
 
@@ -32,6 +31,11 @@ const BORDERS = [
     in: ["store", "model.rs"],
     not: ["axum", "crate::api", "crate::app", "crate::scheduler"],
     why: "stored data does not know who asks for it or who runs next",
+  },
+  {
+    in: ["store/schema.rs"],
+    not: ["crate::engine", "crate::cli", "crate::prompts", "crate::remote"],
+    why: "opening and upgrading a database must work independently of engines, commands and paired computers",
   },
   {
     in: ["engine/"],
