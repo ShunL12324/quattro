@@ -11,10 +11,12 @@ import { TaskRing } from "./TaskRing";
 import { TaskFlags } from "./TaskRow";
 import { toneOf } from "./tone";
 
+const NO_OMIT: number[] = [];
+
 export function CardLinks({
   card,
   cards,
-  omitWaiting = [],
+  omitWaiting = NO_OMIT,
   busy,
 }: {
   card: Card;

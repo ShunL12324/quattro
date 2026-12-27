@@ -76,13 +76,13 @@ export function Where({ m, groupId }: { m: Message; groupId: number }) {
       .finally(() => setBusy(false));
   };
   const open = threads.flatMap((id) => groups.find((g) => g.id === sibling(groupId, id) && !g.closed_at) ?? []);
-  const label = useId();
+  const labelId = useId();
   return (
     <>
-      <span id={label} className="where-ask">
+      <span id={labelId} className="where-ask">
         {t("move.where")}
       </span>
-      <span className="moved where" role="group" aria-labelledby={label}>
+      <span className="moved where" role="group" aria-labelledby={labelId}>
         {open.map((g) => (
           <button
             key={g.id}

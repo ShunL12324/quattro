@@ -25,7 +25,8 @@ const { api, actions, state } = vi.hoisted(() => {
     memberAction: vi.fn(() => Promise.resolve()),
   };
   const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
-  return { api, actions, state: {} as Record<string, unknown> };
+  const state: Record<string, unknown> = {};
+  return { api, actions, state };
 });
 const { goTo } = vi.hoisted(() => ({ goTo: vi.fn(() => Promise.resolve()) }));
 vi.mock("../../lib/focus", () => ({ goTo }));

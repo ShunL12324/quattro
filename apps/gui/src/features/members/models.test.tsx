@@ -153,3 +153,28 @@ describe("paired host engine status (E9)", () => {
     expect(engines).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("cached model list", () => {
+  it("falls back to an empty list when localStorage holds valid non-array JSON", async () => {
+    localStorage.setItem("quattro.models.claude", "null");
+    try {
+      const models = vi.fn().mockResolvedValue([{ id: "sonnet", label: "Sonnet", default: true }]);
+      miniState = {
+        api: { models } as unknown as Api,
+        hosts: [],
+      };
+      const { useModels } = await import("./models");
+      function Probe() {
+        const { models: list } = useModels("claude");
+        return <span data-models={list.map((m) => m.id).join(",")} />;
+      }
+      await act(async () => {
+        root.render(<Probe />);
+      });
+      await vi.waitFor(() => expect(hostEl.querySelector("span")?.getAttribute("data-models")).toBe("sonnet"));
+      expect(models).toHaveBeenCalledTimes(1);
+    } finally {
+      localStorage.removeItem("quattro.models.claude");
+    }
+  });
+});

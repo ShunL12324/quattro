@@ -127,7 +127,7 @@ export function DetailPage({
           {t("action.back")}
         </button>
         <span className="fill" data-tauri-drag-region />
-        {tools && <span className="line page-tools">{tools}</span>}
+        {Boolean(tools) && <span className="line page-tools">{tools}</span>}
         {step && step.of > 1 && (
           <span className="line detail-pager">
             <button
@@ -158,10 +158,10 @@ export function DetailPage({
       </header>
       <div ref={body} className="page-body">
         <div className={`pdetail ${className}`}>
-          {title && <h1 className="pdetail-title">{title}</h1>}
-          {sub && <small className="pdetail-sub">{sub}</small>}
+          {Boolean(title) && <h1 className="pdetail-title">{title}</h1>}
+          {Boolean(sub) && <small className="pdetail-sub">{sub}</small>}
           <div className="pdetail-body">{children}</div>
-          {actions && <div className="pdetail-actions">{actions}</div>}
+          {Boolean(actions) && <div className="pdetail-actions">{actions}</div>}
         </div>
       </div>
     </section>,
