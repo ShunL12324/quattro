@@ -196,6 +196,9 @@ async fn start_locked(app: &Arc<App>) -> Result<()> {
     if app.remote.host_rt().on.is_some() {
         return Ok(());
     }
+    if app.remote.ensure_loaded()? {
+        super::guest::start_all(app);
+    }
     let identity = Identity::load_or_create(&app.remote.dir)?;
     let acceptor = tokio_rustls::TlsAcceptor::from(identity.server_config()?);
     let listener = bind().await?;
@@ -224,8 +227,11 @@ async fn bind() -> Result<tokio::net::TcpListener> {
 
 /// Turns it off: the listener and every connection close, the announcement stops, a pending code
 /// and requests are dropped. Paired devices stay paired.
-pub async fn stop(app: &App) -> Result<()> {
+pub async fn stop(app: &Arc<App>) -> Result<()> {
     let _one = app.remote.toggle.lock().await;
+    if app.remote.ensure_loaded()? {
+        super::guest::start_all(app);
+    }
     let on = {
         let mut rt = app.remote.host_rt();
         rt.invite = None;

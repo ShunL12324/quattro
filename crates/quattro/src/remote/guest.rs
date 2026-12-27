@@ -208,11 +208,13 @@ fn set(app: &App, id: i64, state: &'static str, error: Option<&'static str>, f: 
     changed(app);
 }
 
-/// At start: a link to every paired host.
+/// At start: a link to every paired host not already linked.
 pub fn start_all(app: &Arc<App>) {
     let hosts = app.remote.saved().hosts.clone();
     for h in hosts {
-        link(app, &h);
+        if !app.remote.guest_rt().hosts.contains_key(&h.id) {
+            link(app, &h);
+        }
     }
 }
 
