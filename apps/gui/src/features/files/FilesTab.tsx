@@ -282,6 +282,7 @@ function Tree({
             style={{ "--depth": depth } as CSSProperties}
             data-path={e.path}
             aria-expanded={e.dir ? isOpen : undefined}
+            aria-selected={e.path === activeFile}
             aria-current={e.path === activeFile || undefined}
             {...tip(e.path)}
             onClick={() => {
@@ -299,7 +300,7 @@ function Tree({
             }}
           >
             {e.dir ? <Icon name="chevron-right" size={12} /> : <span className="tree-gap" />}
-            <KindIcon name={e.name} dir={e.dir} open={!!isOpen} />
+            <KindIcon name={e.name} dir={e.dir} open={isOpen} />
             <span className="file-name">{e.name}</span>
             {!e.dir && <small>{size(e.size)}</small>}
           </button>

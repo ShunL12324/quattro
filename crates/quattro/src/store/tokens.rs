@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Datelike, Days, Local, NaiveDate, TimeDelta, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -168,7 +168,7 @@ struct ThreadEngine {
 // Resolve each midnight separately: a day is not always 24 hours. Where
 // midnight is skipped use the first representable minute of that date.
 fn midnight(date: NaiveDate) -> Result<DateTime<Local>> {
-    let start = date.and_hms_opt(0, 0, 0).unwrap();
+    let start = date.and_time(NaiveTime::MIN);
     (0..=1440)
         .find_map(|m| Local.from_local_datetime(&(start + TimeDelta::minutes(m))).earliest())
         .context("no local start of day")
@@ -279,24 +279,17 @@ fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<St
     while let Some(row) = rows.next()? {
         let thread = threads.get_mut(&row.get::<_, i64>(1)?).context("missing project for turn")?;
         let name = row.get_ref(2)?.as_str()?;
-        if !engines.contains_key(name) {
-            engines.insert(
-                name.into(),
-                Engine {
-                    engine: name.to_string(),
-                    series: vec![Usage::default(); buckets.len()],
-                    ..Default::default()
-                },
-            );
+        let engine = engines.entry(name.to_string()).or_insert_with(|| Engine {
+            engine: name.to_string(),
+            series: vec![Usage::default(); buckets.len()],
+            ..Default::default()
+        });
+        let known = thread.engines.iter().position(|e| e.engine == name);
+        if known.is_none() {
+            thread.engines.push(ThreadEngine { engine: name.to_string(), total: Usage::default() });
         }
-        let engine = engines.get_mut(name).unwrap();
-        let thread_engine = match thread.engines.iter().position(|e| e.engine == name) {
-            Some(i) => &mut thread.engines[i],
-            None => {
-                thread.engines.push(ThreadEngine { engine: name.to_string(), total: Usage::default() });
-                thread.engines.last_mut().unwrap()
-            }
-        };
+        let at = known.unwrap_or(thread.engines.len() - 1);
+        let thread_engine = &mut thread.engines[at];
         let (model, used) = if let Some(model) = row.get_ref(6)?.as_str_or_null()? {
             let id = row.get::<_, i64>(0)?;
             engine.turns += usize::from(previous.replace(id) != Some(id));

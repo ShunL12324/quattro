@@ -12,25 +12,30 @@ use super::{App, forget_session};
 use crate::coded::coded;
 use crate::model::{BOSS, Event, Group, Member, Message, Origin};
 use crate::store::{MemberConfig, MessageExtra};
+use crate::tasks::CardStatus;
+use crate::text::cut;
 
-/// Where the `@name` at the start of `s` ends (`@scope/package` is no name).
-fn name_end(s: &str) -> Option<usize> {
-    let rest = s.strip_prefix('@')?;
-    let len = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').unwrap_or(rest.len());
-    (len > 0 && !rest[len..].starts_with('/')).then_some(len + 1)
+/// What follows the `@name` at the start of `s` (`@scope/package` is no name).
+fn after_name(s: &str) -> Option<&str> {
+    let name = s.strip_prefix('@')?;
+    let after = name.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    (after.len() < name.len() && !after.starts_with('/')).then_some(after)
 }
 
 /// A line as it reads in a title: without the names it begins with (who it is for), and any later
 /// name without its `@`.
 pub(crate) fn title_line(line: &str) -> String {
     let mut line = line.trim_start();
-    while let Some(end) = name_end(line) {
+    while let Some(after) = after_name(line) {
         // (the last three: the full-width comma and colon, and the enumeration comma)
-        line = line[end..].trim_start_matches(|c: char| c.is_whitespace() || ",:\u{ff0c}\u{ff1a}\u{3001}".contains(c));
+        line = after.trim_start_matches(|c: char| c.is_whitespace() || ",:\u{ff0c}\u{ff1a}\u{3001}".contains(c));
     }
     let mut out = String::new();
-    for (i, c) in line.char_indices() {
-        let name = !out.ends_with(|c: char| c.is_ascii_alphanumeric()) && name_end(&line[i..]).is_some();
+    let mut rest = line.chars();
+    loop {
+        let here = rest.as_str();
+        let Some(c) = rest.next() else { break };
+        let name = !out.ends_with(|c: char| c.is_ascii_alphanumeric()) && after_name(here).is_some();
         if !name {
             out.push(c);
         }
@@ -57,9 +62,9 @@ fn first_words(text: &str, files: &[String]) -> String {
             break;
         }
     }
-    let sentence = if end == 0 { &line } else { &line[..end] };
-    match sentence.char_indices().nth(MAX) {
-        Some((cut, _)) => format!("{}…", sentence[..cut].trim_end()),
+    let sentence = if end == 0 { line.as_str() } else { line.split_at(end).0 };
+    match cut(sentence, MAX) {
+        Some(start) => format!("{}…", start.trim_end()),
         None => sentence.to_string(),
     }
 }
@@ -283,7 +288,7 @@ impl App {
             }
             let asks = db.open_asks(id)?;
             let cards = db.cards(id)?;
-            let open: Vec<_> = cards.iter().filter(|c| c.status != "done").collect();
+            let open: Vec<_> = cards.iter().filter(|c| c.status != CardStatus::Done).collect();
             // (the lead closing it is at work itself)
             let at_work: Vec<Member> =
                 db.members(id)?.into_iter().filter(|m| m.status == "working" && m.name != by).collect();
@@ -339,7 +344,7 @@ impl App {
         Ok(g)
     }
 
-    /// Opens a closed thread again, as it was: what waited there goes on.
+    /// Opens a closed thread again, as it was: with its result, and what waited there goes on.
     pub fn reopen_thread(&self, id: i64, by: &str) -> Result<Group> {
         if by != BOSS {
             bail!("only the boss reopens a thread");
@@ -347,7 +352,6 @@ impl App {
         let g = {
             let db = self.db();
             db.set_nudged(id, false)?;
-            db.set_reached(id, None)?;
             db.reopen_thread(id)?
         };
         self.emit(Event::Group { group: g.clone() });

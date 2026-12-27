@@ -696,7 +696,7 @@ mod tests {
         let member = Out { by: "kai".into(), text: "hi".into(), attachments: vec![], to: vec!["web".into()] };
         assert!(send(&app, a, member).await.is_err());
         let _ = b;
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[tokio::test]
@@ -790,7 +790,7 @@ mod tests {
             "app chart"
         );
         assert!(got_b[0].text.contains("`![code](attachment:20260101-000000000-chart.png)`"));
-        std::fs::remove_dir_all(&home).ok();
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

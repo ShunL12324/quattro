@@ -38,6 +38,7 @@ export function Asides({
       {/* on the click, before the line unfolds to the height of what it holds */}
       <summary
         onClick={() => {
+          // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- renders folded items synchronously on click so <details> unfolds to full height
           if (!open) flushSync(() => setOpen(true));
         }}
       >

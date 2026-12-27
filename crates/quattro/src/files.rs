@@ -171,9 +171,7 @@ mod tests {
                 Ok(()) => {}
                 // Unprivileged Windows without Developer Mode: fall back to a directory junction.
                 Err(e) if e.raw_os_error() == Some(1314) => {
-                    use std::os::windows::process::CommandExt;
-                    let out = std::process::Command::new("cmd")
-                        .creation_flags(0x0800_0000)
+                    let out = crate::start::blocking("cmd")
                         .args(["/c", "mklink", "/J", link.to_str().unwrap(), target.to_str().unwrap()])
                         .output()
                         .unwrap();
@@ -211,7 +209,7 @@ mod tests {
 
         let opened = list(&root, "shortcut").unwrap();
         assert_eq!(
-            opened.iter().map(|e| (&e.path[..], e.dir)).collect::<Vec<_>>(),
+            opened.iter().map(|e| (e.path.as_str(), e.dir)).collect::<Vec<_>>(),
             [("shortcut/deep", true), ("shortcut/main.rs", false),]
         );
         let nested = list(&root, "shortcut/deep").unwrap();

@@ -119,7 +119,7 @@ pub(super) struct Ticked {
     /// Default: the one `by` has at hand.
     card: Option<i64>,
     #[serde(flatten)]
-    tick: crate::outcome::Tick,
+    tick: crate::tasks::checkpoints::Tick,
 }
 
 pub(super) async fn tick(State(app): AppState, Path(key): Path<String>, Json(b): Json<Ticked>) -> ApiResult {

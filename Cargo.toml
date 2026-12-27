@@ -38,22 +38,22 @@ redundant_lifetimes = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 # Faults: what stops the daemon, or goes wrong unseen
-unwrap_used = "allow"                  # one panic ends a turn, or poisons a lock for everybody
-expect_used = "allow"                  # the same with a text
+unwrap_used = "warn"                   # one panic ends a turn, or poisons a lock for everybody
+expect_used = "warn"                   # the same with a text
 panic = "warn"
 todo = "warn"
-string_slice = "allow"                 # a cut inside a Chinese character or an emoji is a panic
-cast_possible_truncation = "allow"     # a number that does not fit becomes another number: `try_from`
-cast_possible_wrap = "allow"
-cast_sign_loss = "allow"               # -1 becomes four billion
-unused_result_ok = "allow"             # `.ok();` hides a failure; `let _ =` says that it is meant
+string_slice = "warn"                  # a cut inside a Chinese character or an emoji is a panic
+cast_possible_truncation = "warn"      # a number that does not fit becomes another number: `try_from`
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"                # -1 becomes four billion
+unused_result_ok = "warn"              # `.ok();` hides a failure; `let _ =` says that it is meant
 mem_forget = "warn"                    # what is forgotten is never closed
 rc_mutex = "warn"                      # an Rc never needs a lock
-undocumented_unsafe_blocks = "allow"   # each says in a SAFETY note why it is sound
-case_sensitive_file_extension_comparisons = "allow" # PICTURE.PNG is a picture too
-disallowed_methods = "allow"           # clippy.toml names them, with the reason
-unnecessary_wraps = "allow"            # a Result that never fails makes every caller handle nothing
-unused_async = "allow"                 # async without an await holds up its thread and does not say so
+undocumented_unsafe_blocks = "warn"    # each says in a SAFETY note why it is sound
+case_sensitive_file_extension_comparisons = "warn" # PICTURE.PNG is a picture too
+disallowed_methods = "warn"            # clippy.toml names them, with the reason
+unnecessary_wraps = "warn"             # a Result that never fails makes every caller handle nothing
+unused_async = "warn"                  # async without an await holds up its thread and does not say so
 # Exceptions
 allow_attributes = "allow"             # `expect` complains once it is not needed, `allow` stays for ever
 allow_attributes_without_reason = "allow"

@@ -515,13 +515,14 @@ impl Notice {
         let text = if later {
             format!(
                 "@{owner} this thread and thread #{id} \"{title}\" ({theirs}), begun earlier, change the same files: \
-                 {list}. Look at what it changes there. Different places: go on, and merge it in before you hand yours \
-                 over. The same places: leave them until it is done, or wait for it (`quattro thread after {id}`)."
+                 {list}. No reason to wait: whoever merges second solves the conflict, if there is one, and runs the \
+                 checks once on the merged state."
             )
         } else {
             format!(
                 "Thread #{id} \"{title}\" ({theirs}), begun later, changes the same files as this one: {list}. Its owner \
-                 knows and makes room; nothing to do here."
+                 knows. No reason to wait: whoever merges second solves the conflict, if there is one, and runs the \
+                 checks once on the merged state."
             )
         };
         Self {

@@ -6,8 +6,9 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::kept::Kept;
-use crate::model::{CARD_STATUSES, Card};
+use crate::model::Card;
 use crate::prompts::{card_head, format_card, not_finished, not_linked, waits};
+use crate::tasks::CardStatus;
 
 use super::args::{CardCmd, card_id};
 use super::client::Ctx;
@@ -16,9 +17,9 @@ use super::threads::say_beside;
 
 pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     let cards: Vec<Card> = ctx.client.json("GET", &ctx.path("/cards"), None)?;
-    for status in CARD_STATUSES {
-        if *status == "done" && !all {
-            let n = cards.iter().filter(|c| c.status == "done").count();
+    for status in CardStatus::ALL {
+        if status == CardStatus::Done && !all {
+            let n = cards.iter().filter(|c| c.status == CardStatus::Done).count();
             let dropped = cards.iter().filter(|c| c.dropped.is_some()).count();
             if n > 0 {
                 let also = if dropped > 0 { format!(", {dropped} dropped") } else { String::new() };
@@ -28,7 +29,7 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
         }
         println!("\n## {status}");
         // subtasks are listed under their parent, whatever their own stage
-        for card in cards.iter().filter(|c| c.status == *status && c.parent.is_none()) {
+        for card in cards.iter().filter(|c| c.status == status && c.parent.is_none()) {
             println!("- {}", format_card(card, &cards));
             for child in cards.iter().filter(|k| k.parent == Some(card.id)) {
                 println!("  - {}{}", card_head(child), waits(child));
@@ -73,7 +74,7 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             not_finished(card, &cards).iter().for_each(|l| println!("{l}"));
             list("waited on by", &card.unblocks);
             if !card.checkpoints.is_empty() {
-                println!("checkpoints:\n  {}", crate::outcome::numbered(&card.checkpoints).join("\n  "));
+                println!("checkpoints:\n  {}", crate::tasks::checkpoints::numbered(&card.checkpoints).join("\n  "));
             }
             if let Some(r) = &card.result {
                 println!("result (#{} from {}): {}", r.message, r.by, r.text);
@@ -91,16 +92,18 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             return Ok(());
         }
         CardCmd::Move { id, status, force } => {
-            let left = match status.as_str() {
-                "done" => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
+            let status = CardStatus::from(status);
+            let left = match status {
+                CardStatus::Done => before_closing(ctx, Some(id), &format!("#card-{id}"), force)?,
                 _ => vec![],
             };
             let card = patch(id, json!({ "status": status }))?;
             say_left(&left);
-            if card.status == "done" && card.assignee.as_deref() == Some(&ctx.me) && card.created_by != ctx.me {
+            if card.status == CardStatus::Done && card.assignee.as_deref() == Some(&ctx.me) && card.created_by != ctx.me
+            {
                 println!("{} gave you this card and is not told that it is closed", card.created_by);
             }
-            if card.status == "doing" {
+            if card.status == CardStatus::Doing {
                 not_finished(&card, &all()?).iter().for_each(|l| println!("{l}"));
             }
             card

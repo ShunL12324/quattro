@@ -12,7 +12,7 @@ import { actions, ChatGroup, getState, useHostEpoch, useStore } from "../../lib/
 import { ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
-import { chatInlineKey, ChatMessage, chatUrlKey, shownAttachmentName } from "../media/chatMedia";
+import { chatInlineKey, ChatMessageContext, chatUrlKey, shownAttachmentName } from "../media/chatMedia";
 import { fileMenu } from "./fileMenu";
 
 function useAttachment(name: string) {
@@ -82,7 +82,7 @@ function originOf(groupId: number | undefined, messageId: number | null) {
 export function InlineImage({ name, alt }: { name: string; alt: string }) {
   const { t } = useTranslation("chat");
   const file = useAttachment(name);
-  const messageId = useContext(ChatMessage);
+  const messageId = useContext(ChatMessageContext);
   const video = isVideoFile(name);
   const view = () => {
     const msg = originOf(file.groupId, messageId);
@@ -128,7 +128,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
 export function InlineExternalImage({ src, alt }: { src: string; alt: string }) {
   const { t } = useTranslation("chat");
   const chat = useContext(ChatGroup);
-  const messageId = useContext(ChatMessage);
+  const messageId = useContext(ChatMessageContext);
   const groupId = useStore((s) => s.groups.find((g) => g.id === (chat ?? s.active))?.id);
   const view = () => {
     const msg = originOf(groupId, messageId);
@@ -156,7 +156,7 @@ export function InlineExternalImage({ src, alt }: { src: string; alt: string }) 
 export function InlineFile({ name, children }: { name: string; children: ReactNode }) {
   const { t } = useTranslation("chat");
   const file = useAttachment(name);
-  const messageId = useContext(ChatMessage);
+  const messageId = useContext(ChatMessageContext);
   const video = isVideoFile(name);
   const viewVideo = () => {
     const msg = originOf(file.groupId, messageId);

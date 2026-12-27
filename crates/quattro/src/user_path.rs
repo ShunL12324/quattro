@@ -11,7 +11,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,7 +38,10 @@ pub async fn renew() -> bool {
 
 /// Asking the login shell can take seconds: not on the async runtime.
 async fn compute_off_runtime() -> OsString {
-    tokio::task::spawn_blocking(compute).await.expect("working out PATH")
+    tokio::task::spawn_blocking(compute).await.unwrap_or_else(|e| {
+        eprintln!("quattro: working out PATH: {e}");
+        std::env::var_os("PATH").unwrap_or_default()
+    })
 }
 
 /// The current PATH; callers wait while it is being worked out, so the shell runs once at a time.
@@ -202,7 +205,7 @@ fn ask_shell(shell: &OsStr) -> Result<String> {
 /// The lines `script` prints in the user's interactive login shell (what the rc files print is
 /// left out).
 fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
-    let mut cmd = Command::new(shell);
+    let mut cmd = crate::start::blocking(shell);
     cmd.arg("-ilc")
         // the leading newline puts the mark on a line of its own even after rc output without one
         .arg(format!("echo; echo {MARK}; {script}; echo {MARK}"))
@@ -236,7 +239,7 @@ fn run_shell(shell: &OsStr, script: &str) -> Result<Vec<String>> {
 /// it to a process that is gone.
 #[cfg(unix)]
 #[allow(unsafe_code)]
-fn own_session(cmd: &mut Command) {
+fn own_session(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: only setsid runs between fork and exec, and it is async-signal-safe.
     unsafe {
