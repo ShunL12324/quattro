@@ -56,7 +56,7 @@ export function Composer({
       ? (s.messages[groupId]?.find((m) => m.id === replyId) ?? s.asks[groupId]?.find((m) => m.id === replyId))
       : undefined,
   );
-  const replyAsk = useStore((s) => !!replyId && !!s.asks[groupId]?.some((m) => m.id === replyId));
+  const replyAsk = useStore((s) => replyId !== null && (s.asks[groupId]?.some((m) => m.id === replyId) ?? false));
   // the draft lives in the store, so it outlasts this view (a member's page, another group)
   const text = useStore((s) => s.drafts[groupId]?.text ?? "");
   const files = useStore((s) => s.drafts[groupId]?.files ?? NO_FILES);
@@ -311,6 +311,7 @@ export function Composer({
               ref={mirrorLayer}
               className="composer-mirror"
               aria-hidden
+              // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- renderDraftMirror HTML-escapes all user text and only emits fixed token spans
               dangerouslySetInnerHTML={{ __html: mirror }}
             />
             <textarea
@@ -470,7 +471,7 @@ export function Composer({
               className={`tool send ${ready && !offline ? "primary" : ""}`}
               {...tip(failed ? t("common:action.retry") : t("composer.send"))}
               aria-label={failed ? t("common:action.retry") : t("composer.send")}
-              onClick={send}
+              onClick={() => void send()}
             >
               <Icon name={failed ? "retry" : "send"} size={18} />
             </button>

@@ -31,7 +31,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
   const members = useStore((s) => s.members[groupId] ?? EMPTY);
   // an older daemon sends members without a title, and would drop one given here
   const titled = members.every((m) => m.title !== undefined);
-  const [picked, setSetup] = useState<Setup | null>(null);
+  const [picked, setPicked] = useState<Setup | null>(null);
   // until the boss picks, the first engine this machine can run
   const defaultEngine = useDefaultEngine();
   const setup = picked ?? { engine: defaultEngine, model: null, effort: null };
@@ -182,7 +182,7 @@ export function Recruit({ groupId, onClose }: { groupId: number; onClose: () => 
           onKeyDown={onEnter}
         />
       </Field>
-      <SetupFields value={setup} onChange={setSetup} />
+      <SetupFields value={setup} onChange={setPicked} />
     </Dialog>
   );
 }

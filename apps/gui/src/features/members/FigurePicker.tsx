@@ -25,7 +25,7 @@ export function FigurePicker({
   onChange: (figure: string) => void;
 }) {
   const { t } = useTranslation("members");
-  const group = useId();
+  const radioGroupId = useId();
   const forms = useForms(useStore((s) => s.members[groupId] ?? EMPTY));
   const others = Object.entries(forms).filter(([name]) => name !== except);
   return (
@@ -37,7 +37,7 @@ export function FigurePicker({
           <label key={f} className={who.length > 0 ? "is-taken" : undefined} {...(taken && tip(taken))}>
             <input
               type="radio"
-              name={group}
+              name={radioGroupId}
               checked={f === value}
               aria-label={[t("figure.one", { n: i + 1 }), taken].filter(Boolean).join(", ")}
               onChange={() => onChange(f)}

@@ -9,7 +9,7 @@ import { openDownload, openLocal } from "../../lib/reveal";
 import type { ViewerImage } from "../../lib/store";
 
 /** Message id currently being rendered inside MarkdownBody, so inline images/videos know their gallery key. */
-export const ChatMessage = createContext<number | null>(null);
+export const ChatMessageContext = createContext<number | null>(null);
 
 /** Strip the leading `YYYYMMDD-HHMMSSmmm-` timestamp from a stored attachment filename. */
 export const shownAttachmentName = (name: string) => name.replace(/^\d{8}-\d{9}-/, "");
