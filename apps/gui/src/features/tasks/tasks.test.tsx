@@ -585,7 +585,8 @@ describe("Silver D6 tasks", () => {
     expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
-    expect(page.querySelector(".card-links")).toBeNull();
+    expect(page.querySelector(".task-links")).toBeNull();
+    expect(page.textContent!.split("Earlier prerequisite")).toHaveLength(2);
     // Clicking Open log calls showMemberLog with (member, run, group_id)
     act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
