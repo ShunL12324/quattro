@@ -41,6 +41,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
         <div className="aset-im-login">
           {step?.state === "qr" ? (
             // drawn by the daemon from the channel's login code (not from a page)
+            // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- QR SVG is generated locally by the daemon from the login payload
             <div className="aset-qr" dangerouslySetInnerHTML={{ __html: step.svg }} />
           ) : (
             <div className="aset-qr aset-qr--wait" />

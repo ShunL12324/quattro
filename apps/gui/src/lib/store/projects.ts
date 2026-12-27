@@ -48,7 +48,9 @@ export async function reload() {
   if (api !== state.api || seq !== reloadSeq) return;
   // a paired computer's groups: fresh while it is online, else the ones already shown
   const remote = await Promise.all(
-    hosts.map((h) => (h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : undefined)),
+    hosts.map((h) =>
+      h.state === "online" ? api.groups(h.id, UNREAD_CAP).catch(() => undefined) : Promise.resolve(undefined),
+    ),
   );
   if (api !== state.api || seq !== reloadSeq) return;
   groupReads.delete(api);
