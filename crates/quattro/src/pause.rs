@@ -112,13 +112,16 @@ pub fn state(app: &App) -> Result<Paused> {
 
 /// Pauses a project (`None`: everything on this computer).
 pub fn pause(app: &Arc<App>, project: Option<i64>) -> Result<()> {
-    if let Some(id) = project
-        && app.db().group(id)?.project.is_some()
     {
-        bail!("a thread is paused with its project");
+        let db = app.db();
+        if let Some(id) = project
+            && db.group(id)?.project.is_some()
+        {
+            bail!("a thread is paused with its project");
+        }
+        // Keep validation and pause together so a deletion cannot intervene.
+        db.pause(project.unwrap_or(0))?;
     }
-    // written first: whoever begins from here on sees it
-    app.db().pause(project.unwrap_or(0))?;
     changed(app)?;
     let running: Vec<(i64, i64)> = {
         let r = app.running.lock().unwrap_or_else(|e| e.into_inner());

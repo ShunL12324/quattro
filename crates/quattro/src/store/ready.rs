@@ -85,12 +85,12 @@ impl Store {
             }
             let Some(who) = members.iter().find(|x| c.assignee.as_deref() == Some(&x.name)) else { continue };
             let mut asked = vec![];
-            let what = match c.open.as_ref().map(|o| (o.kind, o.message)) {
-                Some((SaidKind::Finished, id)) => format!("{} handed it in with #{id}", who.name),
-                Some((SaidKind::Problem, id)) => format!("{} reported a problem with it in #{id}", who.name),
-                Some((SaidKind::Question, id)) => {
-                    asked = self.message(g.id, id)?.mentions;
-                    format!("{} asked about it in #{id}", who.name)
+            let what = match c.open.as_ref().map(|o| (o.kind, o)) {
+                Some((SaidKind::Finished, o)) => format!("{} handed it in with #{}", who.name, o.message),
+                Some((SaidKind::Problem, o)) => format!("{} reported a problem with it in #{}", who.name, o.message),
+                Some((SaidKind::Question, o)) => {
+                    asked = self.question_mentions(g.id, o)?;
+                    format!("{} asked about it in #{}", who.name, o.message)
                 }
                 // (asked for in plain words: crate::waiting)
                 _ if who.waiting.as_ref().is_some_and(|w| w.kind == "review" && w.card == Some(c.id)) => {
