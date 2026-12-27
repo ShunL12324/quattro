@@ -131,6 +131,7 @@ export function GroupRow({
   group,
   away,
   active,
+  schedulesOpen,
   groups,
   seen,
   unreadCounts,
@@ -142,6 +143,7 @@ export function GroupRow({
   group: Group;
   away: boolean;
   active: number | null;
+  schedulesOpen: boolean;
   groups: Group[];
   seen: Record<number, number>;
   unreadCounts: Record<number, number>;
@@ -154,7 +156,7 @@ export function GroupRow({
   // a project stands for all its threads; while one of them is open, the others show in their own list
   const threads = threadsOf(groups, group.id);
   const all = [group, ...threads];
-  const here = all.some((x) => x.id === active);
+  const here = !schedulesOpen && all.some((x) => x.id === active);
   // (a finished thread is folded away in that list: what was left unread there calls nobody)
   const open = all.filter((x) => !x.closed_at);
   const unread = here ? 0 : open.reduce((sum, x) => sum + (unreadCounts[x.id] ?? 0), 0);

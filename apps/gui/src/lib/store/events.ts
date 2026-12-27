@@ -20,6 +20,7 @@ import { loadGroup, lookedAt, markSeen, reading, select } from "./conversations"
 import { olderInFlight, rememberTails, unjoined } from "./history";
 import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, withName, withRun } from "./merge";
 import { reload, UNREAD_CAP } from "./projects";
+import { refreshSchedules } from "./schedules";
 import { fail, SEEN_KEY, set, state } from "./state";
 import { refreshAsks } from "./tasks";
 
@@ -34,10 +35,17 @@ export function observeEvents(observer: EventObserver): () => void {
 
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
-  const { cwd } = state.groups.find((g) => g.id === e.group.id) ?? {};
+  const prev = state.groups.find((g) => g.id === e.group.id);
   set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
   if (hadNone) void select(e.group.id);
-  if (inProject(e.group.id) && cwd !== e.group.cwd) void refreshChanges(e.group.id);
+  if (inProject(e.group.id) && prev?.cwd !== e.group.cwd) void refreshChanges(e.group.id);
+  if (
+    prev &&
+    (prev.closed_at !== e.group.closed_at || prev.name !== e.group.name || prev.title !== e.group.title) &&
+    state.schedules.some((w) => w.group_id === e.group.id || w.project_id === e.group.id)
+  ) {
+    void refreshSchedules();
+  }
 }
 
 function nextActiveAfterRemoval(groupId: number): number | null {
@@ -93,6 +101,7 @@ function applyGroupRemoved(groupId: number) {
       drafts,
       loaded,
       seen,
+      schedules: s.schedules.filter((w) => w.group_id !== groupId && w.project_id !== groupId),
     };
   });
   if (wasActive && next !== null) {
@@ -161,6 +170,7 @@ function applyMemberRemoved(groupId: number, name: string) {
   const { [liveKey(groupId, name)]: _run, ...liveRuns } = state.liveRuns;
   set((s) => ({
     liveRuns,
+    schedules: s.schedules.filter((w) => !(w.group_id === groupId && w.member === name)),
     members: { ...s.members, [groupId]: (s.members[groupId] ?? []).filter((m) => m.name !== name) },
     groups: listed(s.groups, groupId, (g) => ({
       at_work: withName(g.at_work, name, false),
@@ -204,7 +214,13 @@ const EVENT_DISPATCH: EventDispatch = {
       groups: listed(s.groups, e.group_id, (g) => lineOf(e.message, g)),
     })),
   member: (e) => applyMember(e.group_id, e.member),
-  member_renamed: (e) => set((s) => renamed(s, e.group_id, e.from, e.to)),
+  member_renamed: (e) =>
+    set((s) => ({
+      ...renamed(s, e.group_id, e.from, e.to),
+      schedules: s.schedules.map((w) =>
+        w.group_id === e.group_id && w.member === e.from ? { ...w, member: e.to } : w,
+      ),
+    })),
   member_removed: (e) => applyMemberRemoved(e.group_id, e.name),
   card: (e) =>
     set((s) => ({
@@ -218,6 +234,7 @@ const EVENT_DISPATCH: EventDispatch = {
   usage_settings: (e) => set({ usageSettings: e.settings }),
   remote_host: (e) => set({ remoteHost: e.host }),
   library: (e) => set((s) => ({ librarySeq: { ...s.librarySeq, [e.group_id]: (s.librarySeq[e.group_id] ?? 0) + 1 } })),
+  wakeups_changed: () => void refreshSchedules(),
   remote_hosts: (e) => hostsChanged(e.hosts),
   // Animated in the 3D space via event observers; no store state changes.
   handed_back: () => {},
@@ -238,6 +255,20 @@ function hostsChanged(hosts: RemoteHost[]) {
   for (const host of back) rememberTails(host.id);
   const gone = state.groups.filter((g) => g.host !== undefined && !hosts.some((h) => h.id === g.host));
   for (const g of gone) applyEvent({ kind: "group_removed", group_id: g.id });
+  const activeHostIds = new Set(hosts.map((h) => h.id));
+  if (
+    state.schedules.some((w) => {
+      const { host } = groupRef(w.group_id);
+      return host !== null && !activeHostIds.has(host);
+    })
+  ) {
+    set((s) => ({
+      schedules: s.schedules.filter((w) => {
+        const { host } = groupRef(w.group_id);
+        return host === null || activeHostIds.has(host);
+      }),
+    }));
+  }
   if (back.length) {
     const keep = Object.entries(state.liveRuns).filter(
       ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),

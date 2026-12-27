@@ -1,5 +1,6 @@
 import type { Group, Shares, ThreadWork } from "./conversations";
 import type { DaemonEvent } from "./events";
+import type { Schedule } from "./schedules";
 
 /** Another computer's groups share the app's group keys with this one's: theirs are negative. */
 const HOST_SPAN = 1_000_000;
@@ -47,6 +48,12 @@ export const remoteGroup = (g: Group, host: number): Group => ({
   ...(g.shares && { shares: remoteShares(g.shares, host) }),
   ...(g.work && { work: remoteWork(g.work, host) }),
   ...(g.origin && { origin: { ...g.origin, thread: remoteKey(host, g.origin.thread) } }),
+});
+/** A paired computer's schedule as the app keys it. */
+export const remoteSchedule = (s: Schedule, host: number): Schedule => ({
+  ...s,
+  group_id: remoteKey(host, s.group_id),
+  project_id: remoteKey(host, s.project_id),
 });
 /** A paired computer's event as the app keys it. */
 export function remoteEvent(e: DaemonEvent, host: number): DaemonEvent {

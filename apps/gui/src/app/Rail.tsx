@@ -29,13 +29,14 @@ function buildGroupMenuItems(opts: {
   away: boolean;
   hasApi: boolean;
   active: number | null;
+  schedulesOpen: boolean;
   groups: Group[];
   onRename: (g: Group) => void;
   t: TFunction<["app", "common"]>;
 }): Action[] {
-  const { group, away, hasApi, active, groups, onRename, t } = opts;
+  const { group, away, hasApi, active, schedulesOpen, groups, onRename, t } = opts;
   const items: Action[] = [];
-  const inside = groups.some((g) => g.id === active && projectOf(g) === group.id);
+  const inside = !schedulesOpen && groups.some((g) => g.id === active && projectOf(g) === group.id);
   if (!inside) {
     items.push({
       id: "open",
@@ -125,7 +126,7 @@ function useRailShortcuts(onOpenPalette: () => void) {
         e.preventDefault();
         onOpenPalette();
       }
-      if (mod && e.key === "\\" && getState().active !== null) {
+      if (mod && e.key === "\\" && getState().active !== null && !getState().schedulesOpen) {
         e.preventDefault();
         actions.togglePanel();
       }
@@ -268,10 +269,14 @@ function RailFooter() {
 
 function RailTopButtons({
   totalWaiting,
+  schedulesOpen,
+  timedSchedules,
   onOpenPalette,
   onOpenInbox,
 }: {
   totalWaiting: number;
+  schedulesOpen: boolean;
+  timedSchedules: number;
   onOpenPalette: () => void;
   onOpenInbox: () => void;
 }) {
@@ -302,6 +307,22 @@ function RailTopButtons({
         <span className="wide clip fill">{t("rail.inbox")}</span>
         {totalWaiting > 0 && <span className="counter pending">{totalWaiting > 99 ? "99+" : totalWaiting}</span>}
       </button>
+
+      <button
+        type="button"
+        className={`nav-row rail-schedules ${schedulesOpen ? "selected chosen" : ""}`}
+        aria-current={schedulesOpen ? "page" : undefined}
+        {...tip(
+          timedSchedules > 0
+            ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
+            : t("rail.schedules"),
+        )}
+        onClick={() => actions.openSchedules()}
+      >
+        <Icon name="clock" size={18} />
+        <span className="wide clip fill">{t("rail.schedules")}</span>
+        {timedSchedules > 0 && <span className="counter">{timedSchedules > 99 ? "99+" : timedSchedules}</span>}
+      </button>
     </>
   );
 }
@@ -312,6 +333,8 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const groups = useStore((s) => s.groups);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const active = useStore((s) => s.active);
+  const schedulesOpen = useStore((s) => s.schedulesOpen);
+  const timedSchedules = useStore((s) => s.schedules.filter((w) => w.due_at !== null).length);
   const seen = useStore((s) => s.seen);
   const unreadCounts = useStore((s) => s.unread);
   const hosts = useStore((s) => s.hosts);
@@ -323,7 +346,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   useRailShortcuts(() => setPalette(true));
   // Switching projects: the selection's surface slides from the old row to the new one.
   // Track the project's root id (not the open thread id) so the rail glides even when a thread is open.
-  const activeProject = active === null ? null : mainOf(groups, active);
+  const activeProject = schedulesOpen || active === null ? null : mainOf(groups, active);
   useProjectGlide(list, activeProject);
   const rename = useGroupRename(api, list);
 
@@ -354,6 +377,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
           away: groupMenu.away,
           hasApi: !!api,
           active,
+          schedulesOpen,
           groups,
           onRename: startGroupRename,
           t,
@@ -378,6 +402,7 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
         group={g}
         away={away}
         active={active}
+        schedulesOpen={schedulesOpen}
         groups={groups}
         seen={seen}
         unreadCounts={unreadCounts}
@@ -390,7 +415,13 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
 
   return (
     <aside className="rail">
-      <RailTopButtons totalWaiting={totalWaiting} onOpenPalette={() => setPalette(true)} onOpenInbox={onOpenInbox} />
+      <RailTopButtons
+        totalWaiting={totalWaiting}
+        schedulesOpen={schedulesOpen}
+        timedSchedules={timedSchedules}
+        onOpenPalette={() => setPalette(true)}
+        onOpenInbox={onOpenInbox}
+      />
 
       <nav className="rail-content machine-list" aria-label={t("rail.machineList")} ref={list}>
         <MachineSection

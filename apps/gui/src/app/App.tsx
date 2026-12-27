@@ -2,8 +2,6 @@
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
 // detail (task, member, file, diff, document, project overview) opens as a page in the place of the chat (#card-1095).
 import {
-  Activity,
-  type ComponentType,
   type CSSProperties,
   memo,
   type RefObject,
@@ -24,6 +22,7 @@ import { MachineContext, prefetchModels } from "../features/members/models";
 import { tellRoom } from "../features/office/live/acts";
 import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
+import { SchedulesView } from "../features/schedules/SchedulesView";
 import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri, type RemoteHost } from "../lib/api";
@@ -31,7 +30,7 @@ import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, CACHED_VIEWS, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
+import { actions, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -39,6 +38,7 @@ import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMedia
 import { usePanelMotion, useRailMotion } from "./appMotion";
 import { followClicks } from "./clicked";
 import { GroupHeader, PanelToggle } from "./GroupHeader";
+import { GroupViews } from "./GroupViews";
 import { ImageViewer } from "./ImageViewer";
 import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
@@ -224,19 +224,19 @@ function desktopClasses(opts: {
   railCompact: boolean;
   threaded: boolean;
   railFlying: boolean;
-  head: boolean;
+  showChat: boolean;
   dock: { shown: boolean; laid: boolean };
   lights: number | null;
 }): string {
-  const { railCompact, threaded, railFlying, head, dock, lights } = opts;
+  const { railCompact, threaded, railFlying, showChat, dock, lights } = opts;
   return [
     "desktop app",
     railCompact && "compact",
     threaded && "threaded",
     railFlying && "rail-flying",
-    (!head || !dock.laid) && "no-panel",
-    (!head || !dock.shown) && "panel-off",
-    head && dock.shown && !dock.laid && "dock-flying",
+    (!showChat || !dock.laid) && "no-panel",
+    (!showChat || !dock.shown) && "panel-off",
+    showChat && dock.shown && !dock.laid && "dock-flying",
     inTauri && !isMac && "has-caption",
     inTauri && isMac && "is-mac",
     inTauri && isMac && lights === 0 && "is-fullscreen",
@@ -263,11 +263,11 @@ function ErrorToast({ error }: { error: string }) {
 }
 
 function AppOverlays({
-  head,
+  showChat,
   inboxOpen,
   onCloseInbox,
 }: {
-  head: boolean;
+  showChat: boolean;
   inboxOpen: boolean;
   onCloseInbox: () => void;
 }) {
@@ -292,12 +292,12 @@ function AppOverlays({
       {inboxOpen && <Inbox onClose={onCloseInbox} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {head && taskCard && (
+      {showChat && taskCard && (
         <ChatGroup value={taskCard.group_id}>
           <TaskDetail key={taskCard.id} card={taskCard} />
         </ChatGroup>
       )}
-      {head && member && (
+      {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
         </MachineContext>
@@ -316,6 +316,8 @@ function AppOverlays({
 
 interface MainColumnsProps {
   head: boolean;
+  showSchedules: boolean;
+  showChat: boolean;
   active: number | null;
   project: number | undefined;
   activeHost: RemoteHost | undefined;
@@ -334,9 +336,11 @@ interface MainColumnsProps {
 function MainColumns(p: MainColumnsProps) {
   const { t } = useTranslation("app");
   return (
-    <div className={`columns ${p.head ? "" : "single"}`} data-tauri-drag-region>
+    <div className={`columns ${p.showChat ? "" : "single"}`} data-tauri-drag-region>
       <Rail onOpenInbox={p.onOpenInbox} />
-      {!p.head ? (
+      {p.showSchedules ? (
+        <SchedulesView />
+      ) : !p.head ? (
         <div className="main-card blank-card plane" data-tauri-drag-region>
           <section className="main-body" data-tauri-drag-region>
             {p.boot ? (
@@ -363,7 +367,7 @@ function MainColumns(p: MainColumnsProps) {
           </section>
         </section>
       )}
-      {p.head && (
+      {p.showChat && (
         <>
           <div className="panel-col side-dock" inert={!p.panelOpen} data-tauri-drag-region>
             <Panel
@@ -402,6 +406,7 @@ export default function App() {
   const panelOpen = useStore((s) => s.panelOpen);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
+  const schedulesOpen = useStore((s) => s.schedulesOpen);
   const threaded = useStore((s) => !s.groups.length || s.groups.some((g) => g.threads));
   const appRef = useRef<HTMLDivElement>(null);
 
@@ -431,6 +436,8 @@ export default function App() {
   const handleCloseInbox = useCallback(() => setInboxOpen(false), []);
 
   const head = groupsLoaded && active !== null;
+  const showSchedules = !boot && groupsLoaded && schedulesOpen;
+  const showChat = head && !showSchedules;
   const lights = useTrafficLightInset();
   const desktopStyle = dockWidth !== null ? ({ "--dock-size": `${dockWidth}px` } as CSSProperties) : undefined;
   const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
@@ -438,18 +445,20 @@ export default function App() {
   return (
     <div
       ref={appRef}
-      className={desktopClasses({ railCompact, threaded, railFlying, head, dock, lights })}
+      className={desktopClasses({ railCompact, threaded, railFlying, showChat, dock, lights })}
       style={desktopStyle}
       // the title bar floats over the columns and lets clicks through, so the window drags from what
       // lies under it: the frame and the gaps between planes (here), and each column's header row
       data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {head && <PanelToggle />}
+      {showChat && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext value={activeHostId}>
         <MainColumns
           head={head}
+          showSchedules={showSchedules}
+          showChat={showChat}
           active={active}
           project={project}
           activeHost={activeHost}
@@ -465,30 +474,7 @@ export default function App() {
           onResizeKeyDown={onResizeKeyDown}
         />
       </MachineContext>
-      <AppOverlays head={head} inboxOpen={inboxOpen} onCloseInbox={handleCloseInbox} />
+      <AppOverlays showChat={showChat} inboxOpen={inboxOpen} onCloseInbox={handleCloseInbox} />
     </div>
   );
-}
-
-/** Retain recently visited views on this computer across switches. Activity disconnects hidden views' effects. */
-function GroupViews({ groupId, view: View }: { groupId: number; view: ComponentType<{ groupId: number }> }) {
-  const [recent, setRecent] = useState([groupId]);
-  if (recent[0] !== groupId) {
-    setRecent([groupId, ...recent.filter((id) => id !== groupId)].slice(0, CACHED_VIEWS));
-  }
-  const groups = useStore((s) => s.groups);
-  const prepared = useStore((s) => s.preparedChats);
-  // the one being pointed at has its own place: it is there however many were visited
-  const views = [...new Set([groupId, ...prepared.slice(0, 1), ...recent, ...prepared])];
-  return views
-    .filter((id) => groupRef(id).host === groupRef(groupId).host && groups.some((g) => g.id === id))
-    .slice(0, CACHED_VIEWS + 1)
-    .sort((a, b) => a - b)
-    .map((id) => (
-      <Activity key={id} mode={id === groupId ? "visible" : "hidden"}>
-        <ChatGroup value={id}>
-          <View groupId={id} />
-        </ChatGroup>
-      </Activity>
-    ));
 }

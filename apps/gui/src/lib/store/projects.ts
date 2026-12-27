@@ -2,6 +2,7 @@ import type { Api, Group } from "../api";
 import { countsAsUnread } from "../model/messages";
 import { groupReads, loadGroup, prepareGroup, select } from "./conversations";
 import { reconcileGroups } from "./merge";
+import { refreshSchedules } from "./schedules";
 import { CACHED_VIEWS, set, state } from "./state";
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
@@ -77,6 +78,7 @@ export async function reload() {
     unread: remaining(state.unread),
   });
   void countUnread(api, read, seq);
+  void refreshSchedules();
   if (active === null) set({ active: null, member: null });
   else if (active === current) await loadGroup(active);
   else await select(active);

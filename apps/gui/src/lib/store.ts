@@ -7,6 +7,7 @@ import { loadOlder, loadThrough } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, runShown, showMemberLog } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
 import { reload } from "./store/projects";
+import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards } from "./store/tasks";
 import {
@@ -105,4 +106,8 @@ export const actions = {
   fail,
   viewImages,
   viewChatMedia,
+  openSchedules,
+  closeSchedules,
+  refreshSchedules,
+  stopSchedule,
 };
