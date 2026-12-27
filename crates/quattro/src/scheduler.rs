@@ -28,7 +28,7 @@ pub async fn run(app: Arc<App>) {
         Ok(followed) => {
             engine::agy::end_left(&app.cfg.home, &followed);
             // no Codex turn to follow on: a Codex server left running has nothing to do
-            if !followed.iter().any(|(e, _)| e == "codex") {
+            if !followed.iter().any(|(e, _)| engine::Engine::parse(e) == Some(engine::Engine::Codex)) {
                 engine::codex::end_left(&app.cfg.home).await;
             }
         }
@@ -515,7 +515,7 @@ async fn execute(app: Arc<App>, mut t: Turn) {
     let log_path = run_dir.join("output.log");
     let (home, cwd) = (app.cfg.home.clone(), PathBuf::from(&t.group.cwd));
     // Antigravity's allowance is asked while its members work and after each turn (crate::quota)
-    let agy = t.member.engine == "agy";
+    let agy = engine::Engine::parse(&t.member.engine) == Some(engine::Engine::Agy);
     if agy {
         app.quota.agy_turn(true);
     }
