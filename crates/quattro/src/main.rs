@@ -9,6 +9,7 @@ mod attachments;
 mod auth;
 mod branch;
 mod changes;
+mod circles;
 mod cli;
 mod cli_copy;
 mod coded;

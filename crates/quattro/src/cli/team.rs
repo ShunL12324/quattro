@@ -108,7 +108,7 @@ pub(super) fn configure(ctx: &Ctx, name: String, rename: Option<String>, cfg: Me
 }
 
 pub(super) fn stop(ctx: &Ctx, name: String) -> Result<()> {
-    ctx.client.send("POST", &ctx.path(&format!("/members/{name}/stop")), None)?;
+    ctx.client.send("POST", &ctx.path(&format!("/members/{name}/stop?by={}", urlencode(&ctx.me))), None)?;
     println!("asked {name} to stop");
     Ok(())
 }
