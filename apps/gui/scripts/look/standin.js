@@ -673,7 +673,7 @@ index 81c0f4a..5d11e90 100644
               390,
               "Fang",
               "The code replaces the slip in the parcel.",
-              { to_boss: { message: 90000, who: "Fang", text: "The code replaces the slip in the parcel." } },
+              { to_boss: { message: 100_000, who: "Fang", text: "The code replaces the slip in the parcel." } },
             ],
             [14, "Weekly numbers for the shop owner", "idle", 1500, 1490, "Tao", "The first mail went out on Monday."],
             [
