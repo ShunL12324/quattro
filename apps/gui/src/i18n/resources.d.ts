@@ -1304,6 +1304,7 @@ export interface Resources {
       "missing": "Not installed";
       "unavailable": "Unavailable";
       "recheck": "Check again";
+      "more": "More for {{name}}";
     };
     "launch": {
       "title": "Launch command";

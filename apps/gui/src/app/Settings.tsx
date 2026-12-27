@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon, LogoMark } from "../design";
 import { MarkdownBody } from "../features/chat/Markdown";
+import { EngineControls, type EngineEditor } from "../features/engines/EngineControls";
 import { LaunchEditor } from "../features/engines/LaunchEditor";
 import { UsageScript } from "../features/engines/UsageScript";
 import { reloadEngines } from "../features/members/models";
@@ -580,10 +581,11 @@ function EnginesSection({
   const checking = engines === null;
   const api = useStore((s) => s.api);
   const quota = useStore((s) => s.quota);
-  // the engine whose launch command is open for editing (one at a time)
-  const [launch, setLaunch] = useState<Engine | null>(null);
-  // … or its usage script
-  const [script, setScript] = useState<Engine | null>(null);
+  // the engine whose launch command or usage script is open for editing (one at a time)
+  const [editor, setEditor] = useState<{ engine: Engine; what: EngineEditor } | null>(null);
+  // the last answer stays while the engines are asked again, so that no button jumps
+  const [known, setKnown] = useState(engines);
+  if (engines && engines !== known) setKnown(engines);
   const settings = useStore((s) => s.usageSettings);
   // the allowances as of now: the engines are asked when the section opens (their answers arrive as
   // quota events too)
@@ -620,41 +622,20 @@ function EnginesSection({
                 ) : (
                   <span className="badge bad">{t("engines.unavailable")}</span>
                 )}
-                <div className="engine-controls">
-                  <button
-                    type="button"
-                    className="btn mini ghost engine-launch-toggle"
-                    aria-expanded={launch === id}
-                    onClick={() => {
-                      setLaunch((cur) => (cur === id ? null : id));
-                      setScript(null);
-                    }}
-                  >
-                    <Icon name="terminal" size={14} />
-                    {t("launch.edit")}
-                  </button>
-                  {settings && (
-                    <button
-                      type="button"
-                      className="btn mini ghost engine-launch-toggle"
-                      aria-expanded={script === id}
-                      onClick={() => {
-                        setScript((cur) => (cur === id ? null : id));
-                        setLaunch(null);
-                      }}
-                    >
-                      <Icon name="activity" size={14} />
-                      {t("usage.edit")}
-                    </button>
-                  )}
-                </div>
+                <EngineControls
+                  name={name}
+                  broken={known?.find((e) => e.id === id)?.available === false}
+                  usage={!!settings}
+                  open={editor?.engine === id ? editor.what : null}
+                  onOpen={(what) => setEditor(what && { engine: id, what })}
+                />
               </div>
               {errText && <p className={s?.missing ? "engine-note" : "engine-error"}>{errText}</p>}
               <QuotaBars snapshot={quota[id]} />
-              <Unfold open={script === id}>
+              <Unfold open={editor?.engine === id && editor.what === "usage"}>
                 <UsageScript engine={id} />
               </Unfold>
-              <Unfold open={launch === id}>
+              <Unfold open={editor?.engine === id && editor.what === "launch"}>
                 <LaunchEditor engine={id} onSaved={onChanged} />
               </Unfold>
             </div>
