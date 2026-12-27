@@ -9,12 +9,27 @@ use super::App;
 use crate::model::{BOSS, Member};
 
 impl App {
+    /// Every process on this computer, with whose it is (a scan).
+    pub fn processes(&self) -> Vec<crate::leftovers::Proc> {
+        let sessions: Vec<_> = {
+            let db = self.db();
+            let groups = db.groups().unwrap_or_default();
+            groups
+                .iter()
+                .flat_map(|g| db.members(g.id).unwrap_or_default())
+                .filter(|m| crate::engine::Engine::parse(&m.engine) == Some(crate::engine::Engine::Claude))
+                .filter_map(|m| Some((m.session_id?, (m.group_id, m.name))))
+                .collect()
+        };
+        crate::engine::processes(&self.cfg.home, &sessions)
+    }
+
     /// What the group's members (or one of them) left behind: processes still running on this
     /// computer (a scan: tens to hundreds of milliseconds), registered items, temp files.
     pub fn leftovers(&self, group_id: i64, member: Option<&str>) -> Result<Vec<crate::leftovers::Leftovers>> {
-        use crate::leftovers::{Leftovers, found, processes, temp, temp_dir};
+        use crate::leftovers::{Leftovers, found, temp, temp_dir};
         let now = crate::model::unix_now();
-        let procs = processes(&self.cfg.home);
+        let procs = self.processes();
         let mut by_member = self.by_current_name(group_id, found(&procs, group_id, now));
         let (rows, members) = {
             let db = self.db();
@@ -158,7 +173,7 @@ impl App {
             ("clear", Some(_)) => bail!("a running process is not cleared: `stop` it, or `keep` it with a reason"),
             ("stop", Some(pid)) => {
                 let f = found(pid)?;
-                let n = crate::leftovers::stop(&self.cfg.home, group_id, f.pid)?;
+                let n = crate::leftovers::stop(&self.processes(), group_id, f.pid)?;
                 Ok(format!("stopped {} ({n} processes with what it started)", crate::leftovers::describe_proc(&f)))
             }
             ("stop", None) => bail!("only a process is stopped (p<PID>); a registered item is `clear`ed once removed"),
