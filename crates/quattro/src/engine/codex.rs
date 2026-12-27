@@ -1070,7 +1070,7 @@ mod tests {
         let (out, requests) = mpsc::unbounded_channel::<String>();
         let srv = Server {
             out,
-            pid: 0,
+            process: ServerProcess::default(),
             home: PathBuf::new(),
             next: AtomicI64::new(1),
             answers: Mutex::default(),
