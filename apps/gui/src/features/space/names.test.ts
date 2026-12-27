@@ -199,7 +199,9 @@ it("a thread that says itself what it asks has no mark at the edge, from the fir
     const host = document.createElement("div");
     const names = new Names(host);
     // (what the names do is tested above: here only whether they say it)
-    names["names"] = () => void (told && names["asking"].add(h));
+    names["names"] = () => {
+      if (told) names["asking"].add(h);
+    };
     const now = { eye, view, goal: view, focus: null, hovered: null } as unknown as Now;
     const says = { ...say, asks: "asks you" };
     names.draw(now, things, [], says, size, null, false, {} as Parameters<Names["draw"]>[7]);

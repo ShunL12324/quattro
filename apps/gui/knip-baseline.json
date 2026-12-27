@@ -27,7 +27,6 @@
   "export:src/features/space/route.ts:SHAPE",
   "export:src/features/space/scenes.ts:NOW",
   "export:src/features/space/shaders.ts:flat",
-  "export:src/features/space/shaders.ts:inside",
   "export:src/features/stats/math.ts:evalCubic",
   "export:src/features/stats/mockData.ts:currentMockPreset",
   "export:src/i18n/index.ts:NAMESPACES",
