@@ -15,7 +15,11 @@ const failMock = vi.fn();
 vi.mock("../../design", () => ({ Icon: () => null }));
 vi.mock("../../lib/store", () => ({
   useStore: (pick: (s: unknown) => unknown) => pick({ api: { post: postMock } }),
-  actions: { fail: (...args: unknown[]) => failMock(...args) },
+  actions: {
+    fail: (...args: unknown[]) => {
+      failMock(...args);
+    },
+  },
 }));
 
 const msg = (partial: Partial<Message> & Pick<Message, "id" | "sender">): Message => ({

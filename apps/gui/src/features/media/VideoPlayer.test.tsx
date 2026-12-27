@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, Activity, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, type MockInstance, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
 import { VideoPlayer } from "./VideoPlayer";
@@ -12,9 +12,9 @@ beforeAll(() => initI18n("en"));
 
 let root: Root;
 let host: HTMLElement;
-let loadSpy: ReturnType<typeof vi.spyOn>;
-let pauseSpy: ReturnType<typeof vi.spyOn>;
-let playSpy: ReturnType<typeof vi.spyOn>;
+let loadSpy: MockInstance;
+let pauseSpy: MockInstance;
+let playSpy: MockInstance;
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
