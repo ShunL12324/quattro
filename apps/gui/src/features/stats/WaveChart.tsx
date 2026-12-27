@@ -381,9 +381,11 @@ export function WaveChart({ data }: { data: TokenStats }) {
 
   return (
     <div className="stats-wave">
+      {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- chart stage supports pointer and arrow-key bucket inspection */}
       <div
         ref={stageRef}
         className="stats-wave-stage"
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable chart stage for keyboard bucket inspection
         tabIndex={hasWave ? 0 : -1}
         role="img"
         aria-label={t("stats.waveAria")}

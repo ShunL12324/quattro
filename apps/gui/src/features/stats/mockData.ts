@@ -95,9 +95,9 @@ function buildMuch(range: StatsRange): TokenStats {
   const n = buckets.length;
 
   // Build organic, varied hourly/daily/weekly waves per engine
-  const claudeSeries: Usage[] = new Array(n);
-  const codexSeries: Usage[] = new Array(n);
-  const agySeries: Usage[] = new Array(n);
+  const claudeSeries = new Array<Usage>(n);
+  const codexSeries = new Array<Usage>(n);
+  const agySeries = new Array<Usage>(n);
 
   for (let i = 0; i < n; i++) {
     let claudeAmt: number;
