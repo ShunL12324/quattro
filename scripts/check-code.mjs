@@ -11,9 +11,7 @@ const daemon = "crates/quattro/src/";
 const LONGEST = 800;
 
 /** Files that were longer when the rule came. A number only goes down; at LONGEST the line goes away. */
-const LONG = {
-  "crates/quattro/src/work.rs": 811,
-};
+const LONG = {};
 
 const engineModules = ["agy", "claude", "codex"];
 

@@ -281,6 +281,8 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 "#;
 
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
+/// `thread_work.reached`: the result its owner stated last, a CardResult; `thread_deps.met`: what the
+/// thread waited for was there once, whatever goes on in the other since;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
 /// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
@@ -341,6 +343,8 @@ const WORK_COLUMNS: &[(&str, &str, &str)] = &[
     ("inbox", "not_before", "INTEGER"),
     ("inbox", "on_the_way", "INTEGER"),
     ("thread_work", "nudged", "INTEGER"),
+    ("thread_work", "reached", "TEXT"),
+    ("thread_deps", "met", "INTEGER NOT NULL DEFAULT 0"),
     ("im_channels", "unsent", "TEXT NOT NULL DEFAULT '[]'"),
 ];
 

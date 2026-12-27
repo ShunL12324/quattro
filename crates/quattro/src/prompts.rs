@@ -384,7 +384,9 @@ pub fn format_work(id: i64, title: &str, w: &ThreadWork) -> String {
     if !w.goal.is_empty() {
         s.push_str(&format!("\n  goal: {}", w.goal.replace('\n', "\n  ")));
     }
-    if let Some(n) = &w.note {
+    if let Some(r) = &w.reached {
+        s.push_str(&format!("\n  result (open until the boss closes it): {}", r.text));
+    } else if let Some(n) = &w.note {
         s.push_str(&format!("\n  last: {}: {}", n.who, n.text));
     }
     s
@@ -397,7 +399,8 @@ pub const BESIDE: &str = "Opened in the same turn as this thread; what they cove
 pub fn format_beside(t: &Group, w: &ThreadWork) -> String {
     use crate::engine::one_line;
     let mut s = format!("- #{} {} · {} · owner {}", t.id, t.title.as_deref().unwrap_or_default(), w.state, w.owner);
-    match t.result.as_deref().filter(|_| t.closed_at.is_some()) {
+    let stated = w.reached.as_ref().map(|r| r.text.as_str());
+    match t.result.as_deref().filter(|_| t.closed_at.is_some()).or(stated) {
         Some(result) => s.push_str(&format!("\n  result: {}", one_line(result, 200))),
         None if w.goal.is_empty() => {}
         None => s.push_str(&format!("\n  goal: {}", one_line(&w.goal, 200))),
@@ -453,9 +456,8 @@ fn thread(w: &Wake) -> String {
             );
         }
         s.push_str(
-            "Once its matter is finished and the boss has your report, close it as your last command here: \
-             `quattro thread close \"RESULT IN ONE LINE\"`. Answering a question does not finish a matter: the boss \
-             may be writing the next message, so leave the thread open.\n",
+            "Once its goal is reached, state the result: `quattro done \"RESULT\"`. The thread stays open: the boss \
+             decides when it is closed.\n",
         );
     }
     if let Some(origin) = w.origin {
@@ -668,7 +670,7 @@ mod tests {
         }
     }
 
-    /// Woken in a thread, a member is told so, its lead also how to title and close it; in a group
+    /// Woken in a thread, a member is told so, its lead also how to title it and state its result; in a group
     /// itself nothing is added.
     #[test]
     fn a_member_woken_in_a_thread_is_told_so() {
@@ -697,7 +699,8 @@ mod tests {
         let titled = Group { titled: true, ..new.clone() };
         assert!(!of(&group(), false).contains("thread") && !of(&group(), true).contains("This is a thread"));
         assert!(of(&new, false).contains("This is a thread") && !of(&new, false).contains("quattro thread"));
-        assert!(of(&new, true).contains("quattro thread title") && of(&new, true).contains("quattro thread close"));
+        assert!(of(&new, true).contains("quattro thread title") && of(&new, true).contains("quattro done"));
+        assert!(!of(&new, true).contains("quattro thread close"));
         assert!(!of(&titled, true).contains("quattro thread title"));
     }
 
@@ -746,6 +749,7 @@ mod tests {
             waiting_on: vec![7],
             to_boss: None,
             blocked: None,
+            reached: None,
         };
         let m = member(true);
         let g = group();
