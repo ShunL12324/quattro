@@ -766,6 +766,8 @@ pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec
         ("QUATTRO_MEMBER".to_string(), member.name.clone()),
         // where the CLI finds the daemon should it move to another port (crate::address)
         ("QUATTRO_HOME".to_string(), app.cfg.home.to_string_lossy().into_owned()),
+        // which Quattro its processes belong to
+        (crate::leftovers::ENV.to_string(), crate::leftovers::owner(&app.cfg.home)),
         (crate::auth::ENV.to_string(), app.cfg.token.clone()),
         // files its tools put in "the temp folder" land in a folder of its own (crate::leftovers)
         ("TEMP".to_string(), temp.clone()),

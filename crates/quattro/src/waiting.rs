@@ -270,7 +270,7 @@ pub fn after_turn(app: &Arc<App>, group_id: i64, ended: Option<(i64, i64)>) {
 
 #[cfg_attr(test, allow(dead_code))]
 fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
-    let procs = crate::leftovers::processes();
+    let procs = crate::leftovers::processes(&app.cfg.home);
     let kept: Vec<(u32, u64)> =
         app.db().leftover_rows(group_id, None).unwrap_or_default().into_iter().filter_map(|r| r.process).collect();
     let now = chrono::Utc::now().timestamp().max(0) as u64;
