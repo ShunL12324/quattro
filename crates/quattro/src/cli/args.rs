@@ -295,7 +295,8 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         cfg: MemberArgs,
     },
-    /// Stop a member's running turn (boss)
+    /// Stop a member's running turn (whoever answers for the thread, or the boss). Its files and task
+    /// stay as they are; it goes on when it gets a message
     Stop { name: String },
     /// Run a failed or stopped member's pending messages again (boss)
     Retry { name: String },

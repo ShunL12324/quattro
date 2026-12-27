@@ -111,28 +111,38 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   stopped: [],
 });
 
-/** The two parts of the list. How an open thread stands is said by its row, not by its place. */
-export type Part = "open" | "closed";
+/** The parts of the list, from the top: what waits for the boss, the other open threads, the closed ones. */
+export const PARTS = ["needs", "open", "closed"] as const;
+export type Part = (typeof PARTS)[number];
 export interface Placed {
   id: number;
   part: Part;
 }
 
-/** The threads in the list's order: the open ones, a new one not begun first, then the closed ones; in each the
- *  latest message (or the latest closed) first. */
-export function arrange(threads: Group[]): Placed[] {
-  const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
-  return [...threads]
-    .sort(
-      (a, b) =>
-        Number(!!a.closed_at) - Number(!!b.closed_at) ||
-        Number(!!b.draft) - Number(!!a.draft) ||
-        at(b) - at(a) ||
-        b.id - a.id,
-    )
-    .map((g) => ({ id: g.id, part: g.closed_at ? "closed" : "open" }));
+/** Whether nothing goes on in a thread before the boss does something: it asks, its last word to them is not
+ *  read, or it failed and nobody is at work. One that is stuck, stopped or waits for another thread is not theirs. */
+function needsBoss(g: Group, seen: Seen) {
+  if (g.draft) return false;
+  const standing = standingOf(g, seen);
+  return standing === "asks" || !!toBossOf(g, seen) || (standing === "failed" && stateOf(g) !== "working");
 }
 
-/** Whether two orders hold the same threads, each in the same part. */
-export const sameParts = (a: Placed[], b: Placed[]) =>
-  a.length === b.length && a.every((x) => b.some((y) => y.id === x.id && y.part === x.part));
+/** The latest message (or the latest closed) first, a new thread not begun before all. */
+export function latestFirst(threads: Group[]) {
+  const at = (g: Group) => Date.parse(g.closed_at ?? g.last_at ?? g.created_at) || 0;
+  return [...threads].sort((a, b) => Number(!!b.draft) - Number(!!a.draft) || at(b) - at(a) || b.id - a.id);
+}
+
+/** The threads in the list's order. `reading`: the open thread, when it stood in "needs" as the boss opened it.
+ *  Its last word counts as unread until they go to another thread, so it does not move away as they read. */
+export function arrange(threads: Group[], seen: Seen, reading?: number): Placed[] {
+  const partOf = (g: Group): Part =>
+    g.closed_at ? "closed" : needsBoss(g, g.id === reading ? {} : seen) ? "needs" : "open";
+  const placed = latestFirst(threads).map((g) => ({ id: g.id, part: partOf(g) }));
+  return PARTS.flatMap((part) => placed.filter((r) => r.part === part));
+}
+
+/** Whether two orders hold the same threads, the same ones of them closed. */
+export const sameThreads = (a: Placed[], b: Placed[]) =>
+  a.length === b.length &&
+  a.every((x) => b.some((y) => y.id === x.id && (y.part === "closed") === (x.part === "closed")));

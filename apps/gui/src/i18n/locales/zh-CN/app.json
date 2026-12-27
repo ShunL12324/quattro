@@ -188,6 +188,7 @@
   },
   "threads": {
     "list": "{{project}} 的 thread",
+    "needYou": "需要你",
     "open": "未关闭",
     "needs": "等你",
     "still": "休息中",
