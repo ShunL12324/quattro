@@ -93,7 +93,7 @@ describe("RunLog", () => {
   it("keeps step identity and expanded output on the same step when earlier log pages are prepended", () => {
     const earlierPage =
       [
-        { type: "assistant", message: { content: [{ type: "text", text: "Earlier note: 检查编码" }] } },
+        { type: "assistant", message: { content: [{ type: "text", text: "Earlier note: caf\u00e9 \u2014 check" }] } },
         {
           type: "assistant",
           message: { content: [{ type: "tool_use", id: "0", name: "Bash", input: { command: "git status" } }] },
