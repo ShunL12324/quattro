@@ -1446,7 +1446,7 @@ mod tests {
         say(a.id, "@lead @kai go on");
         let t = turn(a.id, "lead");
         assert!(t.fork.is_none());
-        for part in ["the group's main chat", "You do not remember", "APPLE", "PEAR", "Paint the door"] {
+        for part in ["the group's Main thread", "You do not remember", "APPLE", "PEAR", "Paint the door"] {
             assert!(t.prompt.contains(part), "{part}: {}", t.prompt);
         }
         settle(&app, &t, Outcome { ok: true, session: Some("a-lead".into()), ..Default::default() }, 0);

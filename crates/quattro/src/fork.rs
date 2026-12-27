@@ -166,7 +166,7 @@ pub fn line(db: &Store, thread: &Group) -> Option<String> {
 fn place(g: &Group) -> String {
     match &g.title {
         Some(t) if g.project.is_some() => format!("the thread \"{t}\" (group {})", g.id),
-        _ => format!("the group's main chat (group {})", g.id),
+        _ => format!("the group's Main thread (group {})", g.id),
     }
 }
 

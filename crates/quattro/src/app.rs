@@ -533,7 +533,7 @@ impl App {
             let db = self.db();
             let g = db.group(id)?;
             let Some(project) = g.project else {
-                return Err(coded("main_stays", json!({}), "the main chat cannot be closed"));
+                return Err(coded("main_stays", json!({}), "the Main thread cannot be closed"));
             };
             if g.closed_at.is_some() {
                 return Ok(g);

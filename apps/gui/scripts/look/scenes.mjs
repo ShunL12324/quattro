@@ -517,16 +517,16 @@ export const SCREENS = [
   {
     name: "thread done",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
       await w.run(0.6);
       await w.click(at(w, ".finished-row", "Larger buttons"));
     },
   },
-  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Finished")) },
+  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Closed")) },
   {
     name: "finished threads, nothing found",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Finished"));
+      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
       await w.run(0.4);
       await w.page.keyboard.type("zzz");
     },

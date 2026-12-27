@@ -213,8 +213,6 @@ export interface Resources {
       "needs": "Waiting for you";
       "still": "Resting";
       "lastAt": "Last message {{at}}\n{{state}} since {{since}}";
-      "more_one": "Show {{count}} more";
-      "more_other": "Show {{count}} more";
       "you": "You";
       "line": "{{who}}: {{text}}";
       "closed": "Closed";
@@ -223,11 +221,9 @@ export interface Resources {
       "splitAt": "Split off “{{thread}}”; open the message it started from";
       "fork": "Split off a copy";
       "atWork": "{{names}} at work";
-      "waitedFor": "{{names}} waiting";
       "new": "New thread";
       "begin": "New thread";
       "first": "Give each matter a thread of its own, with its own chat and tasks.";
-      "beginIn": "New thread in {{project}}";
       "notBegun": "Not begun";
       "actions": "Thread actions";
       "rename": "Rename";

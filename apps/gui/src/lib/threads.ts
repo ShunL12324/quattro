@@ -132,3 +132,7 @@ export function arrange(threads: Group[]): Placed[] {
     )
     .map((g) => ({ id: g.id, part: g.closed_at ? "closed" : "open" }));
 }
+
+/** Whether two orders hold the same threads, each in the same part. */
+export const sameParts = (a: Placed[], b: Placed[]) =>
+  a.length === b.length && a.every((x) => b.some((y) => y.id === x.id && y.part === x.part));

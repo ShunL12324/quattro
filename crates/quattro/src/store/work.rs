@@ -158,7 +158,7 @@ impl Store {
     /// Makes one of a thread's members the one who answers for it.
     pub fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
         if self.group(thread)?.project.is_none() {
-            bail!("the main chat keeps the project's lead");
+            bail!("the Main thread keeps the project's lead");
         }
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
