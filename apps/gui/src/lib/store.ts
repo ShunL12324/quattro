@@ -166,7 +166,7 @@ export interface ViewerImage {
   open?: () => void;
 }
 
-export type ViewerState =
+type ViewerState =
   | { mode: "static"; images: ViewerImage[]; index: number; seq: number }
   | { mode: "chat"; groupId: number; initialKey: string; fallback: ViewerImage; seq: number };
 
@@ -297,7 +297,6 @@ export function useStore<T>(select: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => select(state));
 }
 
-/** Replaces or inserts by id, keeping id order. */
 /** The key of a member's running turn in `liveRuns`. */
 export const liveKey = (groupId: number, member: string) => `${groupId}:${member}`;
 
@@ -310,6 +309,7 @@ function withRun(runs: Record<string, Run>, run: Run): Record<string, Run> {
   return rest;
 }
 
+/** Replaces or inserts by id, keeping id order. */
 function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
   const i = list.findIndex((x) => x.id === item.id);
   if (i >= 0) return list.map((x) => (x.id === item.id ? { ...x, ...item } : x));
@@ -354,9 +354,9 @@ function keepUpdates(read: Group, before: Group | undefined, now: Group) {
   return { ...read, ...Object.fromEntries(changed.map((key) => [key, now[key]])) };
 }
 
-function reconcileGroups(read: Group[], before: Group[]) {
+function reconcileGroups(read: Group[], before: Group[], currentGroups: Group[]) {
   const was = new Map(before.map((g) => [g.id, g]));
-  const now = new Map(state.groups.map((g) => [g.id, g]));
+  const now = new Map(currentGroups.map((g) => [g.id, g]));
   const groups: Group[] = [];
   for (const g of read) {
     const current = now.get(g.id);
@@ -750,7 +750,7 @@ export const actions = {
       if (page) read.push(...page);
       return page ?? state.groups.filter((g) => g.host === h.id && !g.draft);
     });
-    const groups = reconcileGroups([...own, ...paired], before);
+    const groups = reconcileGroups([...own, ...paired], before, state.groups);
     // A group may have disappeared while its removal event could not reach this window.
     const present = new Set(groups.map((g) => g.id));
     const remaining = (counts: Record<number, number>) =>
