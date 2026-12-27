@@ -89,6 +89,11 @@ export function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    // Cleanup strips `src` when hidden by <Activity> or re-run by StrictMode; restore it when resuming.
+    if (v.getAttribute("src") !== src) {
+      v.setAttribute("src", src);
+      v.load();
+    }
     v.muted = autoPlayMuted;
     v.volume = autoPlayMuted ? 0 : DEFAULT_VOLUME / 100;
     v.playbackRate = 1;
