@@ -6,6 +6,7 @@ import { DiffPage } from "./DiffReader";
 
 vi.mock("../panel/DetailPage", () => ({ DetailPage: ({ title }: { title: React.ReactNode }) => <h2>{title}</h2> }));
 
+const NAME = "a.txt";
 const HEAD = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,7000 +1,7000 @@\n-one\n-two\n+three\n";
 const CUT = `${HEAD}… (diff truncated)`;
 const title = (value: DiffText) =>
@@ -13,8 +14,8 @@ const title = (value: DiffText) =>
     <DiffPage
       back=""
       detail={{ shown: { value }, close: () => {}, retry: () => {} }}
-      shows="a.txt"
-      title="a.txt"
+      shows={NAME}
+      title={NAME}
       sub=""
     />,
   ).replace(/<[^>]*>/g, "");
