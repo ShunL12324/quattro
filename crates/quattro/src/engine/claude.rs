@@ -209,16 +209,9 @@ fn trust(cwd: &Path) -> Result<()> {
 /// (symbolic links resolved: macOS `/tmp` is `/private/tmp`), Unicode in NFC, `/` on Windows.
 fn trust_keys(cwd: &Path) -> Vec<String> {
     use unicode_normalization::UnicodeNormalization;
-    let real = std::fs::canonicalize(cwd).ok().map(|p| {
-        // Windows: `\\?\C:\x` is `C:\x` to Claude Code (a share `\\?\UNC\h\s` is `\\h\s`)
-        let s = p.to_string_lossy().into_owned();
-        match s.strip_prefix(r"\\?\UNC\") {
-            Some(share) => format!(r"\\{share}"),
-            None => s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s),
-        }
-    });
+    let real = std::fs::canonicalize(cwd).ok().map(|p| crate::app::dunce(&p));
     let mut keys: Vec<String> = Vec::new();
-    for spelling in std::iter::once(cwd.to_string_lossy().into_owned()).chain(real) {
+    for spelling in std::iter::once(crate::app::dunce(cwd)).chain(real) {
         let mut key: String = spelling.nfc().collect();
         if cfg!(windows) {
             key = key.replace('\\', "/");

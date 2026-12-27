@@ -1853,16 +1853,34 @@ pub fn project_dir(input: &str) -> Result<String> {
         .map_err(|_| coded("dir_invalid", json!({ "path": input }), format!("this path is not valid: {input}")))?;
     let shown = dunce(&path);
     match std::fs::metadata(&path) {
-        Ok(m) if m.is_dir() => Ok(shown),
+        Ok(m) if m.is_dir() => {
+            if std::fs::metadata(&shown).is_ok_and(|m| m.is_dir()) {
+                Ok(shown)
+            } else {
+                Ok(path.to_string_lossy().into_owned())
+            }
+        }
         Ok(_) => Err(coded("dir_not_folder", json!({ "path": shown }), format!("this is not a folder: {shown}"))),
         Err(_) => Err(coded("dir_not_found", json!({ "path": shown }), format!("this folder does not exist: {shown}"))),
     }
 }
 
-/// A canonical path without Windows' `\\?\` prefix.
+/// A canonical path without Windows' `\\?\` prefix (`\\?\UNC\h\s` becomes `\\h\s`).
 pub fn dunce(p: &std::path::Path) -> String {
     let s = p.to_string_lossy();
-    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+    if let Some(share) =
+        s.get(..8).filter(|h| h.eq_ignore_ascii_case(r"\\?\UNC\")).and_then(|_| s.get(8..)).filter(|h| !h.is_empty())
+    {
+        return format!(r"\\{share}");
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\")
+        && rest.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && rest.as_bytes().get(1) == Some(&b':')
+        && matches!(rest.as_bytes().get(2), None | Some(b'\\' | b'/'))
+    {
+        return rest.to_string();
+    }
+    s.into_owned()
 }
 
 #[cfg(test)]
@@ -2035,6 +2053,8 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         // the path as given (absolute), not a resolved one
         assert_eq!(project_dir(&format!("  {}  ", tmp.display())).unwrap(), dunce(&tmp));
+        let canon_tmp = std::fs::canonicalize(&tmp).unwrap();
+        assert_eq!(project_dir(&canon_tmp.to_string_lossy()).unwrap(), dunce(&canon_tmp));
         let file = tmp.join("f.txt");
         std::fs::write(&file, "x").unwrap();
         let code = |e: anyhow::Error| e.downcast_ref::<crate::coded::Coded>().map(|c| c.code);
@@ -2042,6 +2062,20 @@ mod tests {
         assert_eq!(code(project_dir(&tmp.join("nope").to_string_lossy()).unwrap_err()), Some("dir_not_found"));
         assert!(project_dir("  ").is_err());
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn dunce_handles_extended_drive_and_unc_paths() {
+        assert_eq!(dunce(std::path::Path::new(r"\\?\UNC\server\share\repo")), r"\\server\share\repo");
+        assert_eq!(dunce(std::path::Path::new(r"\\?\unc\server\share\repo")), r"\\server\share\repo");
+        assert_eq!(dunce(std::path::Path::new(r"\\?\UNC\server\share")), r"\\server\share");
+        assert_eq!(dunce(std::path::Path::new(r"\\?\C:\Users\Shun\repo")), r"C:\Users\Shun\repo");
+        assert_eq!(dunce(std::path::Path::new(r"\\server\share\repo")), r"\\server\share\repo");
+        assert_eq!(
+            dunce(std::path::Path::new(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\repo")),
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\repo"
+        );
+        assert_eq!(dunce(std::path::Path::new("/Users/shun/repo")), "/Users/shun/repo");
     }
 
     fn member(name: &str, lead: bool) -> Member {
