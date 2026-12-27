@@ -151,3 +151,11 @@ The script:
 - Signs the update packages.
 - On macOS, signs the app and its daemon with the Developer ID certificate, so folder permissions survive updates, and notarizes them when Apple accepts the API key (a refused notarization is a warning; the signed build still ships) (secrets `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY`; without them the macOS build is only ad-hoc signed).
 - Publishes the release with the `latest.json` that installed apps check for updates.
+
+Before a release goes out, while it is still a draft, try its packages:
+
+```sh
+gh workflow run install-check.yml --ref v0.2.0 -f version=0.2.0
+```
+
+[The Install check](.github/workflows/install-check.yml) updates the version before it, removes the new one and installs it again on GitHub's Windows, and opens the dmg on GitHub's Mac. Its report has pictures of every step.

@@ -590,7 +590,7 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
         let library = group_post == Some("library/doc");
         let too_large = || crate::api::ApiError::from(crate::library::too_large()).into_response();
         if library && body.size_hint().lower() > crate::library::MAX_WRITE {
-            crate::api::discard_rejected_body(body.into_data_stream()).await;
+            crate::uploads::discard_rejected_body(body.into_data_stream()).await;
             return too_large();
         }
         let exceeded = Arc::new(AtomicBool::new(false));
@@ -600,7 +600,7 @@ pub async fn proxy(State(app): State<Arc<App>>, Path((id, rest)): Path<(i64, Str
                 let Some(chunk) = incoming.next().await.transpose()? else { return Ok(None) };
                 let size = size + chunk.len() as u64;
                 if library && size > crate::library::MAX_WRITE {
-                    crate::api::discard_rejected_body(incoming).await;
+                    crate::uploads::discard_rejected_body(incoming).await;
                     exceeded.store(true, Ordering::Relaxed);
                     return Err(axum::Error::new(crate::library::too_large()));
                 }
