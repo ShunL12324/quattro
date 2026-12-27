@@ -23,10 +23,14 @@ use tokio::sync::{Notify, mpsc};
 use crate::model::{Member, Usage};
 
 pub mod agy;
+pub mod catalog;
 pub mod claude;
 pub mod codex;
 pub mod holder;
+mod kind;
 pub mod launch;
+
+pub(crate) use kind::Engine;
 
 /// Messages on their way to a turn at work, as its engine gives them to the agent. The engine reports
 /// each it knows to be taken (`TurnCtx::taken`): only those are settled with the turn.
@@ -135,7 +139,10 @@ pub struct Fork<'a> {
 
 /// Engines that copy a session up to any point; the others only as it is now.
 pub fn cuts_sessions(engine: &str) -> bool {
-    matches!(engine, "claude" | "codex")
+    match Engine::parse(engine) {
+        Some(Engine::Claude | Engine::Codex) => true,
+        Some(Engine::Agy) | None => false,
+    }
 }
 
 impl TurnCtx<'_> {
@@ -161,33 +168,46 @@ pub struct Outcome {
 
 /// Whether the engine takes messages while a turn runs.
 pub fn live_input(engine: &str) -> bool {
-    matches!(engine, "claude" | "codex" | "agy")
+    match Engine::parse(engine) {
+        Some(Engine::Claude | Engine::Codex | Engine::Agy) => true,
+        None => false,
+    }
 }
 
 /// Engines whose turns a daemon follows on that finds them left by one that crashed: what they need
 /// for it is kept in the store while they run.
 pub fn outlives_a_crash(engine: &str) -> bool {
-    engine == "agy"
+    match Engine::parse(engine) {
+        Some(Engine::Agy) => true,
+        Some(Engine::Claude | Engine::Codex) | None => false,
+    }
 }
 
 /// Whether the turn a previous daemon left (what it kept for it) can still be followed on.
 pub async fn goes_on(engine: &str, handoff: &Value) -> bool {
-    engine != "agy" || agy::goes_on(&handoff["engine"]).await
+    match Engine::parse(engine) {
+        Some(Engine::Agy) => agy::goes_on(&handoff["engine"]).await,
+        Some(Engine::Claude | Engine::Codex) | None => true,
+    }
 }
 
 /// Engines whose sessions report their turns to the daemon (`POST /api/hooks/claude`): when the
 /// member takes a message, when its turn ends or fails. Others report through their own protocol.
 pub fn reports_turns(engine: &str) -> bool {
-    engine == "claude"
+    match Engine::parse(engine) {
+        Some(Engine::Claude) => true,
+        Some(Engine::Agy | Engine::Codex) | None => false,
+    }
 }
 
 pub async fn run_turn(engine: &str, mut ctx: TurnCtx<'_>) -> Result<Outcome> {
+    let kind = Engine::parse(engine).ok_or_else(|| anyhow::anyhow!("unknown engine {engine}"))?;
     let copy;
     if let Some(f) = ctx.fork.take() {
-        let made = match engine {
-            "claude" => claude::fork(&ctx, f.from).await,
-            "codex" => codex::fork(&ctx, f.from).await,
-            _ => agy::fork(&ctx, f.from).await,
+        let made = match kind {
+            Engine::Claude => claude::fork(&ctx, f.from).await,
+            Engine::Codex => codex::fork(&ctx, f.from).await,
+            Engine::Agy => agy::fork(&ctx, f.from).await,
         };
         match made {
             Ok(id) => {
@@ -202,24 +222,23 @@ pub async fn run_turn(engine: &str, mut ctx: TurnCtx<'_>) -> Result<Outcome> {
             }
         }
     }
-    match engine {
-        "claude" => claude::run_turn(ctx).await,
-        "codex" => codex::run_turn(ctx).await,
-        "agy" => agy::run_turn(ctx).await,
-        other => anyhow::bail!("unknown engine {other}"),
+    match kind {
+        Engine::Claude => claude::run_turn(ctx).await,
+        Engine::Codex => codex::run_turn(ctx).await,
+        Engine::Agy => agy::run_turn(ctx).await,
     }
 }
 
 /// How long a member stays idle before its engine process is put away: memory held against the
 /// seconds a restart adds to the next turn (about half of the next turns come within 2–3 minutes).
 pub fn park_after(engine: &str) -> std::time::Duration {
-    let minutes = match engine {
+    let minutes = match Engine::parse(engine) {
         // a new process loads the session in ~2 s; ~200 MB a member
-        "agy" => 2,
+        Some(Engine::Agy) => 2,
         // a resume takes ~3 s and keeps the server-side prompt cache; the heaviest (~600 MB private)
-        "claude" => 3,
+        Some(Engine::Claude) => 3,
         // codex: one app-server for every member, ~6 s to restart with its MCP servers
-        _ => 10,
+        Some(Engine::Codex) | None => 10,
     };
     std::time::Duration::from_secs(minutes * 60)
 }
@@ -227,7 +246,10 @@ pub fn park_after(engine: &str) -> std::time::Duration {
 /// Engines whose one process serves all their members (the Codex app-server): it is put away only
 /// once every one of them has been idle for [`park_after`].
 pub fn shared_process(engine: &str) -> bool {
-    engine == "codex"
+    match Engine::parse(engine) {
+        Some(Engine::Codex) => true,
+        Some(Engine::Agy | Engine::Claude) | None => false,
+    }
 }
 
 /// The member is idle: put its engine process away to free memory. Its conversation is kept, and
@@ -235,11 +257,11 @@ pub fn shared_process(engine: &str) -> bool {
 /// restarted and the thread resumed, an Antigravity session loaded in a new process). False when its
 /// session is at work, with no turn of ours, and stays.
 pub async fn park(member: &Member) -> bool {
-    match (member.engine.as_str(), member.session_id.as_deref()) {
-        ("claude", Some(s)) => return claude::park(s).await,
-        ("codex", _) => codex::park().await,
-        ("agy", _) => agy::park(member.id).await,
-        _ => {}
+    match (Engine::parse(&member.engine), member.session_id.as_deref()) {
+        (Some(Engine::Claude), Some(s)) => return claude::park(s).await,
+        (Some(Engine::Codex), _) => codex::park().await,
+        (Some(Engine::Agy), _) => agy::park(member.id).await,
+        (Some(Engine::Claude), None) | (None, _) => {}
     }
     true
 }
@@ -247,10 +269,10 @@ pub async fn park(member: &Member) -> bool {
 /// Whether the member's conversation can still be resumed (a member brought back after a while):
 /// Claude Code keeps transcripts for a limited time; Codex threads and Antigravity sessions stay.
 pub fn has_conversation(member: &Member) -> bool {
-    match (member.engine.as_str(), member.session_id.as_deref()) {
+    match (Engine::parse(&member.engine), member.session_id.as_deref()) {
         (_, None) => false,
-        ("claude", Some(s)) => claude::has_transcript(s),
-        _ => true,
+        (Some(Engine::Claude), Some(s)) => claude::has_transcript(s),
+        (Some(Engine::Agy | Engine::Codex) | None, Some(_)) => true,
     }
 }
 
@@ -259,7 +281,10 @@ pub fn has_conversation(member: &Member) -> bool {
 pub fn missing_conversations(members: &[Member]) -> Vec<(i64, String)> {
     let claude_sessions: Vec<(i64, &str)> = members
         .iter()
-        .filter(|m| m.engine == "claude")
+        .filter(|m| match Engine::parse(&m.engine) {
+            Some(Engine::Claude) => true,
+            Some(Engine::Codex | Engine::Agy) | None => false,
+        })
         .filter_map(|m| m.session_id.as_deref().map(|s| (m.id, s)))
         .collect();
     if claude_sessions.is_empty() {
@@ -272,9 +297,9 @@ pub fn missing_conversations(members: &[Member]) -> Vec<(i64, String)> {
 /// The member goes on without this conversation: free what the engine keeps, but not the files the
 /// member made.
 pub async fn replace(home: &Path, member: &Member) {
-    match (member.engine.as_str(), member.session_id.as_deref()) {
-        ("claude", Some(s)) => claude::replace(home, member.id, s).await,
-        _ => forget(member).await,
+    match (Engine::parse(&member.engine), member.session_id.as_deref()) {
+        (Some(Engine::Claude), Some(s)) => claude::replace(home, member.id, s).await,
+        (Some(Engine::Agy | Engine::Codex) | None, _) | (Some(Engine::Claude), None) => forget(member).await,
     }
 }
 
@@ -282,11 +307,11 @@ pub async fn replace(home: &Path, member: &Member) {
 /// (A dismissed member's conversation stays resumable: Claude Code keeps the transcript, a Codex
 /// thread is only archived.)
 pub async fn forget(member: &Member) {
-    match (member.engine.as_str(), member.session_id.as_deref()) {
-        ("claude", Some(s)) => claude::forget(s).await,
-        ("codex", Some(s)) => codex::forget(s).await,
-        ("agy", _) => agy::forget(member.id).await,
-        _ => {}
+    match (Engine::parse(&member.engine), member.session_id.as_deref()) {
+        (Some(Engine::Claude), Some(s)) => claude::forget(s).await,
+        (Some(Engine::Codex), Some(s)) => codex::forget(s).await,
+        (Some(Engine::Agy), _) => agy::forget(member.id).await,
+        (Some(Engine::Claude | Engine::Codex), None) | (None, _) => {}
     }
 }
 
@@ -515,22 +540,23 @@ pub fn old_counters(path: &Path, engine: &str, expected: Usage) -> Option<std::c
     use std::io::{BufRead, BufReader};
     let mut counters = std::collections::HashMap::<String, Usage>::new();
     let mut sum = Usage::default();
+    let kind = Engine::parse(engine);
     for line in BufReader::new(std::fs::File::open(path).ok()?).lines() {
         let line = line.ok()?;
         if !line.contains("usage") && !line.contains("thread/tokenUsage/updated") {
             continue;
         }
         let Some(v) = parse_json(&line) else { continue };
-        let (id, total, first) = match engine {
-            "claude" => {
+        let (id, total, first) = match kind {
+            Some(Engine::Claude) => {
                 let Some((r, _)) = claude::usage_of(&v) else { continue };
                 (r.counter, r.total, r.first)
             }
-            "codex" if str_at(&v, "/method") == Some("thread/tokenUsage/updated") => {
+            Some(Engine::Codex) if str_at(&v, "/method") == Some("thread/tokenUsage/updated") => {
                 let (total, last, _) = codex::token_usage(&v["params"]["tokenUsage"])?;
                 (str_at(&v, "/params/threadId")?, total, last)
             }
-            _ => continue,
+            Some(Engine::Agy | Engine::Codex) | None => continue,
         };
         let delta = counters.get(id).map_or(first, |before| total.since(before));
         sum.add(&delta);

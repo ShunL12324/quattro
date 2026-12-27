@@ -1,13 +1,12 @@
 import { stageCards } from "../cards";
+import { PANEL_TAB_SPECS, type PanelTab, SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
 import { refreshChanges } from "./changes";
 import { findCard, projectCards } from "./selectors";
 import {
   type OpenStage,
   PANEL_VIEWS,
-  type PanelTab,
   type PanelView,
   set,
-  type SettingsSection,
   STAGE_PAGE,
   STAGES_KEY,
   state,
@@ -17,7 +16,7 @@ import {
 
 /** A tab of the side panel, shown. */
 export function showTab(panelTab: PanelTab) {
-  if ((panelTab === "changes" || panelTab === "graph") && state.active !== null) void refreshChanges(state.active);
+  if (PANEL_TAB_SPECS[panelTab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
   showView("project");
   set({ panelOpen: true, panelTab });
 }
@@ -86,7 +85,7 @@ export function openSettings() {
 }
 
 export function appSettings(open: boolean | SettingsSection) {
-  set({ appSettings: open === false ? null : open === true ? "appearance" : open });
+  set({ appSettings: open === false ? null : open === true ? SETTINGS_SECTIONS[0] : open });
 }
 
 export function newGroup(open: boolean) {

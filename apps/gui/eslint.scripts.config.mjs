@@ -37,6 +37,7 @@ const BROWSER_EVAL_SCRIPTS = [
   "**/installer-art.mjs",
   "**/layout/*.mjs",
   "**/look/*.mjs",
+  "**/portraits.mjs",
   "scripts/many.mjs",
   "scripts/requests.mjs",
   "scripts/threads.mjs",
