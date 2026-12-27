@@ -1502,6 +1502,32 @@ export const SCENARIOS = [
     },
   },
   {
+    name: "schedules",
+    run: async ({ page, snap }) => {
+      const out = [];
+      await page.locator(".rail .rail-schedules:visible").click();
+      await page.locator(".schedules-pane:visible").waitFor();
+      await page.waitForTimeout(300);
+      out.push(...(await snap(await checks(page, all(".schedules-pane")))));
+
+      const checksToggle = page.locator(".schedules-pane .sched-checks .quiet-line");
+      if (await checksToggle.count()) {
+        await checksToggle.click();
+        await page.waitForTimeout(300);
+        const text = await page.locator(".schedules-pane").innerText();
+        if (text.includes("RAW_LAYOUT_CHECK_OUT") || text.includes("/tmp/nightly.done"))
+          out.push({ check: "schedules", detail: "raw --when command or output leaked into UI" });
+        out.push(...(await snap(await checks(page, all(".schedules-pane")))));
+      }
+
+      await page.locator(".schedules-pane .sched-open").first().click();
+      await page.waitForTimeout(300);
+      if (await page.locator(".schedules-pane:visible").count())
+        out.push({ check: "schedules", detail: "clicking a schedule row did not return to the project thread" });
+      return out;
+    },
+  },
+  {
     // #856: zooming and panning inside the image viewer must keep the header and floating toolbar
     // inside the viewport, above the clipped stage, and clickable.
     name: "image viewer, zoomed",

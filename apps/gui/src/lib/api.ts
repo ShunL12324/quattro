@@ -36,7 +36,7 @@ import type {
   UsageSettings,
 } from "./api/daemon";
 import type { DaemonEvent } from "./api/events";
-import { groupRef, relabel, remoteGroup, remoteWork } from "./api/groupKeys";
+import { groupRef, relabel, remoteGroup, remoteSchedule, remoteWork } from "./api/groupKeys";
 import type {
   DiffText,
   FilePreview,
@@ -53,6 +53,7 @@ import type {
   TreeEntry,
   UploadedAttachment,
 } from "./api/projectFiles";
+import type { Schedule } from "./api/schedules";
 import type { StatsRange, TokenStats } from "./api/tokenStats";
 
 export * from "./api/conversations";
@@ -60,6 +61,7 @@ export * from "./api/daemon";
 export type * from "./api/events";
 export { draftKey, groupRef, isRemote, remoteEvent, remoteKey, sibling } from "./api/groupKeys";
 export type * from "./api/projectFiles";
+export type * from "./api/schedules";
 export type * from "./api/tokenStats";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
@@ -341,6 +343,13 @@ export class Api {
   /** The command an unsaved config would make (nothing checked, nothing saved). */
   previewLaunch = (engine: Engine, config: LaunchConfig) =>
     this.call<LaunchPreviewReply>("POST", `/api/engines/${engine}/launch/preview`, config);
+  /** Scheduled wake-ups and repeating schedules across all open threads (this computer or a paired one). */
+  wakeups = async (host: number | null = null) => {
+    const list = await this.call<Schedule[]>("GET", `${this.root(host)}/wakeups`);
+    return host === null ? list : list.map((s) => remoteSchedule(s, host));
+  };
+  /** Stops a scheduled wake-up or repeating schedule in a group/thread. */
+  cancelWakeup = (groupId: number, id: number) => this.gcall<unknown>("DELETE", groupId, `/wakeups/${id}`);
   /** Decisions still waiting on the boss, oldest first. */
   asks = (id: number) => this.gcall<Message[]>("GET", id, "/asks");
   changes = (id: number, fresh = false) =>

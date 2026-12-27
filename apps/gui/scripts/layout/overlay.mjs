@@ -231,7 +231,7 @@ async function installThreads(page, groupId, tasks) {
 
 const VIDEO_MIME = { webm: "video/webm", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime" };
 
-export async function install(page, { groupId }, { threads = false, tasks = false } = {}) {
+export async function install(page, { groupId, groupName }, { threads = false, tasks = false } = {}) {
   if (threads) await installThreads(page, groupId, tasks);
   // window.__layoutEvent(e): an event as if the daemon had sent it
   await page.addInitScript(() => {
@@ -381,6 +381,108 @@ export async function install(page, { groupId }, { threads = false, tasks = fals
           recent: run.recent.slice(-1),
         },
       });
+    },
+  );
+  const ahead = (s) => new Date(Date.now() + s * 1000).toISOString();
+  let wakeups = [
+    {
+      id: 701,
+      group_id: groupId,
+      project_id: groupId,
+      project_name: groupName,
+      thread_title: null,
+      member_id: 1,
+      member: "mira",
+      note: "每天早上汇总昨天的改动与未闭环任务",
+      due_at: ahead(3 * 3600),
+      cmd: null,
+      cwd: null,
+      every: 60,
+      card: null,
+      created_at: ago(7 * 86_400),
+      checks: 0,
+      last_at: null,
+      last_code: null,
+      last_out: null,
+      repeat: { kind: "weekly", days: [1, 2, 3, 4, 5], at: "09:00" },
+      runs: 6,
+      last_fired_at: ago(21 * 3600),
+      last_run_status: "ok",
+      last_run_error: null,
+      last_run_at: ago(21 * 3600 - 120),
+      last_msg_id: 1,
+      last_skipped_at: null,
+    },
+    {
+      id: 702,
+      group_id: groupId,
+      project_id: groupId,
+      project_name: groupName,
+      thread_title: null,
+      member_id: 2,
+      member: "kai",
+      note: "周五检查发版脚本和签名到期日",
+      due_at: ahead(28 * 3600),
+      cmd: null,
+      cwd: null,
+      every: 60,
+      card: null,
+      created_at: ago(14 * 86_400),
+      checks: 0,
+      last_at: null,
+      last_code: null,
+      last_out: null,
+      repeat: { kind: "weekly", days: [5], at: "17:00" },
+      runs: 2,
+      last_fired_at: ago(5 * 86_400),
+      last_run_status: "failed",
+      last_run_error: "签名服务连接超时",
+      last_run_at: ago(5 * 86_400 - 90),
+      last_msg_id: 2,
+      last_skipped_at: null,
+    },
+    {
+      id: 703,
+      group_id: groupId,
+      project_id: groupId,
+      project_name: groupName,
+      thread_title: null,
+      member_id: 2,
+      member: "kai",
+      note: "等待夜间构建完成并回报结果",
+      due_at: null,
+      cmd: ["bash", "-c", "test -f /tmp/nightly.done"],
+      cwd: "/tmp",
+      every: 120,
+      card: null,
+      created_at: ago(900),
+      checks: 4,
+      last_at: ago(30),
+      last_code: 1,
+      last_out: "RAW_LAYOUT_CHECK_OUT",
+      repeat: null,
+      runs: 0,
+      last_fired_at: null,
+      last_run_status: null,
+      last_run_error: null,
+      last_run_at: null,
+      last_msg_id: null,
+      last_skipped_at: null,
+    },
+  ];
+  await page.route(
+    (url) => url.pathname === "/api/wakeups",
+    async (route) => {
+      await route.fulfill({ json: wakeups });
+    },
+  );
+  await page.route(
+    (url) => /^\/api\/groups\/\d+\/wakeups\/\d+$/.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      const id = Number(new URL(route.request().url()).pathname.split("/").pop());
+      wakeups = wakeups.filter((w) => w.id !== id);
+      await route.fulfill({ json: { ok: true } });
     },
   );
   return { working: WORKING, groupId };

@@ -1,0 +1,338 @@
+/* All-projects Schedules screen (#card-1459): flat tonal plane, single calm column, quiet rows. */
+
+.rail .rail-schedules {
+  isolation: isolate;
+  height: var(--hit);
+  min-height: var(--hit);
+  color: var(--muted);
+}
+
+.desktop.compact .rail-schedules .counter {
+  position: absolute;
+  top: var(--u3);
+  right: var(--u3);
+  min-width: 6px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  font-size: 0;
+  box-shadow: var(--cut-window);
+}
+
+.rail .rail-schedules.selected,
+.rail .rail-schedules.selected:hover {
+  background: transparent;
+  color: var(--ink);
+  font-weight: var(--strong);
+}
+
+.rail .rail-schedules.selected::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+}
+
+.columns > .schedules-pane {
+  z-index: 2;
+}
+
+.schedules-pane > .group-head {
+  padding-inline: 0;
+}
+
+.schedules-pane > .group-head > .heading-in {
+  width: min(calc(100% - 2 * var(--u8)), 840px);
+  margin-inline: auto;
+  padding-inline: var(--u3);
+}
+
+.schedules-pane > .group-head h2 {
+  max-width: none;
+  margin-right: 0;
+}
+
+.sched-head-count {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+.schedules-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--u4) 0 var(--u9);
+  container-type: inline-size;
+}
+
+.schedules-inner {
+  width: min(calc(100% - 2 * var(--u8)), 840px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u6);
+}
+
+.sched-error {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  padding: var(--u3) var(--u4);
+  border-radius: var(--r-row);
+  background: var(--surface-danger-soft);
+  box-shadow: var(--edge-notice-bad);
+  color: var(--bad);
+  font: var(--meta);
+}
+
+.sched-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  padding: var(--u7) var(--u3);
+  max-width: 460px;
+}
+
+.sched-empty-title {
+  margin: 0;
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.sched-empty-body {
+  margin: 0;
+  font: var(--label);
+  color: var(--dim);
+}
+
+.sched-col-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 168px 64px;
+  gap: var(--u4);
+  padding: 0 var(--u3);
+  margin-bottom: calc(-1 * var(--u3));
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.sched-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.sched-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-height: var(--hit-s);
+  padding: 0 var(--u3);
+}
+
+.sched-group-name {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.sched-group-count {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+.sched-tag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--mark);
+  padding: 0 var(--u3);
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--dim);
+  font: var(--meta);
+  white-space: nowrap;
+}
+
+.sched-tag.is-paused {
+  background: var(--surface-signal);
+  color: var(--signal);
+}
+
+.sched-list,
+.sched-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.sched-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 0;
+  padding: var(--u1) var(--u3) var(--u1) 0;
+  border-radius: var(--r-row);
+  transition: background-color var(--touch) var(--ease);
+}
+
+.sched-row:hover {
+  background: var(--surface-hover);
+}
+
+.sched-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px 168px;
+  align-items: center;
+  gap: var(--u4);
+  min-width: 0;
+  padding: var(--u2) var(--u4) var(--u2) var(--u3);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  border-radius: var(--r-inline);
+}
+
+.sched-check-open {
+  grid-template-columns: minmax(0, 1fr) 180px;
+}
+
+.sched-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  min-width: 0;
+}
+
+.sched-note {
+  font: var(--body);
+  color: var(--ink);
+}
+
+.sched-group.is-paused .sched-note,
+.sched-group.is-paused .sched-next {
+  color: var(--muted);
+}
+
+.sched-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.sched-meta .av {
+  width: var(--avatar-inline);
+  height: var(--avatar-inline);
+  flex: none;
+}
+
+.sched-member {
+  flex: none;
+  color: var(--muted);
+}
+
+.sched-sep {
+  flex: none;
+  color: var(--off);
+}
+
+.sched-thread,
+.sched-cadence {
+  min-width: 0;
+}
+
+.sched-next {
+  font: var(--label);
+  font-variant-numeric: var(--numbers);
+  color: var(--muted);
+}
+
+.sched-next.is-overdue {
+  color: var(--warn);
+}
+
+.sched-last {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+
+.sched-last.is-running {
+  color: var(--working);
+}
+
+.sched-last.is-failed {
+  color: var(--bad);
+}
+
+.sched-dot {
+  width: var(--u3);
+  height: var(--u3);
+  flex: none;
+  border-radius: 50%;
+  background: var(--dot-quiet);
+}
+
+.sched-last.is-running .sched-dot {
+  background: var(--dot-busy);
+}
+
+.sched-last.is-failed .sched-dot {
+  background: var(--dot-bad);
+}
+
+.sched-check-freq {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+  text-align: right;
+}
+
+.sched-stop {
+  justify-self: end;
+  color: var(--muted);
+}
+
+.sched-stop:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.sched-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding-top: var(--u2);
+}
+
+.sched-check-list {
+  padding-top: var(--u1);
+}
+
+@container (max-width: 640px) {
+  .sched-col-head {
+    display: none;
+  }
+
+  .sched-open,
+  .sched-check-open {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--u1);
+  }
+
+  .sched-check-freq {
+    text-align: left;
+  }
+}

@@ -70,6 +70,8 @@ async function start() {
     quota: async () => [],
     im: async () => [],
     imLang: vi.fn(async () => undefined),
+    wakeups: vi.fn(async () => []),
+    cancelWakeup: vi.fn(async () => undefined),
   };
   actions.start(api as unknown as Api);
   connect(true);

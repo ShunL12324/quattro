@@ -20,7 +20,7 @@ export function open(id: number) {
   const g = state.groups.find((x) => x.id === id);
   if (g) lastThread.set(projectOf(g), id);
   const left = state.groups.find((x) => x.id === state.active);
-  set({ member: null });
+  set({ member: null, schedulesOpen: false });
   const opened = select(id);
   // a new thread left before anything was written in it: nothing stays of it
   if (left?.draft && left.id !== id && !draftOf(left.id).text.trim() && !draftOf(left.id).files.length)
