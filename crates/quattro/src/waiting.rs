@@ -274,7 +274,7 @@ pub fn after_turn(app: &Arc<App>, group_id: i64, ended: Option<(i64, i64)>) {
 
 #[cfg_attr(test, allow(dead_code))]
 fn scan(app: &App, group_id: i64) -> HashMap<String, Vec<Found>> {
-    let procs = crate::leftovers::processes(&app.cfg.home);
+    let procs = app.processes();
     let kept: Vec<(u32, u64)> =
         app.db().leftover_rows(group_id, None).unwrap_or_default().into_iter().filter_map(|r| r.process).collect();
     let now = crate::model::unix_now();
@@ -580,6 +580,7 @@ mod tests {
             brief: name.into(),
             tag: tag.map(|(g, m)| (g, m.to_string())),
             env_known: true,
+            group: None,
         };
         let procs = vec![
             p(30, 5, 300, "claude", Some((2, "kai"))),
