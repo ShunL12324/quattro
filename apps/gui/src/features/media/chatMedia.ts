@@ -18,7 +18,7 @@ export const chatAttachmentKey = (messageId: number, path: string) => `${message
 export const chatInlineKey = (messageId: number, storedName: string) => `${messageId}:inline:${storedName}`;
 export const chatUrlKey = (messageId: number, url: string) => `${messageId}:url:${url}`;
 
-export const VIDEO_RATES = [1, 1.25, 1.5, 2, 0.5] as const;
+const VIDEO_RATES = [1, 1.25, 1.5, 2, 0.5] as const;
 
 export function nextPlaybackRate(current: number): number {
   const i = VIDEO_RATES.indexOf(current as (typeof VIDEO_RATES)[number]);
