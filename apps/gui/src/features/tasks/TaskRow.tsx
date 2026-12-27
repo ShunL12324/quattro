@@ -27,7 +27,6 @@ export function TaskRow({
   members,
   forms,
   busy,
-  showWaitNames = false,
 }: {
   card: Card;
   cards: Card[];
@@ -35,8 +34,6 @@ export function TaskRow({
   forms: Record<string, string>;
   /** Members working now (`<group>:<name>`). */
   busy: Set<string>;
-  /** On wide pages (task detail), name prerequisites instead of bare #ids. */
-  showWaitNames?: boolean;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const api = useStore((s) => s.api);
@@ -318,7 +315,7 @@ export function TaskRow({
           ) : (
             <span className="task-title clip fill">{card.title}</span>
           )}
-          <TaskFlags card={card} waiting={waiting} cards={cards} showWaitNames={showWaitNames} />
+          <TaskFlags card={card} waiting={waiting} cards={cards} />
           {kidsAll > 0 && (
             <small className="task-count">
               {kidsDone}/{kidsAll}
@@ -383,7 +380,7 @@ export function TaskRow({
                     )}
                   </span>
                   <span className="clip fill">{k.title}</span>
-                  <TaskFlags card={k} waiting={k.waiting_on ?? []} cards={cards} showWaitNames={showWaitNames} />
+                  <TaskFlags card={k} waiting={k.waiting_on ?? []} cards={cards} />
                   {k.assignee && <span className="assignee">{shownName(k.assignee)}</span>}
                   {k.assignee && <Avatar form={forms[k.assignee]} seed={`${card.group_id}:${k.assignee}`} size="sm" />}
                 </button>
@@ -411,28 +408,13 @@ export function TaskRow({
 }
 
 /** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
-export function TaskFlags({
-  card,
-  waiting,
-  cards,
-  showWaitNames = false,
-}: {
-  card: Card;
-  waiting: number[];
-  cards?: Card[];
-  showWaitNames?: boolean;
-}) {
+export function TaskFlags({ card, waiting, cards }: { card: Card; waiting: number[]; cards?: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
   const sep = t("common:listSeparator");
   const blocked = card.flags.includes("blocked");
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
-  };
-  const inlineWait = (id: number) => {
-    if (!showWaitNames) return `#${id}`;
-    const target = cards?.find((c) => c.id === id);
-    return target ? target.title : `#${id}`;
   };
   return (
     <>
@@ -446,11 +428,8 @@ export function TaskFlags({
         </small>
       )}
       {waiting.length > 0 && (
-        <small
-          className={`task-flag dim${showWaitNames ? " task-wait clip" : ""}`}
-          {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}
-        >
-          {t("waitsOn", { ids: waiting.map(inlineWait).join(sep) })}
+        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}>
+          {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(sep) })}
         </small>
       )}
     </>
