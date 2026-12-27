@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+// What the list says about somebody who is held up, and where they stand in it: the same as the space over it.
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { beforeAll, expect, it, vi } from "vitest";
+
+import { initI18n } from "../../i18n";
+import type { Read } from "../space/model";
+import { shop } from "../space/scenes";
+import { MemberList } from "./MemberList";
+
+const store = vi.hoisted(() => ({ state: {} as object }));
+vi.mock("../../lib/store", async (load) => ({
+  ...(await load<object>()),
+  useStore: (select: (s: unknown) => unknown) => select(store.state),
+  getState: () => store.state,
+  useTeam: () => [],
+}));
+
+beforeAll(async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("QAvatars", { pulsePhase: () => 0 });
+  vi.stubGlobal("QIcons", { icon: () => "" });
+  await initI18n("en");
+});
+
+function listed(active: number, read: Read = shop.read) {
+  store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MemberList project={shop.project} active={active} />));
+  const rows = [...host.querySelectorAll<HTMLElement>(".member")].map((row) => [
+    row.dataset.who,
+    row.dataset.need ?? "",
+    row.querySelector(".member-why")?.textContent ?? "",
+  ]);
+  act(() => root.unmount());
+  host.remove();
+  return rows;
+}
+const why = "Blocked: The test server refuses the login since this morning";
+/** Sam has a blocked task and waits, as the daemon says it, for something else. */
+const sam = (over: object): Read => ({
+  ...shop.read,
+  members: {
+    ...shop.read.members,
+    4: shop.read.members[4].map((m) => (m.name === "sam" ? { ...m, ...over } : m)),
+  },
+});
+
+it("says of somebody with a blocked task that it is blocked and why, not what a later one of theirs waits for", () => {
+  const waiting = { kind: "card", what: "Measure again", card: 46, since: "2026-01-01T00:00:00Z" };
+  for (const over of [{}, { waiting }, { waiting: null }])
+    expect(listed(4, sam(over as object))[0]).toEqual(["sam", "stuck", why]);
+});
+
+it("says why a turn broke off", () => {
+  const broke = { status: "error", waiting: null, activity: "The connection was lost" };
+  expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
+  expect(listed(4, sam({ ...broke, activity: "" }))[0]).toEqual(["sam", "stuck", "Failed"]);
+});
+
+it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {
+  const rows = listed(shop.project, sam({ waiting: null }));
+  expect(rows.slice(0, 2).map(([who, need]) => [who, need])).toEqual([
+    ["lead", "ask"],
+    ["sam", "stuck"],
+  ]);
+});
