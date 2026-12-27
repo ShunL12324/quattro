@@ -718,6 +718,12 @@ index 81c0f4a..5d11e90 100644
     groups.splice(1, groups.length, ...open, ...closed, ...others);
   }
 
+  // `--main 6`: only the Main thread, with so many at work
+  if (window.lookMain) {
+    groups.splice(1, groups.length, ...groups.filter((g) => g.id !== MAIN && g.project !== MAIN));
+    groups[0].at_work = TEAM.slice(0, window.lookMain).map((m) => m.name);
+  }
+
   let send = () => {};
   /** Threads stand still: the owner of one failed, one was stopped, nobody goes on with the third; and in
    *  Headquarters the lead failed. */
