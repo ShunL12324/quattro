@@ -3,8 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import "../../i18n";
 import { EngineControls, type EngineEditor } from "./EngineControls";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+vi.mock("../../design", () => ({ Icon: ({ name }: { name: string }) => <span className={`ic-${name}`} /> }));
 
 let box: HTMLElement;
 let root: Root;
