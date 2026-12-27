@@ -12,7 +12,8 @@ const { api, actions, state } = vi.hoisted(() => {
     libraryBatch: vi.fn(),
   };
   const actions = { fail: vi.fn() };
-  return { api, actions, state: {} as Record<string, unknown> };
+  const state: Record<string, unknown> = {};
+  return { api, actions, state };
 });
 
 vi.mock("../../design", () => ({ Icon: () => null }));
