@@ -1,5 +1,18 @@
+//! Thread goals, ownership and dependencies, including moving a conversation to another thread.
+
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use serde_json::json;
+
+use crate::app::App;
+use crate::coded::{Notice, coded};
+use crate::model::{BOSS, Event, Group, Member, Message, ThreadWork};
+use crate::store::{MessageExtra, Store};
+
 /// How soon a message moved back wakes who answers for its chat.
 const BACK: Duration = Duration::from_secs(5);
+
 /// Where a message of the boss's goes.
 #[derive(Default, Clone, serde::Deserialize)]
 pub struct To {
@@ -345,6 +358,13 @@ impl App {
             self.mark(t.id);
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Said, SaidKind};
+    use crate::work::tests::demo;
 
     #[test]
     fn threads_opened_in_one_turn_know_of_each_other() {
@@ -634,3 +654,4 @@ impl App {
         d.app.delete_group(d.main).unwrap();
         assert!(d.woken().is_empty());
     }
+}

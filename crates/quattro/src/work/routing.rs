@@ -1,3 +1,15 @@
+//! Decide whom a message wakes and how it changes the task before committing either effect.
+
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+
+use crate::app::App;
+use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind};
+use crate::store::{CardPatch, Store};
+use crate::tasks::CardStatus;
+use crate::tasks::checkpoints::Tick;
+
 /// How long a plain sentence waits for something else to wake its member.
 pub const HELD: Duration = Duration::from_secs(600);
 /// How much of a progress note is kept as the thread's line.
@@ -235,6 +247,7 @@ pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Res
     Ok(db.lead(group.project.unwrap_or(group.id))?.name != sender)
 }
 
+impl App {
     /// Whether a member's plain message names the boss in an open thread that member answers for, where
     /// it could be a decision to click (`quattro ask`).
     pub fn could_ask(&self, g: &Group, m: &Message) -> Result<bool> {
@@ -244,6 +257,14 @@ pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Res
             && m.mentions.iter().any(|n| n == BOSS)
             && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender))
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Event;
+    use crate::store::MessageExtra;
+    use crate::work::tests::demo;
 
     #[test]
     fn a_message_knows_whom_it_wakes() {
@@ -657,3 +678,4 @@ pub fn holds(db: &Store, group: &Group, members: &[Member], sender: &str) -> Res
         assert_eq!(d.woken().len(), 3);
         d.quiet();
     }
+}
