@@ -189,8 +189,12 @@ mod tests {
         let c = reqwest::Client::new();
         let status = |r: reqwest::RequestBuilder| async move { r.send().await.unwrap().status().as_u16() };
         let bearer = format!("Bearer {token}");
-        // open: health only
-        assert_eq!(status(c.get(format!("{base}/api/health"))).await, 200);
+        // open: health only, publishing this daemon's canonical home
+        let health = c.get(format!("{base}/api/health")).send().await.unwrap();
+        assert_eq!(health.status().as_u16(), 200);
+        let health: serde_json::Value = health.json().await.unwrap();
+        assert_eq!(health["ok"], true);
+        assert_eq!(health["home"].as_str(), Some(crate::leftovers::owner(&home).as_str()));
         // no token, wrong token, token on a POST query: refused
         assert_eq!(status(c.get(format!("{base}/api/groups"))).await, 401);
         assert_eq!(status(c.get(format!("{base}/api/groups")).header("authorization", "Bearer nope")).await, 401);
