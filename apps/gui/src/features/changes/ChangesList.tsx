@@ -6,7 +6,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Api, type Card, type ChangeRoot, type Commit, errorText, inTauri, isRemote } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
@@ -14,6 +13,7 @@ import { branchWebUrl, webHostName } from "../../lib/gitWeb";
 import { isMac } from "../../lib/platform";
 import { openExternalUrl, reveal } from "../../lib/reveal";
 import { actions, EMPTY, groupChanges, type Teammate, useStore, useTeam } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { PaneState } from "../../ui/PaneState";

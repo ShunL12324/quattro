@@ -15,12 +15,12 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useForms } from "../../design/helpers";
 import { type Api, type Graph, type GraphCommit, type GraphWorktree, type Member } from "../../lib/api";
 import { timeAgo } from "../../lib/format";
 import { commitWebUrl, webHostName } from "../../lib/gitWeb";
 import { openExternalUrl } from "../../lib/reveal";
 import { EMPTY, groupChanges, teamOf, useStore } from "../../lib/store";
+import { useForms } from "../../lib/useForms";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { PaneState } from "../../ui/PaneState";
 import { Select } from "../../ui/Select";

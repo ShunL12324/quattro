@@ -49,6 +49,22 @@ describe("quattro/layer-borders", () => {
     expect(lint('import { api } from "../lib/api";', "i18n/index.ts")).toMatchObject([{ messageId: "forbiddenLayer" }]);
   });
 
+  it("blocks design from importing lib/store or lib/api while allowing pure lib helpers", () => {
+    expect(lint('import { restAway } from "../lib/away";', "design/index.tsx")).toEqual([]);
+    expect(lint('import { useStore } from "../lib/store";', "design/helpers.ts")).toMatchObject([
+      { messageId: "forbiddenLayer" },
+    ]);
+    expect(lint('import { events } from "../lib/store/events";', "design/helpers.ts")).toMatchObject([
+      { messageId: "forbiddenLayer" },
+    ]);
+    expect(lint('import { Api } from "../lib/api";', "design/helpers.ts")).toMatchObject([
+      { messageId: "forbiddenLayer" },
+    ]);
+    expect(lint('import type { Member } from "../lib/api/conversations";', "design/helpers.ts")).toMatchObject([
+      { messageId: "forbiddenLayer" },
+    ]);
+  });
+
   it("blocks @design runtime imports outside main.tsx, test imports, and escaping src", () => {
     expect(lint('import "@design/js/lib/icons.js";', "design/index.tsx")).toMatchObject([
       { messageId: "designAssetOnlyMain" },

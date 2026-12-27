@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { useForms } from "../../design/helpers";
 import { type Card } from "../../lib/api";
 import { fullTime, shortWhen, shownName } from "../../lib/format";
 import { actions, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { FinishedWindow } from "../../ui/Finished";
 import { tip } from "../../ui/tooltip";
 

@@ -6,10 +6,10 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { figureFor } from "../../design/figures";
-import { useForms } from "../../design/helpers";
 import { errorText, groupRef, type Member } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { mainOf } from "../../lib/threads";
+import { useForms } from "../../lib/useForms";
 import { Dialog } from "../../ui/Dialog";
 import { DialogFoot, Field, Help } from "../../ui/Form";
 import { tip } from "../../ui/tooltip";

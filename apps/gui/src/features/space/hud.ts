@@ -1,7 +1,7 @@
 // What is fixed over the picture: at the top the goal and how far it is, and a card with all there is to read of what the
 // pointer is on, where that has no room at its place. A map is drawn in the room under the heading.
 import type { Zone } from "./model";
-import type { Say } from "./names";
+import type { Card, Say } from "./names-helpers";
 import type { Route } from "./plan";
 import { short, widthOf } from "./text";
 import type { Thread } from "./things";
@@ -10,11 +10,9 @@ const BACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8
 /** (space.css has the same measures) */
 const [SIDE, EDGE, LINE] = [16, 8, 16];
 
-export interface Card {
-  title: string;
-  lines: [text: string, kind?: string][];
-  /** Where on the panel it is about: the card keeps to the other side. */
-  y: number;
+export interface Size {
+  w: number;
+  h: number;
 }
 
 /** In a panel lower than this the way back, the goal and how far it is are one line. */
@@ -58,7 +56,7 @@ export class Hud {
   private width(text: string, size = 12, weight = 400) {
     return widthOf(text, `${weight} ${size * this.k}px ${this.font}`);
   }
-  private heading({ goal, name }: Zone, route: Route, because: string, say: Say, W: number, H: number, back: boolean) {
+  private heading({ goal, name }: Zone, route: Route, because: string, say: Say, { w: W, h: H }: Size, back: boolean) {
     const text = (route.total && goal) || name;
     const tiny = H < TINY;
     const count = route.total && goal !== null ? (tiny ? say.steps : say.count)(route.done, route.total) : "";
@@ -71,13 +69,14 @@ export class Hud {
     };
   }
   /** What it takes from a panel above and below the map of a thread. */
-  room(zone: Zone, route: Route, because: string, say: Say, W: number, H: number, back: boolean) {
+  room(zone: Zone, route: Route, because: string, say: Say, size: Size, back: boolean) {
     // (who stands at the goal is taller than the map is deep there)
-    return { top: this.heading(zone, route, because, say, W, H, back).height + 16, low: EDGE };
+    return { top: this.heading(zone, route, because, say, size, back).height + 16, low: EDGE };
   }
 
-  draw(h: Thread | null, back: boolean, because: string, say: Say, W: number, H: number) {
-    const head = h ? this.heading(h.zone, h.plot.route, because, say, W, H, back) : undefined;
+  draw(h: Thread | null, back: boolean, because: string, say: Say, size: Size) {
+    const { h: H } = size;
+    const head = h ? this.heading(h.zone, h.plot.route, because, say, size, back) : undefined;
     this.top = head?.height ?? (back ? 36 : 0);
     const tiny = H < TINY;
     const says = JSON.stringify([say.back, back, head, because, tiny]);

@@ -5,10 +5,10 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, us
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { useForms } from "../design/helpers";
 import type { Api, LibraryDoc, LibrarySearchHit } from "../lib/api";
 import { EMPTY, getState, groupChanges, useStore } from "../lib/store";
 import { mainOf, threadsOf } from "../lib/threads";
+import { useForms } from "../lib/useForms";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
 import { PaneState } from "../ui/PaneState";
