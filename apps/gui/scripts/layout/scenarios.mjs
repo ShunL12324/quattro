@@ -168,13 +168,6 @@ async function narrowHeader({ page, snap }) {
 
 const threadRow = (page, title) => page.locator(".thread-pane .thread-row").filter({ hasText: title }).first();
 
-/** The threads at rest, folded into one line, come out. */
-const showResting = async (page) => {
-  const line = page.locator('[data-part="still"]:visible .quiet-line[aria-expanded="false"]').first();
-  if (await line.count()) await line.click();
-  await page.waitForTimeout(200);
-};
-
 /** What members said to each other is folded into one line: looks up the conversation for `wanted`, and opens them. */
 const openTalk = async (page, wanted) => {
   const history = page.locator(".history:visible").first();
@@ -270,7 +263,7 @@ const spaceAtRest = async ({ page, working }) => {
     const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${home.dataset.group}/office`;
     return (await fetch(url, { headers })).json();
   });
-  // (`working` is at work in Headquarters too, and would stay there)
+  // (`working` is at work in the main thread too, and would stay there)
   const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
   const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
   const now = await drawing(page, root, 1500, () => page.evaluate((e) => window.__layoutEvent(e), leaves));
@@ -284,7 +277,7 @@ const spaceAtRest = async ({ page, working }) => {
 
 export const SCENARIOS = [
   {
-    // projects | threads | chat: Headquarters, the open threads, and one line each for those at rest and finished
+    // projects | threads | chat: the main thread, the open threads, and one line for the closed ones
     name: "threads: the column",
     threads: true,
     run: async ({ page, snap }) => {
@@ -298,7 +291,8 @@ export const SCENARIOS = [
       ];
       out.push(...(await snap(await checks(page, list))));
       const rows = page.locator(".thread-pane .thread-row");
-      if ((await rows.count()) !== 4) fail(`${await rows.count()} rows, not 4`);
+      // (every open one, also those at rest; the closed one is behind its line)
+      if ((await rows.count()) !== 7) fail(`${await rows.count()} rows, not 7`);
       if (await page.locator(".rail .thread-row").count()) fail("a thread is in the projects' list");
 
       // the open thread is named in the header, and takes the row's plate
@@ -354,7 +348,6 @@ export const SCENARIOS = [
       // a narrow window has the list under the title
       const go = async (id) => {
         if (!(await page.locator(".thread-pane").count())) await page.locator(".thread-heading > button").click();
-        await showResting(page);
         await page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${id}"]`).click();
         await page.waitForTimeout(500);
       };
@@ -389,7 +382,7 @@ export const SCENARIOS = [
       await page.waitForTimeout(500);
       if ((await rows.count()) !== before) fail("a new thread left blank stays in the column");
       await threadRow(page, "合并被挡住时").click({ button: "right" });
-      await page.locator(".action-pop:popover-open").getByText("标为已完成").click();
+      await page.locator(".action-pop:popover-open").getByText("关闭").click();
       await page.waitForTimeout(400);
       if ((await page.locator("dialog[open] .confirm-line").count()) !== 4) fail("closing does not say what is open");
       const cut = await page.locator("dialog[open] .modal-title h2").evaluate((h) => h.scrollWidth > h.clientWidth);
@@ -399,7 +392,6 @@ export const SCENARIOS = [
       await page.waitForTimeout(300);
 
       // split off a sentence; and where one was split off before
-      await showResting(page);
       await threadRow(page, "升级到一半断网").click();
       await page.waitForTimeout(500);
       if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
@@ -419,7 +411,7 @@ export const SCENARIOS = [
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
 
-      await page.locator('[data-part="done"]:visible .quiet-line').click();
+      await page.locator('[data-part="closed"]:visible .quiet-line').click();
       await page.waitForTimeout(400);
       out.push(...(await snap(await checks(page, all("dialog[open]")))));
       await page.locator("dialog[open] .finished-row").filter({ hasText: "每件事用自己的分支" }).click();
@@ -428,7 +420,7 @@ export const SCENARIOS = [
       await page.locator(".closed-thread .btn:visible").first().click();
       await page.waitForTimeout(400);
       if (!(await page.locator(".hq-card").getAttribute("aria-current")))
-        fail("the closed thread does not lead back to Headquarters");
+        fail("the closed thread does not lead back to the main thread");
       return out;
     },
   },
@@ -441,9 +433,9 @@ export const SCENARIOS = [
       const rows = page.locator(".thread-pane .thread-row");
       const hq = page.locator(".thread-pane .hq-card");
       if ((await rows.count()) || (await hq.getAttribute("aria-current")) !== "page")
-        fail(`Headquarters is not alone and chosen: ${await rows.count()} threads`);
-      if (!(await page.locator(".group-head:visible h2").innerText()).startsWith("总部"))
-        fail("the header is not that of Headquarters");
+        fail(`the main thread is not alone and chosen: ${await rows.count()} threads`);
+      if (!(await page.locator(".group-head:visible h2").innerText()).startsWith("主线"))
+        fail("the header is not that of the main thread");
       out.push(...(await snap(await checks(page, [...all(".thread-pane"), ...all(".chat-pane > .group-head")]))));
 
       // the first thread takes the hint's place; left blank, it brings it back
@@ -537,7 +529,6 @@ export const SCENARIOS = [
     threads: true,
     run: async (at) => {
       const { page } = at;
-      await showResting(page);
       await threadRow(page, "升级包的签名").click();
       await page.waitForTimeout(400);
       const out = await narrowHeader(at);
@@ -549,7 +540,7 @@ export const SCENARIOS = [
       await other.click();
       await page.waitForTimeout(600);
       if (!(await page.locator(".thread-pane:visible .hq-card.selected").count()))
-        out.push({ check: "header", detail: "the other project does not show its Headquarters" });
+        out.push({ check: "header", detail: "the other project does not show its main thread" });
       out.push(...(await narrowHeader(at)));
       await page.locator(`.rail .group-row[data-group="${group}"]`).click();
       await page.waitForTimeout(400);
