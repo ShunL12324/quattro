@@ -733,6 +733,9 @@ pub struct MessageExtra {
     /// A system notice's code and values (set by the daemon only, never read from a request).
     #[serde(skip)]
     pub meta: Option<serde_json::Value>,
+    /// The scheduled wake this notice consumes along with its inbox delivery.
+    #[serde(skip)]
+    pub wakeup: Option<i64>,
     /// A note for the members it names only (crate::alerts): kind `note`, never shown in the app.
     #[serde(skip)]
     pub note: bool,
@@ -1698,6 +1701,13 @@ impl Store {
         let sql = format!("SELECT * FROM wakeups WHERE group_id NOT IN ({}) ORDER BY id", threads::ASLEEP);
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([], crate::wakeups::row)?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Claim the wake until its notice and deliveries commit. A posting error restores it.
+    pub(crate) fn begin_wakeup(&self, id: i64) -> Result<rusqlite::Transaction<'_>> {
+        let tx = self.conn.unchecked_transaction()?;
+        anyhow::ensure!(self.delete_wakeup(id)?, "wake-up #{id} already fired or cancelled");
+        Ok(tx)
     }
 
     pub fn delete_wakeup(&self, id: i64) -> Result<bool> {
