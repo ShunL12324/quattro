@@ -36,13 +36,18 @@ export function ConfirmHost() {
       onClose={() => done(false)}
       foot={
         <>
-          <button type="button" className="btn ghost" onClick={() => done(false)}>
+          <button
+            type="button"
+            className="btn ghost"
+            data-autofocus={req.danger ? "" : undefined}
+            onClick={() => done(false)}
+          >
             {t("action.cancel")}
           </button>
           <button
             type="button"
             className={`btn ${req.danger ? "danger" : "primary"}`}
-            autoFocus
+            data-autofocus={req.danger ? undefined : ""}
             onClick={() => done(true)}
           >
             {req.action}
