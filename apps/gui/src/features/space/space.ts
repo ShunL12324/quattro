@@ -11,7 +11,7 @@ import { Loop } from "./loop";
 import type { Model } from "./model";
 import { ease, instantly, moving, put, still, tick } from "./motion";
 import { headBox, named, Names, type Say } from "./names";
-import { arrange as lay, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
+import { arrange as lay, crewed, LARGEST, MARGIN, PAST, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
 import { world } from "./shaders";
 import { type Maps, type Now, type Thing, Things, type Thread } from "./things";
@@ -446,7 +446,9 @@ function build(host: HTMLElement, calls: Calls, later: (end: () => void) => void
         route.met = route.goal && people.some(({ at }) => at === null || !route.steps.has(at));
         const edge = room(zone, route);
         edges.set(id, edge);
-        const at = lay(route, names.needs(id, route, say), { ...size, ...edge, text: names.k }, maps.get(id)?.at);
+        const panel = { ...size, ...edge, text: names.k };
+        const at = lay(route, names.needs(id, route, say), panel, maps.get(id)?.at);
+        if (zones.length === 1 && people.length && !at.plan.nodes.size) at.plan = crewed(at.plan, people.length, panel);
         return [id, { route, at }];
       }),
     );
