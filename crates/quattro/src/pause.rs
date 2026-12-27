@@ -489,7 +489,7 @@ mod tests {
     fn left_running(env: &[(String, String)]) -> std::process::Child {
         let (shell, args) =
             if cfg!(windows) { ("cmd", ["/c", "ping -n 120 127.0.0.1"]) } else { ("sh", ["-c", "sleep 120; :"]) };
-        let mut c = std::process::Command::new(shell);
+        let mut c = crate::start::blocking(shell);
         for k in ["QUATTRO_GROUP", "QUATTRO_MEMBER", "QUATTRO_HOME", crate::leftovers::ENV] {
             c.env_remove(k);
         }

@@ -63,7 +63,7 @@ fn log_page(path: &str, before: Option<u64>, after: Option<u64>, lines: usize) -
     let mut remaining = lines;
     let mut block = [0u8; 8192];
     'scan: while start > floor {
-        let n = (start - floor).min(block.len() as u64) as usize;
+        let n = usize::try_from(start - floor).map_or(block.len(), |n| n.min(block.len()));
         start -= n as u64;
         file.seek(SeekFrom::Start(start))?;
         file.read_exact(&mut block[..n])?;

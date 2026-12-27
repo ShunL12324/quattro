@@ -82,11 +82,12 @@ unsafe extern "C" {
 /// An operation with mDNSResponder (a registration, a browse …), ended when dropped.
 pub struct Handle(ServiceRef);
 
-// The reference is only used by its owner, then deallocated once; mDNSResponder does the rest.
+// SAFETY: the reference is only used by its owner, then deallocated once; mDNSResponder does the rest.
 unsafe impl Send for Handle {}
 
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: a `Handle` holds a reference mDNSResponder gave out, and this is its only end.
         unsafe { DNSServiceRefDeallocate(self.0) }
     }
 }
@@ -97,9 +98,11 @@ pub type Registration = Handle;
 /// Announces `name` as `regtype` (`_quattro._tcp`) on `port`, with TXT `key=value` pairs.
 pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> Result<Registration> {
     let record = txt_record(txt)?;
+    let len = u16::try_from(record.len())?;
     let (name, regtype) = (CString::new(name)?, CString::new(regtype)?);
     let mut sd: ServiceRef = std::ptr::null_mut();
     // no callback: the result is not needed (a name taken on the network is renamed by the system)
+    // SAFETY: the strings and the record live through the call, which copies them; `len` is the record's.
     let err = unsafe {
         DNSServiceRegister(
             &mut sd,
@@ -110,7 +113,7 @@ pub fn register(name: &str, regtype: &str, port: u16, txt: &[(&str, &str)]) -> R
             std::ptr::null(),
             std::ptr::null(),
             port.to_be(),
-            record.len() as u16,
+            len,
             record.as_ptr().cast(),
             std::ptr::null(),
             std::ptr::null_mut(),
@@ -127,10 +130,8 @@ fn txt_record(pairs: &[(&str, &str)]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     for (k, v) in pairs {
         let item = format!("{k}={v}");
-        if item.len() > 255 {
-            bail!("TXT entry too long: {k}");
-        }
-        out.push(item.len() as u8);
+        let Ok(len) = u8::try_from(item.len()) else { bail!("TXT entry too long: {k}") };
+        out.push(len);
         out.extend_from_slice(item.as_bytes());
     }
     if out.len() > u16::MAX as usize {
@@ -168,6 +169,8 @@ pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
     let mut seen: Vec<Seen> = vec![];
     let mut sd: ServiceRef = std::ptr::null_mut();
     let ctx = (&mut seen as *mut Vec<Seen>).cast();
+    // SAFETY: `regtype` lives through the call; `ctx` is `seen`, which outlives `browsing`, and is only
+    // written by `on_browse` within `pump`.
     if unsafe { DNSServiceBrowse(&mut sd, 0, 0, regtype.as_ptr(), std::ptr::null(), on_browse, ctx) } != 0 {
         return vec![];
     }
@@ -180,6 +183,8 @@ pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
     for (name, ty, domain, ifindex) in &seen {
         let mut sd: ServiceRef = std::ptr::null_mut();
         let ctx = (&mut resolved as *mut Vec<Resolved>).cast();
+        // SAFETY: the strings live through the call; `ctx` is `resolved`, which outlives `resolving`, and
+        // is only written by `on_resolve` within `pump`.
         let err = unsafe {
             DNSServiceResolve(&mut sd, 0, *ifindex, name.as_ptr(), ty.as_ptr(), domain.as_ptr(), on_resolve, ctx)
         };
@@ -199,6 +204,8 @@ pub fn browse(regtype: &str, within: Duration) -> Vec<Found> {
         let mut ips: Vec<IpAddr> = vec![];
         let mut sd: ServiceRef = std::ptr::null_mut();
         let ctx = (&mut ips as *mut Vec<IpAddr>).cast();
+        // SAFETY: `host` lives through the call; `ctx` is `ips`, which outlives `asking`, and is only
+        // written by `on_addr` within `pump`.
         if unsafe { DNSServiceGetAddrInfo(&mut sd, 0, 0, PROTOCOL_IPV4, host.as_ptr(), on_addr, ctx) } != 0 {
             continue;
         }
@@ -216,8 +223,10 @@ fn pump(ops: &[&Handle], until: Instant) {
     if ops.is_empty() {
         return;
     }
+    let Ok(count) = libc::nfds_t::try_from(ops.len()) else { return };
     let mut fds: Vec<libc::pollfd> = ops
         .iter()
+        // SAFETY: the reference is valid while its `Handle` is held.
         .map(|h| libc::pollfd { fd: unsafe { DNSServiceRefSockFD(h.0) }, events: libc::POLLIN, revents: 0 })
         .collect();
     loop {
@@ -225,12 +234,14 @@ fn pump(ops: &[&Handle], until: Instant) {
         if left.is_zero() {
             return;
         }
-        let ms = left.as_millis().clamp(1, i32::MAX as u128) as c_int;
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) } <= 0 {
+        let ms = c_int::try_from(left.as_millis()).unwrap_or(c_int::MAX).max(1);
+        // SAFETY: `fds` holds `count` entries.
+        if unsafe { libc::poll(fds.as_mut_ptr(), count, ms) } <= 0 {
             return;
         }
         for (fd, h) in fds.iter_mut().zip(ops) {
             if fd.revents & libc::POLLIN != 0 {
+                // SAFETY: the reference is valid while its `Handle` is held.
                 unsafe { DNSServiceProcessResult(h.0) };
             }
             fd.revents = 0;
@@ -251,7 +262,9 @@ extern "C" fn on_browse(
     if err != 0 || flags & FLAG_ADD == 0 || name.is_null() || regtype.is_null() || domain.is_null() {
         return;
     }
+    // SAFETY: `ctx` is the list `browse` passed in; it waits in `pump` meanwhile and does not touch it.
     let seen = unsafe { &mut *ctx.cast::<Vec<Seen>>() };
+    // SAFETY: not null (above); mDNSResponder's strings are valid during this call.
     let (name, regtype, domain) = unsafe { (CStr::from_ptr(name), CStr::from_ptr(regtype), CStr::from_ptr(domain)) };
     if !seen.iter().any(|s| s.0.as_c_str() == name) {
         seen.push((name.into(), regtype.into(), domain.into(), ifindex));
@@ -273,11 +286,17 @@ extern "C" fn on_resolve(
     if err != 0 || host.is_null() {
         return;
     }
+    // SAFETY: `ctx` is the list `browse` passed in; it waits in `pump` meanwhile and does not touch it.
     let out = unsafe { &mut *ctx.cast::<Vec<Resolved>>() };
+    // SAFETY: not null (above); mDNSResponder's string is valid during this call.
     let host: CString = unsafe { CStr::from_ptr(host) }.into();
     let port = u16::from_be(port);
-    let txt =
-        if txt.is_null() { vec![] } else { unsafe { std::slice::from_raw_parts(txt, txt_len as usize) }.to_vec() };
+    let txt = if txt.is_null() {
+        vec![]
+    } else {
+        // SAFETY: mDNSResponder passes the record's length with it; both are valid during this call.
+        unsafe { std::slice::from_raw_parts(txt, txt_len as usize) }.to_vec()
+    };
     if !out.iter().any(|r| r.0 == host && r.1 == port) {
         out.push((host, port, txt));
     }
@@ -293,10 +312,13 @@ extern "C" fn on_addr(
     _ttl: u32,
     ctx: *mut c_void,
 ) {
+    // SAFETY: not null; valid during this call.
     if err != 0 || addr.is_null() || i32::from(unsafe { (*addr).sa_family }) != libc::AF_INET {
         return;
     }
+    // SAFETY: `ctx` is the list `browse` passed in; it waits in `pump` meanwhile and does not touch it.
     let ips = unsafe { &mut *ctx.cast::<Vec<IpAddr>>() };
+    // SAFETY: an address of the family AF_INET (above) is a `sockaddr_in`.
     let v4 = unsafe { &*addr.cast::<libc::sockaddr_in>() };
     ips.push(Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr)).into());
 }

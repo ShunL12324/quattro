@@ -8,6 +8,7 @@ use rusqlite::params;
 use super::{CardPatch, Store, reaches};
 use crate::model::{Card, now};
 use crate::plan::{Key, Line, Step, What};
+use crate::tasks::CardStatus;
 
 /// What became of a plan's lines.
 #[derive(Default)]
@@ -60,8 +61,8 @@ impl Store {
             if let Some(c) = old {
                 p.title = Some(step.title.clone()).filter(|t| *t != c.title);
                 // (what was ticked meanwhile is no change of the text)
-                p.body =
-                    Some(crate::outcome::keep(&c.checkpoints, &step.body)).filter(|b| !b.is_empty() && *b != c.body);
+                p.body = Some(crate::tasks::checkpoints::keep(&c.checkpoints, &step.body))
+                    .filter(|b| !b.is_empty() && *b != c.body);
                 p.assignee = Some(who.clone().unwrap_or_default()).filter(|_| *who != c.assignee);
             }
             let changes = p.link.is_some() || p.title.is_some() || p.body.is_some() || p.assignee.is_some();
@@ -101,11 +102,12 @@ impl Store {
     fn resolve<'a>(&self, group: i64, cards: &[Card], lines: &'a [Line]) -> Result<Vec<Resolved<'a>>> {
         let mut wrong: Vec<(usize, String)> = vec![];
         let mut keys: HashMap<Key, i64> = HashMap::new();
-        for (i, line) in lines.iter().enumerate() {
+        // (a step without a card yet: a number below 0)
+        for (line, new) in lines.iter().zip((i64::MIN..0).rev()) {
             let key = line.key();
             let id = match &key {
                 Key::Card(id) => *id,
-                Key::New(_) => -1 - i as i64,
+                Key::New(_) => new,
             };
             if keys.contains_key(&key) {
                 wrong.push((line.no, format!("{key} has a line of its own already")));
@@ -124,7 +126,7 @@ impl Store {
             }
             let what = match &line.what {
                 What::Drop { reason, .. } => {
-                    if card.is_some_and(|c| c.status == "done" && c.dropped.is_none()) {
+                    if card.is_some_and(|c| c.status == CardStatus::Done && c.dropped.is_none()) {
                         wrong.push((line.no, format!("#{id} is finished: there is nothing to drop")));
                     }
                     Change::Drop(reason)
@@ -209,10 +211,10 @@ impl Store {
                 .execute("UPDATE cards SET dropped = ?, updated_at = ? WHERE id = ?", params![reason, now(), id])?;
             return Ok(());
         }
-        if card.status == "done" {
+        if card.status == CardStatus::Done {
             bail!("#card-{id} is finished: there is nothing to drop");
         }
-        for c in cards.iter().filter(|c| c.status != "done") {
+        for c in cards.iter().filter(|c| c.status != CardStatus::Done) {
             if c.id == id || c.parent == Some(id) {
                 self.conn.execute(
                     "UPDATE cards SET status = 'done', dropped = ?1, flags = '', open = NULL, result = NULL, updated_at = ?2,

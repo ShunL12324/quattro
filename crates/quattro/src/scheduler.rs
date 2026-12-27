@@ -610,8 +610,13 @@ mod tests {
         };
         let doing = |title: &str| {
             let c = app.create_card(g.id, "lead", title, "", Some("kai"), None, &[]).unwrap();
-            app.update_card(g.id, BOSS, c.id, CardPatch { status: Some("doing".into()), ..Default::default() })
-                .unwrap();
+            app.update_card(
+                g.id,
+                BOSS,
+                c.id,
+                CardPatch { status: Some(crate::tasks::CardStatus::Doing), ..Default::default() },
+            )
+            .unwrap();
             c.id
         };
         let one = doing("one");
@@ -679,7 +684,7 @@ mod tests {
         assert_eq!(fails(), Some(one), "just given, not begun");
         read();
         // with several, the one that woke it: also before the one in progress
-        let doing = CardPatch { status: Some("doing".into()), ..Default::default() };
+        let doing = CardPatch { status: Some(crate::tasks::CardStatus::Doing), ..Default::default() };
         app.update_card(g.id, "kai", one, doing).unwrap();
         let two = given("two", &[]);
         assert_eq!(fails(), Some(two));
@@ -1035,7 +1040,7 @@ mod tests {
             let (by, to) = if n % 4 == 0 { ("kai", &lead) } else { ("lead", &kai) };
             app.post(g.id, by, &format!("@{} go on", to.name), &MessageExtra::default()).unwrap();
             start(to);
-            assert_eq!((used(), notes().len()), (n, n as usize / 100));
+            assert_eq!((used(), notes().len()), (n, usize::try_from(n / 100).unwrap()));
         }
         let told = notes();
         assert!(

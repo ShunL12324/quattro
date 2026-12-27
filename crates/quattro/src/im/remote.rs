@@ -95,7 +95,7 @@ pub(super) fn groups_of(host: i64, computer: &str, gs: &[Value]) -> Vec<(RemoteF
     gs.iter()
         .filter_map(|g| {
             let f = focus_of(host, computer, g)?;
-            let working = g["working"].as_u64().map(|n| n as usize);
+            let working = g["working"].as_u64().and_then(|n| usize::try_from(n).ok());
             Some((f, working, g["waiting"].as_i64().unwrap_or(0)))
         })
         .collect()
@@ -292,7 +292,7 @@ pub async fn push(app: &Arc<App>, via: &str, f: &RemoteFocus, api: Option<&HostA
     }
     let w = Words::new(&st.lang);
     let from = Target::There(f.clone());
-    let text = compose(app, &from, m, ch.as_ref(), &st, w)?;
+    let text = compose(app, &from, m, ch.as_ref(), &st, w);
     let sent = send_remote(app, ch.as_ref(), api, f, std::slice::from_ref(m), text.clone()).await?;
     if sent {
         note(app, ch.as_ref(), Who::Lead, &from, Some(m.id), &text, None);

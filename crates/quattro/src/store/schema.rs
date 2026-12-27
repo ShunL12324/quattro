@@ -285,7 +285,7 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 /// thread waited for was there once, whatever goes on in the other since;
 /// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
 /// (`card_facts.facts`: a crate::facts::Proof, one for each time a card was handed in, merged or closed)
-/// (`cards.ticks`: when each checkpoint was met, a crate::outcome::Ticks; `cards.result`: a CardResult)
+/// (`cards.ticks`: when each checkpoint was met, a crate::tasks::checkpoints::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
 const WORK_SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_work (
@@ -616,6 +616,20 @@ mod tests {
     use super::*;
     use crate::store::{MemberConfig, tests::setup};
 
+    #[test]
+    fn review_becomes_doing_only_when_upgrading_a_database_without_flags() {
+        let (s, g, _) = setup();
+        let card = s.create_card(g.id, "old", "", None, "lead", None, &[]).unwrap().0;
+        let state = || s.card(g.id, card.id).unwrap().status;
+        s.sql("UPDATE cards SET status = 'review', flags = 'review,needs'");
+        migrate(&s.conn).unwrap();
+        assert_eq!(state().as_str(), "review");
+        assert_eq!(s.card(g.id, card.id).unwrap().flags, ["needs"]);
+        s.sql("ALTER TABLE cards DROP COLUMN flags");
+        migrate(&s.conn).unwrap();
+        assert_eq!(state().as_str(), "doing");
+    }
+
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
     /// repeats find their rows by an index.
     #[test]
@@ -628,7 +642,7 @@ mod tests {
         s.conn.execute("UPDATE cards SET status = 'done' WHERE id = ?", [done.0.id]).unwrap();
         let light = s.cards_light(g.id).unwrap();
         assert_eq!(
-            light.iter().map(|c| (&c.body[..], c.body_left_out)).collect::<Vec<_>>(),
+            light.iter().map(|c| (c.body.as_str(), c.body_left_out)).collect::<Vec<_>>(),
             [("the plan", false), ("", true)]
         );
         assert_eq!((light[0].id, s.card(g.id, done.0.id).unwrap().body.as_str()), (open.0.id, STORY));

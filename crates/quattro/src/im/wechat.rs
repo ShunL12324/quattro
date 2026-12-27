@@ -495,7 +495,7 @@ fn inbound(m: &Value) -> Inbound {
 fn regex_quote_ids(text: &str) -> String {
     use std::sync::LazyLock;
     static IDS: LazyLock<regex::Regex> =
-        LazyLock::new(|| regex::Regex::new(r#""(message_id|msg_id|svr_id)"\s*:\s*(\d{16,})"#).expect("id pattern"));
+        LazyLock::new(|| crate::text::pattern(r#""(message_id|msg_id|svr_id)"\s*:\s*(\d{16,})"#));
     IDS.replace_all(text, r#""$1":"$2""#).into_owned()
 }
 
@@ -515,11 +515,10 @@ fn unhex(s: &str) -> Result<[u8; 16]> {
 /// A media key arrives as base64 of the 16 raw bytes, or of their 32-character hex text.
 fn parse_key(b64: &str) -> Result<[u8; 16]> {
     let raw = B64.decode(b64).context("not base64")?;
-    match raw.len() {
-        16 => Ok(raw.try_into().expect("16 bytes")),
-        32 => unhex(std::str::from_utf8(&raw).context("not hex text")?),
-        n => bail!("unexpected key length {n}"),
+    if raw.len() == 32 {
+        return unhex(std::str::from_utf8(&raw).context("not hex text")?);
     }
+    raw.try_into().map_err(|raw: Vec<u8>| anyhow!("unexpected key length {}", raw.len()))
 }
 
 fn urlencode(s: &str) -> String {
@@ -536,7 +535,8 @@ fn aes_encrypt(plain: &[u8], key: &[u8; 16]) -> Vec<u8> {
     let cipher = Aes128::new(&Array::from(*key));
     let pad = 16 - plain.len() % 16;
     let mut data = plain.to_vec();
-    data.extend(std::iter::repeat_n(pad as u8, pad));
+    #[expect(clippy::cast_possible_truncation, reason = "from 1 to 16")]
+    data.resize(plain.len() + pad, pad as u8);
     for block in data.as_chunks_mut::<16>().0 {
         let mut b = Array::from(*block);
         cipher.encrypt_block(&mut b);
@@ -571,8 +571,8 @@ mod tests {
     #[test]
     fn aes_round_trips_and_keys_parse_both_ways() {
         let key = [7u8; 16];
-        for len in [0, 1, 15, 16, 17, 100] {
-            let plain: Vec<u8> = (0..len).map(|i| i as u8).collect();
+        for len in [0u8, 1, 15, 16, 17, 100] {
+            let plain: Vec<u8> = (0..len).collect();
             let c = aes_encrypt(&plain, &key);
             assert_eq!(c.len() % 16, 0);
             assert_eq!(aes_decrypt(&c, &key).unwrap(), plain);

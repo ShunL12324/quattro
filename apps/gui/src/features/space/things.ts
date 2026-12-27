@@ -242,7 +242,13 @@ export class Things {
   step(n: Now) {
     // (a few threads fit whole, with all that is in them; else the words of the steps come on the way to one of them)
     const whole = [...this.threads.values()].every(
-      (h) => !h.live || !h.fit || !n.all || (Math.exp(n.all.s) * h.k > 0.6 * h.s && h.fit.s - n.all.s < 0.15),
+      (h) =>
+        !h.live ||
+        !h.fit ||
+        !n.all ||
+        // (beside people the map is as large as it gets)
+        !!h.plot.plan.crew ||
+        (Math.exp(n.all.s) * h.k > 0.6 * h.s && h.fit.s - n.all.s < 0.15),
     );
     for (const h of this.threads.values()) this.zone(h, n, whole);
     const beside = new Map<string, Person[]>();
@@ -369,12 +375,12 @@ export class Things {
     if (step === GOAL && end && goal)
       return { at: world(end.x + off * PAIR * goal.k, end.look.top, end.z + 4), k: goal.k };
     if (plan.crew) {
-      const { cols, gap, line, first, size } = plan.crew;
+      const { cols, gap, line, first, size, x: middle } = plan.crew;
       const n = this.free(h);
       const i = Math.round(off + (n - 1) / 2);
       const row = Math.floor(i / cols);
       const here = Math.min(cols, n - row * cols);
-      const x = (i - row * cols - (here - 1) / 2) * gap;
+      const x = middle + (i - row * cols - (here - 1) / 2) * gap;
       return { at: world(x, 0, first + row * line), k: (size / FIGURE) ** (1 / 0.8) };
     }
     return { at: world(off * this.apart(h), 0, 8), k: 1 };

@@ -10,8 +10,6 @@ pub const SYSTEM: &str = "system";
 /// Mention that addresses every agent member.
 pub const ALL: &str = "all";
 
-/// Three stages. Review is not a stage: not every card needs one.
-pub const CARD_STATUSES: &[&str] = &["todo", "doing", "done"];
 /// Flags sit beside the stage and can combine: blocked, waiting on the boss.
 /// A run (and its member's activity) cut short by a daemon restart. A fixed value the app recognises
 /// and says in its own language (apps/gui/src/lib/format.ts, INTERRUPTED); the CLI shows it as is.
@@ -79,7 +77,7 @@ impl Group {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
     pub goal: String,
-    /// What people have when it is done, in one sentence out of the goal (crate::outcome); `None`: the
+    /// What people have when it is done, in one sentence out of the goal (crate::tasks::checkpoints); `None`: the
     /// goal does not say it.
     #[serde(default)]
     pub outcome: Option<String>,
@@ -106,8 +104,8 @@ pub struct ThreadWork {
     /// reported it, else the task's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked: Option<String>,
-    /// While it is open: the result its owner stated, until something new comes up there (a word of the
-    /// boss's, a task, another goal). The thread is at rest then, and the boss closes it.
+    /// While it is open: the result its owner stated, until work goes on there (a task added or opened
+    /// again, another goal). The thread is at rest then, and the boss closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reached: Option<CardResult>,
 }
@@ -388,7 +386,7 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub body_left_out: bool,
     /// What people have when it is done, and what they can see come true on the way: read out of the
-    /// body (crate::outcome), and there also when that is left out.
+    /// body (crate::tasks::checkpoints), and there also when that is left out.
     #[serde(default)]
     pub outcome: Option<String>,
     #[serde(default)]
@@ -396,7 +394,7 @@ pub struct Card {
     /// From when it was handed in, until it is sent back or taken up again.
     #[serde(default)]
     pub result: Option<CardResult>,
-    pub status: String,
+    pub status: crate::tasks::CardStatus,
     pub flags: Vec<String>,
     /// What is open on it (handed in, a question, a problem, sent back); `None`: nothing.
     #[serde(default)]
@@ -416,7 +414,7 @@ pub struct Card {
     #[serde(default)]
     pub since: Option<String>,
     /// The card this one is a subtask of (one level: a parent has no parent). A parent's status
-    /// follows its children's (store/cards.rs, derived_status).
+    /// follows its children's (CardStatus::parent_of).
     #[serde(default)]
     pub parent: Option<i64>,
     /// Its subtasks, by id.
@@ -712,6 +710,7 @@ pub fn valid_name(name: &str) -> bool {
 /// Extracts `@name` mentions (lowercased, deduplicated, in order). An `@`
 /// preceded by a letter or digit (an email address) is not a mention, nor is one inside inline code
 /// or a fenced code block (the app marks mentions by the same rule: `codeParts`, tokenize.ts).
+#[expect(clippy::string_slice, reason = "the spans are the parser's, one after the other")]
 pub fn parse_mentions(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut said = String::new();
@@ -744,6 +743,15 @@ pub fn parse_mentions(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Unix seconds, as the starts of processes are counted (0 for a time before 1970).
+pub fn unix(secs: i64) -> u64 {
+    u64::try_from(secs).unwrap_or(0)
+}
+
+pub fn unix_now() -> u64 {
+    unix(chrono::Utc::now().timestamp())
 }
 
 pub fn now() -> String {

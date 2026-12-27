@@ -30,7 +30,7 @@ pub mod batch;
 const MAX_TEXT: u64 = 512 * 1024;
 /// How much of a document is read to sum it up (its header and first line are at the start): the
 /// index is read on every member's wake-up.
-const HEAD: u64 = 64 * 1024;
+const HEAD: usize = 64 * 1024;
 /// A summary is cut to this many characters (it is shown in every member's wake-up).
 const MAX_SUMMARY: usize = 200;
 
@@ -223,7 +223,7 @@ fn split(text: &str) -> (Vec<(String, String)>, &str) {
         at += line.len();
         let l = line.trim_end();
         if l == "---" {
-            return (fields, &rest[at..]);
+            return (fields, rest.split_at(at).1);
         }
         match l.split_once(':') {
             Some((k, v)) => fields.push((k.trim().to_string(), v.trim().to_string())),
@@ -278,7 +278,7 @@ fn doc(root: &Path, path: &Path) -> Result<Doc> {
 fn head(path: &Path) -> Option<String> {
     use std::io::Read as _;
     let mut buf = vec![];
-    std::fs::File::open(path).ok()?.take(HEAD).read_to_end(&mut buf).ok()?;
+    std::fs::File::open(path).ok()?.take(HEAD as u64).read_to_end(&mut buf).ok()?;
     let text = match std::str::from_utf8(&buf) {
         Ok(t) => t,
         // cut inside a character at the end: what comes before it
@@ -692,10 +692,10 @@ mod tests {
         let read_blob = read(&r, "blob.bin").unwrap();
         assert!(read_blob.text.is_none() && !read_blob.too_large);
         // a start cut inside a character is still text
-        let mut cut = "a".repeat(HEAD as usize - 1).into_bytes();
+        let mut cut = "a".repeat(HEAD - 1).into_bytes();
         cut.extend("中".as_bytes());
         std::fs::write(r.join("cut.txt"), cut).unwrap();
-        assert!(head(&r.join("cut.txt")).is_some_and(|t| t.len() == HEAD as usize - 1));
+        assert!(head(&r.join("cut.txt")).is_some_and(|t| t.len() == HEAD - 1));
         let _ = std::fs::remove_dir_all(&r);
     }
 

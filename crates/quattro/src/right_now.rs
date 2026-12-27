@@ -8,6 +8,7 @@ use anyhow::Result;
 use crate::engine::one_line;
 use crate::model::{Card, Group, Member, SaidKind};
 use crate::store::Store;
+use crate::tasks::CardStatus;
 
 /// Lines a list has in a wake-up.
 const LINES: usize = 6;
@@ -139,11 +140,11 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
         Some(m) => format!("{}, waiting", m.name),
     };
     // a parent is the sum of its subtasks
-    let real = |c: &&Card| c.children.is_empty() && c.status != "done";
+    let real = |c: &&Card| c.children.is_empty() && c.status != CardStatus::Done;
     let mut ready: Vec<&Card> = cards
         .iter()
         .filter(real)
-        .filter(|c| c.status == "todo" && c.waiting_on.is_empty() && c.flags.is_empty() && c.open.is_none())
+        .filter(|c| c.status == CardStatus::Todo && c.waiting_on.is_empty() && c.flags.is_empty() && c.open.is_none())
         .collect();
     ready.sort_by_key(|c| (std::cmp::Reverse(c.unblocks.len()), c.id));
     let mut lines: Vec<String> = ready
@@ -171,7 +172,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     let left = cards.iter().filter(real).filter(|c| {
         let owner = c.assignee.as_deref().and_then(|n| team.iter().find(|m| m.name == n));
         let resting = owner.is_none_or(|m| m.status != "working" && m.waiting.is_none());
-        c.status == "doing" && c.waiting_on.is_empty() && c.flags.is_empty() && c.open.is_none() && resting
+        c.status == CardStatus::Doing && c.waiting_on.is_empty() && c.flags.is_empty() && c.open.is_none() && resting
     });
     let lines = left.map(|c| format!("{} ({})", card(c.id, &c.title), state(&c.assignee)));
     p.list("In progress, but nobody is at work on it", lines.collect());
@@ -200,7 +201,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
 fn waits_for(p: &mut Page, db: &Store, g: &Group, me: &Member, team: &[Member], cards: &[Card]) -> Result<()> {
     let mut lead = vec![];
     let mut told = HashSet::new();
-    for c in cards.iter().filter(|c| c.status != "done") {
+    for c in cards.iter().filter(|c| c.status != CardStatus::Done) {
         let Some(o) = c.open.as_ref().filter(|o| o.by != me.name) else { continue };
         let what = match o.kind {
             SaidKind::Finished => "finished by",
@@ -229,7 +230,7 @@ fn waits_for(p: &mut Page, db: &Store, g: &Group, me: &Member, team: &[Member], 
         boss.push((a.created_at.clone(), format!("#{} from {}: {}", a.id, a.sender, one_line(q, 80))));
     }
     let flagged = |flag: &str| {
-        let of = |c: &&Card| c.status != "done" && c.children.is_empty() && c.flags.iter().any(|f| f == flag);
+        let of = |c: &&Card| c.status != CardStatus::Done && c.children.is_empty() && c.flags.iter().any(|f| f == flag);
         cards.iter().filter(of).map(|c| (String::new(), card(c.id, &c.title))).collect::<Vec<_>>()
     };
     boss.extend(flagged("needs"));
@@ -247,7 +248,8 @@ fn waits_for(p: &mut Page, db: &Store, g: &Group, me: &Member, team: &[Member], 
 
 /// The tasks that wait on others: how many, and what most of them wait on.
 fn behind(p: &mut Page, cards: &[Card]) {
-    let waiting: Vec<&Card> = cards.iter().filter(|c| c.status != "done" && !c.waiting_on.is_empty()).collect();
+    let waiting: Vec<&Card> =
+        cards.iter().filter(|c| c.status != CardStatus::Done && !c.waiting_on.is_empty()).collect();
     if waiting.is_empty() {
         return;
     }
@@ -267,7 +269,7 @@ fn behind(p: &mut Page, cards: &[Card]) {
 /// For a thread's owner: several open tasks and not one link, so the map cannot show a way. A link
 /// to a finished task counts: then there is a way, and these are its last steps.
 fn no_links(p: &mut Page, cards: &[Card]) {
-    let open: Vec<&Card> = cards.iter().filter(|c| c.status != "done").collect();
+    let open: Vec<&Card> = cards.iter().filter(|c| c.status != CardStatus::Done).collect();
     let tasks = open.iter().filter(|c| c.parent.is_none()).count();
     if tasks < UNLINKED || open.iter().any(|c| !c.after.is_empty() || !c.unblocks.is_empty()) {
         return;
