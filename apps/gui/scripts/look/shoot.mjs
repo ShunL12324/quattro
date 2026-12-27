@@ -2,11 +2,12 @@
 // two looks can be put side by side (compare.mjs). No daemon runs and nothing leaves the page.
 //
 //   pnpm look OUT [--app <apps/gui of another checkout>] [--only pictures|film] [--scene <words>] [--theme paper]
-//             [--locale zh-CN] [--members 40] [--threads few|many] [--size 2560x1440] [--reduced]
+//             [--locale zh-CN] [--members 40] [--threads few|many] [--main 6] [--size 2560x1440] [--reduced]
 //
 // `--members 3` or `--members 40` gives it a smaller or larger team, `--quiet` one mostly at rest with much finished work.
 // `--scene` takes only the screens and moments with these words in their name (several with commas); `--theme paper` films in light,
 // `--reduced` films with the app's reduced motion.
+// `--main 6` leaves only the Main thread, with six members at work.
 // The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
@@ -31,7 +32,7 @@ const scene = arg("--scene");
 const locale = arg("--locale") ?? "en";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--size 2560x1440] [--reduced]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--main 6] [--size 2560x1440] [--reduced]",
   );
   process.exit(2);
 }
@@ -65,6 +66,7 @@ async function open(browser, url, { theme, size: [width, height], scale, label }
   const members = Number(arg("--members"));
   if (members) await context.addInitScript((n) => (window.lookMembers = n), members);
   if (arg("--threads")) await context.addInitScript((n) => (window.lookThreads = n), arg("--threads"));
+  if (arg("--main")) await context.addInitScript((n) => (window.lookMain = n), Number(arg("--main")));
   if (process.argv.includes("--quiet")) await context.addInitScript(() => (window.lookQuiet = true));
   await context.addInitScript({ path: path.join(here, "standin.js") });
   await context.addInitScript(holdAnimations);
@@ -135,7 +137,7 @@ async function open(browser, url, { theme, size: [width, height], scale, label }
   await window.run(1);
   await page.locator(".rail .group-row", { hasText: "Shop" }).click();
   await window.run(0.3);
-  await page.locator(".thread-pane .thread-row", { hasText: "Checkout on one page" }).click();
+  if (!arg("--main")) await page.locator(".thread-pane .thread-row", { hasText: "Checkout on one page" }).click();
   await window.run(0.5);
   return window;
 }
