@@ -351,7 +351,7 @@ fn bash(_path: &OsStr) -> Option<PathBuf> {
 async fn print(words: &[String], home: &Path, input: String, limit: Duration) -> Result<Vec<u8>> {
     let path = crate::user_path::get().await;
     let (program, args) = invocation(words, home, &path)?;
-    let mut cmd = tokio::process::Command::new(&program);
+    let mut cmd = crate::start::program(&program);
     cmd.args(&args)
         .current_dir(home)
         .env("PATH", &*path)
@@ -367,8 +367,6 @@ async fn print(words: &[String], home: &Path, input: String, limit: Duration) ->
             cmd.env_remove(k);
         }
     }
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     #[cfg(unix)]
     cmd.process_group(0); // its children are stopped with it
     let mut child = cmd.spawn().map_err(|e| {
@@ -517,7 +515,7 @@ fn window(l: &Value, at: &str) -> Result<Window> {
     let left = left.or_else(|| Some(total? - used?)).map(|n| n.max(0.0));
     let used_pct = match (used, total) {
         // (a hair less than all is not all)
-        (Some(u), Some(t)) if t > 0.0 => Some((u / t * 100.0 + 1e-9).floor().clamp(0.0, 100.0) as i64),
+        (Some(u), Some(t)) if t > 0.0 => Some(crate::quota::percent((u / t * 100.0 + 1e-9).floor())),
         _ => None,
     };
     Ok(Window {
@@ -534,6 +532,7 @@ fn window(l: &Value, at: &str) -> Result<Window> {
 
 /// ISO 8601 with a time zone, or Unix seconds.
 fn moment(v: &Value, at: &str) -> Result<Option<DateTime<Utc>>> {
+    #[expect(clippy::cast_possible_truncation, reason = "a number of seconds in this range fits")]
     let read = match v {
         Value::Null => return Ok(None),
         Value::String(s) => DateTime::parse_from_rfc3339(s.trim()).ok().map(|t| t.to_utc()),

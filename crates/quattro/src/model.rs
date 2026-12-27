@@ -710,6 +710,7 @@ pub fn valid_name(name: &str) -> bool {
 /// Extracts `@name` mentions (lowercased, deduplicated, in order). An `@`
 /// preceded by a letter or digit (an email address) is not a mention, nor is one inside inline code
 /// or a fenced code block (the app marks mentions by the same rule: `codeParts`, tokenize.ts).
+#[expect(clippy::string_slice, reason = "the spans are the parser's, one after the other")]
 pub fn parse_mentions(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut said = String::new();
@@ -742,6 +743,15 @@ pub fn parse_mentions(text: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Unix seconds, as the starts of processes are counted (0 for a time before 1970).
+pub fn unix(secs: i64) -> u64 {
+    u64::try_from(secs).unwrap_or(0)
+}
+
+pub fn unix_now() -> u64 {
+    unix(chrono::Utc::now().timestamp())
 }
 
 pub fn now() -> String {

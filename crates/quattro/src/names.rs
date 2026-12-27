@@ -49,7 +49,7 @@ pub struct Names {
 pub fn names(like: &str, team: Vec<String>, former: Vec<String>) -> Names {
     let free: Vec<&str> = NAMES.iter().copied().filter(|n| !team.iter().chain(&former).any(|t| alike(n, t))).collect();
     // another few each time, spread over the list
-    let start = chrono::Utc::now().timestamp_millis() as usize;
+    let start = chrono::Utc::now().timestamp_subsec_millis() as usize;
     let suggested = (0..free.len().min(3)).map(|i| free[(start + i * free.len() / 3) % free.len()].into()).collect();
     Names {
         suggested,

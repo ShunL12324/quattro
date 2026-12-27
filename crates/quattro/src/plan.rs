@@ -155,10 +155,8 @@ fn read_line(head: &str, below: &str) -> Result<What, String> {
     };
     let title = title.trim().to_string();
     // the state `quattro plan` prints
-    let head = match (head.find('['), head.rfind(']')) {
-        (Some(from), Some(to)) if from < to => format!("{} {}", &head[..from], &head[to + 1..]),
-        _ => head.to_string(),
-    };
+    let state = head.split_once('[').and_then(|(before, rest)| Some((before, rest.rsplit_once(']')?.1)));
+    let head = state.map_or_else(|| head.to_string(), |(before, after)| format!("{before} {after}"));
     let mut words = head.split([' ', '\t', ',']).filter(|w| !w.is_empty());
     let first = words.next().ok_or("it has no name before the colon")?;
     if first == "drop" {
@@ -188,7 +186,7 @@ fn read_line(head: &str, below: &str) -> Result<What, String> {
             "after" if !links => links = true,
             "early" => step.early = true,
             _ if w.starts_with('@') => {
-                if step.who.replace(w[1..].to_string()).is_some() {
+                if step.who.replace(w.replacen('@', "", 1)).is_some() {
                     return Err("a step has one member (make it two steps)".into());
                 }
             }
