@@ -1400,6 +1400,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_deleted_project_cannot_pause_its_replacement() {
+        let d = demo("delete-paused");
+        let gone = d.app.db().create_group("gone", "/gone").unwrap().id;
+        d.app.db().pause(gone).unwrap();
+        crate::pause::changed(&d.app).unwrap();
+        d.app.delete_group(gone).unwrap();
+        assert!(crate::pause::paused_in(&d.home).is_empty());
+        let db = d.app.db();
+        let new = db.begin_thread(d.main, "new", true, None).unwrap();
+        assert_eq!(new.id, gone);
+        assert!(db.pauses().unwrap().is_empty());
+        // Simulate a pause left by an older daemon. Only the project or global pause applies.
+        db.pause(gone).unwrap();
+        assert!(db.paused_since(new.id).unwrap().is_none());
+        assert!(db.pauses().unwrap().is_empty());
+        let lead = db.lead(new.id).unwrap();
+        drop(db);
+        d.app.post(new.id, BOSS, "ready", &MessageExtra::default()).unwrap();
+        let db = d.app.db();
+        assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
+        for project in [d.main, 0] {
+            db.pause(project).unwrap();
+            assert!(db.paused_groups().unwrap().contains(&new.id));
+            assert!(db.members_to_wake().unwrap().is_empty());
+            db.unpause(project).unwrap();
+            assert_eq!(db.members_to_wake().unwrap()[0].id, lead.id);
+        }
+    }
+
+    #[tokio::test]
     async fn undo_after_a_thread_is_deleted_leaves_reused_ids_alone() {
         for reuse_message in [false, true] {
             let d = demo("undo-deleted");

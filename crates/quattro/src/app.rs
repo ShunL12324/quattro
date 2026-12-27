@@ -376,14 +376,17 @@ impl App {
 
     pub fn delete_group(&self, id: i64) -> Result<()> {
         // a project's threads go with it
-        let (g, threads, waited) = {
+        let (g, threads, waited, paused) = {
             let db = self.db();
-            (db.group(id)?, db.threads(id)?, db.waiters(id)?)
+            (db.group(id)?, db.threads(id)?, db.waiters(id)?, db.paused_since(id)?.is_some())
         };
         for t in threads {
             self.delete_chat(t.id)?;
         }
         self.delete_chat(id)?;
+        if paused {
+            crate::pause::changed(self)?;
+        }
         // (those that waited on one that was done were told then)
         if g.closed_at.is_none() {
             self.thread_gone(&g, waited);

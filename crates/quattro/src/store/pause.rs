@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS pause_cut (
 );";
 
 /// The chats (projects and their threads) that are paused.
-pub(super) const PAUSED: &str = "SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project)";
+pub(super) const PAUSED: &str =
+    "SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id))";
 
 /// Whom a pause cut short, and which of its commands were ended.
 pub struct Cut {
@@ -44,7 +45,7 @@ impl Store {
     /// What is paused, and since when; those of projects that are gone are not told.
     pub fn pauses(&self) -> Result<Vec<(i64, String)>> {
         let mut st = self.conn.prepare(
-            "SELECT project, since FROM pauses WHERE project = 0 OR project IN (SELECT id FROM groups) ORDER BY project",
+            "SELECT project, since FROM pauses WHERE project = 0 OR project IN (SELECT id FROM groups WHERE project IS NULL) ORDER BY project",
         )?;
         Ok(st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?)
     }
@@ -52,7 +53,7 @@ impl Store {
     /// Since when a chat is paused.
     pub fn paused_since(&self, group_id: i64) -> Result<Option<String>> {
         Ok(self.conn.query_row(
-            "SELECT MIN(p.since) FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project) WHERE g.id = ?",
+            "SELECT MIN(p.since) FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id)) WHERE g.id = ?",
             [group_id],
             |r| r.get(0),
         )?)

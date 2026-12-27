@@ -14,7 +14,7 @@ use crate::model::{Group, Member, Message, Origin, Run, now};
 
 /// The chats nobody works in: closed threads, and what the boss paused (store/pause.rs: PAUSED).
 pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL
-     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, g.id, g.project)";
+     UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id))";
 
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
