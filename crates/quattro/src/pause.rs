@@ -548,9 +548,9 @@ mod tests {
         for _ in 0..100 {
             let procs = crate::leftovers::processes(home);
             let below = |pid: u32| procs.iter().find(|p| p.parent == Some(pid) && p.name != "conhost");
-            // (on a Mac the shell is one further down)
+            // (on a Mac the shell is one further down, and `sh` turns into `bash` there)
             match below(shell) {
-                Some(p) if p.name != "sh" => return p.pid,
+                Some(p) if !matches!(p.name.as_str(), "sh" | "bash") => return p.pid,
                 Some(sh) => {
                     if let Some(p) = below(sh.pid) {
                         return p.pid;
