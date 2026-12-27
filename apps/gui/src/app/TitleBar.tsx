@@ -100,16 +100,31 @@ export function TitleBar({
     if (!inTauri || isMac) return;
     let active = true;
     const sync = async () => {
-      const value = await (await win()).isMaximized();
-      if (active) setMaximized(value);
+      try {
+        const value = await (await win()).isMaximized();
+        if (active) setMaximized(value);
+      } catch {
+        // window handle can fail during close or teardown
+      }
     };
-    void sync();
-    window.addEventListener("resize", sync);
+    const onResize = () => {
+      void sync();
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
     return () => {
       active = false;
-      window.removeEventListener("resize", sync);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
+
+  const runWindow = (fn: (w: Awaited<ReturnType<typeof win>>) => Promise<void>) => {
+    void win()
+      .then(fn)
+      .catch(() => {
+        // ignore window action failures during teardown
+      });
+  };
 
   const macFullscreen = macLights && lights === 0;
   return (
@@ -145,7 +160,7 @@ export function TitleBar({
             className="ib"
             {...tip(t("titlebar.minimize"))}
             aria-label={t("titlebar.minimize")}
-            onClick={async () => (await win()).minimize()}
+            onClick={() => runWindow((w) => w.minimize())}
           >
             <Icon name="win-min" size={16} />
           </button>
@@ -154,7 +169,7 @@ export function TitleBar({
             className="ib"
             {...tip(maximized ? t("titlebar.restore") : t("titlebar.maximize"))}
             aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
-            onClick={async () => (await win()).toggleMaximize()}
+            onClick={() => runWindow((w) => w.toggleMaximize())}
           >
             <Icon name={maximized ? "win-restore" : "win-max"} size={16} />
           </button>
@@ -163,7 +178,7 @@ export function TitleBar({
             className="ib close"
             {...tip(t("titlebar.close"))}
             aria-label={t("titlebar.close")}
-            onClick={async () => (await win()).close()}
+            onClick={() => runWindow((w) => w.close())}
           >
             <Icon name="win-close" size={16} />
           </button>
