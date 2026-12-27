@@ -132,12 +132,9 @@ fn staged(tree: &Path) -> bool {
 fn empty_staged(tree: &Path) -> Result<()> {
     use std::os::windows::fs::FileTypeExt;
 
-    let mut failed = None;
-    for attempt in 0..5u32 {
-        if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(300 * u64::from(attempt)));
-        }
-        failed = None;
+    let mut tries = 0;
+    loop {
+        let mut failed = None;
         for entry in std::fs::read_dir(tree)? {
             let entry = entry?;
             if entry.file_name() == ".git" {
@@ -169,12 +166,13 @@ fn empty_staged(tree: &Path) -> Result<()> {
                 _ => {}
             }
         }
-        if failed.is_none() {
-            return Ok(());
+        let Some((path, e)) = failed else { return Ok(()) };
+        tries += 1;
+        if tries == 5 {
+            return Err(e).with_context(|| format!("deleting {}", path.display()));
         }
+        std::thread::sleep(std::time::Duration::from_millis(300 * tries));
     }
-    let (path, e) = failed.expect("set by the failed attempt");
-    Err(e).with_context(|| format!("deleting {}", path.display()))
 }
 
 /// The folder passed every check and could not be removed for now: somebody is in it, or holds a file.
@@ -253,7 +251,7 @@ pub fn branch_name(id: i64, title: &str) -> String {
         if !slug.is_empty() {
             slug.push('-');
         }
-        slug.push_str(&w[..w.len().min(40)]);
+        slug.extend(w.chars().take(40));
     }
     format!("q/{id}-{}", if slug.is_empty() { "card" } else { &slug })
 }
@@ -706,7 +704,7 @@ target/
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("kept.txt"), "kept").unwrap();
         let link = tree.join("node_modules").join("linked");
-        let made = std::process::Command::new("cmd")
+        let made = crate::start::blocking("cmd")
             .args(["/c", "mklink", "/J", link.to_str().unwrap(), outside.to_str().unwrap()])
             .output()
             .unwrap();
@@ -744,7 +742,7 @@ target/
         p.init();
         let tree = p.tree();
         commit(&tree, "delivered");
-        let mut shell = std::process::Command::new("cmd")
+        let mut shell = crate::start::blocking("cmd")
             .args(["/c", "pause"])
             .current_dir(&tree)
             .stdin(std::process::Stdio::piped())
