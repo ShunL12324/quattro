@@ -77,6 +77,8 @@ pub fn install(app: &AppHandle) {
 }
 
 fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
+    // SAFETY: runs on the main thread, where Tauri has set up COM; the strings and `command` live
+    // through the calls they are passed to, and `size` is the size of `command` in bytes.
     unsafe {
         if !name_activator(name, exe)? {
             return Ok(());
@@ -102,6 +104,8 @@ fn take_clicks(app: &AppHandle, name: &str, exe: &Path) -> Result<()> {
 /// Writes the activator into the app's Start menu shortcut (the installer leaves it out). False when
 /// there is no shortcut to this very program.
 unsafe fn name_activator(name: &str, exe: &Path) -> Result<bool> {
+    // SAFETY: COM is set up on this thread (see the caller). `folder` is read before it is freed, once;
+    // `target` is passed with its length, and every other argument lives through its call.
     unsafe {
         let folder = SHGetKnownFolderPath(&FOLDERID_Programs, KF_FLAG_DEFAULT, None)?;
         let file = HSTRING::from(Path::new(&folder.to_hstring().to_os_string()).join(format!("{name}.lnk")).as_path());
@@ -134,6 +138,7 @@ struct Factory(AppHandle);
 impl IClassFactory_Impl for Factory_Impl {
     fn CreateInstance(&self, _: Ref<IUnknown>, wanted: *const GUID, out: *mut *mut c_void) -> Result<()> {
         let activator: IUnknown = Activator(self.0.clone()).into();
+        // SAFETY: COM passes a valid id and a place for the pointer.
         unsafe { activator.query(wanted, out).ok() }
     }
 
@@ -147,7 +152,9 @@ struct Activator(AppHandle);
 
 impl INotificationActivationCallback_Impl for Activator_Impl {
     fn Activate(&self, _: &PCWSTR, launch: &PCWSTR, _: *const NOTIFICATION_USER_INPUT_DATA, _: u32) -> Result<()> {
-        super::clicked(&self.0, &unsafe { launch.to_string() }.unwrap_or_default());
+        // SAFETY: Windows passes the `launch` text of the notification, valid during this call.
+        let launch = unsafe { launch.to_string() };
+        super::clicked(&self.0, &launch.unwrap_or_default());
         Ok(())
     }
 }

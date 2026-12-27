@@ -67,6 +67,7 @@ fn program_for(extension: &str) -> Option<String> {
     let mut path = [0u16; LONGEST as usize];
     let mut len = LONGEST;
     // (without the flag, an unknown extension answers with the program that asks)
+    // SAFETY: `extension` ends with a zero, `len` is the length of `path`; both live through the call.
     let result = unsafe {
         AssocQueryStringW(
             ASSOCF_INIT_IGNOREUNKNOWN,
