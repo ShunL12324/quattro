@@ -14,7 +14,11 @@ pub(super) struct LeftoverQuery {
 }
 
 /// What the members (or one) left behind: processes running here, registered items, temp files.
-pub(super) async fn list_leftovers(State(app): AppState, Path(key): Path<String>, Query(q): Query<LeftoverQuery>) -> ApiResult {
+pub(super) async fn list_leftovers(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LeftoverQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     ok(tokio::task::spawn_blocking(move || app.leftovers(g.id, q.member.as_deref())).await??)
 }
@@ -30,7 +34,11 @@ pub(super) struct NewLeftover {
     card: Option<i64>,
 }
 
-pub(super) async fn add_leftover(State(app): AppState, Path(key): Path<String>, Json(b): Json<NewLeftover>) -> ApiResult {
+pub(super) async fn add_leftover(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<NewLeftover>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.unwrap_or_else(|| BOSS.into());
     ok(app.add_leftover(g.id, &by, &b.what, &b.place, &b.undo, b.card)?)

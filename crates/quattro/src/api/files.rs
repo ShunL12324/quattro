@@ -17,7 +17,11 @@ pub(super) struct ChangesQuery {
 
 /// Every repository under the group's directory with its uncommitted files, unmerged worktree
 /// commits and recent commits (read-only; git runs off the async runtime).
-pub(super) async fn group_changes(State(app): AppState, Path(key): Path<String>, Query(q): Query<ChangesQuery>) -> ApiResult {
+pub(super) async fn group_changes(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<ChangesQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     let main = app.main_of(g.id);
@@ -52,7 +56,11 @@ pub(super) struct GraphQuery {
     before: Option<String>,
 }
 
-pub(super) async fn group_graph(State(app): AppState, Path(key): Path<String>, Query(q): Query<GraphQuery>) -> ApiResult {
+pub(super) async fn group_graph(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<GraphQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let dir = std::path::PathBuf::from(&g.cwd);
     let (card_owners, members) = {

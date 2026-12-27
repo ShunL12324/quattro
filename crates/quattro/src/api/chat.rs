@@ -70,7 +70,11 @@ pub(super) struct NewMessage {
 
 impl NewMessage {
     /// The boss on a paired computer: members are told (prompts::format_message, the wake-up).
-    pub(super) fn sent_from(&mut self, app: &Arc<App>, device: Option<axum::Extension<crate::remote::host::FromDevice>>) {
+    pub(super) fn sent_from(
+        &mut self,
+        app: &Arc<App>,
+        device: Option<axum::Extension<crate::remote::host::FromDevice>>,
+    ) {
         let Some(axum::Extension(d)) = device else { return };
         self.extra.remote = true;
         // written on that computer's IM channel: its lead pushes back there (crate::im::remote)

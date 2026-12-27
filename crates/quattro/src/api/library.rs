@@ -36,7 +36,11 @@ pub(super) struct LibraryQuery {
 
 /// The library's documents, one entry each. A member listing it has looked (its next wake-up lists
 /// what changed after this).
-pub(super) async fn library_index(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+pub(super) async fn library_index(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let app_for_index = Arc::clone(&app);
     let (before, docs) = tokio::task::spawn_blocking(move || app_for_index.library_index_snapshot(g.id)).await??;
@@ -100,7 +104,11 @@ pub(super) async fn library_write(
     ok(doc)
 }
 
-pub(super) async fn library_remove(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+pub(super) async fn library_remove(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let by = q.by.unwrap_or_else(|| BOSS.into());
     ok(tokio::task::spawn_blocking(move || app.library_remove(g.id, &q.name, &by)).await??)
@@ -118,19 +126,31 @@ pub(super) async fn library_batch(
     ok(json!({ "undo": undo }))
 }
 
-pub(super) async fn library_versions(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+pub(super) async fn library_versions(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let root = app.library_dir(g.id);
     ok(tokio::task::spawn_blocking(move || crate::library::versions(&root, &q.name)).await??)
 }
 
-pub(super) async fn library_restore(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+pub(super) async fn library_restore(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let by = q.by.unwrap_or_else(|| BOSS.into());
     ok(tokio::task::spawn_blocking(move || app.library_restore(g.id, &q.name, &q.version, &by)).await??)
 }
 
-pub(super) async fn library_search(State(app): AppState, Path(key): Path<String>, Query(q): Query<LibraryQuery>) -> ApiResult {
+pub(super) async fn library_search(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<LibraryQuery>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let root = app.library_dir(g.id);
     ok(tokio::task::spawn_blocking(move || crate::library::search(&root, &q.q)).await??)

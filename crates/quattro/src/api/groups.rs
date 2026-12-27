@@ -154,7 +154,11 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Strin
     Option::<String>::deserialize(d).map(Some)
 }
 
-pub(super) async fn update_group(State(app): AppState, Path(key): Path<String>, Json(b): Json<GroupPatch>) -> ApiResult {
+pub(super) async fn update_group(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Json(b): Json<GroupPatch>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     if let Some(title) = b.title {
         return ok(app.title_thread(g.id, b.by.as_deref().unwrap_or(BOSS), &title)?);
@@ -167,7 +171,11 @@ pub(super) async fn update_group(State(app): AppState, Path(key): Path<String>, 
 }
 
 /// A project's threads, without main (the project itself); asked in a thread: the same.
-pub(super) async fn list_threads(State(app): AppState, Path(key): Path<String>, Query(q): Query<GroupListQuery>) -> ApiResult {
+pub(super) async fn list_threads(
+    State(app): AppState,
+    Path(key): Path<String>,
+    Query(q): Query<GroupListQuery>,
+) -> ApiResult {
     let db = app.db();
     let g = db.find_group(&key)?;
     let threads = db.threads(g.project.unwrap_or(g.id))?;
@@ -246,7 +254,11 @@ pub(super) struct Move {
 }
 
 /// Moves a message of the boss's to another thread, or into a new one (App::move_message).
-pub(super) async fn move_message(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Move>) -> ApiResult {
+pub(super) async fn move_message(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<Move>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.as_deref().unwrap_or(BOSS);
     let (group, message) = app.move_message(g.id, id, by, &b.to)?;
@@ -264,7 +276,11 @@ pub(super) struct Where {
 }
 
 /// The lead cannot tell where a message belongs (App::ask_where); the boss: here.
-pub(super) async fn ask_where(State(app): AppState, Path((key, id)): Path<(String, i64)>, Json(b): Json<Where>) -> ApiResult {
+pub(super) async fn ask_where(
+    State(app): AppState,
+    Path((key, id)): Path<(String, i64)>,
+    Json(b): Json<Where>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.ask_where(g.id, id, &b.by, &b.threads, &b.new)?)
 }

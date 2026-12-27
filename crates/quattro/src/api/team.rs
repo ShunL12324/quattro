@@ -84,13 +84,20 @@ pub(super) async fn rejoin(State(app): AppState, Path((key, id)): Path<(String, 
     ok(app.rejoin(g.id, b.by.as_deref().unwrap_or(BOSS), id).await?)
 }
 
-pub(super) async fn dismiss(State(app): AppState, Path((key, name)): Path<(String, String)>, Query(q): Query<By>) -> ApiResult {
+pub(super) async fn dismiss(
+    State(app): AppState,
+    Path((key, name)): Path<(String, String)>,
+    Query(q): Query<By>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     app.dismiss(g.id, q.by.as_deref().unwrap_or(BOSS), &name)?;
     ok(json!({ "ok": true }))
 }
 
-pub(super) async fn member_action(State(app): AppState, Path((key, name, action)): Path<(String, String, String)>) -> ApiResult {
+pub(super) async fn member_action(
+    State(app): AppState,
+    Path((key, name, action)): Path<(String, String, String)>,
+) -> ApiResult {
     let g = group(&app, &key)?;
     let m: Member = match action.as_str() {
         "stop" => {
