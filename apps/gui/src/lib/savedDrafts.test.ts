@@ -171,7 +171,6 @@ describe("savedDrafts", () => {
     expect(JSON.parse(localStorage.getItem(CHAT_DRAFTS_KEY) ?? "{}")).toEqual({ "20": "ship it" });
 
     await composer1.send(20, "ship it", []);
-    vi.advanceTimersByTime(SAVE_INTERVAL_MS);
     expect(localStorage.getItem(CHAT_DRAFTS_KEY)).toBeNull();
 
     // After restart, the sent text does not come back.

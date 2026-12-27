@@ -3,7 +3,7 @@
 // views stay in step.
 import { useCallback, useSyncExternalStore } from "react";
 
-import { loadSavedDecisionDrafts, saveDecisionDrafts } from "./savedDrafts";
+import { flushSavedDrafts, loadSavedDecisionDrafts, saveDecisionDrafts } from "./savedDrafts";
 
 export interface DecisionDraft {
   picked: string | null;
@@ -55,6 +55,7 @@ export function clearDecisionDraft(groupId: number, messageId: number) {
   const key = draftKey(groupId, messageId);
   if (!drafts.delete(key)) return;
   saveDecisionDrafts(drafts);
+  flushSavedDrafts();
   notify(key);
 }
 
