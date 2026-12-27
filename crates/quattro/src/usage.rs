@@ -675,7 +675,7 @@ mod tests {
             ..Default::default()
         };
         let (a, b) = (Some("a".to_string()), Some("b".to_string()));
-        let both = [a.clone(), b.clone()];
+        let both = [a.clone(), b];
         // the whole engine, whatever the models have left
         assert_eq!(used_up(&[w(None, 100, 5), w(None, 100, 9), w(Some("a"), 0, 1)], &both), (true, at(9)));
         assert_eq!(used_up(&[w(None, 99, 5)], &both), (false, None));

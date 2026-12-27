@@ -239,7 +239,7 @@ mod tests {
         let line = format!("The links work{}.", ", also the long ones".repeat(9));
         assert!(line.len() > OPENING);
         let done = d.step("mira", &format!("**@kai {line}**\n\nmore"), SaidKind::Finished, None, None).unwrap();
-        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at.clone() };
+        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at };
         assert_eq!(result(), Some(is.clone()));
         moved("done");
         assert_eq!(result(), Some(is), "closing it takes nothing away");

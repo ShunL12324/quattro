@@ -563,10 +563,10 @@ mod tests {
         };
         let (big, a, b, c) = (file("big", 11), file("a", 3), file("b", 3), file("c", 3));
         let gone = dir.join("gone");
-        let (send, left) = media_to_send(vec![big.clone(), a.clone(), gone.clone(), b.clone(), c.clone()], 10, None);
+        let (send, left) = media_to_send(vec![big, a.clone(), gone, b.clone(), c], 10, None);
         assert_eq!((send, left), (vec![a.clone(), b.clone()], 3));
-        assert_eq!(media_to_send(vec![a.clone(), b.clone()], 10, Some(1)), (vec![a.clone()], 1));
-        assert_eq!(media_to_send(vec![a.clone()], 10, Some(0)), (vec![], 1));
+        assert_eq!(media_to_send(vec![a.clone(), b], 10, Some(1)), (vec![a.clone()], 1));
+        assert_eq!(media_to_send(vec![a], 10, Some(0)), (vec![], 1));
         assert!(Words::new("zh-CN").files_not_sent(3).contains("3 个文件"));
         assert_eq!(Words::new("en").files_not_sent(1), "1 more file was not sent here; see it in the Quattro app.");
         let _ = std::fs::remove_dir_all(&dir);

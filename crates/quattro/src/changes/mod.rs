@@ -243,7 +243,7 @@ fn web_of(url: &str) -> Option<Web> {
         return None;
     }
     // an ssh port is not the web server's
-    let host = if http { host_port.clone() } else { host_port.split(':').next().unwrap_or("").to_string() };
+    let host = if http { host_port } else { host_port.split(':').next().unwrap_or("").to_string() };
     let name = host.split(':').next().unwrap_or("");
     // `github.com-work`: an ssh config alias for github.com
     let (kind, host) = match name {

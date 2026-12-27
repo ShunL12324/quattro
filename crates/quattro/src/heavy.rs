@@ -215,7 +215,7 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
         queue(home, |_| save(home, &ticket))
     })?;
     if let Some(check) = check {
-        let (member, what) = (member.into(), ticket.what.clone());
+        let (member, what) = (member.into(), ticket.what);
         let ran = Pass {
             member,
             what,

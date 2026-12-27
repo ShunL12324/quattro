@@ -490,7 +490,7 @@ mod tests {
         let mut ask = said("lead", "Which option?", "ask");
         ask.ask = Some(crate::model::Ask { prompt: "Do 1-3 now?\nmore".into(), options: vec![], recommended: None });
         let asks = [ask.clone()];
-        let busy = [card(21, "Waits", "lead", "doing", &[22]), needs.clone()];
+        let busy = [card(21, "Waits", "lead", "doing", &[22]), needs];
         let k = Known { cards: &busy, asks: &asks, lead: "lead", ..Default::default() };
         let w = compute(&lead, &k, &Theirs::default(), None, NOW).unwrap();
         assert_eq!((w.kind.as_str(), w.card, w.what.as_str()), ("boss", Some(20), "Pick a layout"));

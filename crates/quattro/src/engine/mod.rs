@@ -614,7 +614,7 @@ mod tests {
     fn tools_are_actions_whatever_the_engine_calls_them() {
         let a = |name: &str, input: Value| action_of(name, Some(&input));
         let long = format!("cargo test {}", "x".repeat(200));
-        assert_eq!(a("Bash", serde_json::json!({ "command": long })), Action::new("run", long.clone()));
+        assert_eq!(a("Bash", serde_json::json!({ "command": long })), Action::new("run", long));
         assert_eq!(a("run_command", serde_json::json!({ "CommandLine": "git status" })).kind, "run");
         assert_eq!(a("shell", serde_json::json!({ "command": "ls" })).kind, "run");
         assert_eq!(a("Read", serde_json::json!({ "file_path": "a.rs" })), Action::new("read", "a.rs"));

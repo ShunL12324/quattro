@@ -1287,7 +1287,7 @@ mod tests {
         assert!(b.origin.as_ref().unwrap().whole && b.titled);
         let t = turn(b.id, "lead");
         let (from, without) = t.fork.as_ref().expect("a copy");
-        assert_eq!((from.session.as_str(), from.at.to_rfc3339()), ("a-lead", at.created_at.clone()));
+        assert_eq!((from.session.as_str(), from.at.to_rfc3339()), ("a-lead", at.created_at));
         assert!(t.prompt.contains("You are a copy") && !t.prompt.contains("LATER"));
         assert!(without.contains("You do not remember") && without.contains("LATER"));
         assert_eq!(app.member(a.id, "lead").unwrap().session_id.as_deref(), Some("a-lead"));
