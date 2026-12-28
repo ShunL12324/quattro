@@ -79,7 +79,7 @@ interface Slot extends RenderableSlot {
 class ActorStage {
   private backend: ActorBackend;
   private slots = new Map<HTMLCanvasElement, Slot>();
-  private nextLane = 1;
+  private nextId = 1;
   private raf = 0;
   private lastDrawMs = 0;
   private pace: Pace = "work";
@@ -111,7 +111,12 @@ class ActorStage {
   }
 
   private syncBackend() {
-    this.backend.sync([...this.slots.values()], this.dark);
+    // Only in-view slots are kept in People so offscreen actors never advance during People.animate().
+    const visible: Slot[] = [];
+    for (const s of this.slots.values()) {
+      if (s.inView) visible.push(s);
+    }
+    this.backend.sync(visible, this.dark);
   }
 
   private blitSlot(slot: Slot) {
@@ -288,14 +293,17 @@ class ActorStage {
       const observer = new IntersectionObserver(
         (entries) => {
           const entered: Slot[] = [];
+          let visibilityChanged = false;
           for (const entry of entries) {
             const slot = this.slots.get(entry.target as HTMLCanvasElement);
             if (!slot) continue;
             const nextInView = entry.isIntersecting;
             if (nextInView === slot.inView) continue;
             slot.inView = nextInView;
+            visibilityChanged = true;
             if (nextInView) entered.push(slot);
           }
+          if (visibilityChanged) this.syncBackend();
           if (entered.length && !this.hidden) this.drawSlots(entered, this.reducedMotion);
           if (this.hasTickingSlots()) this.ensureLoop();
           else this.stopLoop();
@@ -348,7 +356,7 @@ class ActorStage {
       this.observeIntersection(slot.canvas, nextRoot);
     }
 
-    if (modelChanged) this.syncBackend();
+    if (modelChanged && slot.inView) this.syncBackend();
     if ((modelChanged || sizeChanged) && slot.inView && !this.hidden) {
       this.drawSlots([slot], this.reducedMotion);
     }
@@ -363,11 +371,10 @@ class ActorStage {
     const cssSize = Math.max(1, Math.round(opts.size || 48));
     const scale = quantizeScale(opts.scale);
     const [pxW, pxH] = backingSize(cssSize, cssSize, this.dpr, scale);
-    const lane = this.nextLane++;
+    const seq = this.nextId++;
     const root = opts.observerRoot ?? null;
     const slot: Slot = {
-      id: `actor-${lane}`,
-      lane,
+      id: `actor-${seq}`,
       canvas,
       ctx,
       figure: resolveActorFigure(opts.figure, opts.seed),
@@ -403,10 +410,11 @@ class ActorStage {
         if (released) return;
         released = true;
         if (this.slots.get(canvas) === slot) {
+          const wasInView = slot.inView;
           this.slots.delete(canvas);
           this.resizeObserver?.unobserve(canvas);
           this.unobserveIntersection(canvas, slot.observerRoot);
-          if (!this.disposed) this.syncBackend();
+          if (!this.disposed && wasInView) this.syncBackend();
         }
         if (!this.hasTickingSlots()) this.stopLoop();
         if (this.slots.size === 0) scheduleIdleDispose();
