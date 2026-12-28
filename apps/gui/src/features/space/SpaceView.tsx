@@ -23,6 +23,8 @@ const asks = (g: Group, seen: Seen) =>
 interface Asked {
   thread: number;
   at: { x: number; y: number };
+  /** Exact decision message ID when opened from a task card/detail; omitted for overview first-pending. */
+  askId?: number;
 }
 
 export function SpaceView({ project, active }: { project: number; active: number }) {
@@ -82,13 +84,24 @@ export function SpaceView({ project, active }: { project: number; active: number
     return () => clearTimeout(timer);
   }, [answered]);
 
-  const waiting = useStore((s) => s.groups.some((g) => g.id === asked?.thread && asks(g, s.seen)));
-  const asking = waiting ? asked : null;
-  const onAsk = useCallback((thread: number, at: Asked["at"]) => {
-    const { groups, seen } = getState();
+  const stillPending = useStore((s) => {
+    if (!asked) return false;
+    if (!s.groups.some((g) => g.id === asked.thread && asks(g, s.seen))) return false;
+    if (asked.askId === undefined) return true;
+    const list = s.asks[asked.thread];
+    return list === undefined || list.some((m) => m.id === asked.askId);
+  });
+  if (asked && !stillPending) setAsked(null);
+  const asking = stillPending ? asked : null;
+  const onAsk = useCallback((thread: number, at: Asked["at"], askId?: number) => {
+    const { groups, seen, asks: byThread } = getState();
     // What is only said to the boss (no structured decision) is answered in the thread chat.
     if (!groups.some((g) => g.id === thread && asks(g, seen))) return void actions.open(thread);
-    setAsked((prev) => (prev?.thread === thread ? null : { thread, at }));
+    if (askId !== undefined) {
+      const list = byThread[thread];
+      if (list !== undefined && !list.some((m) => m.id === askId)) return;
+    }
+    setAsked((prev) => (prev?.thread === thread && prev.askId === askId ? null : { thread, at, askId }));
   }, []);
 
   const here = active === project ? null : active;
@@ -117,8 +130,9 @@ export function SpaceView({ project, active }: { project: number; active: number
       )}
       {asking && (
         <Question
-          key={asking.thread}
+          key={`${asking.thread}:${asking.askId ?? "first"}`}
           thread={asking.thread}
+          askId={asking.askId}
           at={asking.at}
           band={box}
           onClose={() => setAsked(null)}

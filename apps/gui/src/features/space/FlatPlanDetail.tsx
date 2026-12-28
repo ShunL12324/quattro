@@ -14,7 +14,7 @@ interface FlatPlanDetailProps {
   byId: ReadonlyMap<number, Job>;
   now: Now | undefined;
   onClose: () => void;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 function keyedCheckpoints(list: readonly { text: string; done: boolean }[]) {
@@ -41,6 +41,7 @@ export function FlatPlanDetail({ job, zone, project, byId, now, onClose, onAsk }
   const owner = job.who ? shownName(job.who) : "";
   const figure = job.who ? figureForName(zone, job.who, job.id) : "";
   const status = kind === "run" && job.idle ? t("flatPlan.status.idle") : t(`flatPlan.status.${kind}`);
+  const canAnswer = kind === "ask" && job.askId !== null;
 
   return (
     <div ref={ref} className={`fp-detail is-${kind}`} data-flat-detail="" role="region" aria-label={title}>
@@ -92,16 +93,16 @@ export function FlatPlanDetail({ job, zone, project, byId, now, onClose, onAsk }
         </ul>
       )}
 
-      {(kind === "ask" || job.id > 0) && (
+      {(canAnswer || job.id > 0) && (
         <div className="fp-detail-actions">
-          {kind === "ask" && (
+          {canAnswer && (
             <button
               type="button"
               className="fp-detail-action is-ask"
               data-flat-ask=""
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                onAsk(zone.id, { x: r.left, y: r.bottom });
+                onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
               }}
             >
               {t("flatPlan.answer")}

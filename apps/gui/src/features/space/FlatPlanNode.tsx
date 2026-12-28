@@ -83,7 +83,7 @@ interface FlatTaskNodeProps {
   actorScale: number;
   observerRoot: Element | null;
   onSelect: (key: string) => void;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 function statusLabel(
@@ -155,7 +155,7 @@ function ActiveTaskCard({
   actorScale: number;
   observerRoot: Element | null;
   onSelect: (key: string) => void;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }) {
   const { t } = useTranslation("app");
   const webglAvailable = useSyncExternalStore(subscribeActorWebGL, isActorWebGLAvailable, isActorWebGLAvailable);
@@ -164,6 +164,7 @@ function ActiveTaskCard({
   const animated = isJobActorAnimated(job);
   const compact = node.width < 132;
   const compactRunProgress = compact && kind === "run" && !job.idle && progress !== null;
+  const canAnswer = kind === "ask" && job.askId !== null;
 
   return (
     <>
@@ -206,14 +207,14 @@ function ActiveTaskCard({
           <span className="fp-card-owner" {...tip(owner)}>
             {owner}
           </span>
-          {kind === "ask" ? (
+          {canAnswer ? (
             <button
               type="button"
               className="fp-ask-btn"
               data-flat-ask=""
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                onAsk(zone.id, { x: r.left, y: r.bottom });
+                onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
               }}
             >
               {t("flatPlan.answer")}
@@ -371,14 +372,14 @@ export function FlatTaskNode({
               )}
             </span>
           </button>
-          {kind === "ask" && (
+          {kind === "ask" && job.askId !== null && (
             <button
               type="button"
               className="fp-ask-btn is-inline"
               data-flat-ask=""
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                onAsk(zone.id, { x: r.left, y: r.bottom });
+                onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
               }}
             >
               {t("flatPlan.answer")}
