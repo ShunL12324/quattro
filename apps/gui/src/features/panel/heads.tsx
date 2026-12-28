@@ -20,6 +20,7 @@ export function ViewSwitch() {
             key={v}
             type="button"
             className="tool"
+            data-panel-view={v}
             aria-pressed={views[v]}
             aria-label={t(`views.${v}`)}
             {...tip(t(`views.${v}`))}
@@ -54,11 +55,12 @@ export function MembersHead({ counts, onAdd }: { counts: ReactNode; onAdd: () =>
 }
 
 /** `onNew` is missing where no task can be given (a closed thread). */
-export function TasksHead({ onNew }: { onNew?: () => void }) {
+export function TasksHead({ count, onNew }: { count?: number; onNew?: () => void }) {
   const { t } = useTranslation(["panel", "tasks"]);
   return (
     <div className="view-head">
       <h3>{t("tabs.tasks")}</h3>
+      {count !== undefined && count > 0 && <span className="tasks-total">{count}</span>}
       {onNew && (
         <button type="button" className="btn ghost mini" onClick={onNew}>
           <Icon name="plus" size={14} />

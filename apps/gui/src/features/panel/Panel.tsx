@@ -58,13 +58,14 @@ export function Panel({ project, active, tasks }: { project: number; active: num
 /** The space, and under it who is at work: in the open thread, or in the whole project from Headquarters. */
 function Team({ project, active }: { project: number; active: number }) {
   const [adding, setAdding] = useState(false);
+  const inThread = active !== project;
   return (
     <section className="team-surface">
-      <MembersHead counts={<Counts project={project} active={active} />} onAdd={() => setAdding(true)} />
+      {!inThread && <MembersHead counts={<Counts project={project} active={active} />} onAdd={() => setAdding(true)} />}
       <div className="team-body">
         <SpaceView project={project} active={active} />
       </div>
-      <MemberList project={project} active={active} />
+      <MemberList project={project} active={active} onAdd={inThread ? () => setAdding(true) : undefined} />
       {adding && <Recruit groupId={active} onClose={() => setAdding(false)} />}
     </section>
   );

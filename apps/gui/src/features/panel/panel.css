@@ -29,7 +29,7 @@
 
 .work-list {
   min-height: 0;
-  padding: var(--panel-pad);
+  padding: var(--u2) var(--panel-pad) var(--panel-pad);
   container-type: inline-size;
 }
 
@@ -85,6 +85,10 @@
   display: grid;
   align-content: start;
   padding-bottom: var(--section);
+}
+
+.ptab-body.task-tab {
+  padding-bottom: var(--u2);
 }
 
 /* ---- group settings (GroupSettings.tsx): the kit's .group-fields rows (label | field, the help or
