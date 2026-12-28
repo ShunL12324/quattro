@@ -1,0 +1,478 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import type { ActorBackend, RenderableSlot } from "./actor-backend";
+import {
+  actorActForJob,
+  actorActForPerson,
+  framingForAct,
+  isJobActorAnimated,
+  isPersonActorAnimated,
+  resolveActorAct,
+  resolveActorFigure,
+} from "./actor-poses";
+import { resetActorStageForTest } from "./actor-stage";
+import { type Pace, People } from "./figures";
+import { TaskActor } from "./TaskActor";
+
+vi.mock("../../design", () => ({
+  Avatar: ({ form, size }: { form?: string; size?: string }) => (
+    <span data-avatar={form ?? ""} data-avatar-size={size ?? ""} />
+  ),
+}));
+
+interface MockBackendState {
+  created: number;
+  disposed: number;
+  syncCalls: { slots: RenderableSlot[]; dark: boolean }[];
+  stepLiveCalls: { nowSec: number; still: boolean }[];
+  stepStillCalls: number[];
+  renderCalls: RenderableSlot[];
+  nextPace: Pace;
+  triggerContextLost: (() => void) | null;
+}
+
+class FakeIntersectionObserver {
+  static instances: FakeIntersectionObserver[] = [];
+  private cb: IntersectionObserverCallback;
+  readonly root: Element | Document | null;
+  readonly observed = new Set<Element>();
+
+  constructor(cb: IntersectionObserverCallback, init?: IntersectionObserverInit) {
+    this.cb = cb;
+    this.root = init?.root ?? null;
+    FakeIntersectionObserver.instances.push(this);
+  }
+  observe(el: Element) {
+    this.observed.add(el);
+  }
+  unobserve(el: Element) {
+    this.observed.delete(el);
+  }
+  disconnect() {
+    this.observed.clear();
+  }
+  emit(el: Element, isIntersecting: boolean) {
+    this.cb([{ target: el, isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+  }
+}
+
+class FakeResizeObserver {
+  static instances: FakeResizeObserver[] = [];
+  private cb: ResizeObserverCallback;
+  readonly observed = new Set<Element>();
+
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb;
+    FakeResizeObserver.instances.push(this);
+  }
+  observe(el: Element) {
+    this.observed.add(el);
+  }
+  unobserve(el: Element) {
+    this.observed.delete(el);
+  }
+  disconnect() {
+    this.observed.clear();
+  }
+  emit(el: Element, width: number, height: number) {
+    this.cb([{ target: el, contentRect: { width, height } as DOMRectReadOnly } as ResizeObserverEntry], this);
+  }
+  emitEmpty(el: Element) {
+    this.cb([{ target: el } as ResizeObserverEntry], this);
+  }
+}
+
+function makeMockBackend(state: MockBackendState) {
+  const sourceCanvas = document.createElement("canvas");
+  return (onContextLost: () => void): ActorBackend => {
+    state.created++;
+    state.triggerContextLost = onContextLost;
+    return {
+      canvas: sourceCanvas,
+      sync(slots, dark) {
+        state.syncCalls.push({ slots: slots.map((s) => ({ ...s })), dark });
+      },
+      stepLive(nowSec, still) {
+        state.stepLiveCalls.push({ nowSec, still });
+        return state.nextPace;
+      },
+      stepStill(nowSec) {
+        state.stepStillCalls.push(nowSec);
+      },
+      render(slot) {
+        state.renderCalls.push({ ...slot });
+      },
+      dispose() {
+        state.disposed++;
+      },
+    };
+  };
+}
+
+function setupCanvas2dMock() {
+  const clearRect = vi.fn();
+  const drawImage = vi.fn();
+  const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((kind: string) => {
+    if (kind !== "2d") return null;
+    return { clearRect, drawImage } as unknown as CanvasRenderingContext2D;
+  });
+  return { clearRect, drawImage, spy };
+}
+
+function setupRafQueue() {
+  let nextId = 1;
+  const queued = new Map<number, FrameRequestCallback>();
+  const requestSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+    const id = nextId++;
+    queued.set(id, cb);
+    return id;
+  });
+  const cancelSpy = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => {
+    queued.delete(id);
+  });
+  return {
+    queued,
+    requestSpy,
+    cancelSpy,
+    flush(nowMs: number) {
+      const batch = [...queued.entries()];
+      queued.clear();
+      for (const [, cb] of batch) cb(nowMs);
+    },
+  };
+}
+
+function setupMatchMedia(initialMatches = false) {
+  let matches = initialMatches;
+  const listeners = new Set<() => void>();
+  const mql = {
+    get matches() {
+      return matches;
+    },
+    media: "(prefers-reduced-motion: reduce)",
+    addEventListener: (_type: string, cb: () => void) => listeners.add(cb),
+    removeEventListener: (_type: string, cb: () => void) => listeners.delete(cb),
+  };
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: () => mql,
+  });
+  return {
+    setMatches(next: boolean) {
+      matches = next;
+      for (const cb of listeners) cb();
+    },
+  };
+}
+
+describe("actor-poses", () => {
+  it("derives real poses and animation flags from Job state and live activity", () => {
+    expect(actorActForJob({ state: "ask" })).toBe("ask");
+    expect(isJobActorAnimated({ state: "ask" })).toBe(true);
+
+    expect(actorActForJob({ state: "bad" })).toBe("stuck");
+    expect(isJobActorAnimated({ state: "bad" })).toBe(true);
+
+    expect(actorActForJob({ state: "run" })).toBe("write");
+    expect(actorActForJob({ state: "run" }, { kind: "read", words: "Reading" })).toBe("read");
+    expect(actorActForJob({ state: "run" }, { kind: "search", words: "Searching" })).toBe("read");
+    expect(actorActForJob({ state: "run" }, { kind: "web", words: "Browsing" })).toBe("read");
+    expect(actorActForJob({ state: "run" }, { kind: "run", words: "Running" })).toBe("run");
+    expect(actorActForJob({ state: "run" }, { kind: "tool", words: "Using tool" })).toBe("run");
+    expect(actorActForJob({ state: "run" }, { kind: "edit", words: "Editing" })).toBe("write");
+    expect(isJobActorAnimated({ state: "run" })).toBe(true);
+
+    expect(actorActForJob({ state: "run", idle: true })).toBe("wait");
+    expect(isJobActorAnimated({ state: "run", idle: true })).toBe(false);
+
+    expect(actorActForJob({ state: "handed" })).toBe("hand");
+    expect(isJobActorAnimated({ state: "handed" })).toBe(false);
+
+    expect(actorActForJob({ state: "done" })).toBe("stand");
+    expect(isJobActorAnimated({ state: "done" })).toBe(false);
+
+    expect(actorActForJob({ state: "" })).toBe("wait");
+    expect(isJobActorAnimated({ state: "" })).toBe(false);
+  });
+
+  it("derives poses for unlinked people and resolves unknown figures deterministically", () => {
+    expect(actorActForPerson({ does: "ask" })).toBe("ask");
+    expect(actorActForPerson({ does: "stuck" })).toBe("stuck");
+    expect(actorActForPerson({ does: "work" }, { kind: "run", words: "Testing" })).toBe("run");
+    expect(actorActForPerson({ does: "wait" })).toBe("wait");
+    expect(actorActForPerson({ does: "free" })).toBe("sleep");
+
+    expect(isPersonActorAnimated({ does: "work" })).toBe(true);
+    expect(isPersonActorAnimated({ does: "wait" })).toBe(false);
+    expect(isPersonActorAnimated({ does: "free" })).toBe(false);
+
+    expect(resolveActorFigure("xiaoyu")).toBe("xiaoyu");
+    expect(resolveActorFigure("unknown-name", "1:alice")).toBe(resolveActorFigure("", "1:alice"));
+    expect(resolveActorAct("invalid-act")).toBe("stand");
+    expect(framingForAct("ask").span).toBeGreaterThan(framingForAct("write").span);
+  });
+
+  it("drives Quattro's real People rig for ask, write, and stuck poses without WebGL", () => {
+    const people = new People();
+    people.set([
+      { id: "a", figure: "xiaoyu", act: "ask", x: 0, y: 0, z: 0, h: 1 },
+      { id: "b", figure: "fang", act: "write", x: 12, y: 0, z: 0, h: 1 },
+      { id: "c", figure: "hao", act: "stuck", x: 24, y: 0, z: 0, h: 1 },
+    ]);
+    expect(people.draw(0, false)).toBe("work");
+    expect(people.draw(1.0, true)).toBe(false);
+    people.dispose();
+  });
+});
+
+describe("TaskActor & ActorStage", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  let state: MockBackendState;
+  let raf: ReturnType<typeof setupRafQueue>;
+  let mql: ReturnType<typeof setupMatchMedia>;
+  let canvas2d: ReturnType<typeof setupCanvas2dMock>;
+  let nowMs: number;
+  let hiddenValue: boolean;
+
+  beforeEach(() => {
+    FakeIntersectionObserver.instances = [];
+    FakeResizeObserver.instances = [];
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+    nowMs = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => nowMs);
+    hiddenValue = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hiddenValue });
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.motion;
+
+    mql = setupMatchMedia(false);
+    raf = setupRafQueue();
+    canvas2d = setupCanvas2dMock();
+
+    state = {
+      created: 0,
+      disposed: 0,
+      syncCalls: [],
+      stepLiveCalls: [],
+      stepStillCalls: [],
+      renderCalls: [],
+      nextPace: "work",
+      triggerContextLost: null,
+    };
+    resetActorStageForTest(makeMockBackend(state));
+
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    resetActorStageForTest();
+    host.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("draws frame 0 synchronously, shares one renderer across cards, and animates at capped FPS without DOM reads", () => {
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+
+    act(() => {
+      root.render(
+        <div>
+          <TaskActor figure="xiaoyu" act="ask" size={46} />
+          <TaskActor figure="fang" act="write" size={58} />
+          <TaskActor figure="hao" act="stuck" size={46} />
+        </div>,
+      );
+    });
+
+    const canvases = host.querySelectorAll<HTMLCanvasElement>("canvas[data-task-actor]");
+    expect(canvases.length).toBe(3);
+    expect(canvases[0].dataset.taskActor).toBe("xiaoyu");
+    expect(canvases[0].dataset.act).toBe("ask");
+    expect(canvases[0].dataset.actorAct).toBe("ask");
+    expect(canvases[0].dataset.actorMode).toBe("live");
+    expect(canvases[0].getAttribute("aria-hidden")).toBe("true");
+
+    // One shared WebGL backend for all three actors, frame 0 drawn synchronously on mount.
+    expect(state.created).toBe(1);
+    expect(state.renderCalls.length).toBe(3);
+    expect(canvas2d.drawImage).toHaveBeenCalledTimes(3);
+    expect(raf.queued.size).toBe(1);
+
+    // Within 20ms (< 41.67ms for 24fps cap), rAF ticks without redrawing.
+    const rendersBefore = state.renderCalls.length;
+    nowMs += 20;
+    raf.flush(nowMs);
+    expect(state.renderCalls.length).toBe(rendersBefore);
+
+    // After >= 42ms, all three active actors advance and blit once.
+    nowMs += 30;
+    raf.flush(nowMs);
+    expect(state.renderCalls.length).toBe(rendersBefore + 3);
+
+    // Zero per-frame layout measurements.
+    expect(rectSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps idle/quiet actors completely still with zero ongoing rAF frames", () => {
+    act(() => {
+      root.render(<TaskActor figure="jun" act="wait" size={46} animated={false} />);
+    });
+
+    expect(state.created).toBe(1);
+    expect(state.stepStillCalls.length).toBe(1);
+    expect(state.stepLiveCalls.length).toBe(0);
+    expect(state.renderCalls.length).toBe(1);
+    expect(raf.queued.size).toBe(0);
+  });
+
+  it("pauses offscreen actors via IntersectionObserver and resumes when they re-enter view", () => {
+    const viewport = document.createElement("div");
+
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={48} observerRoot={viewport} />);
+    });
+
+    const canvas = host.querySelector<HTMLCanvasElement>("canvas[data-task-actor]")!;
+    const io = FakeIntersectionObserver.instances.find((inst) => inst.root === viewport);
+    expect(io).toBeDefined();
+    expect(raf.queued.size).toBe(1);
+
+    // Panning card out of viewport cancels rAF completely.
+    io!.emit(canvas, false);
+    expect(raf.queued.size).toBe(0);
+
+    // Panning back into view draws immediately and restarts rAF.
+    const beforeEnter = state.renderCalls.length;
+    io!.emit(canvas, true);
+    expect(state.renderCalls.length).toBe(beforeEnter + 1);
+    expect(raf.queued.size).toBe(1);
+  });
+
+  it("pauses when tab is hidden or prefers-reduced-motion is enabled", () => {
+    act(() => {
+      root.render(<TaskActor figure="xiaoyu" act="ask" size={48} />);
+    });
+    expect(raf.queued.size).toBe(1);
+
+    // Hidden tab stops ongoing frames.
+    hiddenValue = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(raf.queued.size).toBe(0);
+
+    // Returning tab redraws and resumes.
+    const beforeReturn = state.renderCalls.length;
+    hiddenValue = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.renderCalls.length).toBe(beforeReturn + 1);
+    expect(raf.queued.size).toBe(1);
+
+    // Enabling reduced motion stops rAF and draws a clean static pose.
+    const liveBefore = state.stepLiveCalls.length;
+    mql.setMatches(true);
+    expect(raf.queued.size).toBe(0);
+    expect(state.stepLiveCalls[state.stepLiveCalls.length - 1]?.still).toBe(true);
+    expect(state.stepLiveCalls.length).toBe(liveBefore + 1);
+  });
+
+  it("responds to theme and ResizeObserver updates safely without crashing on sparse observer entries", async () => {
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={48} />);
+    });
+    const canvas = host.querySelector<HTMLCanvasElement>("canvas[data-task-actor]")!;
+    const ro = FakeResizeObserver.instances[0];
+    expect(ro).toBeDefined();
+
+    // Sparse mock ResizeObserver entries (without contentRect) are ignored safely.
+    expect(() => ro.emitEmpty(canvas)).not.toThrow();
+
+    // Real ResizeObserver size change updates backing canvas and redraws.
+    const rendersBefore = state.renderCalls.length;
+    ro.emit(canvas, 60, 60);
+    expect(canvas.width).toBe(60);
+    expect(state.renderCalls.length).toBe(rendersBefore + 1);
+
+    // Light theme toggle updates backend fog and redraws.
+    document.documentElement.dataset.theme = "paper";
+    await Promise.resolve();
+    expect(state.syncCalls[state.syncCalls.length - 1]?.dark).toBe(false);
+
+    // Explicit data-motion="reduce" stops ongoing frames.
+    document.documentElement.dataset.motion = "reduce";
+    await Promise.resolve();
+    expect(raf.queued.size).toBe(0);
+  });
+
+  it("caps resolution on zoom and tears down the shared backend once all actors unmount", async () => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={48} scale={1} />);
+    });
+    const canvas = host.querySelector<HTMLCanvasElement>("canvas[data-task-actor]")!;
+    expect(canvas.width).toBe(96);
+
+    // Zooming sharpens the backing canvas up to the 256px cap.
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={48} scale={2} />);
+    });
+    expect(canvas.width).toBe(192);
+
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={96} scale={3} />);
+    });
+    expect(canvas.width).toBe(256);
+
+    // Unmounting all actors disposes the shared backend cleanly via idle microtask.
+    await act(async () => {
+      root.render(<div />);
+      await Promise.resolve();
+    });
+    expect(state.disposed).toBe(1);
+    expect(raf.queued.size).toBe(0);
+  });
+
+  it("falls back to static Avatar when WebGL fails to initialize or loses context", () => {
+    resetActorStageForTest(() => {
+      throw new Error("WebGL unavailable");
+    });
+
+    act(() => {
+      root.render(<TaskActor figure="xiaoyu" act="ask" size={50} label="Xiaoyu asking" />);
+    });
+
+    const fallback = host.querySelector<HTMLElement>("[data-task-actor='xiaoyu']")!;
+    expect(fallback.tagName).toBe("SPAN");
+    expect(fallback.dataset.actorMode).toBe("fallback");
+    expect(fallback.getAttribute("role")).toBe("img");
+    expect(fallback.getAttribute("aria-label")).toBe("Xiaoyu asking");
+    expect(fallback.querySelector("[data-avatar='xiaoyu']")).not.toBeNull();
+
+    // Mid-session webglcontextlost also flips live canvases to static Avatar fallback.
+    resetActorStageForTest(makeMockBackend(state));
+    act(() => {
+      root.render(<TaskActor figure="hao" act="stuck" size={48} />);
+    });
+    expect(host.querySelector("canvas[data-task-actor='hao']")).not.toBeNull();
+
+    act(() => {
+      state.triggerContextLost?.();
+    });
+    expect(host.querySelector("canvas[data-task-actor='hao']")).toBeNull();
+    expect(host.querySelector("[data-task-actor='hao'][data-actor-mode='fallback']")).not.toBeNull();
+    expect(state.disposed).toBe(1);
+  });
+});
