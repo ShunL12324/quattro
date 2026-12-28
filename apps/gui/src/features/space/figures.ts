@@ -430,11 +430,28 @@ export class People {
     return pace;
   }
 
+  /** Advance one figure in place without stepping the rest of the group. */
+  animateOne(id: string, now: number, still = false): Pace {
+    const f = this.all.get(id);
+    return f ? f.draw(now, still) : false;
+  }
+
+  /** Hide every figure mesh so callers can isolate a single character per render. */
+  hideAll() {
+    for (const f of this.all.values()) f.mesh.visible = false;
+  }
+
+  /** Look up one figure's SkinnedMesh in O(1) for isolated rendering. */
+  meshOf(id: string): SkinnedMesh | undefined {
+    return this.all.get(id)?.mesh;
+  }
+
   /** The shade under their feet: its colour, and how strong it is. */
   shadeOf(color: string, a: number) {
     const m = this.shade.material;
     m.color = new Color(color);
     m.opacity = a;
+    this.shade.visible = a > 0;
   }
 
   dispose() {

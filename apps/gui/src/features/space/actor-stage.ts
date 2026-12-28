@@ -3,6 +3,7 @@
 import { type ActorBackend, type BackendFactory, createThreeBackend, type RenderableSlot } from "./actor-backend";
 import { resolveActorAct, resolveActorFigure } from "./actor-poses";
 import type { Act, Pace } from "./figures";
+import { faster } from "./figures-poses";
 
 const MAX_DPR = 2;
 const MAX_SCALE = 2.5;
@@ -32,10 +33,14 @@ function quantizeScale(scale: number): number {
 }
 
 function backingSize(cssW: number, cssH: number, dpr: number, scale: number): [number, number] {
+  const safeW = Math.max(1, cssW);
+  const safeH = Math.max(1, cssH);
   const mult = Math.min(dpr, MAX_DPR) * quantizeScale(scale);
-  const w = Math.min(MAX_BACKING_PX, Math.max(1, Math.round(Math.max(1, cssW) * mult)));
-  const h = Math.min(MAX_BACKING_PX, Math.max(1, Math.round(Math.max(1, cssH) * mult)));
-  return [w, h];
+  const rawW = safeW * mult;
+  const rawH = safeH * mult;
+  const maxDim = Math.max(rawW, rawH);
+  const fit = maxDim > MAX_BACKING_PX ? MAX_BACKING_PX / maxDim : 1;
+  return [Math.max(1, Math.round(rawW * fit)), Math.max(1, Math.round(rawH * fit))];
 }
 
 function readThemeDark(): boolean {
@@ -69,6 +74,7 @@ function get2dContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D | nul
 interface Slot extends RenderableSlot {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
+  propSize: number;
   cssW: number;
   cssH: number;
   scale: number;
@@ -122,7 +128,7 @@ class ActorStage {
   private blitSlot(slot: Slot) {
     if (slot.canvas.width !== slot.pxW) slot.canvas.width = slot.pxW;
     if (slot.canvas.height !== slot.pxH) slot.canvas.height = slot.pxH;
-    this.backend.render(slot);
+    if (!this.backend.render(slot)) return;
     slot.ctx.clearRect(0, 0, slot.pxW, slot.pxH);
     slot.ctx.drawImage(this.backend.canvas, 0, 0, slot.pxW, slot.pxH);
   }
@@ -130,15 +136,12 @@ class ActorStage {
   private drawSlots(targets: readonly Slot[], forceStill: boolean) {
     if (this.disposed || targets.length === 0) return;
     const nowSec = performance.now() * 0.001;
-    const anyLive = targets.some((s) => s.animated);
-    const anyStill = targets.some((s) => !s.animated);
     const liveStill = forceStill || this.reducedMotion;
-    if (anyStill) this.backend.stepStill(nowSec);
-    if (anyLive) {
-      const nextPace = this.backend.stepLive(nowSec, liveStill);
-      if (!liveStill) this.pace = nextPace;
+    for (const s of targets) {
+      const nextPace = this.backend.stepOne(s.id, s.animated, nowSec, s.animated ? liveStill : true);
+      if (s.animated && !liveStill && nextPace) this.pace = faster(this.pace, nextPace);
+      this.blitSlot(s);
     }
-    for (const s of targets) this.blitSlot(s);
   }
 
   private drawVisible(forceStill: boolean) {
@@ -334,7 +337,9 @@ class ActorStage {
     const nextSize = Math.max(1, Math.round(next.size || 48));
     const nextScale = quantizeScale(next.scale);
     const nextRoot = next.observerRoot ?? null;
-    const [nextPxW, nextPxH] = backingSize(nextSize, nextSize, this.dpr, nextScale);
+    const cssW = nextSize !== slot.propSize ? nextSize : slot.cssW;
+    const cssH = nextSize !== slot.propSize ? nextSize : slot.cssH;
+    const [nextPxW, nextPxH] = backingSize(cssW, cssH, this.dpr, nextScale);
 
     const modelChanged =
       nextFigure !== slot.figure || nextAct !== slot.act || next.turn !== slot.turn || next.animated !== slot.animated;
@@ -344,8 +349,9 @@ class ActorStage {
     slot.act = nextAct;
     slot.turn = next.turn;
     slot.animated = next.animated;
-    slot.cssW = nextSize;
-    slot.cssH = nextSize;
+    slot.propSize = nextSize;
+    slot.cssW = cssW;
+    slot.cssH = cssH;
     slot.scale = nextScale;
     slot.pxW = nextPxW;
     slot.pxH = nextPxH;
@@ -381,6 +387,7 @@ class ActorStage {
       act: resolveActorAct(opts.act),
       turn: opts.turn,
       animated: opts.animated,
+      propSize: cssSize,
       cssW: cssSize,
       cssH: cssSize,
       scale,
