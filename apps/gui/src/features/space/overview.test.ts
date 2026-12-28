@@ -126,7 +126,7 @@ describe("overview data shaping", () => {
     expect(mainTargetCard(makeZone({ id: 1, goal: null, steps: [] }))).toBeNull();
   });
 
-  it("deduplicates people already shown on active tasks or UnlinkedBar while leaving waiting-task owners unshown", () => {
+  it("deduplicates people already shown on active tasks while leaving unlinked active and waiting owners for MemberList", () => {
     const model: Model = {
       zones: [
         makeZone({
@@ -141,10 +141,22 @@ describe("overview data shaping", () => {
             { one: one("jun", "wait"), at: 102 },
           ],
         }),
+        makeZone({
+          id: 11,
+          done: 2,
+          total: 2,
+          standing: "done",
+          steps: [
+            { id: 201, title: "Done step", who: "tao", state: "done", says: "", after: [] },
+            { id: 202, title: "Done step 2", who: "tao", state: "done", says: "", after: [201] },
+          ],
+          people: [{ one: one("tao", "free"), at: null }],
+        }),
       ],
       links: [],
     };
-    expect([...shownInMapNames(model, 10, 1)].sort()).toEqual(["hao", "unlinked"]);
+    expect([...shownInMapNames(model, 10, 1)].sort()).toEqual(["hao"]);
+    expect([...shownInMapNames(model, 11, 1)].sort()).toEqual(["tao"]);
     expect([...shownInMapNames(model, 1, 1)].sort()).toEqual(["hao", "unlinked"]);
   });
 });
