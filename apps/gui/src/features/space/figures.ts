@@ -19,12 +19,26 @@ import {
 } from "three";
 
 import { ARM, EYE, FACE, HIP, type Joint, JOINTS, KNOWN, LARGE, NECK, shapeOf, SHOULDER, sizeOf } from "./figures-made";
+import {
+  type Act,
+  BREATH,
+  CHEER,
+  DOING,
+  DRIFT,
+  type Face,
+  faster,
+  HELD,
+  type Held,
+  LARGER,
+  type Pace,
+  PARTS,
+  type Pose,
+  REST,
+  soft,
+  WAVE,
+} from "./figures-poses";
 
-/**
- * What somebody does. `ask` waits for the boss, `stuck` cannot go on, `wait` waits for somebody else, `hand` has handed
- * in, `cheer` has just finished (once, then `stand`), `walk` is on the way to another place.
- */
-export type Act = "write" | "read" | "run" | "ask" | "stuck" | "wait" | "hand" | "cheer" | "sleep" | "stand" | "walk";
+export { type Act, CHEER, type Pace };
 
 export interface Someone {
   /** One person can stand in two places: the key of this one. */
@@ -43,224 +57,10 @@ export interface Someone {
   dim?: number;
   /** On the way: how many hops they have made. */
   hops?: number;
-  /** What they are at, in any words: with every new step of theirs their hands move for a while. */
+  /** What they are at, in any words. */
   beat?: string;
 }
 
-// ---- a pose is a row of numbers, so one goes over into another by mixing them
-const PARTS = [
-  ...["up", "flat", "lean", "side", "turn", "nod", "look", "tilt"],
-  ...["ax", "ay", "az", "bx", "by", "bz", "legA", "legB"],
-  ...["ex", "ey"],
-  ...["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed"],
-] as const;
-type Part = (typeof PARTS)[number];
-type Pose = Record<Part, number>;
-const HELD = new Set<Part>(["laptop", "book", "gear", "sign", "mark", "folder", "glass", "zed"]);
-type Held = "laptop" | "book" | "gear" | "sign" | "mark" | "folder" | "glass" | "zed";
-
-const REST: Pose = {
-  ...{ up: 0, flat: 0, lean: 0, side: 0, turn: 0.25, nod: 0, look: 0, tilt: 0 },
-  ...{ ax: 0.22, ay: 0.05, az: 0.05, bx: -0.22, by: 0.05, bz: 0.05, legA: 0, legB: 0, ex: 0, ey: 0 },
-  ...{ laptop: 0, book: 0, gear: 0, sign: 0, mark: 0, folder: 0, glass: 0, zed: 0 },
-};
-const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
-/** What tells the most is a little larger than life: it has to be read from far. */
-const LARGER: Partial<Record<Joint, number>> = {
-  laptop: 1.12,
-  sign: 1.18,
-  mark: 1.3,
-  glass: 1.35,
-  book: 1.2,
-  zed: 1.35,
-  zed2: 1.35,
-};
-/** Somebody waves this long, then only holds the sign. */
-const WAVE = 2.4;
-export const CHEER = 1.9;
-/** So long the hands go on after a new step; then nothing moves, and nothing is drawn, until the next one. */
-const BEAT = 5;
-/** One calm breath of a sleeper, in seconds; varied slightly per person so sleepers drift apart. */
-const BREATH = 4.2;
-/** One Z rising from a sleeper and shrinking away, in seconds. */
-const DRIFT = 3.6;
-
-/** How often another picture is needed: `fast` for work and walks, `slow` for breathing sleepers, `false` at rest. */
-export type Pace = false | "slow" | "fast";
-
-type Face = "eyes" | "glad" | "shut" | "worried";
-interface Doing {
-  pose: Partial<Pose>;
-  face: Face;
-  /** The part that moves, `t` seconds after it began; not called when nothing may move. */
-  move?: (p: Pose, t: number) => void;
-  /** For how long it moves; without it as long as they do it. */
-  lasts?: number;
-  /** Moves slowly, so far fewer pictures a second are enough. */
-  slow?: boolean;
-}
-const DOING: Record<Act, Doing> = {
-  stand: { pose: {}, face: "eyes" },
-  write: {
-    pose: {
-      ...SIT,
-      turn: 0.4,
-      look: -0.12,
-      nod: 0.06,
-      lean: 0.03,
-      ax: 0.09,
-      ay: 0.09,
-      az: 0.2,
-      bx: -0.09,
-      by: 0.09,
-      bz: 0.2,
-      ey: -0.022,
-      laptop: 1,
-    },
-    face: "eyes",
-    move(p, t) {
-      p.ay += 0.018 * Math.max(0, Math.sin(t * 13));
-      p.by += 0.018 * Math.max(0, Math.sin(t * 13 + 2.4));
-      p.nod += 0.02 * Math.sin(t * 2.1);
-      p.look += 0.05 * Math.sin(t * 0.9);
-    },
-  },
-  read: {
-    pose: { turn: 0.24, nod: 0.12, ax: 0.22, ay: 0.1, az: 0.22, bx: -0.22, by: 0.1, bz: 0.22, ey: -0.02, book: 1 },
-    face: "eyes",
-    move(p, t) {
-      // the eyes go along the lines, and jump back
-      const line = (t * 0.55) % 1;
-      p.ex += 0.026 * (line < 0.85 ? line / 0.85 - 0.5 : 0.5 - (line - 0.85) / 0.15);
-    },
-  },
-  run: {
-    pose: {
-      turn: 0.3,
-      nod: 0.1,
-      look: 0.05,
-      ax: 0.22,
-      ay: 0.12,
-      az: 0.15,
-      bx: -0.05,
-      by: 0.12,
-      bz: 0.17,
-      ex: 0.02,
-      ey: -0.02,
-      gear: 1,
-    },
-    face: "eyes",
-    move(p, t) {
-      p.ay += 0.022 * Math.sin(t * 2.2);
-      p.by -= 0.022 * Math.sin(t * 2.2);
-    },
-  },
-  ask: {
-    pose: { turn: 0, tilt: -0.07, ax: 0.42, ay: 0.4, az: 0.06, bx: -0.4, by: 0.17, bz: 0.17, sign: 1 },
-    face: "glad",
-    lasts: WAVE,
-    move(p, t) {
-      const k = Math.min(1, t * 4, (WAVE - t) * 2);
-      p.ax += 0.075 * k * Math.sin(t * 10.5);
-      p.ay -= 0.02 * k * Math.abs(Math.sin(t * 10.5));
-      p.up += 0.025 * k * Math.abs(Math.sin(t * 5.2));
-    },
-  },
-  stuck: {
-    pose: {
-      ...SIT,
-      turn: 0.12,
-      nod: 0.13,
-      lean: 0.12,
-      ax: 0.2,
-      ay: 0.21,
-      az: 0.24,
-      bx: -0.2,
-      by: 0.21,
-      bz: 0.24,
-      ey: -0.012,
-      mark: 1,
-    },
-    face: "worried",
-  },
-  wait: {
-    // (the hourglass stands beside them, and they look at it)
-    pose: {
-      turn: 0.05,
-      look: 0.3,
-      nod: 0.1,
-      tilt: -0.1,
-      ax: 0.15,
-      ay: 0.14,
-      az: 0.19,
-      bx: -0.15,
-      by: 0.14,
-      bz: 0.19,
-      ex: 0.02,
-      ey: -0.02,
-      glass: 1,
-    },
-    face: "eyes",
-  },
-  hand: {
-    pose: { turn: 0.08, lean: 0.1, nod: -0.1, ax: 0.15, ay: 0.12, az: 0.24, bx: -0.15, by: 0.12, bz: 0.24, folder: 1 },
-    face: "glad",
-  },
-  cheer: {
-    pose: { turn: 0, nod: -0.1, ax: 0.41, ay: 0.42, az: 0.03, bx: -0.41, by: 0.42, bz: 0.03 },
-    face: "glad",
-    lasts: CHEER,
-    move(p, t) {
-      const hop = Math.abs(Math.sin(t * 5.2)) * Math.max(0, 1 - t / CHEER);
-      p.up += 0.24 * hop;
-      p.legA -= 0.5 * hop;
-      p.legB += 0.4 * hop;
-      p.side += 0.08 * Math.sin(t * 5.2) * Math.max(0, 1 - t / CHEER);
-    },
-  },
-  sleep: {
-    pose: {
-      ...SIT,
-      turn: 0.2,
-      nod: 0.24,
-      tilt: 0.34,
-      side: -0.06,
-      ax: 0.1,
-      ay: 0.03,
-      az: 0.17,
-      bx: -0.1,
-      by: 0.03,
-      bz: 0.17,
-      zed: 1,
-    },
-    face: "shut",
-    slow: true,
-    move(p, t) {
-      const b = Math.sin(t * ((Math.PI * 2) / BREATH));
-      p.up += 0.015 * b;
-      p.flat -= 0.026 * b;
-      p.nod -= 0.055 * b;
-      p.tilt += 0.024 * b;
-      p.lean -= 0.022 * b;
-    },
-  },
-  walk: {
-    // (`t` counts hops here, not seconds: the feet leave the ground as often as the way is long)
-    pose: { turn: 0.7, lean: 0.08, ay: 0.08, by: 0.08 },
-    face: "glad",
-    move(p, t) {
-      const high = Math.sin(Math.PI * (t % 1));
-      const foot = Math.floor(t) % 2 ? -1 : 1;
-      p.up += 0.17 * high;
-      p.flat += 0.1 * (1 - Math.min(1, high * 2.5));
-      p.legA -= (0.2 + 0.4 * foot) * high;
-      p.legB -= (0.2 - 0.4 * foot) * high;
-      p.ay += 0.16 * high;
-      p.by += 0.16 * high;
-      p.side += 0.06 * foot * high;
-    },
-  },
-};
 /** The eye looks down on them: they lean back a little, or a hat would hide all they do. */
 const BACK = 0.36;
 /** And their faces are turned up to it. */
@@ -269,7 +69,6 @@ const UP = 0.15;
 const LAP = HIP + 0.05;
 /** From one pose to the next. */
 const TURN = 0.44;
-const soft = (k: number) => k * k * (3 - 2 * k);
 
 const DOWN = new Vector3(0, -1, 0);
 const reach = new Vector3();
@@ -285,10 +84,8 @@ class Figure {
   private from: Pose = { ...REST };
   private act?: Act;
   private since = 0;
-  /** When they began to go over into this pose, and when their last step came. */
+  /** When they began to go over into this pose. */
   private turned = 0;
-  private beat?: string;
-  private stepped = 0;
   private born = true;
   private size: number;
   /** Not everybody blinks or breathes at the same moment. */
@@ -327,73 +124,58 @@ class Figure {
 
   /** One step; how often another picture is needed while they move. */
   draw(now: number, still: boolean): Pace {
-    const { act, beat, dim = 1 } = this.who;
+    const { act, dim = 1 } = this.who;
     this.air.value = (1 - dim) * 0.85;
-    this.syncAct(act, beat, now, still);
+    this.syncAct(act, now, still);
     const doing = DOING[act];
     const t = Math.max(0, now - this.since);
     const works = act === "write" || act === "read" || act === "run";
-    const over = this.isOver(doing, works, now, t);
+    const over = doing.lasts !== undefined && t >= doing.lasts;
     const quietCheer = act === "cheer" && (over || still);
     const p: Pose = { ...REST, ...(quietCheer ? {} : doing.pose) };
     if (this.who.turn) p.turn = this.who.turn;
-    if (!still) this.animatePose(p, act, t, now, over);
+    const phase = this.phaseFor(act, t);
+    if (!still) this.animatePose(p, act, t, phase, over);
     const k = still ? 1 : soft(Math.min(1, (now - this.turned) / TURN));
     if (k < 1) this.blendFrom(p, k);
     this.now = p;
     this.updateSnooze(act, t, still, p.zed);
     const cheerTime = act === "cheer" && !still && !over ? t : -1;
-    const wheel = works ? this.wheel(act, now, still || over) : 0;
-    this.put(p, cheerTime, wheel, this.zPhase);
-    this.updateEyes(p, k, t, works && !still && !over, quietCheer ? "eyes" : doing.face);
-    return this.paceFor(doing, k, over, still);
+    const wheel = this.wheel(act, now, still);
+    const markBob = act === "stuck" && !still ? 0.024 * Math.sin(phase * 1.65) : 0;
+    this.put(p, cheerTime, wheel, this.zPhase, markBob);
+    this.updateEyes(p, k, t, works && !still, quietCheer ? "eyes" : doing.face);
+    return this.paceFor(act, doing, k, t, over, still);
   }
 
-  private isOver(doing: (typeof DOING)[Act], works: boolean, now: number, t: number): boolean {
-    return works ? now - this.stepped >= BEAT : doing.lasts !== undefined && t >= doing.lasts;
+  private phaseFor(act: Act, t: number): number {
+    if (act === "walk") return this.who.hops ?? 0;
+    if (act === "cheer") return t;
+    const period = act === "sleep" ? BREATH : 6.28;
+    return t * (0.92 + this.odd * 0.16) + this.odd * period;
   }
 
-  private paceFor(doing: (typeof DOING)[Act], k: number, over: boolean, still: boolean): Pace {
+  private paceFor(act: Act, doing: (typeof DOING)[Act], k: number, t: number, over: boolean, still: boolean): Pace {
     if (still) return false;
     if (k < 1) return "fast";
     if (!doing.move || over) return false;
-    return doing.slow ? "slow" : "fast";
+    if (act === "ask" && t < WAVE) return "work";
+    return doing.pace ?? "fast";
   }
 
-  private syncAct(act: Act, beat: string | undefined, now: number, still: boolean) {
+  private syncAct(act: Act, now: number, still: boolean) {
     if (act !== this.act) {
       Object.assign(this.from, this.now);
       this.act = act;
-      this.since = this.stepped = now;
+      this.since = now;
       this.turned = still || this.born ? -TURN : now;
-    }
-    if (beat !== this.beat) {
-      this.beat = beat;
-      this.stepped = now;
     }
     this.born = false;
   }
 
-  private animatePose(p: Pose, act: Act, t: number, now: number, over: boolean) {
+  private animatePose(p: Pose, act: Act, t: number, phase: number, over: boolean) {
     const doing = DOING[act];
-    if (doing.move) {
-      if (act === "write" || act === "read" || act === "run") {
-        // (the hands come to rest softly, and begin so)
-        const rest = { ...p };
-        const s = now - this.stepped;
-        const k = over ? 0 : soft(Math.min(1, s * 3, (BEAT - s) * 2));
-        doing.move(p, t);
-        for (const i of PARTS) p[i] = rest[i] + (p[i] - rest[i]) * k;
-      } else if (!over) {
-        const phase =
-          act === "walk"
-            ? (this.who.hops ?? 0)
-            : act === "sleep"
-              ? t * (0.92 + this.odd * 0.16) + this.odd * BREATH
-              : t;
-        doing.move(p, phase);
-      }
-    }
+    if (doing.move && !over) doing.move(p, phase, t);
     // (the end of cheering goes softly back to standing)
     if (act === "cheer" && !over) {
       const back = soft(Math.min(1, Math.max(0, (t - CHEER + 0.4) / 0.4)));
@@ -434,9 +216,9 @@ class Figure {
 
   /** How far the wheel has turned: it stops where it is. */
   private turns = 0;
-  private last = 0;
+  private last = -1;
   private wheel(act: Act, now: number, rests: boolean) {
-    if (act === "run" && !rests) this.turns += Math.min(0.1, now - this.last);
+    if (this.last >= 0 && act === "run" && !rests) this.turns += Math.min(0.25, Math.max(0, now - this.last));
     this.last = now;
     return this.turns;
   }
@@ -451,7 +233,7 @@ class Figure {
     show(brows, f === "worried");
   }
 
-  private put(p: Pose, party: number, wheel: number, snooze: number) {
+  private put(p: Pose, party: number, wheel: number, snooze: number, markBob: number) {
     const j = this.joints;
     const { x, y, z, h } = this.who;
     this.mesh.position.set(x, y, z);
@@ -484,7 +266,7 @@ class Figure {
     j.gear.rotation.z = -wheel * 1.6;
     at("sign", p.bx, LAP + p.by + p.up, p.bz + 0.02);
     j.sign.rotation.z = 0.34;
-    at("mark", 0.45, 1.04, 0.1);
+    at("mark", 0.45, 1.04 + markBob, 0.1);
     at("folder", 0, LAP + 0.13 + p.up, 0.3);
     at("glass", 0.43, 0.22, 0.2);
     if (snooze >= 0) {
@@ -622,14 +404,12 @@ export class People {
     }
   }
 
-  /** One step, `now` in seconds. Says how often another picture is needed: `fast`, `slow`, or `false`. */
+  /** One step, `now` in seconds. Says how often another picture is needed: `fast`, `work`, `slow`, or `false`. */
   draw(now: number, still = false): Pace {
     let pace: Pace = false;
     let n = 0;
     for (const f of this.all.values()) {
-      const p = f.draw(now, still);
-      if (p === "fast") pace = "fast";
-      else if (p === "slow" && !pace) pace = "slow";
+      pace = faster(pace, f.draw(now, still));
       if (n < MOST) {
         const { x, y, z, h, dim = 1 } = f.who;
         this.shade.setMatrixAt(
@@ -643,15 +423,10 @@ export class People {
     return pace;
   }
 
-  /** Only sleepers advance, while nobody else moves and their shadows stay put. */
-  breathe(now: number, still = false): Pace {
+  /** Only in-place figure motions advance, while layout and foot shadows stay put. */
+  animate(now: number, still = false): Pace {
     let pace: Pace = false;
-    for (const f of this.all.values()) {
-      if (f.who.act !== "sleep") continue;
-      const p = f.draw(now, still);
-      if (p === "fast") pace = "fast";
-      else if (p === "slow" && !pace) pace = "slow";
-    }
+    for (const f of this.all.values()) pace = faster(pace, f.draw(now, still));
     return pace;
   }
 

@@ -5,11 +5,12 @@ import type { Color, DirectionalLight, HemisphereLight, Scene, WebGLRenderer } f
 import type { Act } from "../office/live/acts";
 import { drawArrows, type DrawArrowsArgs, type Ways } from "./arrows";
 import { clamp, Eye, PASSING, toZone, type View, within } from "./camera";
+import type { Pace } from "./figures";
 import { PALETTE } from "./glass";
 import { arrange, type Lot, type Memory, type Shape } from "./layout";
 import { Loop } from "./loop";
 import type { Model } from "./model";
-import { drifting, ease, instantly, moving, still, tick } from "./motion";
+import { ease, figurePace, instantly, moving, still, tick } from "./motion";
 import { Names, type NamesDrawArgs, type Say } from "./names";
 import { arrange as lay, crewed, type Route, routeOf } from "./plan";
 import { ROUTE } from "./route";
@@ -91,7 +92,7 @@ class SpaceRuntime {
   private frameCount = 0;
   private primed = false;
   private dirty = false;
-  /** Everything besides breathing sleepers has come to rest: only they need to be drawn. */
+  /** Everything besides in-place figure loops has come to rest: only figures need to be drawn. */
   private quiet = false;
   private loop: Loop;
   /** Reused per-frame argument bags to avoid per-frame allocations in the draw loop. */
@@ -232,15 +233,21 @@ class SpaceRuntime {
     this.wake();
   }
 
+  private schedule(p: Pace) {
+    if (p === "fast") this.loop.ask();
+    else if (p === "work") this.loop.work();
+    else if (p === "slow") this.loop.slow();
+    else this.quiet = false;
+  }
+
   private drawQuiet(seconds: number) {
     tick(seconds);
-    this.things.breathe();
+    this.things.animate();
     this.renderer.render(this.scene, this.eye.cam);
-    if (moving() || this.dirty) {
+    if (moving() || this.dirty || this.held.size) {
       this.quiet = false;
       this.loop.ask();
-    } else if (drifting()) this.loop.slow();
-    else this.quiet = false;
+    } else this.schedule(figurePace());
   }
 
   private primeShaders(zones: Thread[]) {
@@ -297,10 +304,13 @@ class SpaceRuntime {
     };
     if (whole) instantly(words);
     else words();
-    if (moving() || this.dirty) this.loop.ask();
-    else if (drifting()) {
-      this.quiet = true;
-      this.loop.slow();
+    if (moving() || this.dirty || this.held.size) this.loop.ask();
+    else {
+      const p = figurePace();
+      if (p) {
+        this.quiet = true;
+        this.schedule(p);
+      }
     }
   }
 

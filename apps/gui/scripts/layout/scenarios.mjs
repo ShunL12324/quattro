@@ -236,8 +236,8 @@ const spaceNames = async ({ page, snap }) => {
 };
 
 /**
- * With visible sleepers, only the 3D canvas draws at the slow sleeper pace. With motion reduced, or in rooms with no
- * sleepers (working figures after their 5 s step beat, or idle/waiting figures), nothing is drawn at all.
+ * Ongoing 3D figure states draw only the 3D canvas at their bounded cadence (working figures at work pace, quiet-only
+ * rooms at slow pace) past the old 5 s cutoff, with zero 2D overlay draws. Reduced motion and hidden views draw nothing.
  */
 const spaceAtRest = async ({ page, working }) => {
   const out = [];
@@ -264,14 +264,14 @@ const spaceAtRest = async ({ page, working }) => {
     return out;
   }
 
-  // 1. Default fixture has visible sleepers (kai is idle on a doing card / thread owner) beside working figures
-  //    (iris, mira). Once the working figures' 5 s beat ends, only the 3D canvas keeps drawing at the slow pace.
+  // 1. Default fixture has working figures (iris, mira) beside sleepers (kai). Past 5 s, only the 3D canvas keeps
+  //    drawing at the bounded working pace (~18–20 fps), with zero 2D overlay draws.
   for (const line of await atSlowRest(page, root, {
     canvas: "div.space > canvas.space-picture",
-    min: 8,
-    max: 48,
+    min: 30,
+    max: 80,
   }))
-    await fail(`with visible sleepers, ${line}`);
+    await fail(`with working figures and sleepers, ${line}`);
 
   const { homeId, members } = await page.evaluate(async () => {
     const [params, home] = [new URLSearchParams(location.search), document.querySelector(".rail .group-row.selected")];
@@ -282,7 +282,7 @@ const spaceAtRest = async ({ page, working }) => {
   });
   const memberIn = (groupId, name) => members.find((m) => m.group_id === groupId && m.name === name);
 
-  // 2. Reduced motion stops visible sleepers completely, and draws a state change at once without animating.
+  // 2. Reduced motion stops every ongoing figure loop completely, and draws a state change at once without animating.
   await motion("reduce");
   for (const line of await atRest(page, root, 1000)) await fail(`with motion reduced, ${line}`);
   // (`working` is at work in the main thread too, and would stay there)
@@ -296,7 +296,7 @@ const spaceAtRest = async ({ page, working }) => {
   for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
 
   // 3. Working figures with no sleepers: move kai and iris to working in the busy thread while motion is reduced
-  //    (no walk), then restore full motion and verify the 5 s step beat settles to zero drawing.
+  //    (no walk), then restore full motion and verify working motion continues past 5.5 s at bounded working pace.
   const action = { kind: "run", target: "pnpm check" };
   const kai = memberIn(THREAD_IDS.busy, "kai");
   const iris = memberIn(THREAD_IDS.busy, one.name);
@@ -306,10 +306,16 @@ const spaceAtRest = async ({ page, working }) => {
   ]);
   await page.waitForTimeout(150);
   await motion("full");
-  for (const line of await atRest(page, root, 5500))
-    await fail(`with working figures after their step and no sleepers, ${line}`);
+  for (const line of await atSlowRest(page, root, {
+    canvas: "div.space > canvas.space-picture",
+    min: 30,
+    max: 80,
+    settle: 5500,
+  }))
+    await fail(`with working figures past 5 s and no sleepers, ${line}`);
 
-  // 4. Idle / no-sleeper room: nobody working and nobody sleeping (waiting/asking figures only) draws nothing.
+  // 4. Quiet-only room: nobody working (waiting/asking figures only, no sleepers) drops down to the slow pace
+  //    (~10–12 fps) on the 3D canvas alone, with zero 2D overlay draws.
   const waiting = { kind: "review", card: null, since: new Date().toISOString() };
   const miraBusy = memberIn(THREAD_IDS.busy, working);
   const miraHome = memberIn(homeId, working);
@@ -321,7 +327,18 @@ const spaceAtRest = async ({ page, working }) => {
       ? [{ kind: "member", group_id: homeId, member: { ...miraHome, status: "idle", waiting: null, action: null } }]
       : []),
   ]);
-  for (const line of await atRest(page, root, 3000)) await fail(`with idle/waiting figures and no sleepers, ${line}`);
+  for (const line of await atSlowRest(page, root, {
+    canvas: "div.space > canvas.space-picture",
+    min: 12,
+    max: 48,
+    settle: 3500,
+  }))
+    await fail(`with quiet waiting figures and no sleepers, ${line}`);
+
+  // 5. Hidden 3D view draws nothing at all while ongoing figures exist in the project.
+  await view(page, "tasks");
+  for (const line of await atRest(page, root, 500)) await fail(`while 3D view is hidden, ${line}`);
+  await view(page, "members");
 
   return out;
 };

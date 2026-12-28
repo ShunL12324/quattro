@@ -124,3 +124,54 @@ test("slow pictures wait between draws, carry real elapsed time, yield to ask, a
     vi.useRealTimers();
   }
 });
+
+test("work pictures pace faster than slow, preempt slow, yield to ask, and stop on hide", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const steps: number[] = [];
+    let mode: "work" | "slow" = "work";
+    const loop = new Loop((seconds) => {
+      steps.push(seconds);
+      if (mode === "work") loop.work();
+      else loop.slow();
+    });
+    loop.show();
+    loop.ask();
+    screen(60, 1);
+
+    const before = steps.length;
+    for (let i = 0; i < 60; i++) {
+      vi.advanceTimersByTime(1000 / 60);
+      screen(60, 1);
+    }
+    const workSteps = steps.slice(before);
+    expect(workSteps.length).toBeGreaterThanOrEqual(16);
+    expect(workSteps.length).toBeLessThanOrEqual(24);
+    const total = workSteps.reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(0.85);
+    expect(total).toBeLessThan(1.15);
+
+    // work() preempts a slower pending timer
+    mode = "slow";
+    loop.hide();
+    loop.show();
+    loop.slow();
+    loop.work();
+    vi.advanceTimersByTime(50);
+    expect(waiting.size).toBe(1);
+    const countAfterPreempt = steps.length;
+    screen(60, 1);
+    expect(steps.length).toBe(countAfterPreempt + 1);
+
+    // hide() cancels any pending work timer
+    const countBeforeHide = steps.length;
+    loop.work();
+    loop.hide();
+    vi.advanceTimersByTime(200);
+    expect(waiting.size).toBe(0);
+    screen(60, 5);
+    expect(steps.length).toBe(countBeforeHide);
+  } finally {
+    vi.useRealTimers();
+  }
+});

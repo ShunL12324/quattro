@@ -7,7 +7,7 @@ import { type Act, CHEER, People, type Someone } from "./figures";
 import { air, type Palette } from "./glass";
 import { FIGURE, PAIR, type Place, SEEN, seenOf } from "./layout";
 import { type Model, type Now as Doing, type One, personKey, type Zone } from "./model";
-import { before, drift, ease, live, put, still, stir, time } from "./motion";
+import { before, ease, pace, put, still, stir, time } from "./motion";
 import { type Before, FLOOR, GOAL, PAST, type Route } from "./plan";
 import { type Block, Plot } from "./plot";
 import type { Point, RoutePalette } from "./route";
@@ -287,17 +287,13 @@ export class Things {
     this.folk.fog.value.copy(n.fog);
     this.folk.shadeOf(n.dark ? "#05080d" : "#4b6385", n.P.shade);
     this.folk.set(seen);
-    const pace = this.folk.draw(time(), still());
-    if (pace === "fast") live();
-    else if (pace === "slow") drift();
+    pace(this.folk.draw(time(), still()));
     this.sparks = this.sparks.filter((s) => this.spark(s, n));
   }
 
-  /** Only the sleepers move, while everything else stands still. */
-  breathe() {
-    const pace = this.folk.breathe(time(), still());
-    if (pace === "fast") live();
-    else if (pace === "slow") drift();
+  /** Only in-place figure motions advance, while everything else stands still. */
+  animate() {
+    pace(this.folk.animate(time(), still()));
   }
 
   private zone(h: Thread, n: Now, whole: boolean) {

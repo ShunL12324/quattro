@@ -1,26 +1,27 @@
 // One kind of movement for everything in the space: it starts softly, ends softly, never overshoots, and can be sent
 // elsewhere on the way. Once everything has arrived nothing asks for another picture.
 import { reduced } from "../../design/motion";
+import type { Pace } from "./figures";
 
 let clock = 0;
 let step = 0;
 let busy = false;
-let alive = false;
-let gentle = false;
+let figure: Pace = false;
 let cut = false;
 // (asked once per picture: it reads the page, and every spring wants to know)
 let off = reduced();
 const speeds = new WeakMap<object, Record<string, number>>();
+const rank = (p: Pace) => (p === "fast" ? 3 : p === "work" ? 2 : p === "slow" ? 1 : 0);
 
 export const time = () => clock;
-export const moving = () => busy || alive;
-export const drifting = () => gentle;
-/** Something moves that is not a spring: keep drawing. */
+export const moving = () => busy;
+export const figurePace = (): Pace => figure;
+/** Something in the layout or camera moves that is not a spring: keep drawing everything. */
 export const stir = () => void (busy = true);
-/** Somebody moves in their place. */
-export const live = () => void (alive = true);
-/** Somebody breathes or drifts slowly: another picture is needed, but less often. */
-export const drift = () => void (gentle = true);
+/** In-place figure movement requests a redraw cadence (`fast`, `work`, or `slow`). */
+export const pace = (p: Pace) => {
+  if (rank(p) > rank(figure)) figure = p;
+};
 /** Without movement everything is at its end at once. */
 export const still = () => cut || off;
 /** Still waiting for its moment; without movement nothing waits. */
@@ -30,7 +31,8 @@ export function tick(seconds: number) {
   step = seconds;
   clock += seconds;
   off = reduced();
-  busy = alive = gentle = false;
+  busy = false;
+  figure = false;
 }
 /** Runs `f` without the way there. */
 export function instantly(f: () => void) {
