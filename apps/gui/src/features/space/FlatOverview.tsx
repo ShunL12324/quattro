@@ -384,12 +384,15 @@ function AskSummary({ zone, extra }: { zone: Zone; extra: string }) {
       : "";
   const body = held.says || (held.who ? shownName(held.who) : (zone.goal ?? ""));
   return (
-    <>
-      <span className="flat-ov-k-warn">{t("flatOverview.asksPrefix")}</span>
-      {body}
-      {blocked > 0 ? <span className="flat-ov-k-bad">{tail}</span> : tail}
-      {extra}
-    </>
+    <span className="flat-ov-split">
+      <span className="flat-ov-ask-body">
+        <span className="flat-ov-k-warn">{t("flatOverview.asksPrefix")}</span>
+        {body}
+        {blocked === 0 && tail}
+        {extra}
+      </span>
+      {blocked > 0 && <span className="flat-ov-k-bad">{tail}</span>}
+    </span>
   );
 }
 

@@ -478,7 +478,7 @@
 }
 
 .fp-task.is-card {
-  padding: 5px;
+  padding: 5px 0;
   gap: 4px;
 }
 
@@ -532,6 +532,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  padding: 0 5px;
   min-width: 0;
 }
 
@@ -715,7 +716,7 @@
 }
 
 .fp-task-btn.is-active {
-  padding: 1px 2px 0;
+  padding: 1px 7px 0;
 }
 
 .fp-task-btn.is-active:hover {
@@ -1140,12 +1141,17 @@
   }
 
   .fp-task.is-card {
-    padding: 7px 9px;
+    padding: 7px 0;
     gap: 6px;
   }
 
   .fp-card-head {
     gap: 6px;
+    padding: 0 9px;
+  }
+
+  .fp-task-btn.is-active {
+    padding: 1px 9px 0;
   }
 
   .fp-task-title {

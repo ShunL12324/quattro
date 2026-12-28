@@ -321,6 +321,27 @@
   white-space: nowrap;
 }
 
+.flat-ov-split {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.flat-ov-ask-body {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flat-ov-split > .flat-ov-k-bad {
+  flex: none;
+  white-space: nowrap;
+}
+
 .flat-ov-k-warn {
   color: var(--warn);
   font-weight: var(--weight-medium);
@@ -432,6 +453,13 @@
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+
+  .flat-ov-split,
+  .flat-ov-ask-body {
+    display: inline;
+    overflow: visible;
+    white-space: normal;
   }
 
   .flat-ov-section {

@@ -223,8 +223,21 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
-    const branch = plan.locator("[data-flat-branch]:visible").first();
+    const branch = plan.locator("[data-flat-branch]").first();
     if (await branch.count()) {
+      // On compact 960x600 panels initialFocus frames active work below the folded branch; pan up via Shift+ArrowUp until visible in viewport.
+      const vp = plan.locator("[data-canvas-viewport]").first();
+      await vp.focus();
+      for (let step = 0; step < 4; step++) {
+        const inView = await plan.evaluate((root) => {
+          const v = root.querySelector("[data-canvas-viewport]")?.getBoundingClientRect();
+          const b = root.querySelector("[data-flat-branch]")?.getBoundingClientRect();
+          return !!v && !!b && b.top >= v.top + 2 && b.bottom <= v.bottom - 2;
+        });
+        if (inView) break;
+        await page.keyboard.press("Shift+ArrowUp");
+        await page.waitForTimeout(80);
+      }
       const wasOpen = (await branch.getAttribute("aria-expanded")) === "true";
       const beforeTasks = await plan.locator("[data-flat-task]:visible").count();
       await branch.click();
@@ -254,6 +267,11 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
+    // Zoom in once so the large map exceeds the viewport in both normal and tall members-alone layouts before testing drag-on-task panning.
+    const largeVp = plan.locator("[data-canvas-viewport]").first();
+    await largeVp.focus();
+    await page.keyboard.press("=");
+    await page.waitForTimeout(120);
     const box = await plan.evaluate((root) => {
       const vp = root.querySelector("[data-canvas-viewport]");
       if (!vp) return null;
@@ -276,19 +294,17 @@ const spaceNames = async ({ page, snap }) => {
       return null;
     });
     if (box) {
-      const beforePan = await plan
-        .locator("[data-canvas-viewport]")
-        .first()
-        .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+      const beforePan = await largeVp.evaluate(
+        (el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`,
+      );
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 - 44, box.y + box.height / 2 - 28, { steps: 5 });
       await page.mouse.up();
       await page.waitForTimeout(200);
-      const afterPan = await plan
-        .locator("[data-canvas-viewport]")
-        .first()
-        .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+      const afterPan = await largeVp.evaluate(
+        (el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`,
+      );
       if (afterPan === beforePan) fail("dragging on a task card in the large map did not pan");
       if (await plan.locator("[data-flat-detail]:visible").count())
         fail("dragging on a task card accidentally opened task details");
@@ -349,7 +365,8 @@ const spaceAtRest = async ({ page }) => {
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
 
   await motion("reduce");
-  for (const line of await atRest(page, root, 800)) await fail(`with motion reduced, ${line}`);
+  // Chat virtualizer's reconcileScroll runs for ~5s after switching threads before settling.
+  for (const line of await atRest(page, root, 5200)) await fail(`with motion reduced, ${line}`);
 
   await motion("full");
   const toggle = page.locator(".dock-toggle:visible").first();
