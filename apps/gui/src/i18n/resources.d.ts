@@ -312,6 +312,39 @@ export interface Resources {
       "steps_other": "{{done}} of {{count}} steps";
       "calls": "“{{thread}}” waits for you";
     };
+    "flatPlan": {
+      "label": "Thread plan";
+      "empty": "No tasks in this thread yet.";
+      "progress": "{{done}}/{{total}}";
+      "doneCount": "{{count}}/{{count}} done";
+      "open": "Open";
+      "fold": "Fold";
+      "openBranch": "Open finished branch {{title}}";
+      "foldBranch": "Fold finished branch {{title}}";
+      "waitsFor": "Waits for {{names}}";
+      "answer": "Answer";
+      "openTask": "Open task";
+      "closeDetail": "Close task details";
+      "viewMember": "View {{name}}";
+      "offCardAsk": "Question for you";
+      "unlinked": "Others in this thread";
+      "checkpoints": "{{done}}/{{total}} checkpoints";
+      "result": "Result";
+      "outcome": "Outcome";
+      "heldWaits": "Waits for {{threads}}";
+      "heldStopped": "Stopped until you write";
+      "heldFailed": "A turn failed";
+      "status": {
+        "ask": "Needs you";
+        "bad": "Blocked";
+        "run": "Working";
+        "idle": "In progress";
+        "handed": "Handed in";
+        "ready": "Ready";
+        "wait": "Waiting";
+        "done": "Done";
+      };
+    };
     "schedules": {
       "title": "Schedules";
       "loading": "Loading schedules…";

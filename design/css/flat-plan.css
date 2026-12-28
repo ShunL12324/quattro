@@ -1,0 +1,906 @@
+/* Flat 2D thread plan with 3D member heads (#card-1490).
+   Uses Silver design tokens and role tokens so both graphite (dark) and paper (light) themes
+   render cleanly at compact (389x321), phone-narrow, and expanded (580x844+) panel sizes. */
+
+.flat-plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-side);
+  color: var(--ink);
+  font-variant-numeric: var(--numbers);
+  container-type: inline-size;
+}
+
+/* ---- Header */
+.fp-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  padding: var(--u3) var(--u5) var(--u3) var(--u3);
+  border-bottom: var(--divider-table);
+}
+
+.fp-head-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+}
+
+.fp-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  height: var(--hit-s);
+  padding: 0 var(--u3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--muted);
+  font: var(--meta);
+  cursor: pointer;
+}
+
+.fp-back:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.fp-back:active {
+  background: var(--surface-press);
+}
+
+.fp-back:focus-visible,
+.fp-branch:focus-visible,
+.fp-task-btn:focus-visible,
+.fp-head-btn:focus-visible,
+.fp-ask-btn:focus-visible,
+.fp-unlinked-btn:focus-visible,
+.fp-detail-member:focus-visible,
+.fp-detail-action:focus-visible,
+.fp-detail-close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.fp-head-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.fp-head-count {
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.fp-head-goal {
+  display: -webkit-box;
+  margin: 0;
+  padding: 0 var(--u2);
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font: var(--meta);
+  color: var(--muted);
+}
+
+/* ---- Thread-level notice & unlinked active members */
+.fp-notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u3);
+  padding: var(--u2) var(--u5);
+  border-bottom: var(--divider-table);
+  background: var(--surface-hover);
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.fp-notice.is-ask {
+  background: var(--surface-signal);
+  color: var(--warn);
+}
+
+.fp-notice.is-bad {
+  background: var(--surface-danger-soft);
+  color: var(--bad);
+}
+
+.fp-notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-unlinked {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--u2);
+  padding: var(--u2) var(--u4);
+  border-bottom: var(--divider-table);
+}
+
+.fp-unlinked-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: 100%;
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--ink);
+  font: var(--meta);
+  cursor: pointer;
+}
+
+.fp-unlinked-btn:hover {
+  background: var(--surface-current);
+}
+
+.fp-unlinked-btn:active {
+  background: var(--surface-press);
+}
+
+.fp-unlinked-name {
+  flex: none;
+  font-weight: var(--weight-medium);
+}
+
+.fp-unlinked-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+/* ---- Scrollable route canvas */
+.fp-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: var(--u2) 0 var(--u4);
+}
+
+.fp-empty {
+  margin: 0;
+  padding: var(--u7) var(--u5);
+  font: var(--label);
+  color: var(--dim);
+}
+
+.fp-canvas {
+  position: relative;
+  min-width: 0;
+}
+
+.fp-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.fp-edge {
+  fill: none;
+  stroke: var(--line-heavy);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fp-edge.is-done {
+  stroke: var(--good);
+  opacity: 0.72;
+}
+
+.fp-edge.is-ask {
+  stroke: var(--warn);
+}
+
+.fp-edge.is-bad {
+  stroke: var(--bad);
+}
+
+.fp-edge.is-lit {
+  stroke: var(--ink);
+  stroke-width: 2;
+  opacity: 1;
+}
+
+.fp-node-dot.is-branch-open {
+  fill: var(--muted);
+}
+
+.fp-node.is-done .fp-node-fill {
+  fill: var(--good);
+}
+
+.fp-node.is-ask .fp-node-fill {
+  fill: var(--warn);
+}
+
+.fp-node.is-bad .fp-node-fill {
+  fill: var(--bad);
+}
+
+.fp-node.is-run .fp-node-fill {
+  fill: var(--working);
+}
+
+.fp-node-check {
+  fill: none;
+  stroke: var(--on-key);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fp-node-ring {
+  fill: var(--surface-side);
+  stroke: var(--line-heavy);
+  stroke-width: 1.5;
+}
+
+.fp-node.is-handed .fp-node-ring {
+  stroke: var(--good);
+}
+
+.fp-node.is-ready .fp-node-ring {
+  stroke: var(--muted);
+}
+
+.fp-node.is-selected circle {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.fp-rows {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+}
+
+.fp-rail-slot {
+  flex: none;
+  align-self: stretch;
+}
+
+/* ---- Branch fold / open row */
+.fp-row-wrap {
+  display: flex;
+  min-width: 0;
+}
+
+.fp-branch {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u4) var(--u1) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fp-branch.is-folded {
+  min-height: var(--hit);
+}
+
+.fp-branch-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u3);
+  padding: var(--u2) var(--u3);
+  border-radius: var(--r-row);
+}
+
+.fp-branch.is-folded .fp-branch-body {
+  background: var(--surface-good);
+}
+
+.fp-branch:hover .fp-branch-body {
+  background: var(--surface-hover);
+}
+
+.fp-branch.is-folded:hover .fp-branch-body {
+  background: var(--surface-current);
+}
+
+.fp-branch:active .fp-branch-body {
+  background: var(--surface-press);
+}
+
+.fp-branch-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+}
+
+.fp-branch-chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--good);
+  transition: transform var(--shift) var(--ease);
+}
+
+.fp-branch.is-open .fp-branch-chev {
+  transform: rotate(90deg);
+}
+
+.fp-branch-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.fp-branch.is-open .fp-branch-title {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.fp-branch-right {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--meta);
+  white-space: nowrap;
+}
+
+.fp-branch-count {
+  color: var(--good);
+  font-weight: var(--weight-medium);
+}
+
+.fp-branch.is-open .fp-branch-count {
+  color: var(--dim);
+  font-weight: var(--weight-regular);
+}
+
+.fp-branch-cue {
+  color: var(--muted);
+}
+
+.fp-branch:hover .fp-branch-cue {
+  color: var(--ink);
+}
+
+/* ---- Combined task row (rail + 3D head + task + owner + status/progress) */
+.fp-task {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: var(--u1) var(--u3) var(--u1) 0;
+}
+
+.fp-task-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  padding: var(--u1) var(--u2);
+  border-radius: var(--r-row);
+}
+
+.fp-task.is-ask .fp-task-body {
+  background: var(--surface-signal);
+}
+
+.fp-task.is-bad .fp-task-body {
+  background: var(--surface-danger-soft);
+}
+
+.fp-task.is-selected .fp-task-body {
+  background: var(--surface-selected);
+}
+
+.fp-head-slot {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fp-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fp-head-mark {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: var(--cut-card);
+  font-size: 9px;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.fp-head-mark.is-ask {
+  background: var(--dot-signal);
+  color: var(--on-signal);
+}
+
+.fp-head-mark.is-bad {
+  background: var(--dot-stuck);
+  color: var(--on-key);
+}
+
+.fp-task-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--r-inline);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fp-task-btn:hover {
+  background: var(--surface-hover);
+}
+
+.fp-task-btn:active {
+  background: var(--surface-press);
+}
+
+.fp-task-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--u3);
+  min-width: 0;
+  width: 100%;
+}
+
+.fp-task-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--u2);
+  overflow: hidden;
+}
+
+.fp-task-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.fp-task.is-done .fp-task-title {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.fp-task.is-wait .fp-task-title {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+.fp-task-owner {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: var(--meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.fp-task-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--u2);
+  max-width: 48%;
+  min-width: 0;
+}
+
+.fp-task-progress {
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.fp-task-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+}
+
+.fp-task-status.is-ask {
+  color: var(--warn);
+}
+
+.fp-task-status.is-bad {
+  color: var(--bad);
+}
+
+.fp-task-status.is-run {
+  color: var(--working);
+}
+
+.fp-task-status.is-handed {
+  color: var(--good);
+  font-weight: var(--weight-regular);
+}
+
+.fp-task-status.is-ready {
+  color: var(--good);
+  font-weight: var(--weight-regular);
+}
+
+.fp-task-status.is-wait,
+.fp-task-status.is-done {
+  color: var(--dim);
+  font-weight: var(--weight-regular);
+}
+
+.fp-task-sub {
+  display: none;
+  font: var(--meta);
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fp-task.is-ask .fp-task-sub,
+.fp-task.is-bad .fp-task-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-task-sub.is-urgent {
+  color: var(--ink);
+}
+
+.fp-ask-btn {
+  flex: none;
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface-signal);
+  color: var(--warn);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fp-ask-btn:hover {
+  background: var(--surface-signal-hover);
+}
+
+.fp-ask-btn:active {
+  background: var(--surface-press);
+}
+
+/* ---- Selected task detail strip (full words, checkpoints, open task / answer) */
+.fp-detail {
+  flex: none;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  max-height: 46%;
+  overflow: hidden auto;
+  padding: var(--u4) var(--u5);
+  border-top: var(--divider-table-edge);
+  background: var(--surface-inner);
+}
+
+.fp-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--u3);
+}
+
+.fp-detail-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.fp-detail-title {
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.fp-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--u3);
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.fp-detail-status {
+  font-weight: var(--weight-medium);
+}
+
+.fp-detail-status.is-ask {
+  color: var(--warn);
+}
+
+.fp-detail-status.is-bad {
+  color: var(--bad);
+}
+
+.fp-detail-status.is-run {
+  color: var(--working);
+}
+
+.fp-detail-status.is-handed,
+.fp-detail-status.is-ready {
+  color: var(--good);
+}
+
+.fp-detail-member {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--ink);
+  font: var(--meta);
+  cursor: pointer;
+}
+
+.fp-detail-member:hover {
+  background: var(--surface-current);
+}
+
+.fp-detail-member:active {
+  background: var(--surface-press);
+}
+
+.fp-detail-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-s);
+  height: var(--hit-s);
+  padding: var(--u2);
+  border: 0;
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fp-detail-close:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.fp-detail-close:active {
+  background: var(--surface-press);
+}
+
+.fp-detail-copy {
+  margin: 0;
+  font: var(--meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.fp-detail-copy.is-urgent {
+  color: var(--ink);
+}
+
+.fp-detail-k {
+  color: var(--dim);
+}
+
+.fp-detail-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+}
+
+.fp-detail-checks li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u2);
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.fp-detail-checks li.is-done {
+  color: var(--dim);
+}
+
+.fp-check-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot-quiet);
+}
+
+.fp-detail-checks li.is-done .fp-check-dot {
+  background: var(--dot-good);
+}
+
+.fp-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u2);
+  padding-top: var(--u1);
+}
+
+.fp-detail-action {
+  display: inline-flex;
+  align-items: center;
+  height: var(--hit-s);
+  padding: 0 var(--u4);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface-control);
+  color: var(--ink);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.fp-detail-action:hover {
+  background: var(--surface-control-hover);
+}
+
+.fp-detail-action:active {
+  background: var(--surface-control-press);
+}
+
+.fp-detail-action.is-ask {
+  background: var(--surface-signal);
+  color: var(--warn);
+}
+
+.fp-detail-action.is-ask:hover {
+  background: var(--surface-signal-hover);
+}
+
+/* ---- Expanded panel (>= 460px): full wrapped goal & titles, inline details */
+@container (min-width: 460px) {
+  .fp-head {
+    padding: var(--u5) var(--u6) var(--u4) var(--u4);
+    gap: var(--u2);
+  }
+
+  .fp-head-goal {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    font: var(--label);
+    color: var(--ink);
+  }
+
+  .fp-task.is-ask .fp-task-sub,
+  .fp-task.is-bad .fp-task-sub {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .fp-task {
+    padding: var(--u2) var(--u5) var(--u2) 0;
+  }
+
+  .fp-task-body {
+    align-items: flex-start;
+    gap: var(--u3);
+    padding: var(--u2) var(--u3);
+  }
+
+  .fp-task-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .fp-task-sub {
+    display: block;
+  }
+
+  .fp-branch {
+    padding-right: var(--u5);
+  }
+}
+
+/* ---- Narrow / phone-width panel (< 340px) */
+@container (max-width: 340px) {
+  .fp-head {
+    padding: var(--u2) var(--u3) var(--u2) var(--u2);
+  }
+
+  .fp-task-owner {
+    display: none;
+  }
+
+  .fp-branch-cue {
+    display: none;
+  }
+}
