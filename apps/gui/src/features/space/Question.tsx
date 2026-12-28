@@ -59,7 +59,10 @@ export function Question({
     el.querySelector<HTMLElement>("input, button, textarea")?.focus({ preventScroll: true });
     const off = pushLayer({ el, page: true, close: () => close.current() });
     const outside = (e: globalThis.PointerEvent) => {
-      if (e.target instanceof Element && !e.target.closest(".band-card, .band-asks, .space-names button"))
+      if (
+        e.target instanceof Element &&
+        !e.target.closest(".band-card, .band-asks, .space-names button, [data-flat-ask]")
+      )
         close.current();
     };
     document.addEventListener("pointerdown", outside);

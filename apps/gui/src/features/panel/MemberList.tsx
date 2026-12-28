@@ -1,11 +1,6 @@
-// The members under the space: a line for each who does something: who asks the boss and who is stuck first, then who
-// works, then who waits. In Headquarters that is the whole project, and those at rest are behind one line at the end. In a
-// thread it is what they do there, then who has worked in it; everybody else is behind that line.
-// - working: the current command and how long;
-// - waiting: what for and how long (only waiting on the boss stands out, and 待你决定 opens it);
-// - blocked: why, in the words of the space; idle: name and role; error: the result and 重试 (only then); stopped: the result.
-// Hovering or focusing a working row shows its whole command, the steps before it and the tokens; a click or
-// Enter opens the member's window; right-click or Shift+F10: mention, window, run log, stop.
+// The members under the flat map/plan: only unlinked active people stay immediately visible so people already shown
+// on the map/plan are not repeated in a second always-open list. The full roster, live actions, and member controls
+// remain one click away behind one compact line at the bottom.
 import { type TFunction } from "i18next";
 import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,9 +16,13 @@ import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { floorThreads } from "../office/band/who";
-import { personKey, stuckReader } from "../space/model";
+import { modelReader, personKey, stuckReader } from "../space/model";
+import { shownInMapNames } from "../space/overview";
 import { MemberRow } from "./MemberRow";
 import { projectRows, threadRows } from "./rows";
+
+const isUrgentActive = (m: Member, isStuck: (x: Member) => boolean) =>
+  m.status === "working" || m.status === "error" || m.waiting?.kind === "boss" || isStuck(m);
 
 export function MemberList({ project, active }: { project: number; active: number }) {
   const { t } = useTranslation("members");
@@ -32,24 +31,38 @@ export function MemberList({ project, active }: { project: number; active: numbe
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
   const inThread = active !== project;
+  const here = inThread ? active : null;
   const threads = useMemo(
     () => (inThread ? [active] : floorThreads(groups, project, null).map((g) => g.id)),
     [groups, project, active, inThread],
   );
-  // (as the space over the list says it)
+  const readModel = useMemo(() => modelReader(project, forms), [project, forms]);
+  const model = useStore((s) => readModel(s, here));
   const stuck = useStore(useMemo(() => stuckReader(threads), [threads]));
-  const { busy, rest } = useMemo(() => {
-    const team = members[project] ?? [];
+  const { unlinked, rosterBusy, rest } = useMemo(() => {
+    const projectTeam = members[project] ?? [];
     const seats = threads.flatMap((id) => members[id] ?? []);
     const isStuck = (m: Member) => personKey(m.group_id, m.name) in stuck;
-    return inThread ? threadRows(team, seats, isStuck) : projectRows(team, seats, isStuck);
-  }, [members, project, threads, inThread, stuck]);
+    const { busy, rest: resting } = inThread
+      ? threadRows(projectTeam, seats, isStuck)
+      : projectRows(projectTeam, seats, isStuck);
+    const shown = shownInMapNames(model, active, project);
+    const unlinkedNow: Member[] = [];
+    const foldedBusy: Member[] = [];
+    for (const m of busy) {
+      if (isUrgentActive(m, isStuck) && !shown.has(m.name)) unlinkedNow.push(m);
+      else foldedBusy.push(m);
+    }
+    return { unlinked: unlinkedNow, rosterBusy: foldedBusy, rest: resting };
+  }, [members, project, threads, inThread, stuck, model, active]);
   const [open, setOpen] = useState(false);
+  const rosterCount = rosterBusy.length + rest.length;
+  if (!unlinked.length && !rosterCount) return null;
   return (
     <section className="team-list" aria-label={t("list.title")}>
-      {busy.length > 0 && (
+      {unlinked.length > 0 && (
         <div className="team-busy">
-          {busy.map((m) => (
+          {unlinked.map((m) => (
             <MemberRow
               key={m.name}
               groupId={m.group_id}
@@ -61,10 +74,24 @@ export function MemberList({ project, active }: { project: number; active: numbe
           ))}
         </div>
       )}
-      {rest.length > 0 && (
-        <QuietLine open={open} count={rest.length} onClick={() => setOpen(!open)}>
-          {t(inThread ? "list.others" : "list.resting")}
+      {rosterCount > 0 && (
+        <QuietLine open={open} count={rosterCount} onClick={() => setOpen(!open)}>
+          {t(unlinked.length > 0 ? "list.others" : "list.title")}
         </QuietLine>
+      )}
+      {open && rosterBusy.length > 0 && (
+        <div className="team-busy">
+          {rosterBusy.map((m) => (
+            <MemberRow
+              key={m.name}
+              groupId={m.group_id}
+              m={m}
+              form={forms[m.name]}
+              stuck={stuck[personKey(m.group_id, m.name)]}
+              baseMenu={menuOf}
+            />
+          ))}
+        </div>
       )}
       {open && rest.length > 0 && (
         <div className="team-rest">
