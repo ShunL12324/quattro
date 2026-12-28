@@ -192,8 +192,12 @@ const spaceNames = async ({ page, snap }) => {
   await page.waitForTimeout(350);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
 
-  // Click the first visible thread row and verify the chat header and 2D thread plan match.
-  const firstThread = threads.first();
+  // Click a real thread row (not Main thread) and verify the chat header and 2D thread plan match.
+  const firstThread = overview
+    .locator(
+      `[data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`,
+    )
+    .first();
   const title = await firstThread.evaluate(
     (el) =>
       el.getAttribute("data-full-title") ??
@@ -272,9 +276,14 @@ const spaceAtRest = async ({ page }) => {
   await overview.waitFor();
   for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
 
-  await overview.locator("[data-flat-thread]:visible").first().click();
+  await overview
+    .locator(
+      `[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible`,
+    )
+    .first()
+    .click();
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
-  for (const line of await atRest(page, root, 1500)) await fail(`thread plan at rest, ${line}`);
+  for (const line of await atRest(page, root)) await fail(`thread plan at rest, ${line}`);
 
   await motion("reduce");
   for (const line of await atRest(page, root, 800)) await fail(`with motion reduced, ${line}`);
@@ -572,8 +581,11 @@ export const SCENARIOS = [
       await view(page, "members");
       if (!(await page.locator(".team-list .member:visible").count())) {
         await page.locator(".team-list .quiet-line:visible").first().click();
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(300);
       }
+      const target = page.locator(".member:visible").filter({ hasText: working }).locator(".member-summary").first();
+      await target.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(100);
       const tops = () =>
         page.evaluate(() =>
           [...document.querySelectorAll(".team-list .member")]
@@ -581,7 +593,7 @@ export const SCENARIOS = [
             .join(),
         );
       const before = await tops();
-      await page.locator(".member:visible").filter({ hasText: working }).locator(".member-summary").first().hover();
+      await target.hover();
       await page.waitForTimeout(700);
       const peek = await page.evaluate(() => {
         const p = document.querySelector(".member-peek:popover-open")?.getBoundingClientRect();
