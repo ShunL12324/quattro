@@ -14,7 +14,7 @@ interface Person {
   lead?: boolean;
 }
 
-export interface DeskGroup {
+interface DeskGroup {
   id: number;
   standing: Standing;
 }

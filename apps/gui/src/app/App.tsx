@@ -19,7 +19,6 @@ import { iconMotion } from "../design/helpers";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
-import { tellRoom } from "../features/office/live/acts";
 import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
@@ -30,7 +29,7 @@ import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, ChatGroup, findCard, getState, observeEvents, useStore } from "../lib/store";
+import { actions, ChatGroup, findCard, getState, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -176,7 +175,6 @@ function useAppEffects(api: Api | null, groupsLoaded: boolean) {
   useEffect(() => void showWaiting(waiting), [waiting]);
   useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
   useEffect(() => registerPageCloser(closePages), []);
-  useEffect(() => observeEvents(tellRoom), []);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {

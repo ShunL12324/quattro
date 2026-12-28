@@ -543,7 +543,8 @@
 }
 
 .fp-task-owner {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  max-width: 84px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

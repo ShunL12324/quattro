@@ -73,7 +73,7 @@ function begin(sel) {
 }
 
 /** What is drawn in `ms` milliseconds, after `act` where something is to change: `{ canvases, pictures, loops, animations }`. */
-export async function drawing(page, sel, ms, act) {
+async function drawing(page, sel, ms, act) {
   await page.evaluate(begin, sel);
   await act?.();
   await page.waitForTimeout(ms);

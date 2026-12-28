@@ -462,7 +462,7 @@ const asked = (text: string) =>
 const questionOf = (m: Message) => asked(m.ask?.prompt ?? m.text);
 
 /** What is not to be done any more goes out of the plan: what waited for it waits for what it waited for. */
-export function without<T extends { id: number; after?: number[] }>(steps: T[], gone: (s: T) => boolean): T[] {
+function without<T extends { id: number; after?: number[] }>(steps: T[], gone: (s: T) => boolean): T[] {
   if (!steps.some(gone)) return steps;
   const by = new Map(steps.map((s) => [s.id, s]));
   const through = (id: number, seen: Set<number>): number[] => {

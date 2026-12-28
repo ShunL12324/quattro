@@ -24,15 +24,6 @@ import { refreshSchedules } from "./schedules";
 import { fail, SEEN_KEY, set, state } from "./state";
 import { refreshAsks } from "./tasks";
 
-type EventObserver = (e: DaemonEvent, members: Record<number, Member[] | undefined>) => void;
-const eventObservers = new Set<EventObserver>();
-
-/** Subscribes a feature observer (such as the 3D room animator) to incoming daemon events. */
-export function observeEvents(observer: EventObserver): () => void {
-  eventObservers.add(observer);
-  return () => eventObservers.delete(observer);
-}
-
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
   const prev = state.groups.find((g) => g.id === e.group.id);
@@ -242,7 +233,6 @@ const EVENT_DISPATCH: EventDispatch = {
 };
 
 export function applyEvent(e: DaemonEvent) {
-  for (const observe of eventObservers) observe(e, state.members);
   (EVENT_DISPATCH[e.kind] as (event: DaemonEvent) => void)(e);
 }
 
