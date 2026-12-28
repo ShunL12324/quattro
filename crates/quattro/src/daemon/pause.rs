@@ -506,7 +506,7 @@ mod tests {
     fn left_running(env: &[(String, String)]) -> std::process::Child {
         let mut c = if cfg!(target_os = "macos") {
             let mut c = crate::daemon::start::blocking(std::env::current_exe().unwrap());
-            c.args(["--exact", "pause::tests::an_engine_runs_a_command", "--ignored"]);
+            c.args(["--exact", "daemon::pause::tests::an_engine_runs_a_command", "--ignored"]);
             c
         } else {
             let mut c = crate::daemon::start::blocking(SHELL.0);
