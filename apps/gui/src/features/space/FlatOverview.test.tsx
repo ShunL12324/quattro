@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+// Verifies FlatOverview on real scene data: active & resting rows, member head clicks, thread navigation,
+// inline Answer trigger, answered confirmation, Main task navigation, and empty/loading states.
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FlatOverview } from "./FlatOverview";
+import { type Model, modelOf } from "./model";
+import { many } from "./scenes";
+
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(),
+  openCard: vi.fn(),
+  openMember: vi.fn(),
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k) }),
+}));
+vi.mock("../../design", () => ({
+  Avatar: ({ form }: { form?: string }) => <span data-avatar={form ?? ""} />,
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+}));
+vi.mock("../../lib/store", async (load) => ({
+  ...(await load<object>()),
+  actions: {
+    open: mocks.open,
+    openCard: mocks.openCard,
+    openMember: mocks.openMember,
+  },
+}));
+
+let host: HTMLElement;
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  mocks.open.mockReset();
+  mocks.openCard.mockReset();
+  mocks.openMember.mockReset();
+  host = document.body.appendChild(document.createElement("div"));
+});
+
+afterEach(() => {
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("FlatOverview", () => {
+  it("renders real project threads, navigates threads and members, and triggers inline answering", async () => {
+    const model = modelOf(many.read, many.project, {}, null);
+    const onAsk = vi.fn();
+    const root = createRoot(host);
+
+    await act(async () =>
+      root.render(
+        <FlatOverview
+          model={model}
+          project={many.project}
+          known
+          now={{}}
+          answered={null}
+          asking={null}
+          onAsk={onAsk}
+        />,
+      ),
+    );
+
+    expect(host.querySelector('.flat-overview[data-flat-view="overview"]')).not.toBeNull();
+    const rows = [...host.querySelectorAll<HTMLElement>("[data-flat-thread]")];
+    expect(rows.length).toBe(model.zones.length);
+
+    // Clicking a 3D head opens that member directly.
+    const head = host.querySelector<HTMLButtonElement>(".flat-ov-head");
+    expect(head).not.toBeNull();
+    await act(async () => head!.click());
+    expect(mocks.openMember).toHaveBeenCalledTimes(1);
+
+    // Clicking Answer fires onAsk with the thread id and anchor coordinates.
+    const askBtn = host.querySelector<HTMLButtonElement>("[data-flat-ask]");
+    expect(askBtn).not.toBeNull();
+    const askingId = Number(askBtn!.closest("[data-ov-row]")!.getAttribute("data-ov-row"));
+    await act(async () => askBtn!.click());
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    expect(onAsk.mock.calls[0]?.[0]).toBe(askingId);
+
+    // Clicking a non-Main thread row opens that thread.
+    const threadBtn = rows.find((el) => el.tagName === "BUTTON" && Number(el.dataset.threadId) !== many.project)!;
+    await act(async () => threadBtn.click());
+    expect(mocks.open).toHaveBeenCalledWith(Number(threadBtn.dataset.threadId));
+
+    // Answered confirmation replaces the summary line and hides the Answer button for that thread.
+    await act(async () =>
+      root.render(
+        <FlatOverview
+          model={model}
+          project={many.project}
+          known
+          now={{}}
+          answered={{ id: askingId, name: "maya" }}
+          asking={null}
+          onAsk={onAsk}
+        />,
+      ),
+    );
+    const answeredRow = host.querySelector(`[data-ov-row="${askingId}"]`)!;
+    expect(answeredRow.querySelector("[data-flat-ask]")).toBeNull();
+    expect(answeredRow.textContent).toContain("office.answered");
+
+    act(() => root.unmount());
+  });
+
+  it("handles empty projects cleanly while loading and once loaded", async () => {
+    const empty: Model = { zones: [], links: [] };
+    const root = createRoot(host);
+
+    await act(async () =>
+      root.render(
+        <FlatOverview
+          model={empty}
+          project={999}
+          known={false}
+          now={{}}
+          answered={null}
+          asking={null}
+          onAsk={vi.fn()}
+        />,
+      ),
+    );
+    expect(host.querySelector(".flat-ov-empty")).toBeNull();
+
+    await act(async () =>
+      root.render(
+        <FlatOverview model={empty} project={999} known now={{}} answered={null} asking={null} onAsk={vi.fn()} />,
+      ),
+    );
+    expect(host.querySelector(".flat-ov-empty")?.textContent).toBe("office.allFree");
+
+    act(() => root.unmount());
+  });
+});

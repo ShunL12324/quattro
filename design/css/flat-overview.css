@@ -1,0 +1,424 @@
+/* Flat 2D project overview in the Members panel: active threads with small 3D heads, quiet waiting/resting/finished
+   threads, and subtle inter-thread dependency links. Adapts cleanly by container width in light and dark themes. */
+
+.flat-overview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.flat-ov-body {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.flat-ov-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  padding: var(--u2) var(--panel-pad) var(--u3) var(--u5);
+}
+
+.flat-ov-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.flat-ov-link-waits {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.35;
+  stroke-dasharray: 3 3;
+  stroke-linecap: round;
+}
+
+.flat-ov-link-arrow {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.flat-ov-link-shares {
+  fill: none;
+  stroke: var(--line-heavy);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+}
+
+.flat-ov-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  padding-left: var(--u2);
+  border-radius: var(--r-row);
+  transition: background-color var(--fade) var(--ease);
+}
+
+.flat-ov-row.is-urgent {
+  background: var(--surface-signal);
+}
+
+.flat-ov-row.is-bad {
+  background: var(--surface-danger-soft);
+}
+
+.flat-ov-row.is-navigable:hover {
+  background: var(--surface-hover);
+}
+
+.flat-ov-row.is-urgent.is-navigable:hover {
+  background: var(--surface-signal-hover);
+}
+
+.flat-ov-row.is-bad.is-navigable:hover {
+  background: var(--surface-danger-soft-press);
+}
+
+/* Left lane: active 3D head cluster (stacked with .faces) or quiet flat glyph */
+.flat-ov-lead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 56px;
+  min-height: 28px;
+}
+
+.flat-ov-heads {
+  display: flex;
+  align-items: center;
+}
+
+.flat-ov-head {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.flat-ov-head + .flat-ov-head {
+  margin-left: calc(-1 * var(--u2));
+}
+
+.flat-ov-head:focus-visible {
+  z-index: 2;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
+}
+
+.flat-ov-head-crop {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.flat-ov-head-crop img {
+  display: block;
+  width: 112%;
+  height: 112%;
+  margin-left: -6%;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+
+.flat-ov-head-more {
+  margin-left: var(--u1);
+  font: var(--micro);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-3);
+}
+
+.flat-ov-mark {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font: var(--micro);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  box-shadow: var(--cut-card);
+  pointer-events: none;
+}
+
+.flat-ov-mark.is-ask {
+  background: var(--dot-signal);
+  color: var(--on-signal);
+}
+
+.flat-ov-mark.is-bad {
+  background: var(--dot-stuck);
+  color: var(--on-danger);
+}
+
+.flat-ov-mark.is-run {
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--dot-busy);
+}
+
+/* Quiet flat glyph for waiting / resting / finished threads (no 3D head, no glow) */
+.flat-ov-glyph {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font: var(--micro);
+  font-weight: var(--weight-semibold);
+  color: var(--text-4);
+}
+
+.flat-ov-glyph.is-done {
+  background: var(--surface-good);
+  color: var(--good);
+}
+
+.flat-ov-glyph.is-wait {
+  box-shadow: var(--edge-pip);
+  color: var(--text-3);
+}
+
+.flat-ov-glyph.is-rest {
+  color: var(--text-4);
+}
+
+/* Clickable thread summary button */
+.flat-ov-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--u1);
+  min-width: 0;
+  padding: var(--u3) var(--u4) var(--u3) var(--u2);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flat-ov-main.is-static {
+  cursor: default;
+}
+
+.flat-ov-main:not(.is-static):active {
+  background: var(--surface-press);
+}
+
+.flat-ov-main:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-inside);
+}
+
+.flat-ov-line1 {
+  display: flex;
+  gap: var(--u3);
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.flat-ov-title {
+  overflow: hidden;
+  font: var(--label);
+  font-weight: var(--weight-medium);
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flat-ov-row.is-quiet .flat-ov-title {
+  font-weight: var(--weight-regular);
+  color: var(--text-2);
+}
+
+.flat-ov-right {
+  display: inline-flex;
+  flex: none;
+  gap: var(--u2);
+  align-items: center;
+}
+
+.flat-ov-count {
+  display: inline-flex;
+  gap: var(--u1);
+  align-items: center;
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.flat-ov-count.is-done {
+  color: var(--good);
+  font-weight: var(--weight-medium);
+}
+
+.flat-ov-chev {
+  display: inline-flex;
+  color: var(--text-4);
+  transition: color var(--fade) var(--ease);
+}
+
+.flat-ov-row.is-navigable:hover .flat-ov-chev {
+  color: var(--text-1);
+}
+
+.flat-ov-line2 {
+  overflow: hidden;
+  font: var(--meta);
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flat-ov-k-warn {
+  color: var(--warn);
+  font-weight: var(--weight-medium);
+}
+
+.flat-ov-k-bad {
+  color: var(--bad);
+  font-weight: var(--weight-medium);
+}
+
+.flat-ov-k-dim {
+  color: var(--text-4);
+}
+
+.flat-ov-k-good {
+  color: var(--good);
+}
+
+/* Inline quick-answer trigger for threads waiting on the boss */
+.flat-ov-ask {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: var(--u2);
+  padding: var(--u2) var(--u3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--surface-signal);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--warn);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--fade) var(--ease);
+}
+
+.flat-ov-ask:hover {
+  background: var(--surface-signal-hover);
+}
+
+.flat-ov-ask:active {
+  background: var(--surface-press);
+}
+
+.flat-ov-ask:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
+}
+
+.flat-ov-section {
+  padding: var(--u4) var(--u4) var(--u1) var(--u2);
+  font: var(--micro);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-4);
+}
+
+.flat-ov-empty {
+  margin: 0;
+  padding: var(--u6) calc(var(--panel-pad) + var(--panel-inset));
+  font: var(--meta);
+  color: var(--text-3);
+}
+
+/* Expanded panel (> 440px): larger heads, multi-line details, generous breathing room */
+@container (min-width: 440px) {
+  .flat-ov-list {
+    gap: var(--u2);
+    padding: var(--u4) var(--u5) var(--u5) var(--u7);
+  }
+
+  .flat-ov-row {
+    gap: var(--u4);
+    padding-left: var(--u3);
+  }
+
+  .flat-ov-lead {
+    width: 72px;
+  }
+
+  .flat-ov-head {
+    width: 28px;
+    height: 28px;
+  }
+
+  .flat-ov-mark {
+    width: 15px;
+    height: 15px;
+  }
+
+  .flat-ov-mark.is-run {
+    width: 9px;
+    height: 9px;
+  }
+
+  .flat-ov-main {
+    gap: var(--u1);
+    padding: var(--u4) var(--u4) var(--u4) var(--u2);
+  }
+
+  .flat-ov-title {
+    font: var(--item);
+    font-weight: var(--weight-medium);
+  }
+
+  .flat-ov-line2 {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .flat-ov-section {
+    padding-top: var(--u5);
+  }
+}

@@ -279,6 +279,21 @@
     "steps_other": "{{done}}/{{count}} 步",
     "calls": "「{{thread}}」在等你"
   },
+  "flatOverview": {
+    "resting": "休息中",
+    "answer": "回答",
+    "asksPrefix": "等你：",
+    "blockedPrefix": "受阻：",
+    "failedPrefix": "失败：",
+    "blockedCount_other": "{{count}} 项受阻",
+    "workingOne": "{{name}} 正在做",
+    "count": "{{done}}/{{total}}",
+    "doneCount": "{{done}}/{{total}} 已完成",
+    "restingOwner": "休息中 · {{name}}",
+    "restingDone": "休息中 · 全部完成",
+    "restingDoneOwner": "休息中 · {{name}} · 全部完成",
+    "openMember": "查看 {{name}}"
+  },
   "schedules": {
     "title": "定时任务",
     "loading": "正在读取定时任务…",
