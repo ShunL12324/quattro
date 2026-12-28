@@ -91,18 +91,20 @@
   background: var(--surface-danger-soft-press);
 }
 
-/* Left lane: active 3D head cluster (stacked with .faces) or quiet flat glyph */
+/* Left lane: active 3D head cluster or quiet flat glyph; expands when +N needs extra width */
 .flat-ov-lead {
   display: flex;
   flex: none;
   align-items: center;
-  width: 56px;
+  min-width: 66px;
   min-height: 28px;
 }
 
 .flat-ov-heads {
   display: flex;
   align-items: center;
+  padding-right: var(--u1);
+  padding-left: 0;
 }
 
 .flat-ov-head {
@@ -123,8 +125,20 @@
   margin-left: calc(-1 * var(--u2));
 }
 
+.flat-ov-head:nth-child(1) {
+  z-index: 2;
+}
+
+.flat-ov-head:nth-child(2) {
+  z-index: 1;
+}
+
+.flat-ov-head:hover,
 .flat-ov-head:focus-visible {
   z-index: 2;
+}
+
+.flat-ov-head:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-gap);
 }
@@ -147,10 +161,12 @@
 }
 
 .flat-ov-head-more {
-  margin-left: var(--u1);
+  flex: none;
+  margin-left: var(--u2);
   font: var(--micro);
   font-variant-numeric: var(--numbers);
   color: var(--text-3);
+  white-space: nowrap;
 }
 
 .flat-ov-mark {
@@ -383,7 +399,7 @@
   }
 
   .flat-ov-lead {
-    width: 72px;
+    min-width: 78px;
   }
 
   .flat-ov-head {
