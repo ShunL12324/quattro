@@ -139,8 +139,12 @@ fn label(g: &Group) -> String {
 /// threads) came from the group's channel,
 /// or from the IM of a paired computer (crate::im::remote).
 pub fn boss_away(app: &App, g: &Group) -> bool {
-    let Ok(Some(m)) = app.db().last_boss_word(g.id) else { return false };
-    if from_device(&m).is_some() {
+    away_on_im(g, app.db().last_boss_word(g.id).ok().flatten().as_ref())
+}
+
+fn away_on_im(g: &Group, last: Option<&Message>) -> bool {
+    let Some(m) = last else { return false };
+    if from_device(m).is_some() {
         return true;
     }
     let via = m.meta.as_ref().and_then(|v| v["via"].as_str());
@@ -158,14 +162,36 @@ fn boss_device(app: &App, g: &Group) -> Option<(i64, String)> {
     app.db().last_boss_word(g.id).ok().flatten().as_ref().and_then(from_device)
 }
 
+fn boss_line(g: &Group, last: Option<&Message>, channel: &str) -> String {
+    if away_on_im(g, last) {
+        return format!(
+            "AWAY ON {} → answers/reports to boss MUST use `--im` (plain `say` is unseen)",
+            channel.to_uppercase()
+        );
+    }
+    let elapsed = last
+        .filter(|m| m.meta.as_ref().and_then(|meta| meta["via"].as_str()).is_none())
+        .map(|m| crate::work::right_now::ago(&m.created_at))
+        .unwrap_or_default();
+    let when = match elapsed.as_str() {
+        "" => "last app message time unknown".into(),
+        "0m" => "last wrote in the app less than a minute ago".into(),
+        _ => format!("last wrote in the app {elapsed} ago"),
+    };
+    format!(
+        "at desktop app ({when}; see `## Boss` if remote). Reply in the app without `--im`. After a long silence, you may send one push for a result or problem the boss is waiting for."
+    )
+}
+
 /// The channel block of the lead's wake prompt: where the boss is reachable, and whether the
 /// boss is away on it (then the boss sees only what is pushed).
 pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
-    let Some(cid) = g.im_channel.as_deref().filter(|_| boss_device(app, g).is_none()) else {
-        return device_block(app, g);
+    let last = app.db().last_boss_word(g.id).ok().flatten();
+    let last = last.as_ref();
+    let Some(cid) = g.im_channel.as_deref().filter(|_| last.and_then(from_device).is_none()) else {
+        return device_block(app, g, last);
     };
     let ch = app.im.channel(cid).ok()?;
-    let away = boss_away(app, g);
     let db = app.db();
     let st = db.channel_state(cid).ok()?;
     let reachable = if st.auth.is_none() {
@@ -182,14 +208,7 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
         .pushes_per_inbound
         .map(|b| format!(", {}/{b} pushes left for the boss's last message", (i64::from(b) - st.sent).max(0)))
         .unwrap_or_default();
-    let boss = if away {
-        format!(
-            "AWAY ON {} → answers/reports to boss MUST use `--im` (plain `say` is unseen)",
-            ch.name().to_uppercase()
-        )
-    } else {
-        "at desktop app (see `## Boss` if remote)".to_string()
-    };
+    let boss = boss_line(g, last, ch.name());
     Some(format!(
         "## IM\n- {}: {reachable}{budget}; plain text{}\n- boss: {boss}\n",
         ch.name(),
@@ -199,15 +218,11 @@ pub fn prompt_block(app: &App, g: &Group) -> Option<String> {
 
 /// The IM block for a group on no channel here whose boss writes from a paired computer's IM: the
 /// lead's pushes go there (crate::im::remote).
-fn device_block(app: &App, g: &Group) -> Option<String> {
+fn device_block(app: &App, g: &Group, last: Option<&Message>) -> Option<String> {
     let (device, via) = app.db().boss_im_device_of(g.id).ok()??;
     let computer = app.remote.device_name(device)?;
     let channel = app.im.channel(&via).ok()?.name();
-    let boss = if boss_away(app, g) {
-        format!("AWAY ON {} → answers/reports to boss MUST use `--im` (plain `say` is unseen)", channel.to_uppercase())
-    } else {
-        "at a desktop app".to_string()
-    };
+    let boss = boss_line(g, last, channel);
     Some(format!(
         "## IM
 - {channel} on the paired computer {computer}: `--im` pushes are relayed there (its push limits apply; held while it is offline); plain text
@@ -388,6 +403,14 @@ pub(super) mod tests {
             let id = host.db().relay_hold(1, &item).unwrap();
             remote::relayed(guest.clone(), api.clone(), serde_json::json!({ "kind": "relay", "id": id, "item": item }));
             assert!(until(&|| host.db().relay_held(1).unwrap().is_empty()).await, "dropped");
+
+            let mut word = host.post(1, crate::model::BOSS, "back at the computer", &MessageExtra::default()).unwrap();
+            let prompt = prompt_block(&host, &g).unwrap();
+            assert!(prompt.contains("on the paired computer guest"), "{prompt}");
+            assert!(prompt.contains("last wrote in the app less than a minute ago"), "{prompt}");
+            assert!(prompt.contains("Reply in the app without `--im`"), "{prompt}");
+            word.created_at = (chrono::Utc::now() - chrono::Duration::hours(3)).to_rfc3339();
+            assert!(boss_line(&g, Some(&word), "fake").contains("last wrote in the app 3h ago"));
 
             // a group on the host's own channel: the boss's latest message (from here) decides
             host.db().set_group_channel(1, Some("wechat")).unwrap();

@@ -10,7 +10,7 @@ Members bring you what they cannot decide. Pass on what is the boss's: scope, pr
 
 ## IM channels
 
-With `## IM` in a wake-up, or `[via <channel>]` before the boss's message, the boss is on the phone and sees only what you push with `quattro say --im` or `quattro ask --im`. Pushes interrupt, and only a few are allowed per message: keep them for an answer, or for a result, problem or decision the boss waits for.
+Read the `boss:` line in `## IM`. While the boss is writing in the desktop app, answer and ask there without `--im`, in every thread. After a long silence, you may send one push for a result or problem the boss is waiting for. When the line says AWAY, or the boss's latest message is marked `[via <channel>]`, use `quattro say --im` or `quattro ask --im` to reach them on the phone. Pushes interrupt; save them for the answer or decision they need.
 
 ## Board basics
 

@@ -796,7 +796,7 @@ pub fn counts(db: &crate::store::Store, g: &Group) -> Result<(usize, i64)> {
 mod tests {
     use super::super::inbox::receive;
     use super::super::tests::Fake;
-    use super::super::{TEST_CHANNELS, bind, boss_away, push};
+    use super::super::{TEST_CHANNELS, bind, boss_away, prompt_block, push};
     use super::*;
     use crate::app::Config;
     use crate::store::{ChannelState, MemberConfig, Store};
@@ -911,6 +911,10 @@ mod tests {
         let g = |id: i64| p.app.db().group(id).unwrap();
         p.app.post(main, BOSS, "at the computer", &MessageExtra::default()).unwrap();
         assert!(!boss_away(&p.app, &g(footer)) && !boss_away(&p.app, &g(main)));
+        let prompt = prompt_block(&p.app, &g(footer)).unwrap();
+        assert!(prompt.contains("last wrote in the app less than a minute ago"), "{prompt}");
+        assert!(prompt.contains("Reply in the app without `--im`"), "{prompt}");
+        assert!(prompt.contains("one push for a result or problem the boss is waiting for"), "{prompt}");
         // the boss wrote in main there, in the footer here: not plain
         let asked = p.says("go on").await;
         assert!(

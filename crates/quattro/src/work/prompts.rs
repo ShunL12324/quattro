@@ -750,6 +750,8 @@ mod tests {
         assert_eq!(headings(&of(true, Some(1))), [&[tasks, "Answering for this thread"][..], &both].concat());
         for s in [of(true, None), of(true, Some(1))] {
             assert!(!s.contains("{{") && non_english(&s).is_none());
+            assert!(s.contains("answer and ask there without `--im`"));
+            assert!(s.contains("one push for a result or problem the boss is waiting for"));
         }
 
         // the wake-up: the lead sees every open thread, a member in a thread its own
