@@ -45,7 +45,7 @@ function SwitchHint() {
   const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   return (
     <div className="switch-line" role="status" {...tip(t("shell.draining"))}>
-      <span className="switch-dot" />
+      <span className="work-dot switch-dot" />
       <span className="clip">
         {names.length ? t("shell.waitsFor", { names: list.format(names) }) : t("shell.drainingShort")}
       </span>

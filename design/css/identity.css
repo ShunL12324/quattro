@@ -44,11 +44,17 @@
 }
 :root:not([data-motion="reduce"], [data-motion="off"]) .av.is-working:not([data-away])::after,
 :root:not([data-motion="reduce"], [data-motion="off"]) .member-stamp [data-state="working"] {
-  /* Four columns of the same 2.4 s ease-in-out pulse (1 → 0.42 → 1),
-   * spaced 600 ms apart. Selecting a column costs no per-frame style update. */
+  /* Four columns of the same 2.4 s ease-in-out pulse (1 → 0.42 → 1), spaced 600 ms apart,
+   * encoded at 16 frames (150 ms each) so 165 Hz displays do not composite every refresh. */
   mask-image: url("../img/working-pulse.png");
   mask-size: 400% 100%;
   mask-position: var(--pulse-position, 0%) center;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .av.is-working:not([data-away])::after,
+  :root:not([data-motion="full"]) .member-stamp [data-state="working"] {
+    mask-image: none;
+  }
 }
 [data-pulse="1"] {
   --pulse-position: calc(100% / 3);

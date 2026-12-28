@@ -62,14 +62,9 @@
     flex: none;
   }
 
-  /* slowly blinking: it goes on by itself */
+  /* slowly pulsing: shares .work-dot's low-rate APNG mask with a quiet colour */
   .switch-dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
     background: var(--dot-quiet);
-    animation: shell-blink 2.4s var(--ease) infinite;
   }
 
   /* ------------------------------------------------------------------ rail app glue */
@@ -266,12 +261,6 @@
   @keyframes shell-appear {
     from {
       opacity: 0;
-    }
-  }
-
-  @keyframes shell-blink {
-    50% {
-      opacity: 0.35;
     }
   }
 }

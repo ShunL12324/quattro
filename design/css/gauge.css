@@ -36,18 +36,23 @@
   margin-inline: var(--hair);
 }
 
-/* working: a neutral dot that breathes slowly beside the name */
+/* working: a neutral dot that pulses slowly beside the name */
 .work-dot {
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--dot-busy);
-  animation: breathe 2.4s ease-in-out infinite;
 }
-@keyframes breathe {
-  50% {
-    scale: 0.72;
+:root:not([data-motion="reduce"], [data-motion="off"]) .work-dot {
+  /* Shares the 16-frame (6.67 Hz) 2.4 s ease-in-out pulse mask so 165 Hz displays stay quiet. */
+  mask-image: url("../img/working-pulse.png");
+  mask-size: 400% 100%;
+  mask-position: var(--pulse-position, 0%) center;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .work-dot {
+    mask-image: none;
   }
 }
 
