@@ -311,4 +311,50 @@ describe("FlatPlan", () => {
 
     act(() => root.unmount());
   });
+
+  it("scopes live activity strictly to the task where the owner sits and keeps unlinked activity in UnlinkedBar", async () => {
+    const onAsk = vi.fn();
+    const zone = sampleZone();
+    // Give nils a finished card (#10) and a future card (#11) in addition to his active card (#3),
+    // and give both nils (at #3) and stella (unlinked, at null) live activity.
+    zone.steps.push(
+      { id: 10, title: "Earlier setup by nils", who: "nils", state: "done", says: "", after: [] },
+      { id: 11, title: "Future follow-up by nils", who: "nils", state: "", says: "", after: [3] },
+    );
+    mocks.members = {
+      42: [
+        { name: "nils", status: "working", activity: "", action: { kind: "run", target: "pnpm test" }, waiting: null },
+        { name: "stella", status: "working", activity: "", action: { kind: "read", target: "copy.md" }, waiting: null },
+      ],
+    };
+    const root = createRoot(host);
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
+
+    // Active card (#3) shows nils's live command; finished (#10) and future (#11) do not.
+    expect(host.querySelector('[data-card-id="3"]')?.textContent).toContain("run.now.run pnpm");
+    expect(host.querySelector('[data-card-id="10"]')?.textContent).not.toContain("run.now.run");
+    expect(host.querySelector('[data-card-id="11"]')?.textContent).not.toContain("run.now.run");
+
+    // UnlinkedBar shows stella's live activity.
+    expect(host.querySelector(".fp-unlinked")?.textContent).toContain("copy.md");
+
+    // Opening finished card #10 or future card #11 in detail does not show nils's live command.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-card-id="10"] .fp-task-btn')!.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")?.textContent).not.toContain("run.now.run");
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-card-id="11"] .fp-task-btn')!.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")?.textContent).not.toContain("run.now.run");
+
+    // Opening active card #3 in detail shows nils's live command.
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-task-btn')!.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("run.now.run pnpm");
+
+    act(() => root.unmount());
+  });
 });

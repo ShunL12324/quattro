@@ -1,5 +1,5 @@
 import { figureFor } from "../../design/figures";
-import type { Job, Zone } from "./model";
+import { type Job, type Now, personKey, type Zone } from "./model";
 
 export type JobKind = "ask" | "bad" | "run" | "handed" | "ready" | "wait" | "done";
 
@@ -65,6 +65,13 @@ export function unlinkedPeople(zone: Zone): Zone["people"] {
     if (linked) return false;
     return p.one.does !== "free" || zone.steps.length === 0 || allDone;
   });
+}
+
+/** Live activity belongs only to the task where that owner currently sits (`zone.people.at === job.id`). */
+export function activityForJob(zone: Zone, job: Job, now: Readonly<Record<string, Now>>): Now | undefined {
+  if (!job.who) return undefined;
+  const atHere = zone.people.some((p) => p.one.name === job.who && p.at === job.id);
+  return atHere ? now[personKey(zone.id, job.who)] : undefined;
 }
 
 /** Readable title for a task or off-card question. */

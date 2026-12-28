@@ -7,7 +7,7 @@ import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { railMetrics, unlinkedPeople } from "./flat-plan-helpers";
+import { activityForJob, railMetrics, unlinkedPeople } from "./flat-plan-helpers";
 import { flatRoute } from "./flat-route";
 import { FlatPlanDetail } from "./FlatPlanDetail";
 import { FlatBranchRow, FlatTaskRow } from "./FlatPlanRow";
@@ -272,7 +272,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
                     zone={zone}
                     project={project}
                     byId={byId}
-                    now={row.job.who ? now[personKey(zone.id, row.job.who)] : undefined}
+                    now={activityForJob(zone, row.job, now)}
                     railWidth={metrics.railWidth}
                     selected={row.key === selectedKey}
                     onSelect={onSelectTask}
@@ -291,7 +291,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
           zone={zone}
           project={project}
           byId={byId}
-          now={selectedJob.who ? now[personKey(zone.id, selectedJob.who)] : undefined}
+          now={activityForJob(zone, selectedJob, now)}
           onClose={clearSelected}
           onAsk={onAsk}
         />
