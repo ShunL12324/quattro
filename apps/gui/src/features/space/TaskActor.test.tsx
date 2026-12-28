@@ -217,15 +217,27 @@ describe("actor-poses", () => {
     expect(framingForAct("ask").span).toBeGreaterThan(framingForAct("write").span);
   });
 
-  it("drives Quattro's real People rig for ask, write, and stuck poses without WebGL", () => {
+  it("drives Quattro's real People rig for >64 actors via animate() without hitting the 64-shadow cap", () => {
     const people = new People();
-    people.set([
-      { id: "a", figure: "xiaoyu", act: "ask", x: 0, y: 0, z: 0, h: 1 },
-      { id: "b", figure: "fang", act: "write", x: 12, y: 0, z: 0, h: 1 },
-      { id: "c", figure: "hao", act: "stuck", x: 24, y: 0, z: 0, h: 1 },
-    ]);
-    expect(people.draw(0, false)).toBe("work");
-    expect(people.draw(1.0, true)).toBe(false);
+    const acts = ["ask", "write", "stuck"] as const;
+    const list = Array.from({ length: 70 }, (_, i) => ({
+      id: `p-${i}`,
+      figure: i % 3 === 0 ? "xiaoyu" : i % 3 === 1 ? "fang" : "hao",
+      act: acts[i % 3],
+      x: i * 12,
+      y: 0,
+      z: 0,
+      h: 1,
+    }));
+    people.set(list);
+    expect(people.animate(0, false)).toBe("work");
+    // 1 unused InstancedMesh shade (count stays 0) + all 70 figure meshes positioned beyond the 64-shadow limit.
+    expect(people.group.children.length).toBe(71);
+    expect(people.group.children[70].position.x).toBe(69 * 12);
+    // Pruning offscreen actors from People drops their meshes so animate() only steps remaining visible actors.
+    people.set(list.slice(0, 1));
+    expect(people.group.children.length).toBe(2);
+    expect(people.animate(1.0, true)).toBe(false);
     people.dispose();
   });
 });
@@ -351,15 +363,109 @@ describe("TaskActor & ActorStage", () => {
     expect(io).toBeDefined();
     expect(raf.queued.size).toBe(1);
 
-    // Panning card out of viewport cancels rAF completely.
+    // Panning card out of viewport prunes it from backend sync and cancels rAF completely.
     io!.emit(canvas, false);
+    expect(state.syncCalls[state.syncCalls.length - 1]?.slots).toEqual([]);
     expect(raf.queued.size).toBe(0);
 
-    // Panning back into view draws immediately and restarts rAF.
+    // Panning back into view re-syncs, draws immediately, and restarts rAF.
     const beforeEnter = state.renderCalls.length;
     io!.emit(canvas, true);
+    expect(state.syncCalls[state.syncCalls.length - 1]?.slots.map((s) => s.figure)).toEqual(["fang"]);
     expect(state.renderCalls.length).toBe(beforeEnter + 1);
     expect(raf.queued.size).toBe(1);
+  });
+
+  it("syncs only visible actors in a mixed visible/offscreen pair and restores cleanly on re-entry", () => {
+    const viewport = document.createElement("div");
+
+    act(() => {
+      root.render(
+        <div>
+          <TaskActor figure="xiaoyu" act="ask" size={46} observerRoot={viewport} />
+          <TaskActor figure="fang" act="write" size={46} observerRoot={viewport} />
+        </div>,
+      );
+    });
+
+    const canvases = host.querySelectorAll<HTMLCanvasElement>("canvas[data-task-actor]");
+    expect(canvases.length).toBe(2);
+    const io = FakeIntersectionObserver.instances.find((inst) => inst.root === viewport)!;
+    // Both get synchronous frame 0 on mount.
+    expect(state.renderCalls.map((r) => r.figure)).toEqual(["xiaoyu", "fang"]);
+    expect(state.syncCalls[state.syncCalls.length - 1]?.slots.map((s) => s.figure)).toEqual(["xiaoyu", "fang"]);
+
+    // Fang moves offscreen while Xiaoyu stays visible: Fang is pruned from backend sync so People never steps it.
+    io.emit(canvases[1], false);
+    expect(state.syncCalls[state.syncCalls.length - 1]?.slots.map((s) => s.figure)).toEqual(["xiaoyu"]);
+    expect(raf.queued.size).toBe(1);
+
+    // Next rAF tick advances and renders ONLY Xiaoyu.
+    const rendersBeforeTick = state.renderCalls.length;
+    nowMs += 50;
+    raf.flush(nowMs);
+    expect(state.renderCalls.slice(rendersBeforeTick).map((r) => r.figure)).toEqual(["xiaoyu"]);
+
+    // Updating Fang's act while offscreen does not re-sync or render until re-entry.
+    const syncsBeforeOffscreenUpdate = state.syncCalls.length;
+    const rendersBeforeOffscreenUpdate = state.renderCalls.length;
+    act(() => {
+      root.render(
+        <div>
+          <TaskActor figure="xiaoyu" act="ask" size={46} observerRoot={viewport} />
+          <TaskActor figure="fang" act="stuck" size={46} observerRoot={viewport} />
+        </div>,
+      );
+    });
+    expect(state.syncCalls.length).toBe(syncsBeforeOffscreenUpdate);
+    expect(state.renderCalls.length).toBe(rendersBeforeOffscreenUpdate);
+
+    // Fang re-enters view: synced with its latest pose ("stuck"), drawn immediately, and included in next tick.
+    io.emit(canvases[1], true);
+    expect(state.syncCalls[state.syncCalls.length - 1]?.slots.map((s) => `${s.figure}:${s.act}`)).toEqual([
+      "xiaoyu:ask",
+      "fang:stuck",
+    ]);
+    expect(state.renderCalls[state.renderCalls.length - 1]?.figure).toBe("fang");
+    expect(state.renderCalls[state.renderCalls.length - 1]?.act).toBe("stuck");
+
+    const rendersBeforeBothTick = state.renderCalls.length;
+    nowMs += 50;
+    raf.flush(nowMs);
+    expect(state.renderCalls.slice(rendersBeforeBothTick).map((r) => r.figure)).toEqual(["xiaoyu", "fang"]);
+  });
+
+  it("reuses one context on direct thread switches and disposes cleanly across repeat empty switches", async () => {
+    // Thread A mounts
+    act(() => {
+      root.render(<TaskActor key="a" figure="xiaoyu" act="ask" size={46} />);
+    });
+    expect(state.created).toBe(1);
+    expect(state.disposed).toBe(0);
+
+    // Direct Thread A -> Thread B switch in the same commit reuses the single warm context without disposal.
+    await act(async () => {
+      root.render(<TaskActor key="b" figure="fang" act="write" size={46} />);
+      await Promise.resolve();
+    });
+    expect(state.created).toBe(1);
+    expect(state.disposed).toBe(0);
+
+    // Repeat Thread -> Overview (empty) -> Thread switches dispose cleanly on empty and recreate cleanly on return.
+    for (let cycle = 1; cycle <= 20; cycle++) {
+      await act(async () => {
+        root.render(<div />);
+        await Promise.resolve();
+      });
+      expect(state.disposed).toBe(cycle);
+      expect(raf.queued.size).toBe(0);
+
+      act(() => {
+        root.render(<TaskActor key={`t-${cycle}`} figure="hao" act="stuck" size={46} />);
+      });
+      expect(state.created).toBe(cycle + 1);
+      expect(host.querySelector("canvas[data-task-actor='hao']")).not.toBeNull();
+    }
   });
 
   it("pauses when tab is hidden or prefers-reduced-motion is enabled", () => {

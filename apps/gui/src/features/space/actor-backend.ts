@@ -1,5 +1,6 @@
 // Three.js WebGL backend for ActorStage: owns one lazy transparent WebGLRenderer and two real
-// People rigs (live vs still) so idle cards never disturb animating cards or pay per-frame cost.
+// People rigs (live vs still) so idle and offscreen cards never disturb animating cards or pay
+// per-frame cost, and disposes cleanly with explicit WebGL context release.
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 
 import { framingForAct } from "./actor-poses";
@@ -13,7 +14,6 @@ const LANE_SPACING = 12;
 
 export interface RenderableSlot {
   id: string;
-  lane: number;
   figure: string;
   act: Act;
   turn?: number;
@@ -59,6 +59,7 @@ export function createThreeBackend(onContextLost: () => void): ActorBackend {
   };
   renderer.domElement.addEventListener("webglcontextlost", onLost);
 
+  const laneById = new Map<string, number>();
   let renderW = 0;
   let renderH = 0;
   let lastAspect = 1;
@@ -77,14 +78,18 @@ export function createThreeBackend(onContextLost: () => void): ActorBackend {
     canvas: renderer.domElement,
     sync(slots, dark) {
       setFog(dark);
+      laneById.clear();
       const live: Someone[] = [];
       const still: Someone[] = [];
+      let lane = 0;
       for (const s of slots) {
+        const idx = lane++;
+        laneById.set(s.id, idx);
         const entry: Someone = {
           id: s.id,
           figure: s.figure,
           act: s.act,
-          x: s.lane * LANE_SPACING,
+          x: idx * LANE_SPACING,
           y: 0,
           z: 0,
           h: 1,
@@ -97,12 +102,15 @@ export function createThreeBackend(onContextLost: () => void): ActorBackend {
       stillPeople.set(still);
     },
     stepLive(nowSec, still) {
-      return livePeople.draw(nowSec, still);
+      // animate() skips the 64-instance foot shadow InstancedMesh (unused on cards, opacity 0).
+      return livePeople.animate(nowSec, still);
     },
     stepStill(nowSec) {
-      stillPeople.draw(nowSec, true);
+      stillPeople.animate(nowSec, true);
     },
     render(slot) {
+      const lane = laneById.get(slot.id);
+      if (lane === undefined) return;
       if (renderW !== slot.pxW || renderH !== slot.pxH) {
         renderer.setSize(slot.pxW, slot.pxH, false);
         renderW = slot.pxW;
@@ -117,7 +125,7 @@ export function createThreeBackend(onContextLost: () => void): ActorBackend {
       const frame = framingForAct(slot.act);
       const span = aspect < 1 ? frame.span / aspect : frame.span;
       const dz = span / (2 * TAN_HALF_FOV);
-      const laneX = slot.lane * LANE_SPACING;
+      const laneX = lane * LANE_SPACING;
       camera.position.set(laneX + frame.cx, frame.cy + dz * ELEVATION, dz);
       camera.lookAt(laneX + frame.cx, frame.cy, 0);
 
@@ -126,10 +134,19 @@ export function createThreeBackend(onContextLost: () => void): ActorBackend {
       renderer.render(scene, camera);
     },
     dispose() {
+      // Remove listener before forceContextLoss so intentional teardown does not mark WebGL unavailable.
       renderer.domElement.removeEventListener("webglcontextlost", onLost);
+      laneById.clear();
       livePeople.dispose();
       stillPeople.dispose();
       renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {
+        // Ignore environments without WEBGL_lose_context.
+      }
+      renderer.domElement.width = 0;
+      renderer.domElement.height = 0;
     },
   };
 }
