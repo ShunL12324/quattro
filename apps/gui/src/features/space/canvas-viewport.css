@@ -1,0 +1,39 @@
+/* Scoped pan-and-zoom viewport for the thread task canvas (#card-1507). */
+
+.cv-viewport {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  outline: none;
+}
+
+.cv-viewport[data-dragging="1"] {
+  cursor: grabbing;
+}
+
+.cv-viewport:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.cv-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* During an active drag, prevent child hover/click flash without losing pointer tracking on the viewport. */
+.cv-viewport[data-dragging="1"] .cv-world {
+  pointer-events: none;
+}
