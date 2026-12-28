@@ -359,6 +359,8 @@ export function bindPointerPanZoom(el: HTMLElement, bridge: InputBridge): () => 
   };
 
   const onLostPointerCapture = (e: PointerEvent) => {
+    // Ignore bubbling lostpointercapture from children when implicit touch/pen capture transfers to the viewport.
+    if (e.target !== el) return;
     if (e.pointerType === "touch") touch.end(e.pointerId);
     else if (drag && drag.pointerId === e.pointerId) endMouseDrag(true);
   };
