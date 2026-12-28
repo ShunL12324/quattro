@@ -95,26 +95,149 @@ function threadsOf(project) {
 }
 
 /** The same threads as tasks (`tasks: true`): each with a goal, an owner, a state and steps. */
-const workOf = (g) => ({
-  goal: g.id === THREAD_IDS.still ? "" : "说清楚被挡住的原因，一次点击就能继续",
-  owner: g.at_work[0] ?? "kai",
-  state: g.closed_at
-    ? "done"
-    : g.waiting
-      ? "asks"
-      : g.at_work.length
-        ? "working"
-        : g.waited_for.length
-          ? "waits"
-          : "idle",
-  since: g.last_at,
-  note: g.at_work.length ? { who: g.at_work[0], text: "合并前先看谁改了同一个文件", at: g.last_at } : null,
-  steps: { done: 1, total: 4 },
+const workOf = (g) => {
+  const waitsBusy = g.id === 104 ? [THREAD_IDS.busy] : [];
+  const steps =
+    g.id === THREAD_IDS.busy
+      ? { done: 3, total: 7 }
+      : g.id === THREAD_IDS.needs
+        ? { done: 2, total: 7 }
+        : g.id === 106
+          ? { done: 4, total: 4 }
+          : { done: 1, total: 4 };
+  return {
+    goal:
+      g.id === THREAD_IDS.still
+        ? ""
+        : g.id === THREAD_IDS.busy
+          ? "字号改完立刻在聊天区、代码块与窄侧栏生效，无需重启"
+          : "说清楚被挡住的原因，一次点击就能继续",
+    owner: g.at_work[0] ?? (g.id === 106 ? "stella" : "kai"),
+    state: g.closed_at
+      ? "done"
+      : g.waiting
+        ? "asks"
+        : g.at_work.length
+          ? "working"
+          : g.waited_for.length
+            ? "waits"
+            : "idle",
+    since: g.last_at,
+    note: g.at_work.length ? { who: g.at_work[0], text: "合并前先看谁改了同一个文件", at: g.last_at } : null,
+    steps,
+    after: waitsBusy,
+    waiting_on: waitsBusy,
+  };
+};
+const cardOf = (g, id, title, status, extra = {}) => ({
+  id,
+  group_id: g.id,
+  parent: null,
+  title,
+  body: "",
+  status,
+  flags: [],
+  assignee: null,
+  created_by: "lead",
+  created_at: g.created_at,
+  updated_at: g.last_at,
   after: [],
   waiting_on: [],
+  children: [],
+  asks: null,
+  open: null,
+  ...extra,
 });
-const stepsOf = (g, cards) =>
-  cards
+const stepsOf = (g, cards) => {
+  if (g.id === THREAD_IDS.busy) {
+    return [
+      cardOf(g, 9100, "字体字号准备阶段", "done", { children: [9101, 9102, 9103] }),
+      cardOf(g, 9101, "梳理设置页与聊天区共用的字号基准", "done", { parent: 9100, assignee: "stella" }),
+      cardOf(g, 9102, "核对深浅主题下 12/14/16 三档字号与行高对比", "done", {
+        parent: 9100,
+        assignee: "iris",
+        after: [9101],
+      }),
+      cardOf(g, 9103, "清理写死像素字号的旧样式规则与遗留覆写", "done", {
+        parent: 9100,
+        assignee: "mira",
+        after: [9102],
+      }),
+      cardOf(g, 9104, "同步侧栏、消息流与代码块在切换字号时的即时重排与行高更新", "doing", {
+        assignee: "iris",
+        after: [9103],
+        checkpoints: [
+          { text: "侧栏行高跟随字号缩放", done: true, at: g.last_at },
+          { text: "代码块与表格字号同步", done: true, at: g.last_at },
+          { text: "窄窗口零横向溢出", done: false, at: null },
+        ],
+      }),
+      cardOf(
+        g,
+        9105,
+        "Verify immediate font-size preference updates across compact narrow right panels and virtualized chat rows",
+        "doing",
+        {
+          assignee: "mira",
+          after: [9103],
+          checkpoints: [
+            { text: "Compact 389px panel wraps cleanly", done: true, at: g.last_at },
+            { text: "Virtualized stream keeps scroll anchor", done: false, at: null },
+          ],
+        },
+      ),
+      cardOf(g, 9106, "补充字号档位回归截图与无障碍缩放说明", "todo", { after: [9103] }),
+      cardOf(g, 9107, "合并发版前在 960×600 和 1440×900 两个窗口尺寸跑完端到端回归", "todo", {
+        assignee: "kai",
+        after: [9104, 9105, 9106],
+        waiting_on: [9104, 9105, 9106],
+      }),
+    ];
+  }
+  if (g.id === THREAD_IDS.needs) {
+    return [
+      cardOf(g, 9201, "归类常见的 git merge 冲突与未提交改动原因", "done", { assignee: "kai" }),
+      cardOf(g, 9202, "记录被挡住时的仓库路径、未提交文件清单与分支名", "done", { assignee: "rex" }),
+      cardOf(g, 9203, "把冲突原因和推荐操作拆成前端可读的错误码", "doing", {
+        assignee: "kai",
+        after: [9201],
+        open: { kind: "finished", by: "kai", message: 1, at: g.last_at },
+      }),
+      cardOf(g, 9204, "确认遇到未提交改动时默认先提交还是暂存后再合并", "doing", {
+        assignee: "lead",
+        after: [9202],
+        flags: ["needs"],
+        asks: 100_000 + g.id * 10 + 2,
+      }),
+      cardOf(g, 9205, "补齐 submodule 与被锁定文件的冲突检测", "doing", {
+        assignee: "rex",
+        after: [9202],
+        flags: ["blocked"],
+        open: {
+          kind: "problem",
+          by: "rex",
+          message: 2,
+          at: g.last_at,
+          text: "Windows 下含中文路径的 submodule 状态输出被截断，拿不到完整文件名",
+        },
+      }),
+      cardOf(g, 9206, "撰写合并失败提示框里的高可读短文案与次要按钮说明", "todo", { after: [9201] }),
+      cardOf(g, 9207, "在真实隔离仓库上验证未提交改动、文件冲突和权限不足三种拦截", "todo", {
+        assignee: "tess",
+        after: [9203, 9204, 9205, 9206],
+        waiting_on: [9203, 9204, 9205, 9206],
+      }),
+    ];
+  }
+  if (g.id === 106) {
+    return [
+      cardOf(g, 9601, "复现断点续传中断后的临时文件残留", "done", { assignee: "stella" }),
+      cardOf(g, 9602, "校验已下载分片的 SHA-256 完整性", "done", { assignee: "kai", after: [9601] }),
+      cardOf(g, 9603, "断网恢复后自动清理损坏包并重新下载", "done", { assignee: "kai", after: [9602] }),
+      cardOf(g, 9604, "在弱网环境下确认重新打开不报错", "done", { assignee: "tess", after: [9603] }),
+    ];
+  }
+  return cards
     .filter((c) => !c.children?.length)
     .slice(0, 4)
     .map((c, i) => ({
@@ -125,6 +248,7 @@ const stepsOf = (g, cards) =>
       flags: [],
       open: i === 2 ? { kind: "finished", by: "kai", message: 1, at: g.last_at } : null,
     }));
+};
 
 /** Gives the group threads: they are in the list, and each opens on a short conversation of its own. */
 async function installThreads(page, groupId, tasks) {
@@ -200,6 +324,11 @@ async function installThreads(page, groupId, tasks) {
         url.pathname = ["/api/groups", groupId, ...rest].join("/");
         if (rest[0] === "asks") return route.fulfill({ json: asks });
         if (rest[0] === "messages") return route.fulfill({ json: [] });
+        if (rest[0] === "cards") {
+          const list = group.work ? stepsOf(group, await real("/cards")) : [];
+          if (rest[1]) return route.fulfill({ json: list.find((c) => c.id === Number(rest[1])) ?? list[0] });
+          return route.fulfill({ json: list });
+        }
         return route.fulfill({ response: await route.fetch({ url: url.href }) });
       }
       const { members, cards } = await real("");

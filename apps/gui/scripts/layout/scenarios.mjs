@@ -6,7 +6,7 @@
 // (a scroll anchor, a press) for a regression.
 
 import { THREAD_IDS } from "./overlay.mjs";
-import { atRest, atSlowRest, drawing } from "./still.mjs";
+import { atRest } from "./still.mjs";
 
 // every scenario also sweeps its buttons for ink that touches the button's edge (lib button-padding)
 const all = (root) => [
@@ -79,10 +79,6 @@ const view = async (page, name) => {
     await page.waitForTimeout(350);
   }
 };
-
-/** The panel is too low for the space with all its views on in the smallest window: the threads stand in plain rows. */
-const plainRows = async (page) =>
-  page.viewportSize().height <= 600 && (await page.locator('.view-switch:visible [aria-pressed="true"]').count()) > 1;
 
 /** The step with the whole panel for the members; after it the panel shows what it did before. */
 const membersAlone = (run) => async (on) => {
@@ -184,42 +180,67 @@ const openTalk = async (page, wanted) => {
   }
 };
 
-/** The threads somebody is at, by name; a click on one is back in the conversation. */
+/** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
 const spaceNames = async ({ page, snap }) => {
   const out = [];
   const fail = (detail) => out.push({ check: "space", detail });
   await view(page, "members");
-  const rows = await plainRows(page);
-  const space = page.locator(rows ? ".band.is-flat:visible" : ".space:visible");
-  // (a name without room is there, but hidden)
-  const names = space.locator(rows ? ".band-title:visible" : ".space-zone:visible");
-  await names.first().waitFor();
-  await page.waitForTimeout(600);
+  const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
+  await overview.waitFor();
+  const threads = overview.locator("[data-flat-thread]:visible");
+  await threads.first().waitFor();
+  await page.waitForTimeout(350);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
-  // every word that shows is inside the picture
-  const wide = await space.evaluate((el) => {
-    const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(".space-zone, .space-tag, .space-step, .space-head, .space-now")]
-      .filter((word) => {
-        const t = word.getBoundingClientRect();
-        return (
-          t.width > 0 &&
-          getComputedStyle(word).visibility !== "hidden" &&
-          (t.left < b.left - 1 || t.right > b.right + 1 || t.top < b.top - 1 || t.bottom > b.bottom + 1)
-        );
-      })
-      .map((word) => `${word.className} "${word.textContent}"`);
-  });
-  for (const word of wide) fail(`${word} reaches out of the picture`);
-  // (a shortened name has the whole one as its description)
-  const title = await names
-    .first()
-    .evaluate((el) => el.getAttribute("aria-description") ?? (el.querySelector("b") ?? el).textContent);
-  await names.first().click();
-  await page.waitForTimeout(500);
+
+  // Click the first visible thread row and verify the chat header and 2D thread plan match.
+  const firstThread = threads.first();
+  const title = await firstThread.evaluate(
+    (el) =>
+      el.getAttribute("data-full-title") ??
+      el.getAttribute("aria-description") ??
+      (el.querySelector("b, strong, [data-flat-title]") ?? el).textContent?.trim() ??
+      "",
+  );
+  await firstThread.click();
+  const plan = page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first();
+  await plan.waitFor();
+  await page.waitForTimeout(350);
   const head = await page.locator(".group-head:visible h2").innerText();
-  if (!head.includes(title)) fail(`"${title}" in the space opens "${head}"`);
-  // to another project and back, twice: no thread column stays behind
+  if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
+  out.push(...(await snap(await checks(page, all(".team-surface")))));
+
+  // Return to overview via Back button, then open the busy thread with a 3-step completed branch.
+  await plan.locator("[data-flat-back]:visible").first().click();
+  await overview.waitFor();
+  await page.waitForTimeout(250);
+  const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
+  if (await busy.count()) {
+    await busy.click();
+    await plan.waitFor();
+    await page.waitForTimeout(300);
+    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    const branch = plan.locator("[data-flat-branch]:visible").first();
+    if (await branch.count()) {
+      const openTasks = await plan.locator("[data-flat-task]:visible").count();
+      await branch.click();
+      await page.waitForTimeout(250);
+      const foldedTasks = await plan.locator("[data-flat-task]:visible").count();
+      const foldedEdges = await plan.locator("svg path").count();
+      if ((await branch.getAttribute("aria-expanded")) !== "false") fail("branch toggle did not fold");
+      if (foldedTasks >= openTasks) fail(`folding branch did not shrink task rows (${foldedTasks} >= ${openTasks})`);
+      if (foldedEdges < 1) fail("folding branch lost outgoing dependency paths");
+      out.push(...(await snap(await checks(page, all(".team-surface")))));
+      await branch.click();
+      await page.waitForTimeout(250);
+      const reopenedTasks = await plan.locator("[data-flat-task]:visible").count();
+      if ((await branch.getAttribute("aria-expanded")) !== "true" || reopenedTasks !== openTasks)
+        fail(`reopening branch did not restore task rows (${reopenedTasks} !== ${openTasks})`);
+    }
+    await plan.locator("[data-flat-back]:visible").first().click();
+    await overview.waitFor();
+  }
+
+  // Switch to another project and back twice: no thread column stays behind.
   const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
   for (let round = 0; round < 2; round++) {
     await page.locator(`.rail .group-row:not([data-group="${here}"])`).first().click();
@@ -235,11 +256,8 @@ const spaceNames = async ({ page, snap }) => {
   return out;
 };
 
-/**
- * Ongoing 3D figure states draw only the 3D canvas at their bounded cadence (working figures at work pace, quiet-only
- * rooms at slow pace) past the old 5 s cutoff, with zero 2D overlay draws. Reduced motion and hidden views draw nothing.
- */
-const spaceAtRest = async ({ page, working }) => {
+/** The 2D overview and plan draw zero canvases, rAF loops, or ongoing animations at rest or when hidden. */
+const spaceAtRest = async ({ page }) => {
   const out = [];
   const root = ".team-surface";
   const fail = async (detail) => {
@@ -248,102 +266,25 @@ const spaceAtRest = async ({ page, working }) => {
     out.push({ check: "at rest", detail, box });
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
-  const dispatch = (events) =>
-    page.evaluate((list) => {
-      for (const e of list) window.__layoutEvent(e);
-    }, events);
-  // (the check runs with motion reduced: what moves without end moves only without that)
   await motion("full");
   await view(page, "members");
-  const rows = await plainRows(page);
-  await page
-    .locator(`${root}:visible ${rows ? ".band-title" : "canvas"}`)
-    .first()
-    .waitFor();
-  if (rows) {
-    for (const line of await atRest(page, root)) await fail(line);
-    return out;
-  }
+  const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
+  await overview.waitFor();
+  for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
 
-  // 1. Default fixture has working figures (iris, mira) beside sleepers (kai). Past 5 s, only the 3D canvas keeps
-  //    drawing at the bounded working pace (~18–20 fps), with zero 2D overlay draws.
-  for (const line of await atSlowRest(page, root, {
-    canvas: "div.space > canvas.space-picture",
-    min: 30,
-    max: 80,
-  }))
-    await fail(`with working figures and sleepers, ${line}`);
+  await overview.locator("[data-flat-thread]:visible").first().click();
+  await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
+  for (const line of await atRest(page, root, 1500)) await fail(`thread plan at rest, ${line}`);
 
-  const { homeId, members } = await page.evaluate(async () => {
-    const [params, home] = [new URLSearchParams(location.search), document.querySelector(".rail .group-row.selected")];
-    const headers = { authorization: `Bearer ${params.get("token")}` };
-    const homeId = Number(home.dataset.group);
-    const url = `http://127.0.0.1:${params.get("daemon")}/api/groups/${homeId}/office`;
-    return { homeId, members: await (await fetch(url, { headers })).json() };
-  });
-  const memberIn = (groupId, name) => members.find((m) => m.group_id === groupId && m.name === name);
-
-  // 2. Reduced motion stops every ongoing figure loop completely, and draws a state change at once without animating.
   await motion("reduce");
-  for (const line of await atRest(page, root, 1000)) await fail(`with motion reduced, ${line}`);
-  // (`working` is at work in the main thread too, and would stay there)
-  const one = members.find((m) => m.group_id === THREAD_IDS.busy && m.status === "working" && m.name !== working);
-  const leaves = { kind: "member", group_id: one.group_id, member: { ...one, status: "idle", action: null } };
-  const now = await drawing(page, root, 1500, () => dispatch([leaves]));
-  if (!now.pictures.length) await fail(`${one.name} stops working and nothing is drawn`);
-  // (a change can come in a few steps: the data, then the words measured for it)
-  for (const p of now.pictures)
-    if (p.n > 4) await fail(`with motion reduced, ${p.what} was drawn ${p.n} times for one change`);
-  for (const a of now.animations) await fail(`with motion reduced, ${a} runs after a change`);
+  for (const line of await atRest(page, root, 800)) await fail(`with motion reduced, ${line}`);
 
-  // 3. Working figures with no sleepers: move kai and iris to working in the busy thread while motion is reduced
-  //    (no walk), then restore full motion and verify working motion continues past 5.5 s at bounded working pace.
-  const action = { kind: "run", target: "pnpm check" };
-  const kai = memberIn(THREAD_IDS.busy, "kai");
-  const iris = memberIn(THREAD_IDS.busy, one.name);
-  await dispatch([
-    { kind: "member", group_id: THREAD_IDS.busy, member: { ...kai, status: "working", waiting: null, action } },
-    { kind: "member", group_id: THREAD_IDS.busy, member: { ...iris, status: "working", waiting: null, action } },
-  ]);
-  await page.waitForTimeout(150);
-  await motion("full");
-  for (const line of await atSlowRest(page, root, {
-    canvas: "div.space > canvas.space-picture",
-    min: 30,
-    max: 80,
-    settle: 5500,
-  }))
-    await fail(`with working figures past 5 s and no sleepers, ${line}`);
-
-  // 4. Quiet-only room: nobody working (waiting/asking figures only, no sleepers) drops down to the slow pace
-  //    (~10–12 fps) on the 3D canvas alone, with zero 2D overlay draws.
-  const waiting = { kind: "review", card: null, since: new Date().toISOString() };
-  const miraBusy = memberIn(THREAD_IDS.busy, working);
-  const miraHome = memberIn(homeId, working);
-  await dispatch([
-    { kind: "member", group_id: THREAD_IDS.busy, member: { ...kai, status: "idle", waiting, action: null } },
-    { kind: "member", group_id: THREAD_IDS.busy, member: { ...iris, status: "idle", waiting, action: null } },
-    { kind: "member", group_id: THREAD_IDS.busy, member: { ...miraBusy, status: "idle", waiting, action: null } },
-    ...(miraHome
-      ? [{ kind: "member", group_id: homeId, member: { ...miraHome, status: "idle", waiting: null, action: null } }]
-      : []),
-  ]);
-  for (const line of await atSlowRest(page, root, {
-    canvas: "div.space > canvas.space-picture",
-    min: 12,
-    max: 48,
-    settle: 3500,
-  }))
-    await fail(`with quiet waiting figures and no sleepers, ${line}`);
-
-  // 5. Folding the side panel hides the mounted 3D view and stops all drawing while ongoing figures exist.
   const toggle = page.locator(".dock-toggle:visible").first();
   await toggle.click();
   await page.locator(".desktop.no-panel").waitFor();
-  for (const line of await atRest(page, root, 500)) await fail(`while 3D view is hidden, ${line}`);
+  for (const line of await atRest(page, root, 500)) await fail(`while panel is hidden, ${line}`);
   await toggle.click();
-  await page.locator(`${root}:visible canvas`).first().waitFor();
-
+  await page.locator(`${root}:visible`).first().waitFor();
   return out;
 };
 
@@ -629,6 +570,10 @@ export const SCENARIOS = [
     name: "members, a working row's peek",
     run: async ({ page, working }) => {
       await view(page, "members");
+      if (!(await page.locator(".team-list .member:visible").count())) {
+        await page.locator(".team-list .quiet-line:visible").first().click();
+        await page.waitForTimeout(150);
+      }
       const tops = () =>
         page.evaluate(() =>
           [...document.querySelectorAll(".team-list .member")]
@@ -831,6 +776,10 @@ export const SCENARIOS = [
 
       // a member who is not the lead can be dismissed
       await view(page, "members");
+      if (!(await page.locator(".team-list:visible .member:not([data-who='lead']) .member-summary").count())) {
+        await page.locator(".team-list:visible .quiet-line").first().click();
+        await wait(150);
+      }
       await page.locator(".team-list:visible .member:not([data-who='lead']) .member-summary").first().click();
       await wait();
       const who = page.locator('dialog[open] [data-dialog="member"]');

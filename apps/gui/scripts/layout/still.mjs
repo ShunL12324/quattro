@@ -94,28 +94,3 @@ export async function atRest(page, sel, settle = 3000) {
   // (on a busy computer the way to rest can take longer than that: only what still goes on then counts)
   return (await look()).length ? look() : [];
 }
-
-/**
- * What is drawn in the view `sel` when only a slow loop (such as breathing sleepers) should run, in words;
- * [] when only `canvas` draws within `[min, max]` in `ms`, rAF stays within `[min, max]`, and no animation runs.
- */
-export async function atSlowRest(page, sel, { canvas, min, max, settle = 5500, ms = 3000 }) {
-  await page.waitForTimeout(settle);
-  const secs = `${ms / 1000} s`;
-  const look = async () => {
-    const { pictures, loops, animations } = await drawing(page, sel, ms);
-    const out = [];
-    const main = pictures.find((p) => p.what === canvas);
-    const drawn = main?.n ?? 0;
-    if (drawn < min || drawn > max) out.push(`${canvas} was drawn ${drawn} times in ${secs} (expected ${min}–${max})`);
-    for (const p of pictures)
-      if (p.what !== canvas) out.push(`${p.what} was drawn ${p.n} times in ${secs} (expected 0)`);
-    const frames = loops.reduce((sum, l) => sum + l.n, 0);
-    if (frames < min || frames > max)
-      out.push(`requestAnimationFrame ran ${frames} times in ${secs} (expected ${min}–${max})`);
-    for (const a of animations) out.push(`${a} runs`);
-    return out;
-  };
-  // (on a busy computer the way to rest can take longer than that: only what still goes on then counts)
-  return (await look()).length ? look() : [];
-}

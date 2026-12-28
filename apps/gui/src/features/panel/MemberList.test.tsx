@@ -24,11 +24,15 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-function listed(active: number, read: Read = shop.read) {
+function listed(active: number, read: Read = shop.read, expand = true) {
   store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   act(() => root.render(<MemberList project={shop.project} active={active} />));
+  if (expand) {
+    const toggle = host.querySelector<HTMLButtonElement>(".quiet-line");
+    if (toggle) act(() => toggle.click());
+  }
   const rows = [...host.querySelectorAll<HTMLElement>(".member")].map((row) => [
     row.dataset.who,
     row.dataset.need ?? "",
@@ -61,6 +65,7 @@ it("says why a turn broke off", () => {
 });
 
 it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {
+  expect(listed(4, sam({}), false)).toEqual([]);
   const rows = listed(shop.project, sam({ waiting: null }));
   expect(rows.slice(0, 2).map(([who, need]) => [who, need])).toEqual([
     ["lead", "ask"],

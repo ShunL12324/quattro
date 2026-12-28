@@ -1,23 +1,17 @@
 // @vitest-environment happy-dom
-// What a click in the space leads to: the mark over a thread that says who waits for the boss, and the question card.
+// What a click in SpaceView leads to: opening a question popover and closing it when switching threads.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { Names, type Say } from "./names";
 import { many } from "./scenes";
-import type { Calls } from "./space";
 import { SpaceView } from "./SpaceView";
-import type { Things, Thread } from "./things";
 
-const space = vi.hoisted((): { calls?: Calls } => ({}));
-vi.mock("./space", () => ({
-  mountSpace: (_: HTMLElement, calls: Calls) => {
-    space.calls = calls;
-    return new Proxy({}, { get: () => () => {} });
-  },
-}));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+vi.mock("../../design", () => ({
+  Avatar: ({ form }: { form?: string }) => <span data-avatar={form ?? ""} />,
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+}));
 vi.mock("./Question", () => ({ Question: ({ thread }: { thread: number }) => <i data-question={thread} /> }));
 vi.mock("../../lib/store", async (load) => {
   const { many } = await import("./scenes");
@@ -28,13 +22,27 @@ vi.mock("../../lib/store", async (load) => {
     useStore: (select: (s: unknown) => unknown) => select(state),
     getState: () => state,
     useTeam: () => [],
-    actions: { loadOffice: never, loadProjectCards: never, loadAsks: never, open: never },
+    actions: {
+      loadOffice: never,
+      loadProjectCards: never,
+      loadAsks: never,
+      open: never,
+      openMember: never,
+      openCard: never,
+    },
   };
 });
+
+class FakeResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 let host: HTMLElement;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   host = document.body.appendChild(document.createElement("div"));
   host.className = "team-surface";
 });
@@ -44,27 +52,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("leads to the thread the mark names, and to all of them only when it speaks of several", () => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    measureText: (text: string) => ({ width: text.length * 6 }),
-  } as never);
-  const names = new Names(host);
-  const thread = (id: number) => ({ id, zone: { name: `t${id}` } }) as unknown as Thread;
-  const [here, one, other] = [thread(1), thread(2), thread(3)];
-  const say = { calls: (t: string) => `${t} waits`, others: (n: number) => `${n} wait` } as Say;
-  const mark = (...asking: Thread[]) => {
-    const things = { steps: () => asking.map((h) => ({ h, job: { is: "ask" } })) } as unknown as Things;
-    names["edges"]({ focus: here, view: {}, goal: {} } as never, things, say, { w: 400, h: 600 }, 40);
-    return [...host.querySelectorAll("button span")].find((s) => / waits?$/.test(s.textContent))!;
-  };
-  const single = mark(here, one, one);
-  expect(single.textContent).toBe("t2 waits");
-  expect([names.leads(single), names.home(single)]).toEqual([one, false]);
-  const several = mark(one, other);
-  expect(several.textContent).toBe("2 wait");
-  expect([names.leads(several), names.home(several)]).toEqual([null, true]);
-});
-
 it("closes the question when another thread is opened, whichever way", async () => {
   const root = createRoot(host);
   const show = (active: number) => act(async () => root.render(<SpaceView project={many.project} active={active} />));
@@ -72,16 +59,24 @@ it("closes the question when another thread is opened, whichever way", async () 
   const { groups } = many.read;
   const asking = groups.find((g) => g.work?.state === "asks")!.id;
   const other = groups.find((g) => g.project !== undefined && g.id !== asking)!.id;
+
   await show(many.project);
-  await vi.waitFor(() => expect(space.calls).toBeDefined());
-  await act(async () => space.calls?.onAsk(asking, { x: 0, y: 0 }));
+  const askButton = host.querySelector<HTMLButtonElement>(`[data-ov-row="${asking}"] [data-flat-ask]`)!;
+  expect(askButton).not.toBeNull();
+  await act(async () => {
+    askButton.click();
+  });
   expect(question()).toBe(String(asking));
-  // (drawn again without going anywhere, it stays)
+
+  // Drawn again without going anywhere, the question stays open.
   await show(many.project);
   expect(question()).toBe(String(asking));
+
+  // Switching to another thread closes the question.
   await show(other);
   expect(question()).toBeUndefined();
-  // (nor is it there again on the way back)
+
+  // Returning to overview keeps it closed.
   await show(many.project);
   expect(question()).toBeUndefined();
   act(() => root.unmount());
