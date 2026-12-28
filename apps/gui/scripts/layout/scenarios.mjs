@@ -254,27 +254,37 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
-    const taskBtn = plan.locator("[data-canvas-world] [data-flat-task] .fp-task-btn:visible").first();
-    if (await taskBtn.count()) {
-      const box = await taskBtn.boundingBox();
-      if (box) {
-        const beforePan = await plan
-          .locator("[data-canvas-viewport]")
-          .first()
-          .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2 - 44, box.y + box.height / 2 - 28, { steps: 5 });
-        await page.mouse.up();
-        await page.waitForTimeout(200);
-        const afterPan = await plan
-          .locator("[data-canvas-viewport]")
-          .first()
-          .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
-        if (afterPan === beforePan) fail("dragging on a task card in the large map did not pan");
-        if (await plan.locator("[data-flat-detail]:visible").count())
-          fail("dragging on a task card accidentally opened task details");
+    const box = await plan.evaluate((root) => {
+      const vp = root.querySelector("[data-canvas-viewport]");
+      if (!vp) return null;
+      const vr = vp.getBoundingClientRect();
+      for (const el of vp.querySelectorAll("[data-flat-task] .fp-task-btn")) {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (r.width >= 8 && r.height >= 8 && cx >= vr.left + 4 && cx <= vr.right - 4 && cy >= vr.top + 4 && cy <= vr.bottom - 4) {
+          return { x: r.left, y: r.top, width: r.width, height: r.height };
+        }
       }
+      return null;
+    });
+    if (box) {
+      const beforePan = await plan
+        .locator("[data-canvas-viewport]")
+        .first()
+        .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 - 44, box.y + box.height / 2 - 28, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(200);
+      const afterPan = await plan
+        .locator("[data-canvas-viewport]")
+        .first()
+        .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+      if (afterPan === beforePan) fail("dragging on a task card in the large map did not pan");
+      if (await plan.locator("[data-flat-detail]:visible").count())
+        fail("dragging on a task card accidentally opened task details");
     }
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
