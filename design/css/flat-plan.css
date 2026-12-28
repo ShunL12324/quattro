@@ -9,7 +9,8 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   background: var(--surface-side);
   color: var(--ink);
   font-variant-numeric: var(--numbers);
@@ -211,8 +212,8 @@
 /* ---- Pannable / zoomable 2D map viewport & world */
 .fp-body {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 88px;
+  min-height: 88px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -928,7 +929,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  max-height: clamp(64px, 100% - 120px, 46%);
+  max-height: clamp(64px, 100% - 165px, 46%);
   overflow: hidden auto;
   padding: var(--u3) var(--u5);
   border-top: var(--divider-table-edge);

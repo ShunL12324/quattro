@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -27,6 +28,12 @@ function keyedCheckpoints(list: readonly { text: string; done: boolean }[]) {
 
 export function FlatPlanDetail({ job, zone, project, byId, now, onClose, onAsk }: FlatPlanDetailProps) {
   const { t } = useTranslation("app");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const plan = el?.closest<HTMLElement>(".flat-plan");
+    if (el && plan && plan.scrollHeight > plan.clientHeight) el.scrollIntoView({ block: "nearest" });
+  }, [job.id]);
   const kind = jobKind(job, byId);
   const title = stepHeading(job, t("flatPlan.offCardAsk"));
   const waits = waitingNames(job, byId);
@@ -36,7 +43,7 @@ export function FlatPlanDetail({ job, zone, project, byId, now, onClose, onAsk }
   const status = kind === "run" && job.idle ? t("flatPlan.status.idle") : t(`flatPlan.status.${kind}`);
 
   return (
-    <div className={`fp-detail is-${kind}`} data-flat-detail="" role="region" aria-label={title}>
+    <div ref={ref} className={`fp-detail is-${kind}`} data-flat-detail="" role="region" aria-label={title}>
       <div className="fp-detail-head">
         <div className="fp-detail-titles">
           <strong className="fp-detail-title">{title}</strong>

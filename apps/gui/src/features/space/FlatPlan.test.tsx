@@ -186,7 +186,7 @@ afterEach(() => {
 });
 
 describe("FlatPlan", () => {
-  it("renders combined task rows, selective 3D heads, waiting text, unlinked member and SVG edges", async () => {
+  it("renders combined task cards, selective 3D heads, waiting text, SVG edges, and resting owners on finished threads", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
@@ -207,14 +207,29 @@ describe("FlatPlan", () => {
     expect(waitRow.querySelector("[data-avatar]")).toBeNull();
     expect(doneRow.querySelector("[data-avatar]")).toBeNull();
 
-    // Waiting task shows prerequisite name quietly; unlinked active member stays visible
+    // Waiting task shows prerequisite name quietly; active unlinked member stays in MemberList (not duplicated here)
     expect(waitRow.textContent).toContain("Address check");
-    expect(host.querySelector(".fp-unlinked")?.textContent).toContain("Stella");
+    expect(host.querySelector(".fp-unlinked")).toBeNull();
 
     // SVG dependency rail is present and marked data-layout-ignore
     const svg = host.querySelector("svg[data-layout-ignore]");
     expect(svg).not.toBeNull();
     expect(svg!.querySelectorAll("path.fp-edge").length).toBeGreaterThan(0);
+
+    // On an all-done thread with resting owners, RestingBar shows them without repeating active people
+    const doneZone: Zone = {
+      ...sampleZone(),
+      id: 43,
+      standing: "done",
+      steps: sampleZone().steps.slice(0, 2),
+      done: 2,
+      total: 2,
+      people: [{ one: { name: "stella", figure: "stella", does: "free", since: "" }, at: null }],
+      front: [],
+      held: null,
+    };
+    await act(async () => root.render(<FlatPlan zone={doneZone} project={7} onAsk={onAsk} />));
+    expect(host.querySelector(".fp-unlinked")?.textContent).toContain("Stella");
 
     act(() => root.unmount());
   });
@@ -312,7 +327,7 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
-  it("scopes live activity strictly to the task where the owner sits and keeps unlinked activity in UnlinkedBar", async () => {
+  it("scopes live activity strictly to the task where the owner sits without duplicating unlinked active members", async () => {
     const onAsk = vi.fn();
     const zone = sampleZone();
     // Give nils a finished card (#10) and a future card (#11) in addition to his active card (#3),
@@ -335,8 +350,8 @@ describe("FlatPlan", () => {
     expect(host.querySelector('[data-card-id="10"]')?.textContent).not.toContain("run.now.run");
     expect(host.querySelector('[data-card-id="11"]')?.textContent).not.toContain("run.now.run");
 
-    // UnlinkedBar shows stella's live activity.
-    expect(host.querySelector(".fp-unlinked")?.textContent).toContain("copy.md");
+    // Active unlinked member stella is owned by MemberList above the roster toggle, not duplicated in .fp-unlinked.
+    expect(host.querySelector(".fp-unlinked")).toBeNull();
 
     // Opening finished card #10 or future card #11 in detail does not show nils's live command.
     await act(async () => {

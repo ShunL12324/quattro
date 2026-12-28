@@ -70,7 +70,7 @@
   scrollbar-width: thin;
 }
 .team-list[data-open="true"] {
-  max-height: min(56%, max(120px, 100% - 160px));
+  max-height: min(56%, max(76px, 100% - 160px));
 }
 /* unlinked active lines above the toggle cap at five rows while closed; when expanded, .team-list scrolls as one pane */
 .team-list > .team-busy {

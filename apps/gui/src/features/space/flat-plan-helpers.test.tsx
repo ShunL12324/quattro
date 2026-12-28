@@ -302,6 +302,7 @@ describe("FlatPlan canvas view", () => {
       canvas: fakeCanvas,
       sync: vi.fn(),
       stepLive: () => "work" as const,
+      stepOne: vi.fn(),
       stepStill: vi.fn(),
       render: vi.fn(),
       dispose: vi.fn(),
