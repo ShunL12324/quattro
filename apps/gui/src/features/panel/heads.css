@@ -39,11 +39,24 @@
   padding: 0 var(--head-inset);
 }
 
+.tasks-view > .view-head {
+  height: auto;
+  min-height: var(--hit);
+  padding-block: var(--u1);
+}
+
 .view-head h3 {
   flex: none;
   margin: 0;
   color: var(--ink);
   font: var(--item);
+}
+
+.tasks-total {
+  flex: none;
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
 }
 
 /* its words end where the rows end; the plate behind them reaches further */

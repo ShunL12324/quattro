@@ -174,8 +174,8 @@ const parseObject = (raw: string | null): Record<string, unknown> => {
 const loadStages = (): Record<OpenStage, boolean> => {
   const raw = parseObject(localStorage.getItem(STAGES_KEY));
   return {
-    todo: typeof raw.todo === "boolean" ? raw.todo : true,
-    doing: typeof raw.doing === "boolean" ? raw.doing : true,
+    todo: typeof raw.todo === "boolean" ? raw.todo : false,
+    doing: typeof raw.doing === "boolean" ? raw.doing : false,
   };
 };
 /** The views of the side panel, from the top down. */

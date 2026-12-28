@@ -35,6 +35,7 @@
   flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 /* A view of the panel: its share of the height (PanelSplit.tsx), all of it when it is alone. */
 .panel-view {
@@ -44,54 +45,64 @@
   min-height: 0;
 }
 .panel-view[data-view="members"] {
-  flex: var(--share-members, 1) 1 0;
+  flex: var(--share-members, 57) 1 0;
 }
 .panel-view[data-view="tasks"] {
-  flex: var(--share-tasks, 1) 1 0;
+  flex: var(--share-tasks, 21) 1 0;
 }
 .panel-view[data-view="project"] {
-  flex: var(--share-project, 1) 1 0;
+  flex: var(--share-project, 22) 1 0;
 }
 /* The top of the Members view has what the lines under it leave. */
 .team-body {
   flex: 1 1 0;
   min-height: 0;
 }
-.team-body:has(> .band.is-flat) {
-  flex: none;
-}
 .team-list {
   position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
-  max-height: clamp(76px, 100% - 210px, 55%);
-  padding-block: var(--u2);
-}
-/* (under plain rows it has what they leave: two lines and the one of those at rest always fit) */
-.panel-view[data-view="members"]:has(.band.is-flat) {
-  min-height: 224px;
-}
-.team-body:has(> .band.is-flat) + .team-list {
-  flex-shrink: 1;
-  max-height: none;
-}
-/* (opened, it takes more while leaving room for the route above to scroll even with a task selected) */
-.team-list:has(> .team-rest) {
-  max-height: clamp(76px, 100% - 220px, 48%);
-}
-/* five lines at most and whole ones, then they scroll; in a low panel those at rest give way first */
-.team-busy,
-.team-rest {
-  flex: 0 1000 auto;
-  min-height: var(--panel-row);
+  max-height: min(48%, max(76px, 100% - 190px));
+  padding-block: var(--u1);
   overflow: hidden auto;
   overflow-anchor: none;
   scrollbar-width: thin;
 }
-.team-busy {
-  flex-shrink: 1;
+.team-list[data-open="true"] {
+  max-height: min(56%, max(120px, 100% - 160px));
+}
+/* unlinked active lines above the toggle cap at five rows while closed; when expanded, .team-list scrolls as one pane */
+.team-list > .team-busy {
+  flex: 0 0 auto;
+  min-height: var(--panel-row);
   max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row));
+  overflow: hidden auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+}
+.team-list[data-open="true"] > .team-busy {
+  max-height: none;
+  overflow: visible;
+}
+.team-roster-body {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+.team-roster-body > .team-busy,
+.team-roster-body > .team-rest {
+  flex: none;
+  overflow: visible;
+}
+.team-roster-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: var(--u1) var(--row-pad) var(--u2);
+}
+.team-roster-add {
+  margin-left: calc(-1 * var(--u4));
 }
 .tasks-view {
   display: flex;
@@ -104,39 +115,41 @@
   padding-inline: var(--panel-pad);
   container-type: inline-size;
 }
-/* Between two views is space; the line that takes a drag (10 px tall) shows on hover
-   and while moved or focused. */
+/* Between two views is a 10 px drag handle: a quiet hairline across the panel with a centered pill grip
+   that stays discoverable at rest and lights up on hover, drag or keyboard focus. */
 .panel-split {
   position: relative;
   z-index: 2;
+  display: grid;
   flex: none;
-  height: 0;
+  place-items: center;
+  height: var(--grip);
+  cursor: row-resize;
   outline: none;
   touch-action: none;
 }
 .panel-split::before {
   content: "";
   position: absolute;
-  inset: -5px 0;
-  cursor: row-resize;
+  inset: 50% var(--panel-pad) auto;
+  height: var(--stroke);
+  background: var(--line-guide);
+  opacity: 0.45;
+  pointer-events: none;
+  translate: 0 -50%;
 }
 .panel-split::after {
   content: "";
-  position: absolute;
-  inset: 0 calc(var(--panel-pad) + var(--panel-inset)) auto;
-  height: 1px;
+  position: relative;
+  width: 36px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--line-grip);
   pointer-events: none;
   transition: background-color var(--short) var(--ease);
 }
-.panel-split:hover::after {
-  background: var(--line-grip);
-}
-.panel-split:is(:active, :focus-visible)::after {
+.panel-split:is(:hover, :active, :focus-visible)::after {
   background: var(--line-grip-active);
-}
-.panel-split + .view-head,
-.panel-split + * > .view-head {
-  margin-top: var(--u4);
 }
 .work-list {
   position: relative;
@@ -146,6 +159,7 @@
   flex-direction: column;
   flex: 1 1 0;
   gap: var(--xs);
+  padding-top: var(--u2);
 }
 .work-list > .seg,
 .panel-content,
@@ -583,14 +597,20 @@
   min-width: 0;
 }
 .board-stage + .board-stage {
+  margin-top: var(--u1);
+}
+.board-stage.open + .board-stage {
   margin-top: var(--u4);
 }
 .task-heading {
   display: flex;
   align-items: center;
   gap: var(--u2);
-  margin-bottom: var(--u1);
+  margin-bottom: 0;
   min-width: 0;
+}
+.board-stage.open > .task-heading {
+  margin-bottom: var(--u1);
 }
 .task-heading > .tool {
   margin-right: var(--u2);
@@ -628,11 +648,23 @@
 }
 .board-stage-title b {
   font: inherit;
-  color: inherit;
+  color: var(--ink);
+}
+:is(.tasks-view, .team-list) .quiet-line > .clip {
+  color: var(--ink);
 }
 .board-count {
   font-weight: var(--weight-regular);
   font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.quiet-detail {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  font-weight: var(--weight-regular);
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
 }
 /* the arrow's ink ends on the edge, turned or not */
 :is(.board-stage-title, .quiet-line) > .svgbox:last-child > svg {
@@ -642,6 +674,9 @@
   transition:
     rotate var(--step) var(--ease),
     translate var(--step) var(--ease);
+}
+.quiet-line > .quiet-detail + .svgbox > svg {
+  margin-left: 0;
 }
 :is(.board-stage-title, .quiet-line)[aria-expanded="true"]
   > .svgbox:last-child
@@ -666,7 +701,7 @@
 }
 
 .board + .quiet-line {
-  margin-top: var(--u3);
+  margin-top: var(--u1);
 }
 
 /* The window of what is finished: tasks, threads (ui/Finished.tsx) */

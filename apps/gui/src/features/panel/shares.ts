@@ -5,12 +5,12 @@ import { PANEL_VIEWS, type PanelView } from "../../lib/store";
 
 const KEY = "quattro.panelShares";
 export type Shares = Record<PanelView, number>;
-export const DEFAULT: Shares = { members: 38, tasks: 32, project: 30 };
+export const DEFAULT: Shares = { members: 57, tasks: 21, project: 22 };
 
 export function saved(): Shares {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Shares>;
-    return PANEL_VIEWS.every((v) => Number(kept[v]) > 0) ? (kept as Shares) : DEFAULT;
+    return PANEL_VIEWS.every((v) => Number.isFinite(kept[v]) && Number(kept[v]) > 0) ? (kept as Shares) : DEFAULT;
   } catch {
     return DEFAULT;
   }

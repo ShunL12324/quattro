@@ -5,7 +5,7 @@ import { type TFunction } from "i18next";
 import { memo, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar } from "../../design";
+import { Avatar, Icon } from "../../design";
 import { type Member } from "../../lib/api";
 import { focusComposer } from "../../lib/focus";
 import { nameAndTitle, roleLabel, shownName } from "../../lib/format";
@@ -24,8 +24,8 @@ import { projectRows, threadRows } from "./rows";
 const isUrgentActive = (m: Member, isStuck: (x: Member) => boolean) =>
   m.status === "working" || m.status === "error" || m.waiting?.kind === "boss" || isStuck(m);
 
-export function MemberList({ project, active }: { project: number; active: number }) {
-  const { t } = useTranslation("members");
+export function MemberList({ project, active, onAdd }: { project: number; active: number; onAdd?: () => void }) {
+  const { t } = useTranslation(["members", "app"]);
   const team = useTeam(project);
   const forms = useForms(team);
   const groups = useStore((s) => s.groups);
@@ -39,7 +39,7 @@ export function MemberList({ project, active }: { project: number; active: numbe
   const readModel = useMemo(() => modelReader(project, forms), [project, forms]);
   const model = useStore((s) => readModel(s, here));
   const stuck = useStore(useMemo(() => stuckReader(threads), [threads]));
-  const { unlinked, rosterBusy, rest } = useMemo(() => {
+  const { unlinked, rosterBusy, rest, rosterWorking } = useMemo(() => {
     const projectTeam = members[project] ?? [];
     const seats = threads.flatMap((id) => members[id] ?? []);
     const isStuck = (m: Member) => personKey(m.group_id, m.name) in stuck;
@@ -53,13 +53,24 @@ export function MemberList({ project, active }: { project: number; active: numbe
       if (isUrgentActive(m, isStuck) && !shown.has(m.name)) unlinkedNow.push(m);
       else foldedBusy.push(m);
     }
-    return { unlinked: unlinkedNow, rosterBusy: foldedBusy, rest: resting };
+    const working = foldedBusy.filter((m) => m.status === "working").length;
+    return { unlinked: unlinkedNow, rosterBusy: foldedBusy, rest: resting, rosterWorking: working };
   }, [members, project, threads, inThread, stuck, model, active]);
-  const [open, setOpen] = useState(false);
+  const [openFor, setOpenFor] = useState<number | null>(null);
+  const open = openFor === active;
   const rosterCount = rosterBusy.length + rest.length;
-  if (!unlinked.length && !rosterCount) return null;
+  if (!unlinked.length && !rosterCount && !onAdd) return null;
+  const rosterDetail = inThread && rosterWorking > 0 ? t("app:office.nowWorking", { count: rosterWorking }) : undefined;
+  const addButton = onAdd && (
+    <div className="team-roster-foot">
+      <button type="button" className="btn ghost mini team-roster-add" {...tip(t("list.add"))} onClick={onAdd}>
+        <Icon name="invite" size={14} />
+        {t("recruit.title")}
+      </button>
+    </div>
+  );
   return (
-    <section className="team-list" aria-label={t("list.title")}>
+    <section className="team-list" data-open={open ? "true" : "false"} aria-label={t("list.title")}>
       {unlinked.length > 0 && (
         <div className="team-busy">
           {unlinked.map((m) => (
@@ -74,31 +85,45 @@ export function MemberList({ project, active }: { project: number; active: numbe
           ))}
         </div>
       )}
-      {rosterCount > 0 && (
-        <QuietLine open={open} count={rosterCount} onClick={() => setOpen(!open)}>
-          {t(unlinked.length > 0 ? "list.others" : "list.title")}
-        </QuietLine>
-      )}
-      {open && rosterBusy.length > 0 && (
-        <div className="team-busy">
-          {rosterBusy.map((m) => (
-            <MemberRow
-              key={m.name}
-              groupId={m.group_id}
-              m={m}
-              form={forms[m.name]}
-              stuck={stuck[personKey(m.group_id, m.name)]}
-              baseMenu={menuOf}
-            />
-          ))}
-        </div>
-      )}
-      {open && rest.length > 0 && (
-        <div className="team-rest">
-          {rest.map((m) => (
-            <RestingMember key={m.name} m={m} form={forms[m.name]} />
-          ))}
-        </div>
+      {rosterCount > 0 ? (
+        <>
+          <QuietLine
+            open={open}
+            count={rosterCount}
+            detail={rosterDetail}
+            onClick={() => setOpenFor(open ? null : active)}
+          >
+            {t(unlinked.length > 0 ? "list.others" : "list.title")}
+          </QuietLine>
+          {open && (
+            <div className="team-roster-body">
+              {rosterBusy.length > 0 && (
+                <div className="team-busy">
+                  {rosterBusy.map((m) => (
+                    <MemberRow
+                      key={m.name}
+                      groupId={m.group_id}
+                      m={m}
+                      form={forms[m.name]}
+                      stuck={stuck[personKey(m.group_id, m.name)]}
+                      baseMenu={menuOf}
+                    />
+                  ))}
+                </div>
+              )}
+              {rest.length > 0 && (
+                <div className="team-rest">
+                  {rest.map((m) => (
+                    <RestingMember key={m.name} m={m} form={forms[m.name]} />
+                  ))}
+                </div>
+              )}
+              {addButton}
+            </div>
+          )}
+        </>
+      ) : (
+        addButton
       )}
     </section>
   );

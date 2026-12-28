@@ -9,8 +9,8 @@ import { apply, DEFAULT, keep, saved, type Shares } from "./shares";
 
 /** px per ↑/↓ */
 const STEP = 16;
-/** The least height of a view. */
-const LEAST = 120;
+/** The least height of each view; scaled proportionally on very short frames so neither pane crushes. */
+const LEAST: Record<PanelView, number> = { members: 180, tasks: 76, project: 76 };
 
 export function PanelSplit({ above, below }: { above: PanelView; below: PanelView }) {
   const { t } = useTranslation("panel");
@@ -21,10 +21,15 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
       split.parentElement!.querySelector<HTMLElement>(`:scope > [data-view="${v}"]`)!.offsetHeight;
     const [top, both] = [height(above), height(above) + height(below)];
     const shares = saved();
+    if (both <= 0) return () => shares;
     const sum = shares[above] + shares[below];
+    const totalMin = LEAST[above] + LEAST[below];
+    const scale = both < totalMin ? both / totalMin : 1;
+    const minTop = Math.floor(LEAST[above] * scale);
+    const minBottom = Math.floor(LEAST[below] * scale);
     return (dy: number): Shares => {
-      const next = Math.max(LEAST, Math.min(both - LEAST, top + dy));
-      const share = (sum * next) / Math.max(1, both);
+      const next = Math.max(minTop, Math.min(both - minBottom, top + dy));
+      const share = Math.max(0.01, Math.min(sum - 0.01, (sum * next) / both));
       return { ...shares, [above]: share, [below]: sum - share };
     };
   };
@@ -56,6 +61,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
+      el.removeEventListener("lostpointercapture", onUp);
       if (raf) {
         cancelAnimationFrame(raf);
         raf = 0;
@@ -69,6 +75,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onUp);
+    el.addEventListener("lostpointercapture", onUp);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -86,6 +93,8 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
       role="separator"
       aria-orientation="horizontal"
       aria-label={t("resizeViews", { above: t(`views.${above}`), below: t(`views.${below}`) })}
+      data-split-above={above}
+      data-split-below={below}
       // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable WAI-ARIA window splitter requires tabIndex={0}
       tabIndex={0}
       onPointerDown={onPointerDown}

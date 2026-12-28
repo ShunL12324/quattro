@@ -7,11 +7,13 @@ import { Icon } from "../design";
 export function QuietLine({
   open,
   count,
+  detail,
   onClick,
   children,
 }: {
   open?: boolean;
   count?: number;
+  detail?: ReactNode;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -25,6 +27,7 @@ export function QuietLine({
     >
       <span className="clip">{children}</span>
       {count !== undefined && <span className="board-count">{count}</span>}
+      {detail != null && detail !== "" && <span className="quiet-detail clip">{detail}</span>}
       <Icon name="chevron-right" size={16} />
     </button>
   );

@@ -22,6 +22,10 @@ export function Tasks({ groupId }: { groupId: number }) {
   const cards = useMemo(() => projectCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const finished = useMemo(() => finishedCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const dropped = useMemo(() => stageCards(cards, "dropped"), [cards]);
+  const total = useMemo(
+    () => stageCards(cards, "doing").length + stageCards(cards, "todo").length + finished.length,
+    [cards, finished.length],
+  );
   const working = cards.some((c) => c.status !== "done");
   const [looking, setLooking] = useState(false);
   const open = takesWork(groups, groupId);
@@ -37,7 +41,7 @@ export function Tasks({ groupId }: { groupId: number }) {
   }, [groupId, threads, connected]);
   return (
     <section className="tasks-view">
-      <TasksHead onNew={open ? () => setCreating(true) : undefined} />
+      <TasksHead count={total} onNew={open ? () => setCreating(true) : undefined} />
       <Pane label={t("panel:tabs.tasks")}>
         <div className="ptab-body task-tab">
           {working ? (
