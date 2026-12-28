@@ -30,7 +30,7 @@ interface MockBackendState {
   disposed: number;
   syncCalls: { slots: RenderableSlot[]; dark: boolean }[];
   stepLiveCalls: { nowSec: number; still: boolean }[];
-  stepStillCalls: number[];
+  stepOneCalls: { id: string; animated: boolean; nowSec: number; still: boolean }[];
   renderCalls: RenderableSlot[];
   nextPace: Pace;
   triggerContextLost: (() => void) | null;
@@ -101,11 +101,13 @@ function makeMockBackend(state: MockBackendState) {
         state.stepLiveCalls.push({ nowSec, still });
         return state.nextPace;
       },
-      stepStill(nowSec) {
-        state.stepStillCalls.push(nowSec);
+      stepOne(id, animated, nowSec, still) {
+        state.stepOneCalls.push({ id, animated, nowSec, still });
+        return animated && !still ? state.nextPace : false;
       },
       render(slot) {
         state.renderCalls.push({ ...slot });
+        return true;
       },
       dispose() {
         state.disposed++;
@@ -275,7 +277,7 @@ describe("TaskActor & ActorStage", () => {
       disposed: 0,
       syncCalls: [],
       stepLiveCalls: [],
-      stepStillCalls: [],
+      stepOneCalls: [],
       renderCalls: [],
       nextPace: "work",
       triggerContextLost: null,
@@ -345,7 +347,9 @@ describe("TaskActor & ActorStage", () => {
     });
 
     expect(state.created).toBe(1);
-    expect(state.stepStillCalls.length).toBe(1);
+    expect(state.stepOneCalls.length).toBe(1);
+    expect(state.stepOneCalls[0]?.animated).toBe(false);
+    expect(state.stepOneCalls[0]?.still).toBe(true);
     expect(state.stepLiveCalls.length).toBe(0);
     expect(state.renderCalls.length).toBe(1);
     expect(raf.queued.size).toBe(0);
@@ -487,11 +491,11 @@ describe("TaskActor & ActorStage", () => {
     expect(raf.queued.size).toBe(1);
 
     // Enabling reduced motion stops rAF and draws a clean static pose.
-    const liveBefore = state.stepLiveCalls.length;
+    const oneBefore = state.stepOneCalls.length;
     mql.setMatches(true);
     expect(raf.queued.size).toBe(0);
-    expect(state.stepLiveCalls[state.stepLiveCalls.length - 1]?.still).toBe(true);
-    expect(state.stepLiveCalls.length).toBe(liveBefore + 1);
+    expect(state.stepOneCalls[state.stepOneCalls.length - 1]?.still).toBe(true);
+    expect(state.stepOneCalls.length).toBe(oneBefore + 1);
   });
 
   it("responds to theme and ResizeObserver updates safely without crashing on sparse observer entries", async () => {
