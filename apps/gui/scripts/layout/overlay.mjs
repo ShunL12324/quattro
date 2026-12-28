@@ -45,7 +45,7 @@ function runningRun(group, member) {
 
 /** A project's threads: [title, last line or result, minutes since, its state]. */
 const THREADS = [
-  ["合并被挡住时，按原因告诉我该怎么办", "还没合进 evening：项目文件夹里有没提交的改动。", 4, { waiting: 1 }],
+  ["合并被挡住时，按原因告诉我该怎么办", "还没合进 evening：项目文件夹里有没提交的改动。", 4, { waiting: 1, at_work: ["stella"] }],
   ["Mac 上关掉窗口后，后台要不要继续跑", "关掉窗口以后，后台要继续跑吗？", 60, { waiting: 2 }],
   ["设置页的字号改了要立刻看到效果", "正在看改字号时哪些地方没跟着变。", 2, { at_work: ["iris", "mira"] }],
   [

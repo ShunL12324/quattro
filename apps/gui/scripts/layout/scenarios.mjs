@@ -812,6 +812,10 @@ export const SCENARIOS = [
       await esc();
 
       await tab(page, "任务");
+      if (!(await page.locator(".task-card:visible .task-body").count())) {
+        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
+        await wait(200);
+      }
       await page.locator(".task-card:visible .task-body").first().click();
       await wait();
       await menu("the task's menu");
@@ -897,6 +901,11 @@ export const SCENARIOS = [
         await other.locator(".stream:visible > .vrow").first().waitFor();
         await tab(other, "任务");
         const todo = other.locator('.board-stage[data-stage="todo"]:visible');
+        const todoToggle = todo.locator('.board-stage-title[aria-expanded="false"]');
+        if (await todoToggle.count()) {
+          await todoToggle.click();
+          await other.waitForTimeout(200);
+        }
         const rows = todo.locator(".task-card");
         await rows.first().waitFor();
         if ((await rows.count()) !== 50) fail(`${await rows.count()} rows drawn at first, not 50`);
@@ -962,6 +971,10 @@ export const SCENARIOS = [
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");
+      if (!(await page.locator(".task-card:visible").count())) {
+        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
+        await page.waitForTimeout(200);
+      }
       await page.locator(".task-card:visible").first().click();
       await page.waitForTimeout(600);
       const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
