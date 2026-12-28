@@ -6,7 +6,7 @@ import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle } fro
 import type { ViewportRect, ViewportSize, ViewportTransform } from "./canvas-viewport-math";
 import { type CanvasViewportHandle, useCanvasViewport } from "./useCanvasViewport";
 
-export type { CanvasViewportHandle, ViewportRect, ViewportSize, ViewportTransform };
+export type { CanvasViewportHandle, ViewportRect, ViewportSize };
 
 export interface CanvasViewportProps {
   worldWidth: number;

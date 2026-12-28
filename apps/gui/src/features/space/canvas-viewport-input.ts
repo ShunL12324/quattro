@@ -37,13 +37,13 @@ function asElement(target: EventTarget | null): Element | null {
   return target instanceof Element ? target : null;
 }
 
-export function isEditableTarget(target: EventTarget | null): boolean {
+function isEditableTarget(target: EventTarget | null): boolean {
   const el = asElement(target);
   if (!el) return false;
   return Boolean(el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'));
 }
 
-export function isDragBlocked(target: EventTarget | null): boolean {
+function isDragBlocked(target: EventTarget | null): boolean {
   const el = asElement(target);
   if (!el) return false;
   return Boolean(
@@ -51,7 +51,7 @@ export function isDragBlocked(target: EventTarget | null): boolean {
   );
 }
 
-export function isBackgroundTarget(target: EventTarget | null): boolean {
+function isBackgroundTarget(target: EventTarget | null): boolean {
   const el = asElement(target);
   if (!el) return true;
   return !el.closest('button, a, input, textarea, select, [role="button"], [data-flat-task], [data-flat-branch]');

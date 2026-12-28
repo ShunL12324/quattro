@@ -47,10 +47,10 @@ export interface Point2D {
 
 export const DEFAULT_VIEWPORT_PADDING = 0;
 export const MIN_READABLE_FIT = 0.72;
-export const OVERSIZED_DEFAULT_SCALE = 0.85;
-export const DEFAULT_MAX_SCALE = 2.5;
-export const MIN_ABSOLUTE_SCALE = 0.15;
-export const DEFAULT_MIN_SCALE_CAP = 0.35;
+const OVERSIZED_DEFAULT_SCALE = 0.85;
+const DEFAULT_MAX_SCALE = 2.5;
+const MIN_ABSOLUTE_SCALE = 0.15;
+const DEFAULT_MIN_SCALE_CAP = 0.35;
 export const ZOOM_STEP = 1.25;
 export const KEY_PAN_STEP = 64;
 export const KEY_PAN_FAST = 160;
@@ -60,7 +60,7 @@ const WHEEL_LINE_PX = 16;
 const WHEEL_ZOOM_SENSITIVITY = 0.0022;
 const WHEEL_ZOOM_MAX_DELTA = 240;
 
-export function clamp(value: number, min: number, max: number): number {
+function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
 }
@@ -268,7 +268,7 @@ export function revealClientDelta(
   };
 }
 
-export function normalizeWheelDelta(delta: number, deltaMode: number, pageSize: number): number {
+function normalizeWheelDelta(delta: number, deltaMode: number, pageSize: number): number {
   if (deltaMode === 1) return delta * WHEEL_LINE_PX;
   if (deltaMode === 2) return delta * (pageSize > 0 ? pageSize : 400);
   return delta;

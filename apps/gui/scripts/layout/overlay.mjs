@@ -45,7 +45,12 @@ function runningRun(group, member) {
 
 /** A project's threads: [title, last line or result, minutes since, its state]. */
 const THREADS = [
-  ["合并被挡住时，按原因告诉我该怎么办", "还没合进 evening：项目文件夹里有没提交的改动。", 4, { waiting: 1, at_work: ["stella"] }],
+  [
+    "合并被挡住时，按原因告诉我该怎么办",
+    "还没合进 evening：项目文件夹里有没提交的改动。",
+    4,
+    { waiting: 1, at_work: ["stella"] },
+  ],
   ["Mac 上关掉窗口后，后台要不要继续跑", "关掉窗口以后，后台要继续跑吗？", 60, { waiting: 2 }],
   ["设置页的字号改了要立刻看到效果", "正在看改字号时哪些地方没跟着变。", 2, { at_work: ["iris", "mira"] }],
   [
@@ -482,7 +487,9 @@ async function installThreads(page, groupId, tasks) {
       } else if (group.id === THREAD_IDS.busy) {
         const prompt = "16px 字号下窄面板允许任务标题折成三行吗？";
         const options = ["允许最多两行省略", "允许三行完整显示"].map((label, i) => ({ id: "AB"[i], label }));
-        asks.push(said(2, "iris", prompt, { kind: "ask", mentions: ["boss"], ask: { prompt, options, recommended: "A" } }));
+        asks.push(
+          said(2, "iris", prompt, { kind: "ask", mentions: ["boss"], ask: { prompt, options, recommended: "A" } }),
+        );
       }
       if (rest[0] === "closed") {
         const params = { asks: [{ id: 1, text: group.last_line.text }], cards: [{ id: 912, title: group.title }] };

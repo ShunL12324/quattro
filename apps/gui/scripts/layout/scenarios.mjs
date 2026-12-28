@@ -262,7 +262,14 @@ const spaceNames = async ({ page, snap }) => {
         const r = el.getBoundingClientRect();
         const cx = r.left + r.width / 2;
         const cy = r.top + r.height / 2;
-        if (r.width >= 8 && r.height >= 8 && cx >= vr.left + 4 && cx <= vr.right - 4 && cy >= vr.top + 4 && cy <= vr.bottom - 4) {
+        if (
+          r.width >= 8 &&
+          r.height >= 8 &&
+          cx >= vr.left + 4 &&
+          cx <= vr.right - 4 &&
+          cy >= vr.top + 4 &&
+          cy <= vr.bottom - 4
+        ) {
           return { x: r.left, y: r.top, width: r.width, height: r.height };
         }
       }
