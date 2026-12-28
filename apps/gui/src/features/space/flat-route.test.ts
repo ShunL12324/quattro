@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { flatPath, flatRoute } from "./flat-route";
+import { flatRoute } from "./flat-route";
 import type { Job } from "./model";
 
 function task(id: number, state: Job["state"] = "", after: number[] = [], part?: string): Job {
@@ -80,10 +80,10 @@ test("missing and duplicate references cannot create a link, cycles keep their a
   const route = flatRoute(jobs);
   expect(keys(route)).toEqual(["task:3", "task:1", "task:2"]);
   expect(links(route)).toEqual(["task:1>task:2", "task:2>task:1"]);
-  expect(flatRoute([])).toEqual({ rows: [], edges: [], lanes: 0 });
+  expect(flatRoute([])).toEqual({ rows: [], edges: [] });
 });
 
-test("a wide fork or join fits one rail, and unrelated overlapping rails use separate lanes", () => {
+test("a wide fork and join preserve every dependency link", () => {
   const arms = Array.from({ length: 35 }, (_, i) => task(i + 2, "", [1]));
   const join = task(
     60,
@@ -91,13 +91,7 @@ test("a wide fork or join fits one rail, and unrelated overlapping rails use sep
     arms.map(({ id }) => id),
   );
   const fork = flatRoute([task(1), ...arms]);
-  expect(fork.lanes).toBe(1);
   expect(fork.edges).toHaveLength(35);
   const both = flatRoute([task(1), ...arms, join]);
-  expect(both.lanes).toBe(2);
   expect(both.edges).toHaveLength(70);
-  const centers = [10, 38, 103];
-  expect(flatPath({ from: 0, to: 2, lane: 1, done: false }, centers, 26, 7)).toBe(
-    "M26 10 H16 Q12 10 12 14 V99 Q12 103 16 103 H26",
-  );
 });

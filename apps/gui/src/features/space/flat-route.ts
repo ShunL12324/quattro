@@ -20,7 +20,6 @@ export interface FlatEdge {
   /** Endpoints are indexes in the visible rows, including branch headers. */
   from: number;
   to: number;
-  lane: number;
   done: boolean;
 }
 
@@ -118,54 +117,15 @@ function visibleEdges(order: TaskNode[], position: Map<number, number>) {
     const from = position.get(job.id)!;
     for (const id of next) {
       const to = position.get(id)!;
-      if (from !== to) edges.set(`${from}:${to}`, { from, to, lane: 0, done: job.state === "done" });
+      if (from !== to) edges.set(`${from}:${to}`, { from, to, done: job.state === "done" });
     }
   }
   return [...edges.values()];
-}
-
-/** A fork can share its starting rail, a join its ending rail. No overlapping independent rails share a lane. */
-function assignLanes(edges: FlatEdge[]) {
-  const outgoing = new Map<number, number>();
-  const incoming = new Map<number, number>();
-  for (const { from, to } of edges) {
-    outgoing.set(from, (outgoing.get(from) ?? 0) + 1);
-    incoming.set(to, (incoming.get(to) ?? 0) + 1);
-  }
-  const rails = new Map<string, { low: number; high: number; edges: FlatEdge[] }>();
-  for (const edge of edges) {
-    const { from, to } = edge;
-    const key = outgoing.get(from)! >= incoming.get(to)! ? `from:${from}` : `to:${to}`;
-    const rail = rails.get(key) ?? { low: Infinity, high: -Infinity, edges: [] };
-    rail.low = Math.min(rail.low, from, to);
-    rail.high = Math.max(rail.high, from, to);
-    rail.edges.push(edge);
-    rails.set(key, rail);
-  }
-  const ends: number[] = [];
-  for (const rail of [...rails.values()].sort((a, b) => a.low - b.low || a.high - b.high)) {
-    // One step may end a dependency and start the next on the same rail.
-    const free = ends.findIndex((end) => end <= rail.low);
-    const lane = free < 0 ? ends.length : free;
-    ends[lane] = rail.high;
-    for (const edge of rail.edges) edge.lane = lane;
-  }
-  return ends.length;
 }
 
 export function flatRoute(jobs: readonly Job[], overrides: ReadonlyMap<string, boolean> = new Map()) {
   const { order, sortable } = orderedNodes(jobs);
   const { rows, position } = visibleRows(order, sortable, overrides);
   const edges = visibleEdges(order, position);
-  return { rows, edges, lanes: assignLanes(edges) };
-}
-
-/** Measured row centers support wrapped labels and inline details. A rail always stays left of every task. */
-export function flatPath(edge: FlatEdge, centers: readonly number[], nodeX: number, laneGap: number) {
-  const start = centers[edge.from];
-  const end = centers[edge.to];
-  const x = nodeX - (edge.lane + 1) * laneGap;
-  const radius = Math.min(4, (nodeX - x) / 2, Math.abs(end - start) / 2);
-  const turn = radius * Math.sign(end - start);
-  return `M${nodeX} ${start} H${x + radius} Q${x} ${start} ${x} ${start + turn} V${end - turn} Q${x} ${end} ${x + radius} ${end} H${nodeX}`;
+  return { rows, edges };
 }

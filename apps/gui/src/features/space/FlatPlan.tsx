@@ -7,14 +7,16 @@ import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { activityForJob, railMetrics, unlinkedPeople } from "./flat-plan-helpers";
+import { canvasLayout } from "./canvas-layout";
+import { CanvasViewport } from "./CanvasViewport";
+import { activityForJob, initialFocusBox, relatedGraph, restingPeople, urgentCounts } from "./flat-plan-helpers";
 import { flatRoute } from "./flat-route";
 import { FlatPlanDetail } from "./FlatPlanDetail";
-import { FlatBranchRow, FlatTaskRow } from "./FlatPlanRow";
-import { FlatPlanSvg } from "./FlatPlanSvg";
-import { type Held, type Now, nowReader, personKey, type Zone } from "./model";
+import { FlatPlanEdges } from "./FlatPlanEdges";
+import { FlatBranchNode, FlatTaskNode } from "./FlatPlanNode";
+import { type Held, nowReader, type Zone } from "./model";
 
-const WIDE_PX = 460;
+const DEFAULT_WIDTH = 389;
 
 export interface FlatPlanProps {
   zone: Zone;
@@ -27,35 +29,6 @@ function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>[
   if (held.is === "stopped") return t("flatPlan.heldStopped");
   if (held.is === "failed") return held.says || t("flatPlan.heldFailed");
   return held.says || t("space.blocked");
-}
-
-function useRowCenters(listRef: React.RefObject<HTMLDivElement | null>, shapeKey: string) {
-  const [measure, setMeasure] = useState<{ centers: number[]; height: number }>({ centers: [], height: 0 });
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const read = () => {
-      const box = list.getBoundingClientRect();
-      const items = [...list.querySelectorAll<HTMLElement>("[data-row-key]")];
-      const centers = items.map((el) => {
-        const r = el.getBoundingClientRect();
-        return Math.round((r.top - box.top + r.height / 2) * 2) / 2;
-      });
-      const height = Math.ceil(list.scrollHeight);
-      setMeasure((prev) =>
-        prev.height === height &&
-        prev.centers.length === centers.length &&
-        prev.centers.every((v, i) => v === centers[i])
-          ? prev
-          : { centers, height },
-      );
-    };
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(list);
-    return () => ro.disconnect();
-  }, [listRef, shapeKey]);
-  return measure;
 }
 
 function ThreadNotice({ zone, onAsk }: { zone: Zone; onAsk: (thread: number, at: { x: number; y: number }) => void }) {
@@ -85,27 +58,26 @@ function ThreadNotice({ zone, onAsk }: { zone: Zone; onAsk: (thread: number, at:
   );
 }
 
-function UnlinkedBar({ zone, project, now }: { zone: Zone; project: number; now: Record<string, Now> }) {
+function RestingBar({ zone, project }: { zone: Zone; project: number }) {
   const { t } = useTranslation("app");
-  const people = unlinkedPeople(zone);
+  const people = restingPeople(zone);
   if (!people.length) return null;
   return (
     <div className="fp-unlinked" aria-label={t("flatPlan.unlinked")}>
       {people.map(({ one }) => {
         const label = shownName(one.name);
-        const live = now[personKey(zone.id, one.name)]?.words;
         return (
           <button
             key={one.name}
             type="button"
             className="fp-unlinked-btn"
             aria-label={t("flatPlan.viewMember", { name: label })}
-            {...tip(live ? `${label} · ${live}` : label)}
+            {...tip(label)}
             onClick={() => actions.openMember(one.name, zone.id)}
           >
-            <Avatar form={one.figure} seed={`${project}:${one.name}`} size="sm" working={one.does === "work"} />
+            <Avatar form={one.figure} seed={`${project}:${one.name}`} size="sm" />
             <span className="fp-unlinked-name">{label}</span>
-            {Boolean(live) && <span className="fp-unlinked-now">{live}</span>}
+            <span className="fp-unlinked-now">{t("threads.state.idle")}</span>
           </button>
         );
       })}
@@ -113,56 +85,11 @@ function UnlinkedBar({ zone, project, now }: { zone: Zone; project: number; now:
   );
 }
 
-function useWide(rootRef: React.RefObject<HTMLDivElement | null>) {
-  const [wide, setWide] = useState(false);
-  useLayoutEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const sync = () => {
-      if (el.clientWidth > 0) setWide(el.clientWidth >= WIDE_PX);
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [rootRef]);
-  return wide;
-}
-
-function usePlanKeys(
-  rootRef: React.RefObject<HTMLDivElement | null>,
-  listRef: React.RefObject<HTMLDivElement | null>,
-  selectedKey: string | null,
-  onClear: () => void,
-) {
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && selectedKey) {
-        e.stopPropagation();
-        onClear();
-        return;
-      }
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const list = listRef.current;
-      if (!list || !list.contains(e.target as Node)) return;
-      const items = [...list.querySelectorAll<HTMLButtonElement>(".fp-task-btn, .fp-branch")];
-      const cur = items.findIndex((b) => b === document.activeElement);
-      if (cur < 0) return;
-      e.preventDefault();
-      const next = Math.max(0, Math.min(items.length - 1, cur + (e.key === "ArrowDown" ? 1 : -1)));
-      items[next]?.focus();
-    };
-    root.addEventListener("keydown", onKeyDown);
-    return () => root.removeEventListener("keydown", onKeyDown);
-  }, [rootRef, listRef, selectedKey, onClear]);
-}
-
 function PlanHeader({ zone, project }: { zone: Zone; project: number }) {
   const { t } = useTranslation("app");
   const titleText = zone.name || zone.goal || "";
   const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
+  const { asks, blocked } = urgentCounts(zone);
   return (
     <header className="fp-head">
       <div className="fp-head-bar">
@@ -170,6 +97,16 @@ function PlanHeader({ zone, project }: { zone: Zone; project: number }) {
           <Icon name="back" size={14} />
           <span>{t("space.back")}</span>
         </button>
+        {(asks > 0 || blocked > 0) && (
+          <span className="fp-head-badges">
+            {asks > 0 && <span className="fp-head-badge is-ask">{t("office.waitsForYou", { count: asks })}</span>}
+            {blocked > 0 && (
+              <span className="fp-head-badge is-bad">{t("flatOverview.blockedCount", { count: blocked })}</span>
+            )}
+          </span>
+        )}
+      </div>
+      <div className="fp-head-main">
         <span className="fp-head-title" {...tip(titleText)}>
           {titleText}
         </span>
@@ -190,20 +127,36 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const { t } = useTranslation("app");
   const { t: tr } = useTranslation("chat");
   const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const wide = useWide(rootRef);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const [zoneWas, setZoneWas] = useState(zone.id);
   const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [viewportWidth, setViewportWidth] = useState(DEFAULT_WIDTH);
+  const [actorScale, setActorScale] = useState(1);
+  const [observerRoot, setObserverRoot] = useState<Element | null>(null);
+
   if (zoneWas !== zone.id) {
     setZoneWas(zone.id);
     setOverrides(new Map());
     setSelectedKey(null);
+    setActorScale(1);
   }
 
   const clearSelected = useCallback(() => setSelectedKey(null), []);
-  usePlanKeys(rootRef, listRef, selectedKey, clearSelected);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && selectedKey) {
+        e.stopPropagation();
+        clearSelected();
+      }
+    };
+    root.addEventListener("keydown", onKeyDown);
+    return () => root.removeEventListener("keydown", onKeyDown);
+  }, [selectedKey, clearSelected]);
 
   const now = useStore(
     useMemo(
@@ -214,10 +167,11 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
 
   const byId = useMemo(() => new Map(zone.steps.map((s) => [s.id, s])), [zone.steps]);
   const route = useMemo(() => flatRoute(zone.steps, overrides), [zone.steps, overrides]);
-  const metrics = useMemo(() => railMetrics(route.lanes, wide), [route.lanes, wide]);
-
-  const shapeKey = `${zone.id}:${wide ? 1 : 0}:${route.rows.map((r) => (r.kind === "branch" ? `${r.key}:${r.folded ? 1 : 0}` : r.key)).join(",")}`;
-  const { centers, height } = useRowCenters(listRef, shapeKey);
+  const layout = useMemo(
+    () => canvasLayout(route, viewportWidth > 0 ? viewportWidth : DEFAULT_WIDTH),
+    [route, viewportWidth],
+  );
+  const focusBox = useMemo(() => initialFocusBox(layout.nodes, byId), [layout.nodes, byId]);
 
   const selectedIndex = useMemo(
     () => (selectedKey ? route.rows.findIndex((r) => r.key === selectedKey) : -1),
@@ -225,6 +179,22 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   );
   const selectedJob =
     selectedIndex >= 0 && route.rows[selectedIndex]?.kind === "task" ? route.rows[selectedIndex].job : null;
+  const related = useMemo(() => relatedGraph(route.edges, selectedIndex), [route.edges, selectedIndex]);
+
+  const hasCanvas = route.rows.length > 0;
+  useLayoutEffect(() => {
+    const el = hasCanvas ? (bodyRef.current?.querySelector("[data-canvas-viewport]") ?? null) : null;
+    setObserverRoot((prev) => (prev === el ? prev : el));
+  }, [hasCanvas]);
+
+  const onViewportSize = useCallback((size: { width: number; height: number }) => {
+    if (size.width > 0) setViewportWidth((prev) => (Math.abs(prev - size.width) < 1 ? prev : Math.floor(size.width)));
+  }, []);
+
+  const onTransformChange = useCallback((view: { scale: number }) => {
+    const snapped = Math.round(Math.min(2.5, Math.max(0.5, view.scale)) * 4) / 4;
+    setActorScale((prev) => (prev === snapped ? prev : snapped));
+  }, []);
 
   const onToggleBranch = useCallback((key: string, folded: boolean) => {
     setOverrides((prev) => {
@@ -242,46 +212,64 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
     <div ref={rootRef} className="flat-plan" data-flat-view="plan" data-thread-id={zone.id}>
       <PlanHeader zone={zone} project={project} />
       <ThreadNotice zone={zone} onAsk={onAsk} />
-      <UnlinkedBar zone={zone} project={project} now={now} />
+      <RestingBar zone={zone} project={project} />
 
-      <div className="fp-body">
+      <div ref={bodyRef} className="fp-body">
         {route.rows.length === 0 ? (
           <p className="fp-empty">{t("flatPlan.empty")}</p>
         ) : (
-          <div className="fp-canvas">
-            <FlatPlanSvg
-              rows={route.rows}
-              edges={route.edges}
-              byId={byId}
-              centers={centers}
-              height={height}
-              nodeX={metrics.nodeX}
-              laneGap={metrics.laneGap}
-              railWidth={metrics.railWidth}
-              selectedIndex={selectedIndex}
-            />
-            <div ref={listRef} className="fp-rows" role="list" aria-label={t("flatPlan.label")}>
-              {route.rows.map((row) =>
-                row.kind === "branch" ? (
-                  <FlatBranchRow key={row.key} row={row} railWidth={metrics.railWidth} onToggle={onToggleBranch} />
+          <CanvasViewport
+            worldWidth={layout.width}
+            worldHeight={layout.height}
+            resetKey={zone.id}
+            initialFocus={focusBox}
+            ariaLabel={t("flatPlan.label")}
+            className="fp-viewport"
+            onViewportSize={onViewportSize}
+            onTransformChange={onTransformChange}
+            onBackgroundClick={clearSelected}
+          >
+            <div
+              className={`fp-world${selectedIndex >= 0 ? " has-selection" : ""}`}
+              style={{ width: layout.width, height: layout.height }}
+            >
+              <FlatPlanEdges
+                width={layout.width}
+                height={layout.height}
+                rows={route.rows}
+                edges={layout.edges}
+                litEdges={related.edges}
+              />
+              {layout.nodes.map((node) =>
+                node.row.kind === "branch" ? (
+                  <FlatBranchNode
+                    key={node.row.key}
+                    node={node}
+                    row={node.row}
+                    related={related.nodes.has(node.index)}
+                    onToggle={onToggleBranch}
+                  />
                 ) : (
-                  <FlatTaskRow
-                    key={row.key}
-                    rowKey={row.key}
-                    job={row.job}
+                  <FlatTaskNode
+                    key={node.row.key}
+                    node={node}
+                    rowKey={node.row.key}
+                    job={node.row.job}
                     zone={zone}
                     project={project}
                     byId={byId}
-                    now={activityForJob(zone, row.job, now)}
-                    railWidth={metrics.railWidth}
-                    selected={row.key === selectedKey}
+                    now={activityForJob(zone, node.row.job, now)}
+                    selected={node.row.key === selectedKey}
+                    related={related.nodes.has(node.index)}
+                    actorScale={actorScale}
+                    observerRoot={observerRoot}
                     onSelect={onSelectTask}
                     onAsk={onAsk}
                   />
                 ),
               )}
             </div>
-          </div>
+          </CanvasViewport>
         )}
       </div>
 

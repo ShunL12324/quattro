@@ -103,7 +103,7 @@ export function mainTargetCard(z: Zone): number | null {
   return first ? first.id : null;
 }
 
-/** Names already represented on the current map/plan (including UnlinkedBar), so MemberList does not repeat them. */
+/** Names already represented on the current map/plan (excluding unlinked active people, which MemberList owns). */
 export function shownInMapNames(model: Model, active: number, project: number): Set<string> {
   const shown = new Set<string>();
   if (active === project) {
@@ -120,14 +120,14 @@ export function shownInMapNames(model: Model, active: number, project: number): 
   const activeStepIds = new Set(
     zone.steps.filter((s) => s.state === "ask" || s.state === "bad" || s.state === "run").map((s) => s.id),
   );
-  const allDone = zone.total > 0 && zone.done === zone.total;
+  const restingThread = zone.steps.length === 0 || (zone.total > 0 && zone.done === zone.total);
   for (const p of zone.people) {
     const linked = p.at !== null && stepIds.has(p.at);
     if (linked) {
       if (activeStepIds.has(p.at!) && (p.one.does === "ask" || p.one.does === "stuck" || p.one.does === "work")) {
         shown.add(p.one.name);
       }
-    } else if (p.one.does !== "free" || zone.steps.length === 0 || allDone) {
+    } else if (restingThread && p.one.does === "free") {
       shown.add(p.one.name);
     }
   }

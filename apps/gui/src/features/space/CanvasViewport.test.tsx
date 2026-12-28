@@ -142,9 +142,7 @@ describe("CanvasViewport", () => {
           ariaLabel="Task map"
           onViewportSize={onViewportSize}
         >
-          <button type="button" data-flat-task="">
-            Task 1
-          </button>
+          <button type="button" data-flat-task="" />
         </CanvasViewport>,
       );
     });
@@ -160,9 +158,7 @@ describe("CanvasViewport", () => {
     await act(async () => {
       root.render(
         <CanvasViewport ref={ref} worldWidth={1200} worldHeight={1600} resetKey={2} initialFocus={urgent}>
-          <button type="button" data-flat-task="">
-            Urgent
-          </button>
+          <button type="button" data-flat-task="" />
         </CanvasViewport>,
       );
     });
@@ -276,13 +272,9 @@ describe("CanvasViewport", () => {
           resetKey={20}
           onBackgroundClick={onBackgroundClick}
         >
-          <button type="button" data-flat-task="" onClick={onTaskClick}>
-            Email receipt
-          </button>
+          <button type="button" data-flat-task="" onClick={onTaskClick} />
           <div data-canvas-no-drag="">
-            <button type="button" data-no-drag-btn="">
-              Pinned
-            </button>
+            <button type="button" data-no-drag-btn="" />
           </div>
         </CanvasViewport>,
       );
@@ -438,9 +430,7 @@ describe("CanvasViewport", () => {
     await act(async () => {
       root.render(
         <CanvasViewport ref={ref} worldWidth={1200} worldHeight={900} resetKey={40}>
-          <button type="button" data-offscreen="" data-mock-rect="560,400,120,48">
-            Far task
-          </button>
+          <button type="button" data-offscreen="" data-mock-rect="560,400,120,48" />
           <input type="text" data-input="" />
         </CanvasViewport>,
       );

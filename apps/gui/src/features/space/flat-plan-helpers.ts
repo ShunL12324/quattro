@@ -1,13 +1,11 @@
 import { figureFor } from "../../design/figures";
+import type { canvasLayout } from "./canvas-layout";
+import type { FlatEdge } from "./flat-route";
 import { type Job, type Now, personKey, type Zone } from "./model";
 
 export type JobKind = "ask" | "bad" | "run" | "handed" | "ready" | "wait" | "done";
 
-export interface RailMetrics {
-  nodeX: number;
-  laneGap: number;
-  railWidth: number;
-}
+export type CanvasNode = ReturnType<typeof canvasLayout>["nodes"][number];
 
 /** Semantic visual state of a task on the flat plan. */
 export function jobKind(job: Job, byId: ReadonlyMap<number, Job>): JobKind {
@@ -51,20 +49,17 @@ export function figureForName(zone: Zone, name: string, cardId?: number): string
   return name ? figureFor(name) : "";
 }
 
-/** Small 3D heads appear only beside people actively working, asking, or blocked. */
+/** Live 3D characters appear on tasks actively worked, asking, or blocked with an owner. */
 export function showsHead(kind: JobKind, who: string): boolean {
   return Boolean(who) && (kind === "ask" || kind === "bad" || kind === "run");
 }
 
-/** Active people in the thread who are not tied to a visible task row (plus resting owner on empty/finished plans). */
-export function unlinkedPeople(zone: Zone): Zone["people"] {
+/** Resting owners on empty or all-done threads stay visible quietly; active unlinked people belong to MemberList. */
+export function restingPeople(zone: Zone): Zone["people"] {
+  const restingThread = zone.steps.length === 0 || (zone.total > 0 && zone.done === zone.total);
+  if (!restingThread) return [];
   const stepIds = new Set(zone.steps.map((s) => s.id));
-  const allDone = zone.total > 0 && zone.done === zone.total;
-  return zone.people.filter((p) => {
-    const linked = p.at !== null && stepIds.has(p.at);
-    if (linked) return false;
-    return p.one.does !== "free" || zone.steps.length === 0 || allDone;
-  });
+  return zone.people.filter((p) => p.one.does === "free" && (p.at === null || !stepIds.has(p.at)));
 }
 
 /** Live activity belongs only to the task where that owner currently sits (`zone.people.at === job.id`). */
@@ -79,15 +74,76 @@ export function stepHeading(job: Job, fallback: string): string {
   return job.title || job.says || fallback;
 }
 
-/** Left dependency rail geometry that never clips even on many-lane plans. */
-export function railMetrics(lanes: number, wide: boolean): RailMetrics {
-  const baseGap = wide ? 10 : 8;
-  const maxRail = wide ? 92 : 64;
-  const padLeft = wide ? 12 : 10;
-  const padRight = wide ? 14 : 10;
-  const laneCount = Math.max(0, lanes);
-  const laneGap =
-    laneCount > 0 ? Math.min(baseGap, Math.max(4, Math.floor((maxRail - padLeft - padRight) / laneCount))) : baseGap;
-  const nodeX = padLeft + Math.max(1, laneCount) * laneGap + 4;
-  return { nodeX, laneGap, railWidth: nodeX + padRight };
+/** Urgent thread header counts (questions waiting for you, blocked/failed tasks). */
+export function urgentCounts(zone: Zone): { asks: number; blocked: number } {
+  let asks = 0;
+  let blocked = 0;
+  for (const step of zone.steps) {
+    if (step.state === "ask") asks++;
+    else if (step.state === "bad") blocked++;
+  }
+  if (asks === 0 && zone.held?.is === "ask") asks = 1;
+  if (blocked === 0 && (zone.held?.is === "bad" || zone.held?.is === "failed")) blocked = 1;
+  return { asks, blocked };
+}
+
+/** All reachable upstream and downstream nodes and edges from a selected node (cycle-safe). */
+export function relatedGraph(
+  edges: readonly FlatEdge[],
+  selectedIndex: number,
+): { nodes: Set<number>; edges: Set<string> } {
+  const nodes = new Set<number>();
+  const litEdges = new Set<string>();
+  if (selectedIndex < 0) return { nodes, edges: litEdges };
+
+  const walk = (direction: "up" | "down") => {
+    const visited = new Set<number>([selectedIndex]);
+    const queue = [selectedIndex];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const edge of edges) {
+        const hit = direction === "up" ? edge.to === curr : edge.from === curr;
+        if (!hit) continue;
+        litEdges.add(`${edge.from}:${edge.to}`);
+        const next = direction === "up" ? edge.from : edge.to;
+        if (!visited.has(next)) {
+          visited.add(next);
+          nodes.add(next);
+          queue.push(next);
+        }
+      }
+    }
+  };
+
+  walk("up");
+  walk("down");
+  return { nodes, edges: litEdges };
+}
+
+const FOCUS_RANK: Record<JobKind, number> = {
+  ask: 0,
+  bad: 1,
+  run: 2,
+  handed: 3,
+  ready: 4,
+  wait: 5,
+  done: 6,
+};
+
+/** Highest-priority visible node for initial framing when a large map cannot fit at once. */
+export function initialFocusBox(
+  nodes: readonly CanvasNode[],
+  byId: ReadonlyMap<number, Job>,
+): { x: number; y: number; width: number; height: number } | null {
+  let best: CanvasNode | null = null;
+  let bestRank = Infinity;
+  for (const node of nodes) {
+    if (node.row.kind !== "task") continue;
+    const rank = FOCUS_RANK[jobKind(node.row.job, byId)];
+    if (rank < bestRank) {
+      bestRank = rank;
+      best = node;
+    }
+  }
+  return best ? { x: best.x, y: best.y, width: best.width, height: best.height } : null;
 }
