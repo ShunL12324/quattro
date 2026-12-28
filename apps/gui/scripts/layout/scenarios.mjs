@@ -243,7 +243,8 @@ const spaceAtRest = async ({ page, working }) => {
   const out = [];
   const root = ".team-surface";
   const fail = async (detail) => {
-    const box = await page.locator(`${root}:visible`).first().boundingBox();
+    const shown = page.locator(`${root}:visible`);
+    const box = (await shown.count()) ? await shown.first().boundingBox() : null;
     out.push({ check: "at rest", detail, box });
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
@@ -335,10 +336,13 @@ const spaceAtRest = async ({ page, working }) => {
   }))
     await fail(`with quiet waiting figures and no sleepers, ${line}`);
 
-  // 5. Hidden 3D view draws nothing at all while ongoing figures exist in the project.
-  await view(page, "tasks");
+  // 5. Folding the side panel hides the mounted 3D view and stops all drawing while ongoing figures exist.
+  const toggle = page.locator(".dock-toggle:visible").first();
+  await toggle.click();
+  await page.locator(".desktop.no-panel").waitFor();
   for (const line of await atRest(page, root, 500)) await fail(`while 3D view is hidden, ${line}`);
-  await view(page, "members");
+  await toggle.click();
+  await page.locator(`${root}:visible canvas`).first().waitFor();
 
   return out;
 };
