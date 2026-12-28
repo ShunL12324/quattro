@@ -283,6 +283,7 @@
     "label": "thread 计划",
     "empty": "这个 thread 还没有任务。",
     "progress": "{{done}}/{{total}}",
+    "stepsDone": "已完成 {{done}}/{{total}} 步",
     "doneCount": "{{count}}/{{count}} 已完成",
     "open": "展开",
     "fold": "收起",

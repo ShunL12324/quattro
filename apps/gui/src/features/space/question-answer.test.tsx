@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   openMember: vi.fn(),
   openCard: vi.fn(),
   asks: vi.fn(),
+  onAnsweredById: new Map<number, () => void>(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -43,12 +44,15 @@ vi.mock("./TaskActor", () => ({
 }));
 
 vi.mock("../chat/Decision", () => ({
-  Decision: ({ m, onAnswered }: { m: Message; onAnswered?: () => void }) => (
-    <div className="decision" data-decision-id={m.id}>
-      <span data-decision-prompt="">{m.ask?.prompt ?? m.text}</span>
-      <button type="button" data-decision-send="" onClick={() => onAnswered?.()} aria-label={String(m.id)} />
-    </div>
-  ),
+  Decision: ({ m, onAnswered }: { m: Message; onAnswered?: () => void }) => {
+    if (onAnswered) mocks.onAnsweredById.set(m.id, onAnswered);
+    return (
+      <div className="decision" data-decision-id={m.id}>
+        <span data-decision-prompt="">{m.ask?.prompt ?? m.text}</span>
+        <button type="button" data-decision-send="" onClick={() => onAnswered?.()} aria-label={String(m.id)} />
+      </div>
+    );
+  },
 }));
 
 class FakeResizeObserver {
@@ -478,6 +482,34 @@ describe("Answer decision binding, live resolution, fallback, and portal placeme
       }));
     });
     expect(document.body.querySelector(".band-card")).toBeNull();
+
+    act(() => root.unmount());
+  });
+
+  it("ignores a slow onAnswered callback from an earlier question once another question is opened", async () => {
+    mocks.onAnsweredById.clear();
+    const root = createRoot(surfaceHost);
+    await act(async () => root.render(<SpaceView project={10} active={20} />));
+
+    // Open ask 101 on task 1 and capture its in-flight onAnswered callback.
+    await act(async () => {
+      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="1"] [data-flat-ask]')!.click();
+    });
+    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("101");
+    const staleOnAnswered = mocks.onAnsweredById.get(101);
+    expect(staleOnAnswered).toBeDefined();
+
+    // Before 101's send finishes, switch to task 2's ask 102.
+    await act(async () => {
+      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
+    });
+    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("102");
+
+    // When 101's slow request finally resolves and invokes its old onAnswered, 102 must remain open.
+    await act(async () => {
+      staleOnAnswered?.();
+    });
+    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("102");
 
     act(() => root.unmount());
   });

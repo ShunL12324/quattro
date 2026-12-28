@@ -117,7 +117,7 @@ function PlanHeader({ zone, project }: { zone: Zone; project: number }) {
           {titleText}
         </span>
         {zone.total > 0 && (
-          <span className="fp-head-count">{t("flatPlan.progress", { done: zone.done, total: zone.total })}</span>
+          <span className="fp-head-count">{t("flatPlan.stepsDone", { done: zone.done, total: zone.total })}</span>
         )}
       </div>
       {goalText !== null && (

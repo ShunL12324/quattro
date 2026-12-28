@@ -299,6 +299,7 @@
     "label": "Thread plan",
     "empty": "No tasks in this thread yet.",
     "progress": "{{done}}/{{total}}",
+    "stepsDone": "{{done}}/{{total}} steps done",
     "doneCount": "{{count}}/{{count}} done",
     "open": "Open",
     "fold": "Fold",

@@ -135,10 +135,10 @@ export function SpaceView({ project, active }: { project: number; active: number
           askId={asking.askId}
           at={asking.at}
           band={box}
-          onClose={() => setAsked(null)}
+          onClose={() => setAsked((current) => (current === asking ? null : current))}
           onAnswered={(name) => {
             setAnswered({ id: asking.thread, name });
-            setAsked(null);
+            setAsked((current) => (current === asking ? null : current));
           }}
         />
       )}
