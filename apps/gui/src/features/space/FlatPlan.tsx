@@ -21,7 +21,7 @@ const DEFAULT_WIDTH = 389;
 export interface FlatPlanProps {
   zone: Zone;
   project: number;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>["t"]): string {
@@ -31,7 +31,13 @@ function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>[
   return held.says || t("space.blocked");
 }
 
-function ThreadNotice({ zone, onAsk }: { zone: Zone; onAsk: (thread: number, at: { x: number; y: number }) => void }) {
+function ThreadNotice({
+  zone,
+  onAsk,
+}: {
+  zone: Zone;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
+}) {
   const { t } = useTranslation("app");
   const { held } = zone;
   if (!held || held.at !== null) return null;
@@ -41,14 +47,14 @@ function ThreadNotice({ zone, onAsk }: { zone: Zone; onAsk: (thread: number, at:
   return (
     <div className={`fp-notice is-${tone}`}>
       <span className="fp-notice-text">{heldNoticeText(held, t)}</span>
-      {held.is === "ask" && (
+      {held.is === "ask" && held.askId !== null && (
         <button
           type="button"
           className="fp-ask-btn"
           data-flat-ask=""
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            onAsk(zone.id, { x: r.left, y: r.bottom });
+            onAsk(zone.id, { x: r.left, y: r.bottom }, held.askId ?? undefined);
           }}
         >
           {t("flatPlan.answer")}

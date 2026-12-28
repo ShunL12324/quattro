@@ -20,6 +20,8 @@ export interface Job {
   idle?: boolean;
   /** Why it is stuck, or what it asks, in one line. */
   says: string;
+  /** Exact pending decision message ID when uniquely known; `null` when no unambiguous pending decision matches. */
+  askId?: number | null;
   /** The tasks it waits for, finished ones too. */
   after: number[];
   /** The task it is a part of. */
@@ -49,6 +51,8 @@ export interface Held {
   who: string;
   /** The task it is about, if any. */
   at: number | null;
+  /** Exact pending decision message ID when uniquely known; `null` when no unambiguous pending decision matches. */
+  askId?: number | null;
   since: string;
   /** How many others of this kind there are. */
   more: number;
@@ -185,9 +189,36 @@ function saidByMember(d: ZoneData, name?: string) {
   return d.told && d.told.who === name ? asked(d.told.text) : "";
 }
 
+function uniqueAskBy(d: ZoneData, who: string | undefined, excludeCard?: number): number | undefined {
+  if (!who) return undefined;
+  const claimed = new Set(
+    d.cards.filter((x) => x.id !== excludeCard && typeof x.asks === "number").map((x) => x.asks!),
+  );
+  const matches = d.asks.filter((a) => a.sender === who && !claimed.has(a.id));
+  return matches.length === 1 ? matches[0].id : undefined;
+}
+
+function askIdForCard(d: ZoneData, people: Zone["people"], c: Card): number | undefined {
+  if (typeof c.asks === "number") return c.asks;
+  const asker = personAt(people, c, "ask")?.name;
+  const who = asker ?? c.assignee ?? undefined;
+  if (!who) return undefined;
+  const id = uniqueAskBy(d, who, c.id);
+  if (id === undefined || asker === who) return id;
+  const competes = d.open.some(
+    (x) =>
+      x.id !== c.id &&
+      typeof x.asks !== "number" &&
+      isAsking(people, x) &&
+      (personAt(people, x, "ask")?.name === who || x.assignee === who),
+  );
+  return competes ? undefined : id;
+}
+
 function questionText(d: ZoneData, people: Zone["people"], c: Card) {
   const who = personAt(people, c, "ask")?.name;
-  const by = d.asks.find((a) => a.id === c.asks) ?? d.asks.find((a) => a.sender === who);
+  const aid = askIdForCard(d, people, c);
+  const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
   return by
     ? questionOf(by)
     : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidByMember(d, who);
@@ -305,6 +336,7 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
       const failed = personAt(people, c, "stuck");
       const works = !!personAt(people, c, "work");
       const state = stepState(c, people);
+      const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
       const says =
         state === "ask"
           ? questionText(d, people, c)
@@ -315,6 +347,7 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
         ...{ state, says, after: comes(c) },
+        ...(state === "ask" && { askId: askId ?? null }),
         ...(state === "run" && !works && { idle: true }),
         ...(part && { part }),
         ...toldOf(c),
@@ -334,9 +367,11 @@ function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): He
   const byCard = d.open
     .filter((c) => isAsking(people, c) && !personAt(people, c, "ask"))
     .map((c) => {
-      const by = d.asks.find((a) => a.id === c.asks);
+      const aid = askIdForCard(d, people, c);
+      const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
       return {
         ...card(c, questionText(d, people, c), by?.sender ?? c.assignee ?? ""),
+        askId: aid ?? null,
         ...(by && { since: by.created_at }),
       };
     })
@@ -344,10 +379,11 @@ function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): He
   const byPeople = people
     .filter((p) => p.one.does === "ask")
     .map(({ one, at }) => {
-      const by = d.asks.find((a) => a.sender === one.name);
-      const c = d.open.find((x) => personAt(people, x, "ask")?.name === one.name);
+      const c = d.open.find((x) => (at !== null ? x.id === at : personAt(people, x, "ask")?.name === one.name));
+      const aid = c ? askIdForCard(d, people, c) : uniqueAskBy(d, one.name);
+      const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
       const says = by ? questionOf(by) : c ? questionText(d, people, c) : saidByMember(d, one.name);
-      return { says, who: one.name, at, since: one.since };
+      return { says, who: one.name, at, askId: aid ?? null, since: one.since };
     });
   const list = [...byPeople, ...byCard].map((h) => ({
     ...h,
@@ -357,8 +393,11 @@ function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): He
   if (found) return found;
   // (the thread says that something waits, and what it is was not read yet)
   if (d.standing !== "asks" && d.standing !== "quiet") return null;
+  const onlyAsk = d.asks.length === 1 ? d.asks[0] : undefined;
   const says = d.told ? asked(d.told.text) : d.asks[0] ? questionOf(d.asks[0]) : "";
-  return pickHeld("ask", [{ says, who: d.told?.who ?? d.asks[0]?.sender ?? "", at: null, since: "" }]);
+  return pickHeld("ask", [
+    { says, who: d.told?.who ?? d.asks[0]?.sender ?? "", at: null, askId: onlyAsk ? onlyAsk.id : null, since: "" },
+  ]);
 }
 
 function zoneHeld(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Held | null {
@@ -423,7 +462,15 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   // a question that belongs to no task has a place of its own on the map
   if (held?.is === "ask" && held.at === null && !home && !steps.some((x) => x.state === "ask")) {
     const id = askOf(g.id);
-    steps.push({ id, title: held.says, who: held.who, state: "ask", says: "", after: [] });
+    steps.push({
+      id,
+      title: held.says,
+      who: held.who,
+      state: "ask",
+      says: "",
+      askId: held.askId ?? null,
+      after: [],
+    });
     const by = people.find((p) => p.one.name === held.who);
     if (by && by.at === null) by.at = id;
   }

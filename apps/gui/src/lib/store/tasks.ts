@@ -3,12 +3,25 @@ import { pruneDecisionDrafts } from "../decisionDrafts";
 import { keepBodies } from "./merge";
 import { fail, set, state } from "./state";
 
+const askVersion = new Map<number, number>();
+
+export function currentAskVersion(id: number): number {
+  return askVersion.get(id) ?? 0;
+}
+
+export function bumpAskVersion(id: number): number {
+  const next = (askVersion.get(id) ?? 0) + 1;
+  askVersion.set(id, next);
+  return next;
+}
+
 /** Re-reads a group's open decisions (after a decision or a boss message lands). */
 export async function refreshAsks(id: number) {
   const api = state.api;
   if (!api) return;
+  const seq = bumpAskVersion(id);
   const asks = await api.asks(id);
-  if (state.api !== api || !state.groups.some((g) => g.id === id)) return;
+  if (state.api !== api || askVersion.get(id) !== seq || !state.groups.some((g) => g.id === id)) return;
   pruneDecisionDrafts(
     id,
     asks.map((m) => m.id),

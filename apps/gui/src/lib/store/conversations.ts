@@ -7,6 +7,7 @@ import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
 import { groupChanges } from "./selectors";
 import { CACHED_VIEWS, fail, SEEN_KEY, set, STAGE_PAGE, state } from "./state";
+import { bumpAskVersion, currentAskVersion } from "./tasks";
 
 /** Whether the conversation is the one on the screen. */
 export const reading = (id: number) => state.active === id;
@@ -70,14 +71,19 @@ async function readGroup(api: Api, id: number) {
   const group = state.groups.find((g) => g.id === id);
   const roster = group?.draft ? projectOf(group) : id;
   const before = state.members[roster];
+  const askSeq = currentAskVersion(id);
   const detail = await api.conversation(id, !!group?.conversation_snapshot);
   if (group?.draft) detail.cards = detail.messages = detail.asks = [];
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
-  pruneDecisionDrafts(
-    id,
-    asks.map((m) => m.id),
-  );
+  const freshAsks = currentAskVersion(id) === askSeq;
+  if (freshAsks) {
+    bumpAskVersion(id);
+    pruneDecisionDrafts(
+      id,
+      asks.map((m) => m.id),
+    );
+  }
   set((s) => {
     const merged = joinPage(id, s.messages[id], messages);
     const lastId = merged[merged.length - 1]?.id ?? 0;
@@ -85,7 +91,7 @@ async function readGroup(api: Api, id: number) {
       members: { ...s.members, [roster]: readMembers(detail.members, before, s.members[roster]) },
       cards: { ...s.cards, [id]: keepBodies(s.cards[id], detail.cards) },
       messages: { ...s.messages, [id]: merged },
-      asks: { ...s.asks, [id]: asks },
+      ...(freshAsks && { asks: { ...s.asks, [id]: asks } }),
       loaded: { ...s.loaded, [id]: true },
       groups: s.groups.map((g) =>
         g.id === id
@@ -93,7 +99,7 @@ async function readGroup(api: Api, id: number) {
               ...g,
               ...(!g.draft && whole(detail.group)),
               last_message_id: Math.max(g.last_message_id ?? 0, lastId),
-              waiting: asks.length,
+              waiting: freshAsks ? asks.length : g.waiting,
             }
           : g,
       ),
