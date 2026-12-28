@@ -70,7 +70,7 @@ const THREADS = [
     { done: true },
   ]),
 ];
-export const THREAD_IDS = { needs: 101, busy: 103, still: 105, done: 108 };
+export const THREAD_IDS = { needs: 101, busy: 103, large: 104, still: 105, idle: 106, done: 108 };
 
 function threadsOf(project) {
   return THREADS.map(([title, text, minutes, { done, ...state }], i) => ({
@@ -99,12 +99,14 @@ const workOf = (g) => {
   const waitsBusy = g.id === 104 ? [THREAD_IDS.busy] : [];
   const steps =
     g.id === THREAD_IDS.busy
-      ? { done: 3, total: 7 }
+      ? { done: 6, total: 12 }
       : g.id === THREAD_IDS.needs
         ? { done: 2, total: 7 }
-        : g.id === 106
-          ? { done: 4, total: 4 }
-          : { done: 1, total: 4 };
+        : g.id === THREAD_IDS.large
+          ? { done: 10, total: 22 }
+          : g.id === THREAD_IDS.idle
+            ? { done: 4, total: 4 }
+            : { done: 1, total: 4 };
   return {
     goal:
       g.id === THREAD_IDS.still
@@ -163,14 +165,23 @@ const stepsOf = (g, cards) => {
         assignee: "mira",
         after: [9102],
       }),
-      cardOf(g, 9104, "同步侧栏、消息流与代码块在切换字号时的即时重排与行高更新", "doing", {
+      cardOf(g, 9110, "侧栏与表格字号兼容", "done", { children: [9111, 9112, 9113] }),
+      cardOf(g, 9111, "梳理窄侧栏与表格头部的字号断点", "done", { parent: 9110, assignee: "kai" }),
+      cardOf(g, 9112, "同步代码块与行内徽章的相对行高", "done", {
+        parent: 9110,
+        assignee: "otto",
+        after: [9111],
+      }),
+      cardOf(g, 9113, "移除旧主题下硬编码的标题截断高度", "done", {
+        parent: 9110,
+        assignee: "vic",
+        after: [9112],
+      }),
+      cardOf(g, 9104, "确认窄面板 16px 字号是否允许任务标题折行", "doing", {
         assignee: "iris",
         after: [9103],
-        checkpoints: [
-          { text: "侧栏行高跟随字号缩放", done: true, at: g.last_at },
-          { text: "代码块与表格字号同步", done: true, at: g.last_at },
-          { text: "窄窗口零横向溢出", done: false, at: null },
-        ],
+        flags: ["needs"],
+        asks: 100_000 + g.id * 10 + 2,
       }),
       cardOf(
         g,
@@ -179,28 +190,52 @@ const stepsOf = (g, cards) => {
         "doing",
         {
           assignee: "mira",
-          after: [9103],
+          after: [9103, 9113],
           checkpoints: [
             { text: "Compact 389px panel wraps cleanly", done: true, at: g.last_at },
             { text: "Virtualized stream keeps scroll anchor", done: false, at: null },
           ],
         },
       ),
-      cardOf(g, 9106, "补充字号档位回归截图与无障碍缩放说明", "todo", { after: [9103] }),
-      cardOf(g, 9107, "合并发版前在 960×600 和 1440×900 两个窗口尺寸跑完端到端回归", "todo", {
+      cardOf(g, 9106, "排查旧版 WebView2 字体回退导致的度量抖动", "doing", {
+        assignee: "rex",
+        after: [9113],
+        flags: ["blocked"],
+        open: {
+          kind: "problem",
+          by: "rex",
+          message: 2,
+          at: g.last_at,
+          text: "旧版系统缺少 CJK 回退字体，窄侧栏测宽偶发偏移",
+        },
+      }),
+      cardOf(g, 9107, "核对设置页切换字号后的窄面板与聊天区对齐", "todo", {
         assignee: "kai",
-        after: [9104, 9105, 9106],
-        waiting_on: [9104, 9105, 9106],
+        after: [9104, 9105],
+        waiting_on: [9104, 9105],
+      }),
+      cardOf(g, 9108, "补充字号档位回归截图与深浅主题无障碍验证", "todo", {
+        assignee: "tess",
+        after: [9105, 9106],
+        waiting_on: [9105, 9106],
+      }),
+      cardOf(g, 9109, "合并发版前在 960×600 和 1440×900 两个窗口尺寸跑完端到端回归", "todo", {
+        assignee: "lead",
+        after: [9107, 9108],
+        waiting_on: [9107, 9108],
       }),
     ];
   }
   if (g.id === THREAD_IDS.needs) {
     return [
       cardOf(g, 9201, "归类常见的 git merge 冲突与未提交改动原因", "done", { assignee: "kai" }),
-      cardOf(g, 9202, "记录被挡住时的仓库路径、未提交文件清单与分支名", "done", { assignee: "rex" }),
+      cardOf(g, 9202, "记录被挡住时的仓库路径、未提交文件清单与分支名", "done", {
+        assignee: "rex",
+        after: [9201],
+      }),
       cardOf(g, 9203, "把冲突原因和推荐操作拆成前端可读的错误码", "doing", {
         assignee: "kai",
-        after: [9201],
+        after: [9202],
         open: { kind: "finished", by: "kai", message: 1, at: g.last_at },
       }),
       cardOf(g, 9204, "确认遇到未提交改动时默认先提交还是暂存后再合并", "doing", {
@@ -221,15 +256,143 @@ const stepsOf = (g, cards) => {
           text: "Windows 下含中文路径的 submodule 状态输出被截断，拿不到完整文件名",
         },
       }),
-      cardOf(g, 9206, "撰写合并失败提示框里的高可读短文案与次要按钮说明", "todo", { after: [9201] }),
+      cardOf(g, 9206, "撰写合并失败提示框里的高可读短文案与次要按钮说明", "todo", {
+        assignee: "otto",
+        after: [9203, 9204],
+        waiting_on: [9203, 9204],
+      }),
       cardOf(g, 9207, "在真实隔离仓库上验证未提交改动、文件冲突和权限不足三种拦截", "todo", {
         assignee: "tess",
-        after: [9203, 9204, 9205, 9206],
-        waiting_on: [9203, 9204, 9205, 9206],
+        after: [9204, 9205, 9206],
+        waiting_on: [9204, 9205, 9206],
       }),
     ];
   }
-  if (g.id === 106) {
+  if (g.id === THREAD_IDS.large) {
+    return [
+      cardOf(g, 9400, "Build graph foundation", "done", { children: [9401, 9402, 9403] }),
+      cardOf(g, 9401, "Audit crate dependency cycles across workspace members", "done", {
+        parent: 9400,
+        assignee: "stella",
+      }),
+      cardOf(g, 9402, "Cache incremental cargo metadata across worktrees", "done", {
+        parent: 9400,
+        assignee: "kai",
+        after: [9401],
+      }),
+      cardOf(g, 9403, "Stabilize deterministic target fingerprints for CI", "done", {
+        parent: 9400,
+        assignee: "mira",
+        after: [9402],
+      }),
+      cardOf(g, 9410, "Asset pipeline preparation", "done", { children: [9411, 9412, 9413] }),
+      cardOf(g, 9411, "Deduplicate shared WebGL textures and icons", "done", {
+        parent: 9410,
+        assignee: "iris",
+      }),
+      cardOf(g, 9412, "Verify reproducible Vite chunk hashes across OSes", "done", {
+        parent: 9410,
+        assignee: "rex",
+        after: [9411],
+      }),
+      cardOf(g, 9413, "Trim unused locale bundles from desktop output", "done", {
+        parent: 9410,
+        assignee: "otto",
+        after: [9412],
+      }),
+      cardOf(g, 9420, "Signing and packaging setup", "done", { children: [9421, 9422, 9423, 9424] }),
+      cardOf(g, 9421, "Pin Windows NSIS template and checksum rules", "done", {
+        parent: 9420,
+        assignee: "vic",
+      }),
+      cardOf(g, 9422, "Validate macOS hardened runtime entitlements", "done", {
+        parent: 9420,
+        assignee: "tess",
+        after: [9421],
+      }),
+      cardOf(g, 9423, "Verify updater manifest signature round-trip", "done", {
+        parent: 9420,
+        assignee: "kai",
+        after: [9422],
+      }),
+      cardOf(g, 9424, "Archive reproducible build logs per platform", "done", {
+        parent: 9420,
+        assignee: "stella",
+        after: [9423],
+      }),
+      cardOf(g, 9431, "Stream Windows installer build progress without blocking", "doing", {
+        assignee: "kai",
+        after: [9403],
+      }),
+      cardOf(
+        g,
+        9432,
+        "Coordinate cross-platform updater manifest generation with very long multi-word description",
+        "doing",
+        {
+          assignee: "mira",
+          after: [9403, 9413],
+        },
+      ),
+      cardOf(g, 9433, "Resolve Apple Silicon notarization timeout on congested runner", "doing", {
+        assignee: "rex",
+        after: [9413, 9424],
+        flags: ["blocked"],
+        open: {
+          kind: "problem",
+          by: "rex",
+          message: 2,
+          at: g.last_at,
+          text: "Notary service queue exceeded 15 minutes during peak window",
+        },
+      }),
+      cardOf(g, 9434, "Verify localized zh-CN and EN installer banners at 367px width", "doing", {
+        assignee: "iris",
+        after: [9424],
+      }),
+      cardOf(g, 9435, "Smoke-test Windows upgrade from previous release", "todo", {
+        assignee: "kai",
+        after: [9431, 9432],
+        waiting_on: [9431, 9432],
+      }),
+      cardOf(g, 9436, "Verify SHA-256 and detached signatures for both platforms", "todo", {
+        assignee: "mira",
+        after: [9432, 9433],
+        waiting_on: [9432, 9433],
+      }),
+      cardOf(g, 9437, "Run macOS clean-install check on notarized bundle", "todo", {
+        assignee: "rex",
+        after: [9433, 9434],
+        waiting_on: [9433, 9434],
+      }),
+      cardOf(g, 9438, "Check narrow-window update banner contrast in light and dark", "todo", {
+        assignee: "otto",
+        after: [9434],
+        waiting_on: [9434],
+      }),
+      cardOf(g, 9439, "Stage private draft release and inspect release notes", "todo", {
+        assignee: "vic",
+        after: [9435, 9436],
+        waiting_on: [9435, 9436],
+      }),
+      cardOf(g, 9440, "Verify ranged HTTP downloads on both updater payloads", "todo", {
+        assignee: "tess",
+        after: [9436, 9437, 9438],
+        waiting_on: [9436, 9437, 9438],
+      }),
+      cardOf(g, 9441, "Confirm tagged source matches deterministic fingerprint", "todo", {
+        assignee: "stella",
+        after: [9439, 9440, 9403],
+        waiting_on: [9439, 9440],
+      }),
+      cardOf(g, 9442, "Publish verified update feed for Windows and Apple Silicon", "todo", {
+        assignee: "lead",
+        after: [9441],
+        waiting_on: [9441],
+      }),
+    ];
+  }
+  if (g.id === THREAD_IDS.idle) {
     return [
       cardOf(g, 9601, "复现断点续传中断后的临时文件残留", "done", { assignee: "stella" }),
       cardOf(g, 9602, "校验已下载分片的 SHA-256 完整性", "done", { assignee: "kai", after: [9601] }),
@@ -277,10 +440,14 @@ async function installThreads(page, groupId, tasks) {
       const { members } = await (await route.fetch({ url: `${url.origin}/api/groups/${groupId}` })).json();
       const team = members.map((m) => ({ ...m, status: "idle", waiting: null, action: null }));
       const action = { kind: "run", target: "pnpm check" };
+      const threadAction = (group, name) =>
+        group.id === THREAD_IDS.busy && name === "mira"
+          ? { kind: "edit", target: "apps/gui/src/features/panel/panel.css" }
+          : action;
       const inThread = (group) => (m) => ({
         ...m,
         group_id: group.id,
-        ...(group.at_work.includes(m.name) && { status: "working", action }),
+        ...(group.at_work.includes(m.name) && { status: "working", action: threadAction(group, m.name) }),
       });
       const open = threads.filter((g) => !g.closed_at);
       await route.fulfill({ json: [...team, ...open.flatMap((g) => team.map(inThread(g)))] });
@@ -312,6 +479,10 @@ async function installThreads(page, groupId, tasks) {
         const options = ["先提交再合", "放到一边，合完放回来"].map((label, i) => ({ id: "AB"[i], label }));
         const ask = { prompt: group.last_line.text, options, recommended: "A" };
         asks.push(said(2, "lead", group.last_line.text, { kind: "ask", mentions: ["boss"], ask }));
+      } else if (group.id === THREAD_IDS.busy) {
+        const prompt = "16px 字号下窄面板允许任务标题折成三行吗？";
+        const options = ["允许最多两行省略", "允许三行完整显示"].map((label, i) => ({ id: "AB"[i], label }));
+        asks.push(said(2, "iris", prompt, { kind: "ask", mentions: ["boss"], ask: { prompt, options, recommended: "A" } }));
       }
       if (rest[0] === "closed") {
         const params = { asks: [{ id: 1, text: group.last_line.text }], cards: [{ id: 912, title: group.title }] };
@@ -349,6 +520,11 @@ async function installThreads(page, groupId, tasks) {
             group_id: group.id,
             waiting: null,
             status: group.at_work.includes(m.name) ? "working" : "idle",
+            action: group.at_work.includes(m.name)
+              ? group.id === THREAD_IDS.busy && m.name === "mira"
+                ? { kind: "edit", target: "apps/gui/src/features/panel/panel.css" }
+                : { kind: "run", target: "pnpm check" }
+              : null,
           })),
           messages: [...messages, ...asks],
           asks,

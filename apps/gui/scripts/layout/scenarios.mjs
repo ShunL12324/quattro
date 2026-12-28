@@ -213,7 +213,7 @@ const spaceNames = async ({ page, snap }) => {
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
 
-  // Return to overview via Back button, then open the busy thread with a 3-step completed branch.
+  // Return to overview via Back button, then open the busy 12-task thread with foldable completed branches.
   await plan.locator("[data-flat-back]:visible").first().click();
   await overview.waitFor();
   await page.waitForTimeout(250);
@@ -225,20 +225,56 @@ const spaceNames = async ({ page, snap }) => {
     out.push(...(await snap(await checks(page, all(".team-surface")))));
     const branch = plan.locator("[data-flat-branch]:visible").first();
     if (await branch.count()) {
-      const openTasks = await plan.locator("[data-flat-task]:visible").count();
+      const wasOpen = (await branch.getAttribute("aria-expanded")) === "true";
+      const beforeTasks = await plan.locator("[data-flat-task]:visible").count();
       await branch.click();
       await page.waitForTimeout(250);
-      const foldedTasks = await plan.locator("[data-flat-task]:visible").count();
-      const foldedEdges = await plan.locator("svg path").count();
-      if ((await branch.getAttribute("aria-expanded")) !== "false") fail("branch toggle did not fold");
-      if (foldedTasks >= openTasks) fail(`folding branch did not shrink task rows (${foldedTasks} >= ${openTasks})`);
-      if (foldedEdges < 1) fail("folding branch lost outgoing dependency paths");
+      const afterTasks = await plan.locator("[data-flat-task]:visible").count();
+      const edgesAfter = await plan.locator("svg path").count();
+      const toggledOpen = (await branch.getAttribute("aria-expanded")) === "true";
+      if (toggledOpen === wasOpen) fail("branch toggle did not change aria-expanded");
+      if (wasOpen ? afterTasks >= beforeTasks : afterTasks <= beforeTasks)
+        fail(`toggling branch did not update task count (${beforeTasks} -> ${afterTasks})`);
+      if (edgesAfter < 1) fail("toggling branch lost outgoing dependency paths");
       out.push(...(await snap(await checks(page, all(".team-surface")))));
       await branch.click();
       await page.waitForTimeout(250);
-      const reopenedTasks = await plan.locator("[data-flat-task]:visible").count();
-      if ((await branch.getAttribute("aria-expanded")) !== "true" || reopenedTasks !== openTasks)
-        fail(`reopening branch did not restore task rows (${reopenedTasks} !== ${openTasks})`);
+      const restoredTasks = await plan.locator("[data-flat-task]:visible").count();
+      if (((await branch.getAttribute("aria-expanded")) === "true") !== wasOpen || restoredTasks !== beforeTasks)
+        fail(`restoring branch did not restore task count (${restoredTasks} !== ${beforeTasks})`);
+    }
+    await plan.locator("[data-flat-back]:visible").first().click();
+    await overview.waitFor();
+  }
+
+  // Open the large 22-task thread to verify oversized canvas viewport layout and drag-on-task click suppression.
+  const large = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.large}"]:visible`).first();
+  if (await large.count()) {
+    await large.click();
+    await plan.waitFor();
+    await page.waitForTimeout(300);
+    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    const taskBtn = plan.locator("[data-canvas-world] [data-flat-task] .fp-task-btn:visible").first();
+    if (await taskBtn.count()) {
+      const box = await taskBtn.boundingBox();
+      if (box) {
+        const beforePan = await plan
+          .locator("[data-canvas-viewport]")
+          .first()
+          .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x + box.width / 2 - 44, box.y + box.height / 2 - 28, { steps: 5 });
+        await page.mouse.up();
+        await page.waitForTimeout(200);
+        const afterPan = await plan
+          .locator("[data-canvas-viewport]")
+          .first()
+          .evaluate((el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`);
+        if (afterPan === beforePan) fail("dragging on a task card in the large map did not pan");
+        if (await plan.locator("[data-flat-detail]:visible").count())
+          fail("dragging on a task card accidentally opened task details");
+      }
     }
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
@@ -260,7 +296,7 @@ const spaceNames = async ({ page, snap }) => {
   return out;
 };
 
-/** The 2D overview and plan draw zero canvases, rAF loops, or ongoing animations at rest or when hidden. */
+/** Overview, idle plans, reduced motion, and hidden panel draw zero ongoing animations or rAF loops. */
 const spaceAtRest = async ({ page }) => {
   const out = [];
   const root = ".team-surface";
@@ -276,6 +312,17 @@ const spaceAtRest = async ({ page }) => {
   await overview.waitFor();
   for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
 
+  // All-done idle thread has no live actors and must stay completely still at full motion.
+  const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
+  if (await idleRow.count()) {
+    await idleRow.click();
+    await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
+    for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
+    await page.locator("[data-flat-back]:visible").first().click();
+    await overview.waitFor();
+  }
+
+  // Busy thread with live 3D actors must pause completely under reduced motion and when the panel is hidden.
   await overview
     .locator(
       `[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible`,
@@ -283,11 +330,11 @@ const spaceAtRest = async ({ page }) => {
     .first()
     .click();
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
-  for (const line of await atRest(page, root)) await fail(`thread plan at rest, ${line}`);
 
   await motion("reduce");
   for (const line of await atRest(page, root, 800)) await fail(`with motion reduced, ${line}`);
 
+  await motion("full");
   const toggle = page.locator(".dock-toggle:visible").first();
   await toggle.click();
   await page.locator(".desktop.no-panel").waitFor();
