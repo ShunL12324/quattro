@@ -65,6 +65,9 @@ describe("overview data shaping", () => {
     expect(isRestingZone(waiting)).toBe(false);
     expect(isRestingZone(finished)).toBe(true);
     expect(isRestingZone(idle)).toBe(true);
+    // (stands still: with work left it is no matter at rest)
+    expect(isRestingZone(makeZone({ standing: "quiet", done: 2, total: 2 }))).toBe(true);
+    expect(isRestingZone(makeZone({ standing: "quiet", done: 1, total: 2 }))).toBe(false);
 
     const { active, resting } = splitOverviewZones([main, asking, waiting, finished, idle]);
     expect(active.map((z) => z.id)).toEqual([1, 2, 3]);
