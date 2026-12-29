@@ -64,7 +64,7 @@ export function stepHeading(job: Job, fallback: string): string {
 }
 
 /** The first step that is still open; -1 when there is none. */
-export function currentStep(job: Job): number {
+function currentStep(job: Job): number {
   return job.checkpoints?.findIndex((c) => !c.done) ?? -1;
 }
 
@@ -105,15 +105,6 @@ export function headerCounts(zone: Zone): {
   }
   if (asks === 0 && zone.held?.is === "ask") asks = 1;
   return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
-}
-
-/** Count of real completed tasks (excludes synthetic negative-ID off-card questions). */
-export function completedTaskCount(zone: Zone): number {
-  let count = 0;
-  for (const step of zone.steps) {
-    if (step.id > 0 && step.state === "done") count++;
-  }
-  return count;
 }
 
 /** A task with all that comes before it and after it. */

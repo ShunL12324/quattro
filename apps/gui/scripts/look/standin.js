@@ -359,34 +359,6 @@ index 81c0f4a..5d11e90 100644
     })),
   ];
 
-  // what the daemon saw of a step when it was handed in
-  const proof = (card, by, min, files, checks) => ({
-    card,
-    moment: "done",
-    by,
-    at: ago(min),
-    since: {
-      base: "main",
-      commits: [{ id: `c${card}`, subject: cards.find((c) => c.id === card).title }],
-      files: files.map(([path, added, removed]) => ({ path, added, removed })),
-    },
-    checks: checks.map((what) => ({ member: by, what, at: ago(min + 2), took: 40, code: 0 })),
-  });
-  const proofs = [
-    proof(
-      44,
-      "Fang",
-      26,
-      [
-        ["src/checkout/useOrder.ts", 38, 6],
-        ["tests/checkout/reload.test.ts", 52, 0],
-      ],
-      ["pnpm test checkout", "pnpm tsc --noEmit"],
-    ),
-    proof(40, "Hao", 51, [["src/cart/Prices.tsx", 21, 9]], ["pnpm test cart"]),
-    proof(39, "Chen", 74, [], []),
-  ];
-
   let id = 1000;
   const say = (sender, text, min, more = {}) => ({
     id: id++,
@@ -1132,7 +1104,6 @@ index 81c0f4a..5d11e90 100644
         : words.filter((x) => !q.get("card") || x.text.includes(`#card-${q.get("card")}`));
     if (rest === "/asks") return here ? asks() : [];
     if (rest === "/changes") return { roots: gid < 60 ? roots : [], roots_hidden: gid < 60 ? 87 : 0, placed: true };
-    if (rest === "/facts") return here ? proofs : [];
     if (rest === "/names") return { suggested: ["ada", "noor", "sam"], alike: null, model: false };
     if (rest === "/diff") return { text: DIFF };
     if (rest === "/graph")

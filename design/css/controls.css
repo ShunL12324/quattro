@@ -577,9 +577,6 @@ summary .ic-chevron-right {
   font: var(--meta);
   color: var(--dim);
 }
-.field > .help.help--err {
-  color: var(--bad);
-}
 .field .input {
   width: 100%;
   font: var(--label);
@@ -587,10 +584,6 @@ summary .ic-chevron-right {
 .input.input--mono {
   font-family: var(--font-mono);
   font-size: var(--text-label);
-}
-.input.input--num {
-  width: 84px;
-  text-align: right;
 }
 .input-row {
   display: flex;
@@ -640,7 +633,6 @@ summary .ic-chevron-right {
 }
 
 /* Small controls floating directly above artwork or a drag target need only a contact shadow. */
-.save-file,
 .paper-flight {
   box-shadow: var(--depth-small);
 }
@@ -832,18 +824,6 @@ summary .ic-chevron-right {
 }
 .cascade [aria-expanded="true"] {
   background: var(--surface-hover);
-}
-.cascade .submenu {
-  position: absolute;
-  z-index: var(--z-menu);
-  top: calc(-1 * var(--u2));
-  left: calc(100% + var(--u4));
-  width: 196px;
-  animation: appear var(--fade) var(--ease);
-}
-.cascade.reverse .submenu {
-  left: auto;
-  right: calc(100% + var(--u4));
 }
 
 /* Select: raised tactile trigger (Silver .select-box); its listbox floats in top layer */

@@ -154,9 +154,16 @@
 
 /* How far the thread is, in words. */
 .fp-head-sum {
-  margin: var(--u4) 0 0;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin-top: var(--u2);
   font: var(--label);
   color: var(--muted);
+}
+
+.fp-head-sum p {
+  margin: 0;
 }
 
 .fp-head-sum b {
@@ -376,15 +383,25 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  border: 3px solid color-mix(in srgb, var(--ink) 34%, var(--well));
   border-radius: 50%;
-  background: var(--well);
+  background: var(--dot-ahead);
   color: var(--well);
 }
 
+.fp-stop::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+}
+
+.fp-task:is(.is-done, .is-end) .fp-stop::before {
+  content: none;
+}
+
 .fp-task.is-done .fp-stop {
-  border: 0;
-  background: color-mix(in srgb, var(--good) 78%, var(--well));
+  background: var(--dot-walked);
 }
 
 .fp-task.is-done .fp-stop svg {
@@ -459,7 +476,9 @@
 }
 
 .fp-task-meta {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 5px;
   margin-top: 2px;
   overflow: hidden;
   font: var(--meta);
@@ -467,13 +486,10 @@
 }
 
 .fp-task-meta span {
-  display: inline-block;
   max-width: 100%;
-  margin-left: 5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: bottom;
 }
 
 .fp-task-meta b {
@@ -606,11 +622,9 @@ button.fp-figure {
 }
 
 .fp-zoom {
-  position: absolute;
-  z-index: var(--z-menu);
-  right: var(--u4);
-  bottom: 5px;
   display: flex;
+  flex: none;
+  margin: 0 calc(-1 * var(--u4)) 0 auto;
 }
 
 .fp-zoom button {
@@ -1010,8 +1024,7 @@ button.fp-figure {
 
 @media (prefers-reduced-motion: reduce) {
   .fp-task,
-  .fp-link,
-  .fp-done {
+  .fp-link {
     transition: none;
   }
 

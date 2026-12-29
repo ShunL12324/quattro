@@ -1,54 +1,29 @@
 import { describe, expect, it } from "vitest";
 
 import type { Job } from "./model";
-import { buildTaskMap, homeTransform, type TaskMap } from "./task-map";
+import { buildTaskMap, homeTransform, type TaskMap, taskRoads } from "./task-map";
 
 function job(id: number, state: Job["state"], after: number[] = []): Job {
   return { id, title: `Task ${id}`, who: "Lin", state, says: "", after };
 }
 
+const words = { task: (_: Job, live: boolean) => (live ? 80 : 40), fold: 34, end: 18 };
+
 function map(jobs: Job[], history = false, viewportWidth = 389): TaskMap {
-  return buildTaskMap(jobs, { viewportWidth, history, textHeight: (_, live) => (live ? 80 : 40) });
+  return buildTaskMap(taskRoads(jobs, viewportWidth), { viewportHeight: 560, history, words });
 }
 
 const at = (m: TaskMap, id: number) => m.nodes.find((node) => node.job.id === id)!;
-const ends = (m: TaskMap) => m.links.map((link) => `${link.from}>${link.to}`).sort();
-
-/** First and last point of a link's path. */
-function tips(path: string) {
-  const all = [...path.matchAll(/-?\d+(?:\.\d+)?/g)].map(Number);
-  return { x1: all[0], y1: all[1], x2: all[all.length - 2], y2: all[all.length - 1] };
-}
-
 const done36 = Array.from({ length: 36 }, (_, i) => job(i + 1, "done", i > 3 ? [i - 3] : []));
 
 describe("buildTaskMap", () => {
-  it("puts time from left to right, with nobody on tasks that wait or are finished", () => {
+  it("goes from the top down, with nobody on tasks that wait or are finished", () => {
     const m = map([job(1, "done"), job(2, "run", [1]), job(3, "ask", [1]), job(4, "", [2, 3])]);
-    expect(at(m, 1).x).toBeLessThan(at(m, 2).x);
-    expect(at(m, 2).x + at(m, 2).width).toBeLessThan(at(m, 4).x);
-    expect(
-      m.nodes
-        .filter((node) => node.figure > 0)
-        .map((node) => node.job.id)
-        .sort(),
-    ).toEqual([2, 3]);
-  });
-
-  it("joins the end of one line to the start of the next", () => {
-    const m = map([job(1, "run"), job(2, "bad"), job(3, "", [1, 2])]);
-    for (const link of m.links) {
-      const [from, to, tip] = [at(m, link.from), at(m, link.to), tips(link.path)];
-      expect(tip.x1).toBeGreaterThanOrEqual(from.x + from.width);
-      expect(tip.x1 - from.x - from.width).toBeLessThan(12);
-      expect(tip.y1).toBeCloseTo(from.line, 0);
-      expect(tip.x2).toBeLessThanOrEqual(to.x);
-      expect(tip.y2).toBeCloseTo(to.line, 0);
-    }
-  });
-
-  it("leaves out a link another path already says", () => {
-    expect(ends(map([job(1, "run"), job(2, "", [1]), job(3, "", [1, 2])]))).toEqual(["1>2", "2>3"]);
+    expect(at(m, 1).y).toBeLessThan(at(m, 2).y);
+    expect(at(m, 2).y).toBe(at(m, 3).y);
+    expect(at(m, 2).y + at(m, 2).height).toBeLessThan(at(m, 4).y);
+    expect(m.end!.y).toBeGreaterThan(at(m, 4).y);
+    expect(m.nodes.filter((node) => node.figure > 0).map((node) => node.job.id)).toEqual([3, 2]);
   });
 
   it("never lets two tasks touch, whatever the plan", () => {
@@ -74,24 +49,36 @@ describe("buildTaskMap", () => {
     }
   });
 
-  it("folds finished work into one line that opens it to the left", () => {
+  it("makes finished work one stop only when the whole road does not fit", () => {
+    const small = map([job(1, "done"), job(2, "done", [1]), job(3, "done", [2]), job(4, "run", [3])]);
+    expect(small.fold).toBeNull();
+    expect(small.nodes).toHaveLength(4);
+
     const jobs = [...done36, job(40, "run", [36])];
     const folded = map(jobs);
-    expect(folded.done).toMatchObject({ count: 36, opens: true });
-    // The finished task the open one came from stays.
-    expect(folded.nodes.map((node) => node.job.id)).toEqual([36, 40]);
+    expect(folded.fold).toMatchObject({ count: 36 });
+    expect(folded.nodes.map((node) => node.job.id)).toEqual([40]);
 
     const open = map(jobs, true);
     expect(open.nodes).toHaveLength(37);
-    expect(Math.max(...open.nodes.filter((n) => n.zone === "done").map((n) => n.x))).toBeLessThan(at(open, 40).x);
+    expect(Math.max(...open.nodes.filter((n) => n.job.state === "done").map((n) => n.y))).toBeLessThan(open.fold!.y);
+    expect(open.fold!.y).toBeLessThan(at(open, 40).y);
   });
 
-  it("puts the lead after the last tasks when everything is done, and is empty without tasks", () => {
+  it("tells the road already walked from the rest, and how far a task is", () => {
+    const steps = [true, false, false].map((done, i) => ({ text: `Step ${i}`, done }));
+    const m = map([job(1, "done"), { ...job(2, "run", [1]), checkpoints: steps }, job(3, "", [2])]);
+    const past = m.links.filter((link) => link.past);
+    expect(past.map(({ from, to }) => [from, to])).toEqual([[1, 2]]);
+    expect(m.parts.map((part) => part.job.id)).toEqual([2]);
+  });
+
+  it("puts the lead below the end when everything is done, and is empty without tasks", () => {
     const m = map(done36);
-    expect(m.nodes).toHaveLength(36);
-    expect(m.done?.opens).toBe(false);
-    expect(m.rest!.x).toBeGreaterThan(Math.max(...m.nodes.map((node) => node.x)));
-    expect(map([])).toMatchObject({ width: 0, height: 0, nodes: [], done: null, rest: null });
+    expect(m.fold?.count).toBe(36);
+    expect(m.rest!.y).toBeGreaterThan(m.end!.y);
+    expect(map([job(1, "run")]).rest).toBeNull();
+    expect(map([])).toMatchObject({ width: 0, height: 0, nodes: [], fold: null, rest: null });
   });
 
   it("survives tasks that wait for each other or for a task that is gone", () => {
@@ -103,12 +90,13 @@ describe("homeTransform", () => {
   const viewport = { width: 389, height: 560 };
 
   it("opens at the work of now, large enough to read", () => {
-    const m = map([...done36, job(40, "run", [36]), job(41, "", [40]), job(42, "", [41]), job(43, "", [42])], true);
+    const rest = Array.from({ length: 12 }, (_, i) => job(41 + i, "", [40 + i]));
+    const m = map([...done36, job(40, "run", [36]), ...rest], true);
     const home = homeTransform(m, { world: m, viewport });
     expect(home.scale).toBeGreaterThanOrEqual(0.86);
-    const x = home.x + at(m, 40).x * home.scale;
-    expect(x).toBeGreaterThanOrEqual(0);
-    expect(x).toBeLessThan(viewport.width);
+    const y = home.y + at(m, 40).y * home.scale;
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThan(viewport.height / 2);
   });
 
   it("keeps a map that fits in the middle at full size", () => {

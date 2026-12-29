@@ -43,12 +43,6 @@
   font: var(--code);
 }
 
-.group-settings .input--num {
-  width: var(--group-budget-w);
-  text-align: left;
-  font-variant-numeric: var(--numbers);
-}
-
 .group-settings .field-error {
   font: var(--meta);
   color: var(--bad);
@@ -61,35 +55,6 @@
 
 .group-settings .pset-static {
   padding: var(--u2) 0;
-}
-
-.group-settings .setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u5);
-  min-height: var(--hit-l);
-  padding-top: var(--u4);
-  border-top: var(--divider-row);
-}
-
-.group-settings .setting-row .stack {
-  min-width: 0;
-  gap: var(--u1);
-}
-
-.group-settings .setting-row b {
-  font: var(--label);
-  color: var(--ink);
-}
-
-.group-settings .setting-row small {
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.group-settings .setting-row .field-error {
-  color: var(--bad);
 }
 
 .group-settings .danger-zone {
@@ -133,18 +98,6 @@
 .group-emblem .group-icon svg {
   width: var(--mark);
   height: var(--mark);
-}
-
-.group-emblem--lg {
-  width: var(--group-emblem-lg);
-  height: var(--group-emblem-lg);
-  border-radius: var(--r-card);
-}
-
-.group-emblem--lg .group-icon,
-.group-emblem--lg .group-icon svg {
-  width: var(--u8);
-  height: var(--u8);
 }
 
 /* ------------------------------------------------------------------ group overview (reader) */

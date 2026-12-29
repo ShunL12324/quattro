@@ -261,21 +261,18 @@ describe("FlatPlan", () => {
     expect(host.querySelector(".fp-head-title")?.textContent).toBe("Checkout flow");
     expect(host.querySelector(".fp-head-goal")?.textContent).toBe("Accept card payments and send receipts reliably");
 
-    // Of the finished work only the task the open ones came from is drawn; one line stands for all of it.
-    const completed = host.querySelector<HTMLButtonElement>("[data-flat-completed]")!;
-    expect(completed.getAttribute("aria-expanded")).toBe("false");
-    expect(completed.getAttribute("data-done-count")).toBe("2");
-    expect(host.querySelector('[data-card-id="1"]')).toBeNull();
-    expect(host.querySelector('[data-card-id="2"]')).not.toBeNull();
+    // Two finished tasks stand where they are: one stop for both would say less and save nothing.
+    expect(host.querySelector("[data-flat-sum]")?.textContent).toBe(
+      "flatPlan.sumDone(done=2,count=7) · flatPlan.sumLeft(count=5)",
+    );
+    expect(host.querySelector("[data-flat-completed]")).toBeNull();
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(7);
+    expect(host.querySelector("[data-flat-end]")).not.toBeNull();
 
     // Only tasks in progress have a person; finished, waiting and handed-in ones do not.
     const seated = [...host.querySelectorAll("[data-flat-task]")].filter((el) => el.querySelector("[data-task-actor]"));
     expect(seated.map((el) => Number(el.getAttribute("data-card-id"))).sort((a, b) => a - b)).toEqual([3, 4, 5]);
     expect(host.querySelector("svg[data-layout-ignore] path.fp-link")).not.toBeNull();
-
-    await act(async () => completed.click());
-    expect(completed.getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelector('[data-card-id="1"]')).not.toBeNull();
 
     // On an all-done thread whose actual owner is confirmed free, header shows the resting owner
     await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
@@ -341,7 +338,13 @@ describe("FlatPlan", () => {
     expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(true);
     const related = [...host.querySelectorAll('[data-flat-task][data-node-related="1"]')];
     expect(related.map((el) => el.getAttribute("data-card-id")).sort()).toEqual(["1", "2", "3", "5", "6"]);
-    expect(host.querySelectorAll('[data-edge-lit="1"]')).toHaveLength(4);
+    // (finished tasks stand in one row, in the order they were done)
+    const lines = [...host.querySelectorAll(`[data-edge-lit="1"]`)];
+    expect(lines.map((el) => `${el.getAttribute("data-edge-from")}-${el.getAttribute("data-edge-to")}`)).toEqual([
+      "1-2",
+      "2-3",
+      "5-6",
+    ]);
     await act(async () => {
       task.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null }));
     });
@@ -354,9 +357,12 @@ describe("FlatPlan", () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     const doneZone = allDoneHistoryZone();
+    for (let id = 21; id < 33; id++)
+      doneZone.steps.push({ id, title: `Earlier step ${id}`, who: "kai", state: "done", says: "", after: [] });
     await act(async () => root.render(<FlatPlan zone={doneZone} project={7} onAsk={onAsk} />));
 
-    // Reader selects finished card #1 in history
+    // Reader opens the finished work and selects card #1 in it
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-flat-completed]")!.click());
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="1"] .fp-task-btn')!.click();
     });
@@ -366,7 +372,7 @@ describe("FlatPlan", () => {
     const withNewTask: Zone = {
       ...doneZone,
       standing: "working",
-      total: 8,
+      total: 20,
       steps: [
         ...doneZone.steps,
         { id: 8, title: "Let customers change delivery day", who: "fang", state: "run", says: "", after: [6] },
@@ -384,14 +390,14 @@ describe("FlatPlan", () => {
     expect(pill.classList.contains("is-top")).toBe(true);
     expect(pill.textContent).toContain("Fang");
 
-    // Clicking Show switches to current work (#8 + direct prerequisite #6) and clears the old selection
+    // Clicking Show switches to current work (#8 after one stop for all that is finished) and clears the old selection
     await act(async () => {
       pill.click();
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
     expect(host.querySelector("[data-flat-pill]")).toBeNull();
     expect(host.querySelector('[data-card-id="8"]')).not.toBeNull();
-    expect(host.querySelector('[data-card-id="6"]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="6"]')).toBeNull();
     expect(host.querySelector('[data-card-id="1"]')).toBeNull();
     expect(host.querySelector<HTMLButtonElement>("[data-flat-completed]")?.getAttribute("aria-expanded")).toBe("false");
 
@@ -526,6 +532,12 @@ describe("FlatPlan", () => {
     expect(host.querySelector(".fp-head-resting")).toBeNull();
     expect(host.querySelector(".fp-notice.is-bad")?.textContent).toContain("Turn failed");
     expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
+
+    // Once every task is finished, the same broken turn is one quiet line.
+    const over: Zone = { ...allDoneHistoryZone(), held: { ...failedEmpty.held!, over: true } };
+    await act(async () => root.render(<FlatPlan zone={over} project={7} onAsk={onAsk} />));
+    expect(host.querySelector(".fp-notice.is-bad")).toBeNull();
+    expect(host.querySelector(".fp-notice.is-wait")?.textContent).toBe("flatPlan.heldBrokeOff(name=Stella)");
 
     act(() => root.unmount());
   });

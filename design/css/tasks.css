@@ -259,16 +259,7 @@
   margin-left: auto;
   margin-right: var(--sm);
 }
-.member-state {
-  display: inline-flex;
-  margin-left: auto;
-  align-items: center;
-  gap: var(--xs);
-  font-variant-numeric: var(--numbers);
-  color: var(--text-3);
-}
 /* Match the text edge of the mini stop button. Its hit area extends one inset further. */
-.member-state,
 .progress-now > :last-child,
 .member-model .context-value {
   margin-right: var(--sm);
@@ -287,22 +278,6 @@
 .progress-now .run-counts {
   color: var(--text-2);
 }
-/* Icons share one column and every label starts one gap after its icon. The column fits the
-   longest rough time (12 小时后), so a wake-up row appearing never shifts it. */
-.member-state > :is(time, .member-preparing) {
-  min-width: 4.5em;
-  text-align: start;
-  color: inherit;
-}
-.member-state .run-counts {
-  margin-right: var(--sm);
-  transition: visibility 0s linear var(--shift);
-}
-.member.open .member-state .run-counts {
-  visibility: hidden;
-  transition-delay: 0s;
-}
-.member-state.attention,
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
 }
@@ -1111,13 +1086,6 @@
   align-items: flex-start;
   gap: var(--u4);
   padding: var(--u2) var(--row-pad);
-}
-.task-empty .panel-note {
-  padding: 0;
-  margin: 0;
-  /* Chinese breaks at its commas, so no word stands alone on the last line (text-wrap: pretty leaves it there) */
-  word-break: keep-all;
-  overflow-wrap: anywhere;
 }
 
 /* Task detail in main-area reader */

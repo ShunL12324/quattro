@@ -5,14 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
 import { resetActorStageForTest } from "./actor-stage";
-import {
-  activityForJob,
-  completedTaskCount,
-  currentStep,
-  headerCounts,
-  relatedGraph,
-  threadOwnerState,
-} from "./flat-plan-helpers";
+import { activityForJob, headerCounts, relatedTasks, threadOwnerState } from "./flat-plan-helpers";
 import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "./model";
 
@@ -178,27 +171,16 @@ function busyZone(): Zone {
 }
 
 describe("flat-plan helpers", () => {
-  it("highlights upstream and downstream dependencies cleanly even with cycles", () => {
-    const edges = [
-      { from: 0, to: 2, done: true },
-      { from: 1, to: 2, done: true },
-      { from: 2, to: 3, done: false },
-      { from: 2, to: 4, done: false },
-      { from: 3, to: 5, done: false },
-      { from: 4, to: 5, done: false },
-      { from: 5, to: 2, done: false },
-    ];
-    const rel = relatedGraph(edges, 2);
-    expect([...rel.nodes].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5]);
-    expect(rel.edges.has("0:2")).toBe(true);
-    expect(rel.edges.has("1:2")).toBe(true);
-    expect(rel.edges.has("2:3")).toBe(true);
-    expect(rel.edges.has("2:4")).toBe(true);
-    expect(rel.edges.has("3:5")).toBe(true);
-    expect(rel.edges.has("4:5")).toBe(true);
+  it("finds all that comes before a task and after it, also where the plan goes in a circle", () => {
+    const after: Record<number, number[]> = { 1: [], 2: [], 3: [1, 2, 6], 4: [3], 5: [3], 6: [4, 5], 7: [2] };
+    const jobs = Object.entries(after).map(([id, from]) => ({ id: Number(id), after: from }) as Job);
+    const near = (id: number | null) => [...relatedTasks(jobs, id)].sort((a, b) => a - b);
+    expect(near(3)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(near(7)).toEqual([2, 7]);
+    expect(near(null)).toEqual([]);
   });
 
-  it("counts what the header can jump to and finds the step a task is at", () => {
+  it("counts what the header can jump to ", () => {
     const z = busyZone();
     expect(headerCounts(z)).toEqual({
       asks: 1,
@@ -208,9 +190,6 @@ describe("flat-plan helpers", () => {
       firstBadId: 9,
       firstRunId: 8,
     });
-    expect(completedTaskCount(z)).toBe(6);
-    expect(currentStep(z.steps[7])).toBe(1);
-    expect(currentStep(z.steps[6])).toBe(-1);
   });
 
   it("resolves actual group owner resting state only when confirmed free and scopes live activity to the task owner seat", () => {
@@ -276,10 +255,8 @@ describe("FlatPlan canvas view", () => {
     expect(askTask.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
     expect(askTask.querySelector(".fp-head-mark.is-ask")).not.toBeNull();
 
-    // One piece per step, the finished one full, and the open one in words.
+    // How many of its steps are finished, and the open one in words.
     const runTask = host.querySelector('[data-card-id="8"]')!;
-    expect(runTask.querySelectorAll(".fp-track i")).toHaveLength(2);
-    expect(runTask.querySelectorAll(".fp-track .is-ok")).toHaveLength(1);
     expect(runTask.querySelector(".fp-task-meta")?.textContent).toContain("1/2");
     expect(runTask.querySelector(".fp-task-step")?.textContent).toBe("Attach tax invoice");
 
