@@ -182,10 +182,9 @@ function applyRun(e: Extract<DaemonEvent, { kind: "run" }>) {
 
 function applyRemoteEvent(e: Extract<DaemonEvent, { kind: "remote_event" }>) {
   const inner = e.event;
-  // a paired computer's own handing over, pause, IM and remote control are none of this app's business
-  if (inner.kind !== "draining" && inner.kind !== "pause" && inner.kind !== "im" && !inner.kind.startsWith("remote")) {
-    applyEvent(remoteEvent(inner, e.host));
-  }
+  // a paired computer's own handing over, pause, IM, allowance and remote control are none of this app's business
+  if (["draining", "pause", "im", "quota"].includes(inner.kind) || inner.kind.startsWith("remote")) return;
+  applyEvent(remoteEvent(inner, e.host));
 }
 
 type EventDispatch = { [K in DaemonEvent["kind"]]: (e: Extract<DaemonEvent, { kind: K }>) => void };
