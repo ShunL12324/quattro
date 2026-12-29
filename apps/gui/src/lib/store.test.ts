@@ -338,6 +338,46 @@ it("takes a moved task out of the list of the chat it left, on the same computer
   expect([listed(1), listed(2)]).toEqual([[5, 6], undefined]);
 });
 
+it("keeps what tasks did while their lists were being read, and goes on after a chat was removed meanwhile", async () => {
+  const { actions, getState, api, emit } = await start();
+  const card = (group_id: number, id: number, title = "Links") => ({ id, group_id, title, updated_at: title }) as Card;
+  const told = (c: Card): DaemonEvent => ({ kind: "card", group_id: c.group_id, card: c });
+  const listed = (chat: number) => getState().cards[chat]?.map((c) => `${c.id} ${c.title}`);
+  emit({ kind: "group", group: { ...group(3), project: 1 } });
+  const lists = [1, 2, 3, 4].map(() => deferred<Card[]>());
+  let next = 0;
+  Object.assign(api, { cards: () => lists[next++].promise });
+
+  // a first read of the project: task 4 moves away, task 6 changes
+  let read = actions.loadProjectCards(1);
+  emit(told(card(3, 4)));
+  emit(told(card(1, 6, "New")));
+  lists[0].resolve([card(1, 4), card(1, 5), card(1, 6)]);
+  lists[1].resolve([]);
+  await read;
+  expect([listed(1), listed(3)]).toEqual([["5 Links", "6 New"], ["4 Links"]]);
+
+  // a read of the chat itself
+  const chat = deferred<Awaited<ReturnType<typeof api.conversation>>>();
+  api.conversation.mockReturnValueOnce(chat.promise);
+  read = actions.select(1);
+  emit(told(card(3, 5)));
+  const cards = [card(1, 5), card(1, 6, "New")] as never[];
+  chat.resolve({ group: group(1), members: [], asks: [], messages: [], cards });
+  await read;
+  expect([listed(1), listed(3)]).toEqual([["6 New"], ["4 Links", "5 Links"]]);
+
+  // a thread removed while it is read stays away, and the next change arrives
+  read = actions.loadProjectCards(1);
+  emit({ kind: "group_removed", group_id: 3 });
+  lists[2].resolve([card(1, 6, "New")]);
+  lists[3].resolve([card(3, 4)]);
+  await read;
+  expect(Object.keys(getState().cards)).not.toContain("3");
+  emit(told(card(1, 7)));
+  expect(listed(1)).toContain("7 Links");
+});
+
 it("keeps this computer's allowance when a paired computer tells its own", async () => {
   const { getState, emit } = await start();
   const allowance = (plan: string): QuotaSnapshot => ({
