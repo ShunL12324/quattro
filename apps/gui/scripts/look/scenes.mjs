@@ -115,6 +115,25 @@ export const SCREENS = [
       await w.click(at(w, ".finished-row"));
     },
   },
+  // in a narrow window, and one that was merged into another
+  ...[
+    ["threadlist closed one narrow", 0, 1200],
+    ["threadlist closed one default", 0, 1360],
+    ["threadlist closed one least", 0, 960],
+    ["threadlist merged one open", 1],
+    ["threadlist merged one narrow", 1, 1200],
+  ].map(([name, nth, width]) => ({
+    name,
+    async go(w) {
+      await w.click(at(w, HEADQUARTERS));
+      await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));
+      await w.run(0.6);
+      await w.click(w.page.locator(".finished-row:visible").nth(nth));
+      if (!width) return;
+      await w.page.setViewportSize({ width, height: 700 });
+      await w.run(0.5);
+    },
+  })),
   { name: "new thread", go: (w) => w.click(at(w, ".thread-pane-head .ib")) },
   {
     name: "log of a failure",

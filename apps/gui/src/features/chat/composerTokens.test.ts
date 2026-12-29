@@ -32,6 +32,12 @@ describe("composerTokens", () => {
     );
   });
 
+  it("does not take the number of a thread for a task", () => {
+    expect(renderDraftMirror("thread #12, #42", canonicalName, cardIds)).toBe(
+      'thread #12, <span class="tok-task">#42</span>',
+    );
+  });
+
   it("ignores @mentions inside fenced code blocks in mirror and wake targets", () => {
     const text = "```\n@wren\n```\nping @LEAD and `@all`";
     expect(renderDraftMirror(text, canonicalName, cardIds)).not.toContain('<span class="tok-at">@wren</span>');

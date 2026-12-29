@@ -4,10 +4,10 @@ import { renderMarkdownReact } from "@tanstack/markdown/react";
 import { isValidElement, type ReactNode, useContext, useMemo } from "react";
 
 import i18n from "../../i18n";
-import { errorText, groupRef, inTauri } from "../../lib/api";
+import { errorText, groupRef, inTauri, sibling } from "../../lib/api";
 import { shortTitle } from "../../lib/format";
 import { actions, ChatGroup, findCard, getState, useStore } from "../../lib/store";
-import { mainOf } from "../../lib/threads";
+import { mainOf, threadTitle } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { InlineExternalImage, InlineFile, InlineImage } from "./Inline";
 import { separateLists, tokenize } from "./tokenize";
@@ -58,10 +58,27 @@ function TaskRef({ id, children }: { id: number; children?: ReactNode }) {
   );
 }
 
+/** A "thread #N" in a message: opens that thread; the text as written where there is none. */
+function ThreadRef({ id, children }: { id: number; children?: ReactNode }) {
+  const chat = useContext(ChatGroup);
+  const g = useStore((s) => {
+    const here = chat ?? s.active;
+    return here === null ? undefined : s.groups.find((x) => x.id === sibling(here, id) && x.project !== undefined);
+  });
+  if (!g) return <>{children}</>;
+  const title = threadTitle(g);
+  return (
+    <button type="button" className="task-ref" onClick={() => void actions.open(g.id)} {...tip(`#${id} ${title}`)}>
+      <span>#{id}</span>
+      {title.trim() && <span className="clip">{shortTitle(title)}</span>}
+    </button>
+  );
+}
+
 // the app's own link kinds pass the URL policy (attachment:<name> = a file the daemon kept for the
 // message); everything else keeps the library's (unsafe protocols removed)
 const urlTransform = (url: string, _kind: "link" | "image", defaultUrl: string) =>
-  /^(mention:[a-z][\w-]*|card:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
+  /^(mention:[a-z][\w-]*|card:\d+|thread:\d+|attachment:[^/\\]+|lib:[^\\]+)$/.test(url) ? url : defaultUrl;
 const extensions = [autolinksExtension()];
 
 function decodeLibraryName(raw: string): string {
@@ -118,6 +135,7 @@ function render(md: string): ReactNode {
           return <span className={`mention ${n === "boss" ? "mention--boss" : ""}`}>{children}</span>;
         }
         if (href.startsWith("card:")) return <TaskRef id={+href.slice(5)}>{children}</TaskRef>;
+        if (href.startsWith("thread:")) return <ThreadRef id={+href.slice(7)}>{children}</ThreadRef>;
         return (
           <a
             href={href}

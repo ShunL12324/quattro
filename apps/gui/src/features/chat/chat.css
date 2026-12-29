@@ -462,6 +462,7 @@
 
 .closed-thread {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--u4);
   padding: var(--u4) var(--u5);
@@ -472,14 +473,24 @@
   font: var(--label);
 }
 
+/* beside its icon also where it takes two lines */
 .closed-thread > .fill {
   flex: 1 1 auto;
+  max-width: calc(100% - 16px - var(--u4));
+}
+
+/* a line of their own where the words leave no room for the whole of them */
+.closed-thread-do {
+  display: flex;
+  gap: var(--u4);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
 }
 
 .closed-thread-link {
-  flex: 0 10 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 55%;
 }
 
 .stream > .pane-state {

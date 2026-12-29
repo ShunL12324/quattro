@@ -575,6 +575,9 @@ index 81c0f4a..5d11e90 100644
     ),
   ];
 
+  groups.find((g) => g.id === 21).merged_into = 3;
+  groups.find((g) => g.id === 20).origin = { thread: 3, message: 1 };
+
   if (size < 12) groups.splice(2, 5);
   // a thread is a task here: what each is for, whose it is, how it stands
   groups[0].thread_tasks = true;
