@@ -472,6 +472,16 @@
   font: var(--label);
 }
 
+.closed-thread > .fill {
+  flex: 1 1 auto;
+}
+
+.closed-thread-link {
+  flex: 0 10 auto;
+  min-width: 0;
+  max-width: 55%;
+}
+
 .stream > .pane-state {
   align-items: center;
   margin: auto;

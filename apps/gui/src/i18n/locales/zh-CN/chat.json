@@ -219,8 +219,10 @@
   },
   "closedThread": {
     "text": "这个 thread 已关闭。要接着说，先重新打开。",
+    "merged": "这个 thread 已合并。",
     "empty": "这个 thread 里没有消息。",
     "back": "回到「{{thread}}」",
+    "goesOn": "前往「{{thread}}」",
     "reopen": "重新打开",
     "stopped_other": "{{names}} 还停着，@ 一下就会继续。"
   },
