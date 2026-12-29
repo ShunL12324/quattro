@@ -107,7 +107,7 @@ impl Store {
             )?;
         }
         // Closing a thread ends its recurring work, including notices still in the queue, and its watches.
-        for wake in self.wakeups(id)?.into_iter().filter(|w| w.repeat.is_some() || w.watch) {
+        for wake in self.wakeups(id)?.into_iter().filter(|w| w.kind().goes_on()) {
             self.cancel_schedule(wake.id)?;
         }
         tx.execute("UPDATE groups SET closed_at = ?, result = ? WHERE id = ?", params![now(), result, id])?;

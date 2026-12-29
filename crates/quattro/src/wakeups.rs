@@ -140,7 +140,56 @@ pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
     })
 }
 
+/// What sort of wake-up one is. Worked out from what it was set with ([`Wakeup::kind`]), never kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// At a time, once.
+    Once,
+    /// At its times, until it is stopped (`--repeat`).
+    Repeats,
+    /// When a command succeeds, once (`--when`).
+    When,
+    /// Each time a command has something new, until it is stopped or its end date (`--watch`).
+    Watch,
+}
+
+impl Kind {
+    /// It runs a command now and then; the others wait for a time.
+    pub fn checks(self) -> bool {
+        match self {
+            Self::When | Self::Watch => true,
+            Self::Once | Self::Repeats => false,
+        }
+    }
+
+    /// It goes on beside its member's work: nobody waits for the end of it, and it ends with its thread.
+    pub fn goes_on(self) -> bool {
+        match self {
+            Self::Repeats | Self::Watch => true,
+            Self::Once | Self::When => false,
+        }
+    }
+}
+
 impl Wakeup {
+    pub fn kind(&self) -> Kind {
+        if self.watch {
+            Kind::Watch
+        } else if self.repeat.is_some() {
+            Kind::Repeats
+        } else if self.cmd.is_some() {
+            Kind::When
+        } else {
+            Kind::Once
+        }
+    }
+
+    /// Whether it is over once its member is told this of its checks: at its end date, or when it is met
+    /// and does not go on.
+    pub fn over_after(&self, say: &Say) -> bool {
+        say.ended || (say.met.is_some() && !self.kind().goes_on())
+    }
+
     pub fn command(&self) -> String {
         self.cmd.as_deref().unwrap_or_default().join(" ")
     }
@@ -214,13 +263,13 @@ fn tick(app: &Arc<App>, cause: Option<Cause>) -> Result<()> {
     let kept = checks::ids(&app.cfg.home);
     // the list first: the database is locked again for each one that fires
     let all = app.db().live_wakeups()?;
-    for w in all.iter().filter(|w| w.due_at.is_some()) {
+    for w in all.iter().filter(|w| !w.kind().checks()) {
         if let Err(e) = timed(app, w, now, false) {
             eprintln!("quattro: wake-up #{}: {e:#}", w.id);
         }
     }
     let changed = gaps(app, &all, now, cause)?;
-    for w in all.iter().filter(|w| w.cmd.is_some() && !changed.contains(&w.id)) {
+    for w in all.iter().filter(|w| w.kind().checks() && !changed.contains(&w.id)) {
         if let Err(e) = step(app, w, now) {
             eprintln!("quattro: wake-up #{}: {e:#}", w.id);
         }
@@ -309,7 +358,7 @@ fn commit(app: &App, w: &Wakeup, next: Wakeup, say: Say) -> Result<()> {
         }
         app.db().keep_wakeup(w, &next)?;
     } else {
-        let over = say.ended || (say.met.is_some() && !w.watch);
+        let over = w.over_after(&say);
         let notice = Notice::wake_said(&next, &say);
         let then = if over { Then::Over } else { Then::Goes(Box::new(next)) };
         post(app, w, notice, vec![Claim { was: w.clone(), then }])?;
@@ -326,14 +375,14 @@ fn commit(app: &App, w: &Wakeup, next: Wakeup, say: Say) -> Result<()> {
 fn gaps(app: &App, all: &[Wakeup], now: DateTime<Local>, cause: Option<Cause>) -> Result<HashSet<i64>> {
     let mut changed = HashSet::new();
     let mut told: BTreeMap<(i64, i64), Vec<(Claim, Gap)>> = BTreeMap::new();
-    for w in all.iter().filter(|w| w.cmd.is_some()) {
+    for w in all.iter().filter(|w| w.kind().checks()) {
         let look = if w.state.open { checks::look(&app.cfg.home, w.id, w.state.reports) } else { Look::None };
         let Some(gap) = watch::gap(w, &look, now, cause) else { continue };
         changed.insert(w.id);
         let mut next = Wakeup { seen_at: Some(now.to_rfc3339()), ..w.clone() };
         next.state.cut = gap.cut;
         let ends = w.until.as_deref().and_then(parse).is_some_and(|t| t <= now);
-        if w.watch && !ends {
+        if w.kind() == Kind::Watch && !ends {
             let claim = Claim { was: w.clone(), then: Then::Goes(Box::new(next)) };
             told.entry((w.group_id, w.member_id)).or_default().push((claim, gap));
         } else {
@@ -389,9 +438,9 @@ fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, 
         &hm(&w.created_at),
         &due.format("%H:%M").to_string(),
         late.then(|| now.format("%H:%M").to_string()),
-        w.repeat.is_none() && parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
+        w.kind() == Kind::Once && parse(&w.created_at).is_some_and(|set| short_timer(set, due)),
     );
-    if w.repeat.is_some() {
+    if w.kind() == Kind::Repeats {
         notice.text.push_str(" (repeating schedule, already set for the next occurrence)");
     }
     if paused && late {
@@ -421,7 +470,7 @@ pub fn after_pause(app: &App, groups: &[i64]) -> Result<()> {
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
     match post(app, w, notice, vec![Claim { was: w.clone(), then: Then::Over }]) {
         Ok(()) => {
-            if w.repeat.is_none() {
+            if w.kind() != Kind::Repeats {
                 app.waiting_changed(w.group_id);
             }
             app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
@@ -639,7 +688,7 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
     if !app.db().cancel_wakeup(id)? {
         bail!("wake-up #{id} already fired or cancelled");
     }
-    if w.repeat.is_none() {
+    if w.kind() != Kind::Repeats {
         app.waiting_changed(group.id);
     }
     app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
@@ -649,6 +698,24 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_kind_says_when_it_is_over_and_whether_it_goes_on() {
+        let repeat = Some(Repeat::Daily { at: "09:00".into() });
+        let cmd = Some(vec!["check".to_string()]);
+        let once = Wakeup::default();
+        let repeats = Wakeup { repeat, ..Wakeup::default() };
+        let when = Wakeup { cmd: cmd.clone(), ..Wakeup::default() };
+        let watch = Wakeup { cmd, watch: true, ..Wakeup::default() };
+        let met = Say { met: Some(String::new()), ..Say::default() };
+        let ended = Say { ended: true, ..Say::default() };
+        let of = |w: &Wakeup| (w.kind(), w.kind().goes_on(), w.over_after(&met));
+        assert_eq!(of(&once), (Kind::Once, false, true));
+        assert_eq!(of(&repeats), (Kind::Repeats, true, false));
+        assert_eq!(of(&when), (Kind::When, false, true));
+        assert_eq!(of(&watch), (Kind::Watch, true, false));
+        assert!(watch.over_after(&ended) && !when.over_after(&Say::default()));
+    }
 
     /// A project with a lead and otto, whose wake-ups run real checks: `sh -c SCRIPT` in its folder.
     struct Checks {

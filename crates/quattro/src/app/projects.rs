@@ -15,6 +15,7 @@ use crate::model::{BOSS, Event, Group, Member, Message, Origin};
 use crate::store::{MemberConfig, MessageExtra};
 use crate::tasks::CardStatus;
 use crate::text::cut;
+use crate::wakeups::Kind;
 
 /// What follows the `@name` at the start of `s` (`@scope/package` is no name).
 fn after_name(s: &str) -> Option<&str> {
@@ -317,7 +318,7 @@ impl App {
                 ));
             }
             let asked = db.asked_cards(id)?;
-            let watches: Vec<_> = db.wakeups(id)?.into_iter().filter(|w| w.watch).collect();
+            let watches: Vec<_> = db.wakeups(id)?.into_iter().filter(|w| w.kind() == Kind::Watch).collect();
             let (g, withdrawn) = db.close_thread(id, result)?;
             let asked = db.asked_since(id, &asked)?;
             // where it came from, if that chat still goes on; else main

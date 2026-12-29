@@ -8,7 +8,7 @@ use std::fmt;
 use serde_json::{Value, json};
 
 use crate::model::Card;
-use crate::wakeups::{Cause, Gap, Say, Wakeup, clock};
+use crate::wakeups::{Cause, Gap, Kind, Say, Wakeup, clock};
 
 fn count(n: i64, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
@@ -182,7 +182,7 @@ impl Notice {
         let cmd = w.command();
         let at = |t: Option<&str>| t.map(clock).unwrap_or_default();
         let last = at(w.last_at.as_deref());
-        let over = say.ended || (say.met.is_some() && !w.watch);
+        let over = w.over_after(say);
         let mut said = vec![];
         let mut out = "";
         let mut params = json!({ "member": w.member, "id": w.id, "note": w.note, "cmd": cmd });
@@ -213,7 +213,7 @@ impl Notice {
         if let Some(met) = &say.met {
             code = "wake_condition";
             out = met;
-            said.push(if w.watch {
+            said.push(if w.kind() == Kind::Watch {
                 format!(
                     "exit 0 at {last}: `{cmd}`; the watch goes on, silent while the next checks exit 0 with the same output"
                 )

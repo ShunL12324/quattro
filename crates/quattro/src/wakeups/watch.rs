@@ -15,7 +15,7 @@
 use chrono::{DateTime, Duration, Local};
 use serde::{Deserialize, Serialize};
 
-use super::{Wakeup, parse};
+use super::{Kind, Wakeup, parse};
 use crate::runtime::checks::{Look, Report};
 
 /// A fault is told after this many checks in a row, or this long, whichever comes first.
@@ -243,7 +243,7 @@ pub fn judge(w: &Wakeup, look: &Look, now: DateTime<Local>) -> (Wakeup, Say) {
             match code {
                 Some(0) => {
                     n.state.works(at, &mut say);
-                    if !w.watch || n.state.told.as_ref().is_none_or(|t| t.mark != *mark) {
+                    if w.kind() != Kind::Watch || n.state.told.as_ref().is_none_or(|t| t.mark != *mark) {
                         say.met = Some(out.clone());
                         n.state.told = Some(Told { mark: mark.clone(), at: at.clone() });
                     }

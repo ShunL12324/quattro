@@ -1,12 +1,21 @@
 // All-projects Schedules view (Option A, #card-1459): shows every repeating schedule and timed
 // wake-up grouped by project, with plain-words cadence, next run, last-run status, Stop action,
-// click-to-jump to the owning thread, and active `--when` condition checks folded behind one
+// click-to-jump to the owning thread, and active `--when` and `--watch` checks folded behind one
 // quiet line at the bottom (never exposing raw command text or stdout).
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, GroupMark, Icon } from "../../design";
-import { errorText, type Group, groupRef, type Paused, type RemoteHost, type Schedule } from "../../lib/api";
+import {
+  errorText,
+  type Group,
+  groupRef,
+  type Paused,
+  type RemoteHost,
+  type Schedule,
+  type WakeKind,
+  wakeKind,
+} from "../../lib/api";
 import { fullTime, shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
@@ -14,6 +23,10 @@ import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { formatCadence, formatCheckInterval, formatLastRun, formatNextRun, isProjectPaused } from "./formatSchedule";
+
+type Place = "timed" | "checks";
+/** Where each kind of wake-up stands: in the list by time, or folded with the checks. */
+const PLACE: Record<WakeKind, Place> = { once: "timed", repeats: "timed", when: "checks", watch: "checks" };
 
 const scheduleKey = (s: Schedule) => `${s.group_id}:${s.id}`;
 
@@ -90,13 +103,9 @@ export function SchedulesView() {
   }, []);
 
   const { timed, checks } = useMemo(() => {
-    const timedList: Schedule[] = [];
-    const checkList: Schedule[] = [];
-    for (const s of schedules) {
-      if (s.due_at !== null) timedList.push(s);
-      else if (s.cmd !== null) checkList.push(s);
-    }
-    return { timed: timedList, checks: checkList };
+    const lists: Record<Place, Schedule[]> = { timed: [], checks: [] };
+    for (const s of schedules) lists[PLACE[wakeKind(s)]].push(s);
+    return lists;
   }, [schedules]);
 
   const buckets = useMemo(() => groupSchedulesByProject(timed, groups, hosts, pause), [timed, groups, hosts, pause]);

@@ -10,6 +10,7 @@ use serde_json::json;
 use super::{Store, reaches};
 use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
 use crate::tasks::CardStatus;
+use crate::wakeups::Kind;
 use crate::work::desk::{Kept, Taken};
 
 /// A merged task's checkout, still to be removed.
@@ -223,7 +224,7 @@ impl Store {
             m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
         // (what a watch here sees wakes somebody, however long it takes)
-        let watched = self.wakeups(g.id)?.iter().any(|w| w.watch);
+        let watched = self.wakeups(g.id)?.iter().any(|w| w.kind() == Kind::Watch);
         let owner = members.iter().find(|m| m.is_lead);
         let reached = if g.closed_at.is_none() { self.reached(g.id)? } else { None };
         // it has a goal and no result, and its owner went down or was told so already

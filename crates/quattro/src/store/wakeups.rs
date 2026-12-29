@@ -5,7 +5,7 @@ use rusqlite::params;
 
 use super::{Store, threads};
 use crate::model::{Member, Message, now};
-use crate::wakeups::{Claim, State, Then, Wakeup};
+use crate::wakeups::{Claim, Kind, State, Then, Wakeup};
 
 impl Store {
     /// Count short timers among the last `limit` relevant events. A post by this member or
@@ -152,7 +152,7 @@ impl Store {
             self.active_member(w.member_id)?;
             anyhow::ensure!(self.paused_since(w.group_id)?.is_none(), "project paused");
             match then {
-                Then::Over if w.repeat.is_none() => {
+                Then::Over if w.kind() != Kind::Repeats => {
                     self.delete_wakeup(w.id)?;
                 }
                 Then::Over => {}

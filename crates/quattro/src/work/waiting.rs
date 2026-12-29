@@ -115,8 +115,7 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
 
 /// (a schedule or a watch goes on beside its work: nobody is waiting for the end of it)
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
-    let w =
-        wakeups.iter().filter(|w| w.member_id == member.id && w.repeat.is_none() && !w.watch).max_by_key(|w| w.id)?;
+    let w = wakeups.iter().filter(|w| w.member_id == member.id && !w.kind().goes_on()).max_by_key(|w| w.id)?;
     Some(Waiting {
         kind: "wakeup".into(),
         what: w.note.clone(),

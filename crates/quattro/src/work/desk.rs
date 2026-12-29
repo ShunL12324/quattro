@@ -25,6 +25,7 @@ use anyhow::Result;
 use crate::app::App;
 use crate::model::{BOSS, Group, Member, Message, now};
 use crate::store::Store;
+use crate::wakeups::Kind;
 use crate::work::prompts::format_message;
 
 /// Tokens in a conversation that are still small. (A new one holds about 40,000 after its first turn.)
@@ -186,9 +187,13 @@ pub fn told(app: &App, g: &Group, m: &Member, shown: &[i64]) -> Result<Option<St
     if wakes.peek().is_some() {
         s.push_str("\n### Wake-ups you have set\n");
         for w in wakes {
-            let prefix = if w.repeat.is_some() { "repeating, next" } else { "at" };
-            let watch = if w.watch { "a watch that goes on: " } else { "" };
-            let when = w.due_at.as_deref().map_or_else(|| watch.to_string(), |t| format!("{prefix} {t}: "));
+            let due = w.due_at.as_deref().unwrap_or_default();
+            let when = match w.kind() {
+                Kind::Once => format!("at {due}: "),
+                Kind::Repeats => format!("repeating, next {due}: "),
+                Kind::When => String::new(),
+                Kind::Watch => "a watch that goes on: ".into(),
+            };
             s.push_str(&format!("- #{} {when}{}\n", w.id, w.note));
         }
     }

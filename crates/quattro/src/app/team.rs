@@ -8,6 +8,7 @@ use super::{App, forget_session};
 use crate::coded::coded;
 use crate::model::{BOSS, Event, Member, valid_name};
 use crate::store::MemberConfig;
+use crate::wakeups::Kind;
 
 impl App {
     pub fn member(&self, group_id: i64, name: &str) -> Result<Member> {
@@ -91,8 +92,12 @@ impl App {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
         }
-        let watches: Vec<_> =
-            self.db().wakeups(group_id)?.into_iter().filter(|w| w.watch && w.member_id == m.id).collect();
+        let watches: Vec<_> = self
+            .db()
+            .wakeups(group_id)?
+            .into_iter()
+            .filter(|w| w.kind() == Kind::Watch && w.member_id == m.id)
+            .collect();
         if !watches.is_empty() {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::watches_on_dismiss(&m.name, &lead, &watches), &[&lead]);
