@@ -165,12 +165,8 @@ impl App {
             let changed = change(&db)?;
             (before, changed, db.cards(group_id)?, db.lead(group_id)?.name)
         };
+        self.emit_cards(changed_cards(&before, &after));
         let old = |id: i64| before.iter().find(|c| c.id == id);
-        for c in &after {
-            if old(c.id).is_none_or(|o| serde_json::to_value(o).ok() != serde_json::to_value(c).ok()) {
-                self.emit(Event::Card { group_id, card: c.clone() });
-            }
-        }
         let finished: Vec<&Card> = after
             .iter()
             .filter(|c| c.status == CardStatus::Done && old(c.id).is_some_and(|o| o.status != CardStatus::Done))
@@ -222,6 +218,35 @@ impl App {
         self.waiting_changed(group_id);
         Ok(changed)
     }
+
+    /// Moves cards to another chat of the project and tells the app what changed in both.
+    pub(crate) fn move_cards(&self, from: i64, cards: &[i64], to: i64) -> Result<()> {
+        if cards.is_empty() {
+            return Ok(());
+        }
+        let changed = {
+            let db = self.db();
+            let before = [db.cards(from)?, db.cards(to)?];
+            db.move_cards(from, cards, to)?;
+            [changed_cards(&before[0], &db.cards(from)?), changed_cards(&before[1], &db.cards(to)?)].concat()
+        };
+        self.emit_cards(changed);
+        Ok(())
+    }
+
+    pub(super) fn emit_cards(&self, cards: Vec<Card>) {
+        for card in cards {
+            self.emit(Event::Card { group_id: card.group_id, card });
+        }
+    }
+}
+
+/// The cards of a chat that are new or different since `before`: one change reaches others too (a
+/// parent follows its subtasks, a card waits on another).
+pub(super) fn changed_cards(before: &[Card], after: &[Card]) -> Vec<Card> {
+    let old = |id: i64| before.iter().find(|c| c.id == id);
+    let same = |c: &Card| old(c.id).is_some_and(|o| serde_json::to_value(o).ok() == serde_json::to_value(c).ok());
+    after.iter().filter(|c| !same(c)).cloned().collect()
 }
 
 #[cfg(test)]

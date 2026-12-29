@@ -178,7 +178,7 @@ impl App {
             Err(e) => {
                 // nothing is kept of a thread that never began (its tasks go back where they were)
                 if begun {
-                    self.db().move_cards(there.id, &to.cards, from)?;
+                    self.move_cards(there.id, &to.cards, from)?;
                     self.delete_group(there.id)?;
                 }
                 return Err(e);
@@ -265,17 +265,11 @@ impl App {
                 self.give_thread(g.id, &there)?;
             }
             // (last: what fails before leaves the cards where they are)
-            self.db().move_cards(from, &to.cards, g.id)
+            self.move_cards(from, &to.cards, g.id)
         })();
         if let Err(e) = ready {
             self.delete_group(g.id)?;
             return Err(e);
-        }
-        if !to.cards.is_empty() {
-            let cards = self.db().cards(g.id)?;
-            for card in cards {
-                self.emit(Event::Card { group_id: g.id, card });
-            }
         }
         self.db().group(g.id)
     }
@@ -331,7 +325,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::model::{Said, SaidKind};
-    use crate::work::tests::demo;
+    use crate::work::tests::{Demo, demo};
 
     #[test]
     fn threads_opened_in_one_turn_know_of_each_other() {
@@ -378,6 +372,33 @@ mod tests {
         d.app.close_thread(line.id, "mira", "It is in.", true).unwrap();
         assert_eq!(of(code.id), [format!("- #{} Line · done · owner mira\n  result: It is in.", line.id)]);
         assert!(of(d.main).is_empty() && of(d.thread).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_app_is_told_where_moved_cards_are_also_when_the_move_fails() {
+        let d = demo("moved-cards");
+        let create = |title: &str, parent| d.app.create_card(d.main, "lead", title, "", None, parent, &[]).unwrap().id;
+        let whole = create("Links", None);
+        let part = create("Long links", Some(whole));
+        create("Apart", None);
+        let to = To { title: "Links".into(), goal: "They work.".into(), cards: vec![whole], ..To::default() };
+        let said = d.app.post(d.main, BOSS, "the links", &MessageExtra::default()).unwrap().id;
+        let mut events = d.app.subscribe();
+        let mut told = || Demo::told(&mut events).into_iter().map(|(chat, c)| (chat, c.id)).collect::<Vec<_>>();
+
+        // the last word on each card is the chat it is in
+        d.app.db().sql(
+            "CREATE TRIGGER fail_copy BEFORE INSERT ON messages WHEN NEW.sender = 'boss'
+             BEGIN SELECT RAISE(ABORT, 'test'); END;",
+        );
+        assert!(d.app.move_message(d.main, said, "lead", &to).is_err());
+        let seen = told();
+        assert_eq!(seen[2..], [(d.main, whole), (d.main, part)], "{seen:?}");
+        assert_eq!(d.app.db().cards(d.main).unwrap().len(), 3);
+
+        d.app.db().sql("DROP TRIGGER fail_copy;");
+        let there = d.app.move_message(d.main, said, "lead", &to).unwrap().0.id;
+        assert_eq!(told(), [(there, whole), (there, part)]);
     }
 
     #[test]

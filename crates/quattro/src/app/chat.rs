@@ -373,11 +373,16 @@ impl App {
             None
         };
         let reached = plan.as_ref().is_some_and(|p| p.reached);
+        let before = plan.as_ref().and_then(|p| p.card).map(|_| db.cards(group_id)).transpose()?;
         let step = plan.as_ref().map(|p| crate::work::carry_out(&db, p, &msg)).transpose()?.flatten();
         let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
         for card in step.iter().chain(&asks_on) {
             db.turn_does(group_id, sender, card, false)?;
         }
+        let changed = match before {
+            Some(before) => super::tasks::changed_cards(&before, &db.cards(group_id)?),
+            None => vec![],
+        };
         let plan_to = plan.as_ref().map(|p| p.to.as_slice());
         let (woken, routed) = route_deliveries(&db, &here, &members, &msg, &extra, plan_to)?;
         let moved = match moving {
@@ -394,7 +399,7 @@ impl App {
             }
             tx.commit()?;
         }
-        Ok(PostOutcome { msg, woken, group, routed, step, asked, moved, reached })
+        Ok(PostOutcome { msg, woken, group, routed, step, changed, asked, moved, reached })
     }
 
     fn broadcast_post(&self, outcome: PostOutcome, note: bool) {
@@ -413,7 +418,7 @@ impl App {
             if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
                 self.emit(Event::HandedBack { group_id, card: card.id, member: outcome.msg.sender.clone() });
             }
-            self.emit(Event::Card { group_id, card });
+            self.emit_cards(outcome.changed);
             self.waiting_changed(group_id);
         }
         if outcome.reached {
@@ -436,6 +441,8 @@ struct PostOutcome {
     group: Option<Group>,
     routed: Vec<i64>,
     step: Option<Card>,
+    /// `step`, and the cards that changed with it.
+    changed: Vec<Card>,
     asked: Vec<Card>,
     moved: Option<Message>,
     reached: bool,

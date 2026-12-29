@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 
 import {
   type Api,
+  type Card,
   type DaemonEvent,
   type Group,
   type Member,
@@ -318,6 +319,23 @@ it("clears only the deleted chat's waiting count and forgets the rest when its h
   expect(getState().asks[2]).toBeUndefined();
   emit({ kind: "remote_hosts", hosts: [] });
   expect(getState().attention).toEqual({});
+});
+
+it("takes a moved task out of the list of the chat it left, on the same computer only", async () => {
+  const { getState, emit } = await start();
+  const card = (group_id: number, id = 5) => ({ id, group_id, title: "Links" }) as Card;
+  const listed = (chat: number) => getState().cards[chat]?.map((c) => c.id);
+  const told = (c: Card): DaemonEvent => ({ kind: "card", group_id: c.group_id, card: c });
+  emit(told(card(1)));
+  emit(told(card(1, 6)));
+  emit({ kind: "remote_event", host: host.id, event: told(card(1)) });
+  emit(told(card(2)));
+  expect([listed(1), listed(2), listed(remoteKey(host.id, 1))]).toEqual([[6], [5], [5]]);
+
+  // a move that failed: it is back, and the thread that never began goes
+  emit(told(card(1)));
+  emit({ kind: "group_removed", group_id: 2 });
+  expect([listed(1), listed(2)]).toEqual([[5, 6], undefined]);
 });
 
 it("keeps this computer's allowance when a paired computer tells its own", async () => {

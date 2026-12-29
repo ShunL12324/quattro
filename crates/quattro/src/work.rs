@@ -162,7 +162,7 @@ mod tests {
 
     use super::*;
     use crate::app::Config;
-    use crate::model::{BOSS, Message, Said, SaidKind};
+    use crate::model::{BOSS, Card, Message, Said, SaidKind};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
     use crate::tasks::CardStatus;
 
@@ -227,6 +227,17 @@ mod tests {
         ) -> Result<Message> {
             let extra = MessageExtra { step: Some(Said { kind, card, answers }), ..Default::default() };
             self.app.post(self.thread, who, text, &extra)
+        }
+
+        /// The cards the app was told of since the last look, each with its chat.
+        pub(super) fn told(events: &mut tokio::sync::broadcast::Receiver<Event>) -> Vec<(i64, Card)> {
+            let mut cards = vec![];
+            while let Ok(e) = events.try_recv() {
+                if let Event::Card { group_id, card } = e {
+                    cards.push((group_id, card));
+                }
+            }
+            cards
         }
 
         /// Who was woken since the last look.
