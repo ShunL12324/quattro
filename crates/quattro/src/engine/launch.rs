@@ -2,7 +2,7 @@
 //! executable, extra arguments, extra environment variables. Kept in `<home>/engines.json`.
 //!
 //! Quattro drives each engine through flags and variables of its own; a setting that would change
-//! them is refused (`reserved_flags`, `reserved_env`). The extra arguments go either right after
+//! them is refused (`reserved_flags`, `super::env::reserved`). The extra arguments go either right after
 //! the executable, before Quattro's (a wrapper's own options: every run of the CLI gets them), or,
 //! by default, where they cannot change what Quattro's flags mean:
 //!   claude — after Quattro's flags when a session starts (`claude --bg …`), before the message;
@@ -234,15 +234,6 @@ fn reserved_flags(engine: Engine) -> Vec<&'static str> {
     flags
 }
 
-/// Variables Quattro sets for the engine's processes (the member's identity, its temp folder,
-/// PATH with `quattro` first, agy's update switch).
-fn reserved_env(engine: Engine, key: &str) -> bool {
-    let k = key.to_ascii_uppercase();
-    k.starts_with("QUATTRO_")
-        || matches!(k.as_str(), "PATH" | "TEMP" | "TMP" | "TMPDIR")
-        || (engine == Engine::Agy && k == "AGY_CLI_DISABLE_AUTO_UPDATE")
-}
-
 /// A value not to show in full: a token, key, password or the like.
 pub fn secret(key: &str) -> bool {
     let k = key.to_ascii_uppercase();
@@ -346,7 +337,7 @@ fn validate(engine: Engine, change: Change) -> Result<Launch> {
         if key.is_empty() || key.contains(['=', '\0']) || key.chars().any(char::is_whitespace) {
             return Err(coded("launch_env_name", json!({ "name": key }), format!("{key:?} is not a variable name")));
         }
-        if reserved_env(engine, &key) {
+        if super::env::reserved(engine, &key) {
             return Err(coded("launch_reserved_env", json!({ "name": key }), format!("{key} is set by Quattro")));
         }
         let value = match e.value {
@@ -587,24 +578,6 @@ pub fn preview_env(quattro: &[(String, String)], daemon: &[(String, String)], us
     out
 }
 
-/// A member's environment as Quattro sets it (crate::scheduler::member_env), a member's own values
-/// as placeholders.
-async fn member_env(app: &crate::app::App) -> Vec<(String, String)> {
-    let p = |k: &str, v: &str| (k.to_string(), v.to_string());
-    vec![
-        p("QUATTRO_URL", &format!("http://127.0.0.1:{}", app.cfg.port)),
-        p("QUATTRO_GROUP", "<group id>"),
-        p("QUATTRO_MEMBER", "<member>"),
-        p("QUATTRO_HOME", &app.cfg.home.to_string_lossy()),
-        p(crate::runtime::leftovers::ENV, &crate::runtime::leftovers::owner(&app.cfg.home)),
-        p(crate::daemon::auth::ENV, &app.cfg.token),
-        p("TEMP", "<member temp folder>"),
-        p("TMP", "<member temp folder>"),
-        p("TMPDIR", "<member temp folder>"),
-        ("PATH".into(), crate::scheduler::engine_path(app).await),
-    ]
-}
-
 /// The argv of a preview: Quattro's parts around the user's arguments, each marked.
 fn mark(engine: Engine, parts: &Parts, user: &Launch) -> Vec<Arg> {
     let required = required_flags(engine);
@@ -654,7 +627,7 @@ fn through_shell(shell: &Path, mut argv: Vec<Arg>) -> Vec<Arg> {
 
 /// The command `engine` starts with under `launch`.
 async fn preview(app: &crate::app::App, engine: Engine, launch: &Launch) -> Preview {
-    let env = member_env(app).await;
+    let env = super::env::placeholders(app).await;
     let parts = match engine {
         Engine::Claude => super::claude::preview(launch, &env),
         Engine::Codex => super::codex::preview(launch, &app.cfg.home, &env),

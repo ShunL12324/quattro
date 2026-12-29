@@ -28,6 +28,7 @@ pub mod catalog;
 pub(crate) mod circles;
 pub mod claude;
 pub mod codex;
+pub(crate) mod env;
 pub mod holder;
 mod kind;
 pub mod launch;
