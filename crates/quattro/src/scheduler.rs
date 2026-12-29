@@ -268,7 +268,7 @@ async fn run_engine(app: &Arc<App>, t: &mut Turn, retries: &std::sync::atomic::A
     std::fs::create_dir_all(&run_dir)?;
     app.db().set_run_log(t.run.id, &log_path.to_string_lossy())?;
     std::fs::create_dir_all(crate::runtime::leftovers::temp_dir(&app.cfg.home, t.member.id))?;
-    let env = member_env(app, t.group.id, &t.member).await;
+    let env = engine::env::member(app, t.group.id, &t.member).await;
     let (run_id, group_id, member_id) = (t.run.id, t.group.id, t.member.id);
     // the turn's latest steps (a turn followed on goes on from those it had)
     let recent = std::sync::Mutex::new(t.run.recent.clone());
@@ -566,44 +566,12 @@ impl Stats {
     }
 }
 
-/// `path` with the directory of this executable first, so agents find `quattro`.
-/// What Quattro puts in a member's engine environment: who it is, where the daemon is, its own
-/// temp folder, and PATH with `quattro` first.
-pub(crate) async fn member_env(app: &App, group_id: i64, member: &Member) -> Vec<(String, String)> {
-    let temp = crate::runtime::leftovers::temp_dir(&app.cfg.home, member.id).to_string_lossy().into_owned();
-    vec![
-        ("QUATTRO_URL".to_string(), format!("http://127.0.0.1:{}", app.cfg.port)),
-        ("QUATTRO_GROUP".to_string(), group_id.to_string()),
-        ("QUATTRO_MEMBER".to_string(), member.name.clone()),
-        // where the CLI finds the daemon should it move to another port (crate::daemon::address)
-        ("QUATTRO_HOME".to_string(), app.cfg.home.to_string_lossy().into_owned()),
-        // which Quattro its processes belong to
-        (crate::runtime::leftovers::ENV.to_string(), crate::runtime::leftovers::owner(&app.cfg.home)),
-        (crate::daemon::auth::ENV.to_string(), app.cfg.token.clone()),
-        // files its tools put in "the temp folder" land in a folder of its own (crate::runtime::leftovers)
-        ("TEMP".to_string(), temp.clone()),
-        ("TMP".to_string(), temp.clone()),
-        ("TMPDIR".to_string(), temp),
-        ("PATH".to_string(), engine_path(app).await),
-    ]
-}
-
-/// The PATH engines run with: the user's, with the folder of `quattro` first.
-pub(crate) async fn engine_path(app: &App) -> String {
-    path_with_bin(&app.cfg.bin, &crate::runtime::user_path::get().await).to_string_lossy().into_owned()
-}
-
-fn path_with_bin(bin: &Path, path: &std::ffi::OsStr) -> std::ffi::OsString {
-    let mut dirs: Vec<PathBuf> = bin.parent().map(|d| vec![d.to_path_buf()]).unwrap_or_default();
-    dirs.extend(std::env::split_paths(path));
-    std::env::join_paths(dirs).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::idle::still_there;
     use super::*;
     use crate::app::Config;
+    use crate::engine::env;
     use crate::model::{BOSS, Message, MessageKind, Said, SaidKind};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
     use crate::work::prompts;
@@ -1359,7 +1327,7 @@ mod tests {
         let said = app.post(g, "opus", "hello @kai", &none).unwrap().id;
         let asked = app.post(g, BOSS, "@opus @kai go", &none).unwrap().id;
         let turn = prepare(&app, &app.member(g, "opus").unwrap()).unwrap();
-        let old = member_env(&app, g, &turn.member).await;
+        let old = env::member(&app, g, &turn.member).await;
         assert!(old.contains(&("QUATTRO_MEMBER".into(), "opus".into())));
 
         // who may, and to what
@@ -1482,7 +1450,7 @@ mod tests {
         assert_ne!(a.system, b.system, "each names its own scratch folder");
         for name in ["QUATTRO_GROUP", "TEMP"] {
             let of = |env: Vec<(String, String)>| env.into_iter().find(|(k, _)| k == name).unwrap().1;
-            assert_ne!(of(member_env(&app, g, &a.member).await), of(member_env(&app, t, &b.member).await), "{name}");
+            assert_ne!(of(env::member(&app, g, &a.member).await), of(env::member(&app, t, &b.member).await), "{name}");
         }
 
         // a message while both work goes to its own side's turn

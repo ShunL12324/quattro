@@ -524,7 +524,7 @@ mod tests {
         let d = desk();
         say(&d, "@kai go");
         let turn = crate::scheduler::prepare(&d.app, &d.kai).unwrap();
-        let env = crate::scheduler::member_env(&d.app, d.group, &d.kai).await;
+        let env = crate::engine::env::member(&d.app, d.group, &d.kai).await;
         let mut shell = left_running(&env);
         let background = || to_end(&d.app.processes(), d.group, &[]).contains_key("kai");
         for _ in 0..100 {
@@ -582,7 +582,7 @@ mod tests {
         // The worker has not run yet. Resume must take its list away.
         d.app.pause_sweeps.lock().unwrap().push(d.kai.clone());
         go_on(&d.app, Some(d.group)).unwrap();
-        let env = crate::scheduler::member_env(&d.app, d.group, &d.kai).await;
+        let env = crate::engine::env::member(&d.app, d.group, &d.kai).await;
         let mut shell = left_running(&env);
         under(d.home.path(), shell.id());
         let mut pending = d.app.pause_sweeps.lock().unwrap();
@@ -602,8 +602,8 @@ mod tests {
         use crate::runtime::leftovers::{stop, to_end};
         let (a, b) = (desk(), desk());
         assert_eq!((a.group, &a.kai.name), (b.group, &b.kai.name));
-        let env_a = crate::scheduler::member_env(&a.app, a.group, &a.kai).await;
-        let env_b = crate::scheduler::member_env(&b.app, b.group, &b.kai).await;
+        let env_a = crate::engine::env::member(&a.app, a.group, &a.kai).await;
+        let env_b = crate::engine::env::member(&b.app, b.group, &b.kai).await;
         let nobodys: Vec<_> =
             env_a.iter().filter(|(k, _)| k != crate::runtime::leftovers::ENV && k != "QUATTRO_HOME").cloned().collect();
         let mut others = [left_running(&env_b), left_running(&nobodys)];

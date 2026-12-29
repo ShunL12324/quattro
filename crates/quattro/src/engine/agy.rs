@@ -111,7 +111,7 @@ const COMPACT: &str = "AGY_CLI_AUTO_COMPACT_OVERRIDE";
 fn quattro_env(env: &[(String, String)], memory: Option<u64>) -> Vec<(String, String)> {
     let mut env = env.to_vec();
     env.extend(memory.map(|tokens| (COMPACT.into(), tokens.to_string())));
-    env.push(("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into()));
+    env.extend(super::env::engines_own(super::Engine::Agy).iter().map(|(k, v)| (k.to_string(), v.to_string())));
     env
 }
 
