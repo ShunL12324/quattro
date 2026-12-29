@@ -22,7 +22,7 @@ import { olderInFlight, rememberTails, unjoined } from "./history";
 import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, withName, withRun } from "./merge";
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
-import { fail, SEEN_KEY, set, state } from "./state";
+import { fail, failReading, forgetFailedRead, SEEN_KEY, set, state } from "./state";
 import { cardChanged, refreshAsks } from "./tasks";
 
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
@@ -53,6 +53,7 @@ function applyGroupRemoved(groupId: number) {
   olderInFlight.delete(groupId);
   lastSent.delete(groupId);
   pruneDecisionDrafts(groupId, []);
+  forgetFailedRead(groupId);
   const wasActive = state.active === groupId;
   const next = wasActive ? nextActiveAfterRemoval(groupId) : state.active;
   set((s) => {
@@ -98,7 +99,7 @@ function applyGroupRemoved(groupId: number) {
   });
   if (wasActive && next !== null) {
     void loadGroup(next).catch((err) => {
-      if (state.active === next) fail(errorText(err));
+      if (state.active === next) failReading(next, errorText(err));
     });
   }
 }

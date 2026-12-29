@@ -1,7 +1,7 @@
 import { type Card, errorText, groupRef } from "../api";
 import { pruneDecisionDrafts } from "../decisionDrafts";
 import { keepBodies, upsert } from "./merge";
-import { fail, set, state } from "./state";
+import { failReading, set, state } from "./state";
 
 const askVersion = new Map<number, number>();
 
@@ -66,21 +66,21 @@ export function withChanges(chat: number, read: Card[], changes: Change[]): Card
 async function loadCards(ids: number[]) {
   const { api, cards: before } = state;
   if (!api || !ids.length) return;
-  try {
-    const { read, changes } = await readingCards(() => Promise.all(ids.map(api.cards)));
-    if (state.api !== api) return;
-    set((s) => {
-      const cards = { ...s.cards };
-      ids.forEach((id, i) => {
-        // (a chat removed meanwhile stays removed; a list another read brought meanwhile is newer)
-        if (!s.groups.some((g) => g.id === id) || (s.cards[id] !== before[id] && !changes.length)) return;
-        cards[id] = keepBodies(s.cards[id], withChanges(id, read[i], changes));
-      });
-      return { cards };
+  // (a chat that cannot be read, such as one removed meanwhile, takes nothing from the others)
+  const { read, changes } = await readingCards(() => Promise.allSettled(ids.map((id) => api.cards(id))));
+  if (state.api !== api) return;
+  set((s) => {
+    const cards = { ...s.cards };
+    ids.forEach((id, i) => {
+      const list = read[i];
+      // (a chat removed meanwhile stays removed; a list another read brought meanwhile is newer)
+      if (list.status === "rejected" || !s.groups.some((g) => g.id === id)) return;
+      if (s.cards[id] !== before[id] && !changes.length) return;
+      cards[id] = keepBodies(s.cards[id], withChanges(id, list.value, changes));
     });
-  } catch (e) {
-    fail(errorText(e));
-  }
+    return { cards };
+  });
+  read.forEach((list, i) => list.status === "rejected" && failReading(ids[i], errorText(list.reason)));
 }
 
 /** Reads the tasks of a project and of all its open threads. What changed while that was read is newer and stays. */
