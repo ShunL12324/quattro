@@ -72,7 +72,7 @@ export function validSize(size: ViewportSize): boolean {
 }
 
 /** Usable viewport height after subtracting any floating bottom overlay (e.g. detail strip). */
-export function usableHeight(viewport: ViewportSize, bottomInset = 0): number {
+function usableHeight(viewport: ViewportSize, bottomInset = 0): number {
   const inset = Number.isFinite(bottomInset) && bottomInset > 0 ? bottomInset : 0;
   return Math.max(1, viewport.height - inset);
 }

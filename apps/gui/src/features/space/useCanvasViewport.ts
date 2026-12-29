@@ -26,7 +26,7 @@ import {
 
 const GLIDE_DURATION_MS = 260;
 
-export interface RevealOptions {
+interface RevealOptions {
   margin?: number;
   smooth?: boolean;
 }

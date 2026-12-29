@@ -43,9 +43,9 @@ import {
 import type { CanvasViewportHandle } from "./CanvasViewport";
 import type { Job } from "./model";
 
-export type { CanvasFocusPill, FocusLayoutNode, MapViewMode };
+export type { CanvasFocusPill, FocusLayoutNode };
 
-export interface RevealTaskOptions {
+interface RevealTaskOptions {
   openHistoryIfHidden?: boolean;
 }
 

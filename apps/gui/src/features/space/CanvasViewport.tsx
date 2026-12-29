@@ -4,14 +4,9 @@ import "./canvas-viewport.css";
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle } from "react";
 
 import type { ViewportRect, ViewportSize, ViewportTransform } from "./canvas-viewport-math";
-import {
-  type CanvasViewportHandle,
-  type ResetOptions,
-  type RevealOptions,
-  useCanvasViewport,
-} from "./useCanvasViewport";
+import { type CanvasViewportHandle, useCanvasViewport } from "./useCanvasViewport";
 
-export type { CanvasViewportHandle, ResetOptions, RevealOptions, ViewportRect, ViewportSize, ViewportTransform };
+export type { CanvasViewportHandle, ViewportRect, ViewportSize };
 
 export interface CanvasViewportProps {
   worldWidth: number;

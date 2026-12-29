@@ -58,7 +58,7 @@ export interface FocusPropsInput {
 
 const MAX_READABLE_SHOW_SCALE = 1.25;
 
-export function isOpenJob(job: Pick<Job, "state">): boolean {
+function isOpenJob(job: Pick<Job, "state">): boolean {
   return job.state !== "done";
 }
 
