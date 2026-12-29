@@ -54,16 +54,6 @@
   box-shadow: var(--depth-mark);
   pointer-events: auto;
 }
-.member-state [data-state="working"] {
-  color: var(--good);
-}
-.member.working .member-state time {
-  color: var(--muted);
-}
-.member-state.attention {
-  color: var(--warn);
-  font-weight: var(--weight-medium);
-}
 .member-outcome.alert {
   color: var(--bad);
 }
@@ -494,11 +484,6 @@
   color: var(--bad);
   overflow-wrap: anywhere;
 }
-.profile .runs-quiet {
-  padding: var(--u2) var(--u3);
-  font: var(--meta);
-  color: var(--dim);
-}
 .profile .runs-more {
   align-self: flex-start;
   margin-left: var(--u1);
@@ -514,11 +499,6 @@
   display: grid;
   align-items: center;
   min-height: 112px;
-}
-.profile .runlog--empty {
-  padding: var(--u5);
-  font: var(--meta);
-  color: var(--dim);
 }
 .profile .runlog-bar {
   display: flex;

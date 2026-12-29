@@ -950,9 +950,6 @@
   text-align: left;
   flex: 0 1 auto;
 }
-.heading-in:has(.pin) .heading-copy {
-  flex: 0 1 auto;
-}
 .pin.multiple {
   flex: none;
   white-space: nowrap;
@@ -986,14 +983,6 @@
 }
 .decision-list button:focus-visible:not(:active) {
   background: var(--surface-hover);
-}
-.inspecting .pin {
-  display: none;
-}
-@container (max-width: 560px) {
-  .pin .pin-subject {
-    display: none;
-  }
 }
 @container (max-width: 398px) {
   .pin :is(.clip, .ic-arrow-right) {

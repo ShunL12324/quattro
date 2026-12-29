@@ -93,31 +93,6 @@ export interface ChangeRoot {
   /** The branch's files, committed too, that branches of these other open threads change as well. */
   shared?: { path: string; threads: number[] }[];
 }
-/** A check a member ran: passed with `code` 0. */
-interface Pass {
-  member: string;
-  /** The command in a few words. */
-  what: string;
-  /** When it ended (unix seconds), and how long it took. */
-  at: number;
-  took: number;
-  code: number;
-}
-/** What the daemon saw for a card when it was handed in, merged or closed. */
-export interface Proof {
-  card: number;
-  moment: "handed_in" | "merged" | "merge_refused" | "closed";
-  by: string;
-  at: string;
-  /** What its branch had beside the branch it left; null: the card had no branch. */
-  since: {
-    base: string;
-    commits: { id: string; subject: string }[];
-    files: { path: string; added: number | null; removed: number | null }[];
-  } | null;
-  /** On exactly these files, the newest first. */
-  checks: Pass[];
-}
 export interface Commit {
   sha: string;
   subject: string;

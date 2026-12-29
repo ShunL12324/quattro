@@ -23,7 +23,7 @@ import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, 
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
 import { fail, SEEN_KEY, set, state } from "./state";
-import { refreshAsks } from "./tasks";
+import { cardChanged, refreshAsks } from "./tasks";
 
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
@@ -173,7 +173,9 @@ function applyMemberRemoved(groupId: number, name: string) {
   }));
 }
 
-function applyCard(groupId: number, card: Card) {
+function applyCard(groupId: number, event: Card) {
+  const card = { ...event, body_left_out: false };
+  cardChanged(groupId, card);
   const { host } = groupRef(groupId);
   set((s) => {
     // moved here from another chat: it leaves that one's list
@@ -187,7 +189,7 @@ function applyCard(groupId: number, card: Card) {
       cards: {
         ...s.cards,
         ...Object.fromEntries(left),
-        [groupId]: upsert(s.cards[groupId], { ...card, body_left_out: false }),
+        [groupId]: upsert(s.cards[groupId], card),
       },
     };
   });

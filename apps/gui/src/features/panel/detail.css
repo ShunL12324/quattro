@@ -167,27 +167,3 @@
     padding-right: var(--u4);
   }
 }
-
-/* A section heading inside a tab: the label, then its count or tools at the far end. */
-.section-title {
-  display: flex;
-  align-items: center;
-}
-
-.section-title h3.clip {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.section-title b {
-  font: var(--heading);
-  color: var(--ink);
-}
-
-.section-title small {
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
-}

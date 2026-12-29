@@ -1,59 +1,7 @@
-/* The top of the Members view: a question's card, and the threads in one row where 3D cannot start. */
+/* The top of the Members view: a question's card. */
 .band {
   position: relative;
   height: 100%;
-}
-
-/* under the heads of a thread: its name, and since when */
-.band-label {
-  display: flex;
-  gap: var(--u3);
-  align-items: center;
-  min-width: 0;
-  max-width: 240px;
-  height: 100%;
-  padding: 0 var(--sm);
-  border-radius: var(--radius-pill);
-  background: var(--surface-notice);
-  font: var(--label);
-}
-
-.band-label > * {
-  /* (a last letter is a little wider than its box) */
-  padding: 0 var(--hair) 0 0;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.band-title {
-  font: var(--label);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-:is(.band-title, .band-asks, .band-heads button):is(:hover, :active) {
-  background: none;
-}
-
-:is(.band-title, .band-asks):hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.band-note {
-  flex: none;
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.band-label[data-tone="bad"] .band-note {
-  color: var(--bad);
-}
-
-.band-label[data-tone="warn"] .band-note {
-  color: var(--warn);
 }
 
 .band-card {
@@ -72,49 +20,4 @@
 
 .band-card .decision {
   margin: 0;
-}
-
-/* ---- the row */
-.band-row {
-  display: flex;
-  gap: var(--u6);
-  height: 100%;
-  padding: var(--u4) var(--u8) 0;
-  overflow: auto hidden;
-  scrollbar-width: none;
-  mask-image: linear-gradient(90deg, transparent, black var(--u8), black calc(100% - var(--u8)), transparent);
-}
-
-.band-group {
-  display: grid;
-  flex: none;
-  gap: var(--u2);
-  align-content: start;
-  min-width: 148px;
-  max-width: 260px;
-  transition: opacity var(--shift) var(--ease);
-}
-
-.band-group[data-away] {
-  opacity: 0.45;
-}
-
-.band-heads {
-  display: flex;
-  align-items: center;
-  height: 44px;
-}
-
-.band-heads button {
-  padding: 0;
-  font: var(--meta);
-  color: var(--dim);
-}
-
-.band-heads button + button {
-  margin-left: calc(-1 * var(--u2));
-}
-
-.band-heads button:last-child:not(:has(.av)) {
-  margin-left: var(--u3);
 }
