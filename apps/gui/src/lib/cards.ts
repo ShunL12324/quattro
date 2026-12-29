@@ -22,12 +22,28 @@ export const stageOf = (c: Card): Stage => (c.status === "done" && c.dropped != 
 /** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none dropped. */
 export const leafCards = (cards: Card[]): Card[] => cards.filter((c) => !c.dropped && !c.children?.length);
 
+/** The latest first: closed cards by when they were closed. */
+const newest = (a: Card, b: Card) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id;
+
+/** All finished tasks of a thread as a list: a finished parent stands for its subtasks, those of a parent that is
+ *  not finished stand by themselves. */
+export function finishedRows(cards: Card[]): Card[] {
+  const index = cardIndex(cards);
+  const parent = (c: Card) => (c.parent ? index.get(c.parent) : undefined);
+  return cards
+    .filter((c) => {
+      const p = parent(c);
+      return stageOf(c) === "done" && (!p || stageOf(p) !== "done");
+    })
+    .sort(newest);
+}
+
 /** A stage's cards in the order the board shows them: flagged first, then newest; closed ones by when they were closed. */
 export function stageCards(cards: Card[], stage: Stage): Card[] {
   // subtasks sit inside their parent, not in a stage of their own
   const index = cardIndex(cards);
   const list = cards.filter((c) => stageOf(c) === stage && !(c.parent && index.has(c.parent)));
   return stage === "done" || stage === "dropped"
-    ? list.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
+    ? list.sort(newest)
     : list.sort((a, b) => b.flags.length - a.flags.length || b.id - a.id);
 }

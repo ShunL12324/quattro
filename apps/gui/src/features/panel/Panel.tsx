@@ -32,6 +32,9 @@ export function Panel({ project, active, tasks }: { project: number; active: num
     tasks: views.tasks && !hideEmptyTasks,
     project: views.project,
   };
+  // under the map the tasks are one line until they are unfolded (tasks/Tasks.tsx)
+  const unfolded = useStore((s) => s.tasksOpenIn === active);
+  const tasksFolded = inThread && shownViews.members && shownViews.tasks && !unfolded;
   const projectEmpty = useStore((s) => {
     const ch = groupChanges(s, project);
     const roots = ch?.roots ?? EMPTY;
@@ -46,8 +49,9 @@ export function Panel({ project, active, tasks }: { project: number; active: num
     }
     return false;
   });
-  usePanelShares(panelRef, shownViews, active);
-  const on = PANEL_VIEWS.filter((v) => shownViews[v]);
+  usePanelShares(panelRef, shownViews, active, tasksFolded);
+  // (the folded line has no share to give or take: one divider stands over it, between the map and the project)
+  const on = PANEL_VIEWS.filter((v) => shownViews[v] && !(v === "tasks" && tasksFolded));
   // the divider over a view that is on, from the one above it
   const split = (v: PanelView) => {
     const i = on.indexOf(v);
@@ -62,13 +66,13 @@ export function Panel({ project, active, tasks }: { project: number; active: num
           <Team project={project} active={active} />
         </div>
       )}
-      {split("tasks")}
+      {split(tasksFolded ? "project" : "tasks")}
       <Activity mode={shownViews.tasks ? "visible" : "hidden"}>
-        <div className="panel-view" data-view="tasks">
+        <div className="panel-view" data-view="tasks" data-folded={tasksFolded}>
           {tasks}
         </div>
       </Activity>
-      {split("project")}
+      {!tasksFolded && split("project")}
       <Activity mode={shownViews.project ? "visible" : "hidden"}>
         <div className="panel-view" data-view="project" data-project-empty={projectEmpty ? "true" : "false"}>
           <WorkList project={project} />

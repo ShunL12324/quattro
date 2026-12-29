@@ -70,12 +70,11 @@ export function apply(shares: Shares, panel?: ParentNode | null) {
   for (const v of PANEL_VIEWS) {
     const view = root.querySelector<HTMLElement>(`:scope > .panel-view[data-view="${v}"]`);
     if (!view) continue;
-    const next = String(shares[v]);
+    // (folded to a line it has no share; the one it had is kept for when it unfolds)
+    const next = view.dataset.folded === "true" ? "0" : String(shares[v]);
     if (view.style.flexGrow !== next) view.style.flexGrow = next;
   }
 }
-
-const toShare = (px: number, avail: number) => Math.max(1, Math.round((px / avail) * 1000) / 10);
 
 /** Pure adaptive height allocator for an unsized panel (no saved manual split). */
 export function computeAdaptiveShares(input: AdaptiveInput): Shares {
@@ -128,10 +127,14 @@ export function computeAdaptiveShares(input: AdaptiveInput): Shares {
     }
   }
 
+  // the views that are off keep their default share, in proportion to the others'
+  const sum = on.reduce((n, v) => n + DEFAULT[v], 0);
+  const share = (v: PanelView, px: number) =>
+    visible[v] ? Math.max(1, Math.round((px / avail) * sum * 10) / 10) : DEFAULT[v];
   return {
-    members: visible.members ? toShare(membersPx, avail) : DEFAULT.members,
-    tasks: visible.tasks ? toShare(tasksPx, avail) : DEFAULT.tasks,
-    project: visible.project ? toShare(projectPx, avail) : DEFAULT.project,
+    members: share("members", membersPx),
+    tasks: share("tasks", tasksPx),
+    project: share("project", projectPx),
   };
 }
 
@@ -168,13 +171,14 @@ function measureMembers(panel: HTMLElement, avail: number): MembersNeed {
   };
 }
 
-function measureTasks(panel: HTMLElement): Pick<AdaptiveInput, "tasksNatural" | "tasksExpanded"> {
+function measureTasks(panel: HTMLElement): Pick<AdaptiveInput, "tasksNatural" | "tasksExpanded"> & { head: number } {
   // the tasks of the last threads stay rendered beside the open one's: only that one has a height
   const views = panel.querySelectorAll<HTMLElement>(':scope > .panel-view[data-view="tasks"] .tasks-view');
   const view = [...views].find((v) => v.offsetHeight > 0);
   const head = view?.querySelector<HTMLElement>(":scope > .view-head")?.offsetHeight ?? 0;
   const body = view?.querySelector<HTMLElement>(".ptab-body")?.scrollHeight ?? 0;
   return {
+    head,
     tasksNatural: head + body > 0 ? head + body + 8 : 0,
     tasksExpanded: !!view?.querySelector(".board-stage.open"),
   };
@@ -186,11 +190,15 @@ function measurePanel(panel: HTMLElement, visible: Record<PanelView, boolean>): 
     avail -= el.offsetHeight;
   }
   const project = panel.querySelector<HTMLElement>(':scope > .panel-view[data-view="project"]');
+  const { head, ...tasks } = measureTasks(panel);
+  // folded, the tasks take their line off the height, and the others divide the rest
+  const folded = panel.querySelector(':scope > .panel-view[data-folded="true"]') !== null;
+  if (folded) avail -= head;
   return {
     avail,
-    visible,
+    visible: folded ? { ...visible, tasks: false } : visible,
     ...measureMembers(panel, avail),
-    ...measureTasks(panel),
+    ...tasks,
     projectEmpty: project?.dataset.projectEmpty === "true",
   };
 }
@@ -232,11 +240,12 @@ export function usePanelShares(
   panel: RefObject<HTMLElement | null>,
   visible: Record<PanelView, boolean>,
   active: number,
+  tasksFolded: boolean,
 ) {
   const { members, tasks, project } = visible;
   useLayoutEffect(() => {
     syncShares(panel.current, { members, tasks, project });
-  }, [panel, members, tasks, project, active]);
+  }, [panel, members, tasks, project, active, tasksFolded]);
 
   useEffect(() => {
     const root = panel.current;
@@ -269,5 +278,5 @@ export function usePanelShares(
       resize.disconnect();
       mutations.disconnect();
     };
-  }, [panel, members, tasks, project, active]);
+  }, [panel, members, tasks, project, active, tasksFolded]);
 }

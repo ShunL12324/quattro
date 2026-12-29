@@ -50,6 +50,13 @@
 .panel-view[data-view="tasks"] {
   flex: var(--share-tasks, 21) 1 0;
 }
+/* folded to its line under a thread's map: only as high as that */
+.panel-view[data-folded="true"] {
+  flex: none;
+}
+.panel-view[data-folded="true"] .tasks-view {
+  flex: none;
+}
 .panel-view[data-view="project"] {
   flex: var(--share-project, 22) 1 0;
 }

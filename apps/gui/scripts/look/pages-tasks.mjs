@@ -7,8 +7,14 @@ const row = (w, title) => at(w, ".task-card .task-body", title);
 /** In a narrow window the right side is folded away at first. */
 async function panel(w) {
   const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
-  await w.click(toggle);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await w.click(toggle);
+    await w.run(0.6);
+  }
+  // under a thread's map the tasks are one line at first
+  const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
+  if (!(await line.count())) return;
+  await w.click(line);
   await w.run(0.6);
 }
 const open = (title, then) => async (w) => {
@@ -251,7 +257,7 @@ export const TASK_SCREENS = [
           "- [x] Measure p95 latency across 50k items with @jun",
         ].join("\n"),
       });
-      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
       await w.click(at(w, ".finished-row", "Search answers before"));
       await w.run(0.6);
@@ -355,14 +361,14 @@ export const TASK_SCREENS = [
     name: "tasks new",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+      await w.click(at(w, ".tasks-view > .view-head > .btn"));
     },
   },
   {
     name: "tasks new error",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+      await w.click(at(w, ".tasks-view > .view-head > .btn"));
       await w.run(0.5);
       await w.click(w.page.locator("dialog[open] .btn.primary"));
     },
@@ -371,7 +377,7 @@ export const TASK_SCREENS = [
     name: "tasks new filled",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view .view-head .tool, .tasks-view .view-head button"));
+      await w.click(at(w, ".tasks-view > .view-head > .btn"));
       await w.run(0.5);
       await w.page.locator("dialog[open] input").first().fill("Show the delivery day before the customer pays");
       await w.page
@@ -383,14 +389,14 @@ export const TASK_SCREENS = [
     name: "tasks finished",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.click(at(w, ".task-tab .quiet-line"));
     },
   },
   {
     name: "tasks finished none",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
       await w.page.keyboard.type("passport");
     },
@@ -399,7 +405,7 @@ export const TASK_SCREENS = [
     name: "tasks dropped",
     async go(w) {
       await panel(w);
-      await w.click(w.page.locator(".tasks-view .quiet-line").last());
+      await w.click(w.page.locator(".task-tab .quiet-line").last());
       await w.run(0.6);
       await w.page.locator(".tasks-view .task-card .task-body").last().click();
     },

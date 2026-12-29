@@ -76,6 +76,11 @@ export function setStageOpen(status: OpenStage, open: boolean) {
   set({ stagesOpen });
 }
 
+/** Unfolds the Tasks line of a thread, or folds it (null). */
+export function unfoldTasks(tasksOpenIn: number | null) {
+  set({ tasksOpenIn });
+}
+
 export function showMoreCards(status: OpenStage) {
   set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
 }

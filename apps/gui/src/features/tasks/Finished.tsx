@@ -11,7 +11,7 @@ import { useForms } from "../../lib/useForms";
 import { FinishedWindow } from "../../ui/Finished";
 import { tip } from "../../ui/tooltip";
 
-/** `cards`: the finished ones as `finishedCards` gives them. */
+/** `cards`: the finished ones, the latest first. */
 export function Finished({ groupId, cards, onClose }: { groupId: number; cards: Card[]; onClose: () => void }) {
   const { t } = useTranslation("tasks");
   const forms = useForms(useTeam(groupId));

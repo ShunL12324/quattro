@@ -14,6 +14,14 @@ async function panel(w) {
   await w.click(toggle);
   await w.run(0.6);
 }
+/** ... with the tasks of a thread unfolded: under its map they are one line at first. */
+async function tasks(w) {
+  await panel(w);
+  const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
+  if (!(await line.count())) return;
+  await w.click(line);
+  await w.run(0.6);
+}
 
 /** The project's own chat: the card above the threads. */
 const HEADQUARTERS = ".hq-card";
@@ -117,7 +125,7 @@ export const SCREENS = [
   {
     name: "task page",
     async go(w) {
-      await panel(w);
+      await tasks(w);
       await w.click(task(w, "Checkout on one page"));
     },
   },
@@ -151,21 +159,25 @@ export const SCREENS = [
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
       await panel(w);
-      await w.click(at(w, ".tasks-view .quiet-line"));
+      await w.click(at(w, ".task-tab .quiet-line"));
     },
+  },
+  {
+    name: "tasks unfolded",
+    go: tasks,
   },
   {
     name: "dropped tasks",
     async go(w) {
-      await panel(w);
-      await w.click(w.page.locator(".tasks-view .quiet-line").last());
+      await tasks(w);
+      await w.click(w.page.locator(".task-tab .quiet-line").last());
       await w.page.locator(".tasks-view .task-card").last().scrollIntoViewIfNeeded();
     },
   },
   {
     name: "dropped subtask",
     async go(w) {
-      await panel(w);
+      await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.click(w.page.locator(".subtask-sec .quiet-line").last());
       await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
@@ -236,7 +248,7 @@ export const SCREENS = [
   {
     name: "dialog with menu",
     async go(w) {
-      await panel(w);
+      await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
       await w.click(at(w, ".page-tools button"));
@@ -563,6 +575,7 @@ export const MOMENTS = [
   {
     name: "A task opens and goes back",
     seconds: 4.5,
+    before: tasks,
     async go(w) {
       await w.click(task(w, "Checkout on one page"));
       await w.run(1.4);
@@ -690,7 +703,7 @@ export const MOMENTS = [
     name: "A dialog and its list",
     seconds: 5,
     async before(w) {
-      await panel(w);
+      await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
       await w.click(at(w, ".page-tools button"));
@@ -710,7 +723,7 @@ export const MOMENTS = [
     name: "A menu's second list",
     seconds: 3.5,
     async before(w) {
-      await panel(w);
+      await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
     },
@@ -728,10 +741,10 @@ export const MOMENTS = [
     name: "A part folds out and in, then turns halfway",
     seconds: 4.5,
     async before(w) {
-      await panel(w);
+      await tasks(w);
     },
     async go(w) {
-      const line = w.page.locator(".tasks-view:visible .quiet-line").last();
+      const line = w.page.locator(".task-tab:visible .quiet-line").last();
       await w.click(line);
       await w.run(0.6);
       await w.click(line);

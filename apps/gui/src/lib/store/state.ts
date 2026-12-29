@@ -39,6 +39,8 @@ export interface State {
   panelTab: PanelTab;
   /** Which views of the side panel are on (persisted): one at least; with none the panel itself is closed. */
   panelViews: Record<PanelView, boolean>;
+  /** The thread whose Tasks line under the map is unfolded. */
+  tasksOpenIn: number | null;
   /** The card whose page was just left: scrolled to and briefly marked on the board. */
   openCard: number | null;
   /** Which stages of the board are unfolded (persisted). */
@@ -220,6 +222,7 @@ export let state: State = {
   member: null,
   panelTab: "changes",
   panelViews: loadViews(),
+  tasksOpenIn: null,
   openCard: null,
   taskDetail: null,
   stagesOpen: loadStages(),

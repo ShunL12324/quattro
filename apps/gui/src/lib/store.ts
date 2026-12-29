@@ -25,6 +25,7 @@ import {
   showView,
   togglePanel,
   toggleView,
+  unfoldTasks,
   viewChatMedia,
   viewImages,
 } from "./store/views";
@@ -79,6 +80,7 @@ export const actions = {
   readChanges,
   showChanges,
   toggleView,
+  unfoldTasks,
   showView,
   openCard,
   closeTask,
