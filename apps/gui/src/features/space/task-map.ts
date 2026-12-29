@@ -63,6 +63,7 @@ const MAX_WIDTH = 760;
 export const WORDS_BESIDE = 18;
 export const WORDS_BESIDE_SEAT = 8;
 const PERSON = { alone: 60, several: 48 };
+const SIGN = 12;
 const REST_BELOW = 6;
 const REST_HEIGHT = 124;
 const REST_MARGIN = 20;
@@ -101,12 +102,21 @@ function mapOf(roads: ReturnType<typeof taskRoads>, finished: Finished, words: M
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const person = jobs.filter(isLive).length === 1 ? PERSON.alone : PERSON.several;
   const figure = (stop: Stop) => (typeof stop === "number" && isSeated(byId.get(stop)!) ? person : 0);
+  // (who asks holds a sign out to the left: the words beside it end sooner)
+  const asks = (stop?: Stop) =>
+    typeof stop === "number" && figure(stop) > 0 && ["ask", "question"].includes(byId.get(stop)!.state);
+  const nextTo = (stop: Stop) => {
+    const row = road.steps.find((stops) => stops.includes(stop))!;
+    const right = row.filter((other) => road.x.get(other)! > road.x.get(stop)!);
+    return right.sort((a, b) => road.x.get(a)! - road.x.get(b)!)[0];
+  };
+  const room = (stop: Stop) => road.room.get(stop)! - (asks(nextTo(stop)) ? SIGN : 0);
   const height = (stop: Stop) => {
     if (typeof stop !== "number") return Math.max(STOP.least, words[stop]);
     const job = byId.get(stop)!;
     const size = figure(stop);
     const beside = size ? size / 2 + WORDS_BESIDE_SEAT : WORDS_BESIDE;
-    return Math.max(size ? size * SEAT_FLOOR : STOP.least, words.task(job, isLive(job), road.room.get(stop)! - beside));
+    return Math.max(size ? size * SEAT_FLOOR : STOP.least, words.task(job, isLive(job), room(stop) - beside));
   };
   const heights = new Map(road.steps.flat().map((stop) => [stop, Math.ceil(height(stop))]));
   const size: RoadSize = {
@@ -117,7 +127,7 @@ function mapOf(roads: ReturnType<typeof taskRoads>, finished: Finished, words: M
   const { steps, y, links, height: bottom } = standRoad(road, size);
   const box = (stop: Stop): Box => ({
     ...{ x: road.x.get(stop)!, y: y.get(stop)! },
-    ...{ width: road.room.get(stop)!, height: heights.get(stop)! },
+    ...{ width: room(stop), height: heights.get(stop)! },
   });
   const isPast = (stop: Stop) => stop === "fold" || (typeof stop === "number" && byId.get(stop)!.state === "done");
 

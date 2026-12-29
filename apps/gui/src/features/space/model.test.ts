@@ -264,6 +264,20 @@ test("a turn that broke off is seen at the member and not in the state of the ta
   expect(z.held).toMatchObject({ is: "failed", who: "nina", says: "429 quota exceeded" });
 });
 
+test("an old broken turn is a quiet matter once no task is open, and a loud one before", () => {
+  const r = read("omar") as unknown as { members: Record<number, Member[]> };
+  const members = r.members[2].map((m) =>
+    m.name === "nina" ? { ...m, status: "error", activity: "429 quota exceeded", waiting: null } : m,
+  );
+  const heldWith = (cards: object[]) => {
+    const all = { ...r, members: { ...r.members, 2: members }, cards: { 2: cards } };
+    return zone(modelOf(all as unknown as Read, 1, {}, 2), 2).held;
+  };
+  expect(heldWith([card(1, "nina", "done")])).toMatchObject({ is: "failed", who: "nina", over: true });
+  expect(heldWith([card(1, "nina", "done"), card(2, "omar", "todo")])).not.toHaveProperty("over");
+  expect(heldWith([])).not.toHaveProperty("over");
+});
+
 test("questions to the boss that name no task have places of their own, count and can be answered", () => {
   const ask = (id: number, sender: string) => ({ id, sender, text: `Question ${id}?`, created_at: "2026-01-02" });
   const mine = [card(1, "nina", "doing"), card(2, "omar", "doing"), card(3, "lead", "doing", { asks: 9 })];

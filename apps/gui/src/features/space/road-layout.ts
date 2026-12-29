@@ -35,9 +35,11 @@ const BESIDE_LANE = 40;
 const LANE_INSIDE = 26;
 const ALONE_ROOM = 330;
 const ALONE_LEAST = 210;
+/** Words of a task narrower than this cannot be read. */
+const LEAST_ROOM = 105;
 const START_AT = 0.3;
 /** What a crossing, a free lane and a further step count for against one more height of lines. */
-const COST = { crossing: 10, lane: 3, step: 2, bend: 1 / 400 };
+const COST = { crossing: 10, lane: 5, step: 2, bend: 1 / 400 };
 /** Rows up to this many places, and lines up to this many heights, are tried in every order. */
 const TRY_ALL = 3;
 const MAX_TRACKS = 4;
@@ -359,6 +361,14 @@ const byFinish = (a: Job, b: Job) => (a.finished ?? "").localeCompare(b.finished
 
 /** Which task stands where, and the way of each line, at this width. */
 export function layRoad(jobs: readonly Job[], width: number, finished: Finished): Road {
+  for (let abreast = width > WIDE_FROM ? 3 : 2; ; abreast--) {
+    const road = layAbreast(jobs, width, finished, abreast);
+    // (lines that pass between may leave too little for the words: then fewer stand side by side)
+    if (abreast === 1 || Math.min(...road.room.values()) >= LEAST_ROOM) return road;
+  }
+}
+
+function layAbreast(jobs: readonly Job[], width: number, finished: Finished, abreast: number): Road {
   const done = jobs.filter((job) => job.state === "done").sort(byFinish);
   const open = jobs.filter((job) => job.state !== "done").sort((a, b) => rank(a) - rank(b) || a.id - b.id);
   const walked: Stop[] = finished === "folded" ? [] : done.map((job) => job.id);
@@ -370,11 +380,7 @@ export function layRoad(jobs: readonly Job[], width: number, finished: Finished)
   const idle = open.filter((job) => !isLive(job));
   const plans = orders(busy, MAX_BUSY).map((order) => {
     const ids = [...order, ...idle].map((job) => job.id);
-    const steps: Stop[][] = [
-      ...(start === null ? [] : [[start]]),
-      ...stepsOf(ids, parents, width > WIDE_FROM ? 3 : 2),
-      ["end"],
-    ];
+    const steps: Stop[][] = [...(start === null ? [] : [[start]]), ...stepsOf(ids, parents, abreast), ["end"]];
     const grid = gridOf(steps, linksOf(steps, start, parents));
     const late = order.reduce((sum, job, i) => sum + (rank(job) < FIRST ? i : 0), 0);
     const lanes = grid.rows.flat().filter((cell) => cell.lane).length;
@@ -475,7 +481,7 @@ export function standRoad(road: Road, size: RoadSize): StandingRoad {
 const n = (value: number) => Number(value.toFixed(1));
 
 /** A line through these corners, each made round. */
-export function roundPath(points: readonly (readonly [number, number])[], corner: number): string {
+function roundPath(points: readonly (readonly [number, number])[], corner: number): string {
   let path = `M${n(points[0][0])} ${n(points[0][1])}`;
   points.slice(1).forEach(([x, y], i) => {
     const next = points[i + 2];

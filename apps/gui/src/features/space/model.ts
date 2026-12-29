@@ -153,7 +153,7 @@ export function modelOf(s: Read, project: number, forms: Record<string, string>,
   const level = ({ held, standing }: Zone) =>
     held?.is === "ask"
       ? 0
-      : held && ["failed", "bad", "stopped"].includes(held.is)
+      : held && !held.over && ["failed", "bad", "stopped"].includes(held.is)
         ? 1
         : standing === "working"
           ? 2

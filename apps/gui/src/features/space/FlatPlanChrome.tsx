@@ -58,6 +58,7 @@ export function PlanHeader({
   ownerResting,
   onJumpTask,
   onAsk,
+  children,
 }: {
   zone: Zone;
   project: number;
@@ -65,6 +66,8 @@ export function PlanHeader({
   ownerResting: boolean;
   onJumpTask: (taskId: number) => void;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
+  /** Beside the words that say how far the thread is. */
+  children?: React.ReactNode;
 }) {
   const { t } = useTranslation("app");
   const titleText = zone.name || zone.goal || "";
@@ -135,11 +138,16 @@ export function PlanHeader({
           {goalText}
         </p>
       )}
-      {zone.total > 0 && (
-        <p className="fp-head-sum" data-flat-sum="">
-          <b>{t(left > 0 ? "flatPlan.sumDone" : "flatPlan.sumAll", { done: zone.done, count: zone.total })}</b>
-          {left > 0 && ` · ${t("flatPlan.sumLeft", { count: left })}`}
-        </p>
+      {(zone.total > 0 || Boolean(children)) && (
+        <div className="fp-head-sum">
+          {zone.total > 0 && (
+            <p data-flat-sum="">
+              <b>{t(left > 0 ? "flatPlan.sumDone" : "flatPlan.sumAll", { done: zone.done, count: zone.total })}</b>
+              {left > 0 && ` · ${t("flatPlan.sumLeft", { count: left })}`}
+            </p>
+          )}
+          {children}
+        </div>
       )}
     </header>
   );
@@ -201,7 +209,7 @@ export function ZoomBar({
 }) {
   const { t } = useTranslation("app");
   return (
-    <div className="fp-zoom" data-canvas-no-drag="">
+    <div className="fp-zoom">
       <button type="button" aria-label={t("flatPlan.zoomOut")} onClick={onZoomOut}>
         −
       </button>
