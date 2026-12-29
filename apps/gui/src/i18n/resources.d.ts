@@ -368,19 +368,16 @@ export interface Resources {
       "heldBrokeOff": "{{name}}'s last turn broke off";
     };
     "flatOverview": {
+      "comma": ", ";
+      "sum_one": "{{count}} thread";
+      "sum_other": "{{count}} threads";
+      "sumResting_one": "{{count}} resting";
+      "sumResting_other": "{{count}} resting";
+      "sumFinished_one": "{{count}} of them all done";
+      "sumFinished_other": "{{count}} of them all done";
+      "label": "All threads";
       "resting": "Resting";
       "answer": "Answer";
-      "asksPrefix": "Waiting for you: ";
-      "blockedPrefix": "Blocked: ";
-      "failedPrefix": "Failed: ";
-      "blockedCount_one": "{{count}} blocked";
-      "blockedCount_other": "{{count}} blocked";
-      "workingOne": "{{name}} working";
-      "count": "{{done}}/{{total}}";
-      "doneCount": "{{done}}/{{total}} done";
-      "restingOwner": "Resting · {{name}}";
-      "restingDone": "Resting · all done";
-      "restingDoneOwner": "Resting · {{name}} · all done";
       "openMember": "Open {{name}}";
     };
     "schedules": {

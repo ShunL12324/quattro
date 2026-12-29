@@ -332,18 +332,13 @@
     "heldBrokeOff": "{{name}} 的上一次运行中断了"
   },
   "flatOverview": {
+    "comma": "，",
+    "sum_other": "{{count}} 个 thread",
+    "sumResting_other": "{{count}} 个在休息",
+    "sumFinished_other": "其中 {{count}} 个已全部完成",
+    "label": "所有 thread",
     "resting": "休息中",
     "answer": "回答",
-    "asksPrefix": "等你：",
-    "blockedPrefix": "受阻：",
-    "failedPrefix": "失败：",
-    "blockedCount_other": "{{count}} 项受阻",
-    "workingOne": "{{name}} 正在做",
-    "count": "{{done}}/{{total}}",
-    "doneCount": "{{done}}/{{total}} 已完成",
-    "restingOwner": "休息中 · {{name}}",
-    "restingDone": "休息中 · 全部完成",
-    "restingDoneOwner": "休息中 · {{name}} · 全部完成",
     "openMember": "查看 {{name}}"
   },
   "schedules": {
