@@ -542,14 +542,18 @@ const questionOf = (m: Message) => asked(m.ask?.prompt ?? m.text);
 function without<T extends { id: number; after?: number[] }>(steps: T[], gone: (s: T) => boolean): T[] {
   if (!steps.some(gone)) return steps;
   const by = new Map(steps.map((s) => [s.id, s]));
+  // (each task once: many dropped ones in a row name one another, and have countless ways through them)
   const through = (id: number, seen: Set<number>): number[] => {
     const s = by.get(id);
     if (!s || seen.has(id)) return [];
-    return gone(s) ? (s.after ?? []).flatMap((w) => through(w, new Set(seen).add(id))) : [id];
+    seen.add(id);
+    return gone(s) ? (s.after ?? []).flatMap((w) => through(w, seen)) : [id];
   };
-  return steps
-    .filter((s) => !gone(s))
-    .map((s) => ({ ...s, after: [...new Set((s.after ?? []).flatMap((id) => through(id, new Set())))] }));
+  const kept = (s: T) => {
+    const seen = new Set<number>();
+    return { ...s, after: (s.after ?? []).flatMap((id) => through(id, seen)) };
+  };
+  return steps.filter((s) => !gone(s)).map(kept);
 }
 
 /** Which of the threads shown change the same files, or wait for one another. */
