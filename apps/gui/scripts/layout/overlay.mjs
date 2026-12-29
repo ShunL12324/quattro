@@ -75,7 +75,7 @@ const THREADS = [
     { done: true },
   ]),
 ];
-export const THREAD_IDS = { needs: 101, busy: 103, large: 104, still: 105, idle: 106, done: 108 };
+export const THREAD_IDS = { needs: 101, busy: 103, large: 104, still: 105, idle: 106, long: 107, done: 108 };
 
 function threadsOf(project) {
   return THREADS.map(([title, text, minutes, { done, ...state }], i) => ({
@@ -111,7 +111,9 @@ const workOf = (g) => {
           ? { done: 10, total: 22 }
           : g.id === THREAD_IDS.idle
             ? { done: 4, total: 4 }
-            : { done: 1, total: 4 };
+            : g.id === THREAD_IDS.long
+              ? { done: 6, total: 19 }
+              : { done: 1, total: 4 };
   return {
     goal:
       g.id === THREAD_IDS.still
@@ -155,7 +157,37 @@ const cardOf = (g, id, title, status, extra = {}) => ({
   open: null,
   ...extra,
 });
+/** The shape of a real thread: six tasks done, two at work, then a long way with few branches. */
+const LONG = [
+  ["Review the wording of the order page on phones", []],
+  ["Review the wording of the order page on tablets", []],
+  ["Review what customers ask support after paying", []],
+  ["Review the wording of all emails we send", []],
+  ["Compare the four reviews and name the main faults", [1, 2, 3, 4]],
+  ["Check the draft report against the real pages", [5]],
+  ["A paid order no longer shows the price of another one", [6]],
+  ["A moved order keeps its earlier messages and receipts", [6]],
+  ["Links in emails lead to the right order", [7]],
+  ["The app shows an order the same way everywhere", [8]],
+  ["One answer to how an order stands", [9, 10]],
+  ["A finished order leaves nothing behind", [10]],
+  ["Each kind of reminder has one place where it is set", [11, 12]],
+  ["A customer's settings are read in one place", [13]],
+  ["Statistics take their numbers from one source", [13]],
+  ["A check that the app and the shop agree", [14, 15]],
+  ["What nobody uses is taken out", [16]],
+  ["The finished code is checked by somebody else", [17]],
+  ["The whole is tried in the real shop", [18]],
+];
 const stepsOf = (g, cards) => {
+  if (g.id === THREAD_IDS.long)
+    return LONG.map(([title, from], i) => {
+      const [after, status] = [from.map((n) => 9700 + n), i < 6 ? "done" : i < 8 ? "doing" : "todo"];
+      return cardOf(g, 9701 + i, title, status, {
+        assignee: ["kai", "mira", "rex", "stella"][i % 4],
+        ...{ after, waiting_on: status === "todo" ? after : [] },
+      });
+    });
   if (g.id === THREAD_IDS.busy) {
     return [
       cardOf(g, 9100, "字体字号准备阶段", "done", { children: [9101, 9102, 9103] }),

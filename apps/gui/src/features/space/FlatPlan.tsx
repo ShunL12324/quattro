@@ -10,17 +10,18 @@ import { takesWork } from "../../lib/threads";
 import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import { overviewStep } from "./canvas-viewport-math";
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
-import { activityForJob, relatedGraph, threadOwnerState } from "./flat-plan-helpers";
-import { DoneLabel, EmptyThread, FocusPill, PlanHeader, RestingLead, ThreadNotice, ZoomBar } from "./FlatPlanChrome";
+import { activityForJob, relatedTasks, threadOwnerState } from "./flat-plan-helpers";
+import { EmptyThread, FocusPill, PlanHeader, ThreadNotice, ZoomBar } from "./FlatPlanChrome";
 import { FlatPlanDetail } from "./FlatPlanDetail";
 import { FlatTaskNode } from "./FlatPlanNode";
 import { type Job, type Now, nowReader, type Zone } from "./model";
-import { buildTaskMap, homeTransform, type TaskMap } from "./task-map";
-import { taskTextHeight } from "./task-map-text";
+import { buildTaskMap, homeTransform, type TaskMap, taskRoads } from "./task-map";
+import { mapWords } from "./task-map-text";
 import { TaskMapLinks } from "./TaskMapLinks";
+import { EndStop, FoldStop, RestingLead } from "./TaskMapStops";
 import { useCanvasFocus, useCanvasFocusLayout } from "./useCanvasFocus";
 
-const DEFAULT_WIDTH = 389;
+const DEFAULT_VIEWPORT = { width: 389, height: 560 };
 const EMPTY_MAP_HEIGHT = 270;
 /** Below this zoom only titles are left, and they are kept large enough to read. */
 const FAR_SCALE = 0.8;
@@ -71,7 +72,7 @@ function PlanWorld({
   onHoverTask,
   onAsk,
 }: PlanWorldProps) {
-  const lit = useMemo(() => relatedGraph(map.links, tracedId), [map.links, tracedId]);
+  const lit = useMemo(() => relatedTasks(zone.steps, tracedId), [zone.steps, tracedId]);
   const far = scale < FAR_SCALE;
   return (
     <div
@@ -84,8 +85,8 @@ function PlanWorld({
         } as React.CSSProperties
       }
     >
-      <TaskMapLinks map={map} lit={lit.edges} />
-      {map.done && <DoneLabel done={map.done} expanded={history} onToggle={onToggleHistory} />}
+      <TaskMapLinks map={map} lit={lit} />
+      {map.fold && <FoldStop fold={map.fold} expanded={history} onToggle={onToggleHistory} />}
       {map.nodes.map((node) => (
         <FlatTaskNode
           key={node.job.id}
@@ -95,7 +96,7 @@ function PlanWorld({
           byId={byId}
           now={activityForJob(zone, node.job, now)}
           selected={node.job.id === selectedId}
-          traced={node.job.id === tracedId || lit.nodes.has(node.job.id)}
+          traced={lit.has(node.job.id)}
           actorScale={actorScale}
           observerRoot={observerRoot}
           onSelect={onSelectTask}
@@ -103,6 +104,7 @@ function PlanWorld({
           onAsk={onAsk}
         />
       ))}
+      {map.end && <EndStop end={map.end} />}
       {map.rest && (
         <RestingLead
           rest={map.rest}
@@ -122,7 +124,7 @@ function usePlanSession(zoneId: number) {
   const [zoneWas, setZoneWas] = useState(zoneId);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
-  const [viewportWidth, setViewportWidth] = useState(DEFAULT_WIDTH);
+  const [viewport, setViewport] = useState(DEFAULT_VIEWPORT);
   const [actorScale, setActorScale] = useState(1);
   const [detailHeight, setDetailHeight] = useState(0);
   const [creatingTask, setCreatingTask] = useState(false);
@@ -141,8 +143,8 @@ function usePlanSession(zoneId: number) {
     setSelectedKey,
     hoveredId,
     setHoveredId,
-    viewportWidth,
-    setViewportWidth,
+    viewport,
+    setViewport,
     actorScale,
     setActorScale,
     detailHeight,
@@ -172,7 +174,6 @@ function MapView({
   world,
   focus,
   detailHeight,
-  detailOpen,
   onViewportSize,
   onTransformChange,
   onClearSelected,
@@ -181,58 +182,46 @@ function MapView({
   world: Omit<PlanWorldProps, "scale" | "history">;
   focus: ReturnType<typeof useCanvasFocus>;
   detailHeight: number;
-  detailOpen: boolean;
   onViewportSize: (size: { width: number; height: number }) => void;
   onTransformChange: (view: { x: number; y: number; scale: number }) => void;
   onClearSelected: () => void;
 }) {
   const { t } = useTranslation("app");
   const { map } = world;
-  const { transform, viewportSize } = focus.camera;
+  const { transform } = focus.camera;
   const home = useCallback((space: Parameters<typeof homeTransform>[1]) => homeTransform(map, space), [map]);
-  const middle = overviewStep(transform, { world: map, viewport: viewportSize });
   return (
-    <>
-      <CanvasViewport
-        ref={viewportRef}
-        worldWidth={map.width}
-        worldHeight={map.height}
-        resetKey={focus.resetKey}
-        home={home}
-        followHome={!focus.reading}
-        bottomInset={detailHeight}
-        ariaLabel={t("flatPlan.label")}
-        className="fp-viewport"
-        onViewportSize={onViewportSize}
-        onTransformChange={onTransformChange}
-        onBackgroundClick={onClearSelected}
-        onUserInteract={focus.onUserInteract}
-        onUserReset={focus.onUserReset}
-      >
-        <PlanWorld {...world} scale={transform.scale} history={focus.view === "history"} />
-      </CanvasViewport>
-      {!detailOpen && (
-        <ZoomBar
-          middle={middle}
-          onZoomOut={() => viewportRef.current?.zoomOut()}
-          onZoomIn={() => viewportRef.current?.zoomIn()}
-          onMiddle={() => (middle === "back" ? focus.goHome() : viewportRef.current?.showAll())}
-        />
-      )}
-    </>
+    <CanvasViewport
+      ref={viewportRef}
+      worldWidth={map.width}
+      worldHeight={map.height}
+      resetKey={focus.resetKey}
+      home={home}
+      followHome={!focus.reading}
+      bottomInset={detailHeight}
+      ariaLabel={t("flatPlan.label")}
+      className="fp-viewport"
+      onViewportSize={onViewportSize}
+      onTransformChange={onTransformChange}
+      onBackgroundClick={onClearSelected}
+      onUserInteract={focus.onUserInteract}
+      onUserReset={focus.onUserReset}
+    >
+      <PlanWorld {...world} scale={transform.scale} history={focus.view === "history"} />
+    </CanvasViewport>
   );
 }
 
 function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: ReturnType<typeof useCanvasFocus>) {
-  const { setViewportWidth, setActorScale, setHoveredId, setSelectedKey } = session;
+  const { setViewport, setActorScale, setHoveredId, setSelectedKey } = session;
   const onViewportSize = useCallback(
     (size: { width: number; height: number }) => {
       focus.onViewportSize(size);
-      if (size.width > 0) {
-        setViewportWidth((prev) => (Math.abs(prev - size.width) < 1 ? prev : Math.floor(size.width)));
-      }
+      if (size.width <= 0 || size.height <= 0) return;
+      const [width, height] = [Math.floor(size.width), Math.floor(size.height)];
+      setViewport((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     },
-    [focus, setViewportWidth],
+    [focus, setViewport],
   );
   const onTransformChange = useCallback(
     (view: { x: number; y: number; scale: number }) => {
@@ -260,17 +249,14 @@ function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: Retu
   return { onViewportSize, onTransformChange, onToggleHistory, onSelectTask, onJumpTask };
 }
 
-function usePlanMap(zone: Zone, viewportWidth: number, history: boolean): TaskMap {
+function usePlanMap(zone: Zone, viewport: { width: number; height: number }, history: boolean): TaskMap {
   const { t } = useTranslation("app");
   const { uiSize } = usePrefs();
+  const roads = useMemo(() => taskRoads(zone.steps, viewport.width), [zone.steps, viewport.width]);
+  const words = useMemo(() => mapWords(uiSize, t("flatPlan.offCardAsk")), [uiSize, t]);
   return useMemo(
-    () =>
-      buildTaskMap(zone.steps, {
-        viewportWidth: viewportWidth > 0 ? viewportWidth : DEFAULT_WIDTH,
-        history,
-        textHeight: taskTextHeight(uiSize, t("flatPlan.offCardAsk")),
-      }),
-    [zone.steps, viewportWidth, history, uiSize, t],
+    () => buildTaskMap(roads, { viewportHeight: viewport.height, history, words }),
+    [roads, words, viewport.height, history],
   );
 }
 
@@ -311,7 +297,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
     ),
   );
   const byId = useMemo(() => new Map(zone.steps.map((s) => [s.id, s])), [zone.steps]);
-  const map = usePlanMap(zone, session.viewportWidth, focus.view === "history");
+  const map = usePlanMap(zone, session.viewport, focus.view === "history");
   const pill = useCanvasFocusLayout(focus, map.nodes);
 
   const selectedJob = map.nodes.find((n) => n.job.id === selectedTaskId)?.job ?? null;
@@ -319,7 +305,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
     (id) => byId.get(id)?.state === "done" && !map.nodes.some((n) => n.job.id === id),
   );
   const hovered = map.nodes.some((n) => n.job.id === session.hoveredId) ? session.hoveredId : null;
-  const hasCanvas = map.nodes.length > 0;
+  const hasCanvas = zone.steps.length > 0;
   const mapContentHeight = hasCanvas ? Math.ceil(map.height) : EMPTY_MAP_HEIGHT;
 
   useLayoutEffect(() => {
@@ -327,6 +313,8 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
     setObserverRoot((prev) => (prev === el ? prev : el));
   }, [hasCanvas]);
 
+  const { transform, viewportSize } = focus.camera;
+  const middle = overviewStep(transform, { world: map, viewport: viewportSize });
   const onNewTask = () => session.setCreatingTask(true);
   const handlers = usePlanHandlers(session, focus);
 
@@ -346,7 +334,16 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
         ownerResting={ownerResting}
         onJumpTask={handlers.onJumpTask}
         onAsk={onAsk}
-      />
+      >
+        {hasCanvas && (
+          <ZoomBar
+            middle={middle}
+            onZoomOut={() => viewportRef.current?.zoomOut()}
+            onZoomIn={() => viewportRef.current?.zoomIn()}
+            onMiddle={() => (middle === "back" ? focus.goHome() : viewportRef.current?.showAll())}
+          />
+        )}
+      </PlanHeader>
       <ThreadNotice zone={zone} onAsk={onAsk} />
 
       <div ref={bodyRef} className="fp-body">
@@ -372,7 +369,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             }}
             focus={focus}
             detailHeight={session.detailHeight}
-            detailOpen={selectedJob !== null}
             onViewportSize={handlers.onViewportSize}
             onTransformChange={handlers.onTransformChange}
             onClearSelected={clearSelected}
