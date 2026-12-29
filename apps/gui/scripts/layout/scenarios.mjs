@@ -188,6 +188,9 @@ const openTalk = async (page, wanted) => {
   }
 };
 
+/** Opens a thread from the overview. By keyboard: the canvas may keep it out of sight until it has the focus. */
+const openThread = (thread) => thread.press("Enter");
+
 /** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
 const spaceNames = async ({ page, snap }) => {
   const out = [];
@@ -213,7 +216,7 @@ const spaceNames = async ({ page, snap }) => {
       (el.querySelector("b, strong, [data-flat-title]") ?? el).textContent?.trim() ??
       "",
   );
-  await firstThread.click();
+  await openThread(firstThread);
   const plan = page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first();
   await plan.waitFor();
   await page.waitForTimeout(350);
@@ -227,11 +230,11 @@ const spaceNames = async ({ page, snap }) => {
   await page.waitForTimeout(250);
   const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
   if (await busy.count()) {
-    await busy.click();
+    await openThread(busy);
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
-    // Finished work is folded into one line that opens to the left. By keyboard: the camera may keep the line out of sight.
+    // Finished work is one stop on the road once the whole does not fit. By keyboard: the camera may keep it out of sight.
     const done = plan.locator("button[data-flat-completed]").first();
     if (await done.count()) {
       const tasks = () => plan.locator("[data-flat-task]:visible").count();
@@ -240,7 +243,7 @@ const spaceNames = async ({ page, snap }) => {
       if (await isOpen()) fail("finished work is open before anybody opened it");
       await done.press("Enter");
       await page.waitForTimeout(400);
-      if (!(await isOpen())) fail("the line of finished work did not open");
+      if (!(await isOpen())) fail("the stop of finished work did not open");
       const afterTasks = await tasks();
       if (afterTasks <= beforeTasks) fail(`opening finished work showed no tasks (${beforeTasks} -> ${afterTasks})`);
       out.push(...(await snap(await checks(page, all(".team-surface")))));
@@ -249,7 +252,24 @@ const spaceNames = async ({ page, snap }) => {
       const restoredTasks = await tasks();
       if ((await isOpen()) || restoredTasks !== beforeTasks)
         fail(`closing finished work left ${restoredTasks} tasks instead of ${beforeTasks}`);
-    } else fail("the busy thread shows no line of finished work");
+    } else {
+      const shown = await plan.locator("[data-flat-task]").count();
+      if (shown !== 12) fail(`the busy thread shows ${shown} of 12 tasks and no stop of finished work`);
+    }
+    await plan.locator("[data-flat-back]:visible").first().click();
+    await overview.waitFor();
+  }
+
+  // A long road with few branches: its end is there, and the top says how much of it is left.
+  const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
+  if (await long.count()) {
+    await openThread(long);
+    await plan.waitFor();
+    await page.waitForTimeout(300);
+    const sum = await plan.locator("[data-flat-sum]").innerText();
+    if (!/6.*19.*13/.test(sum)) fail(`the long thread says "${sum}"`);
+    if (!(await plan.locator("[data-flat-end]").count())) fail("the long thread has no end");
+    out.push(...(await snap(await checks(page, all(".team-surface")))));
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
   }
@@ -257,7 +277,7 @@ const spaceNames = async ({ page, snap }) => {
   // Open the large 22-task thread to verify oversized canvas viewport layout and drag-on-task click suppression.
   const large = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.large}"]:visible`).first();
   if (await large.count()) {
-    await large.click();
+    await openThread(large);
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
@@ -342,7 +362,7 @@ const spaceAtRest = async ({ page }) => {
   // All-done idle thread has no live actors and must stay completely still at full motion.
   const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
   if (await idleRow.count()) {
-    await idleRow.click();
+    await openThread(idleRow);
     await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
     for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
     await page.locator("[data-flat-back]:visible").first().click();
@@ -350,12 +370,13 @@ const spaceAtRest = async ({ page }) => {
   }
 
   // Busy thread with live 3D actors must pause completely under reduced motion and when the panel is hidden.
-  await overview
-    .locator(
-      `[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible`,
-    )
-    .first()
-    .click();
+  await openThread(
+    overview
+      .locator(
+        `[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible`,
+      )
+      .first(),
+  );
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
 
   await motion("reduce");

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FlatOverview } from "./FlatOverview";
 import { type Model, modelOf } from "./model";
-import { many } from "./scenes";
+import { many, SCENES } from "./scenes";
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
@@ -90,6 +90,8 @@ describe("FlatOverview", () => {
     await act(async () => askBtn!.click());
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk.mock.calls[0]?.[0]).toBe(askingId);
+    // ... and with the question its line shows, not just the first one of the thread.
+    expect(onAsk.mock.calls[0]?.[2]).toBe(model.zones.find((z) => z.id === askingId)!.held!.askId ?? undefined);
 
     // Clicking a non-Main thread row opens that thread.
     const threadBtn = rows.find((el) => el.tagName === "BUTTON" && Number(el.dataset.threadId) !== many.project)!;
@@ -114,6 +116,32 @@ describe("FlatOverview", () => {
     expect(answeredRow.querySelector("[data-flat-ask]")).toBeNull();
     expect(answeredRow.textContent).toContain("office.answered");
 
+    act(() => root.unmount());
+  });
+
+  it.each(Object.entries(SCENES))("counts as many questions on top as the threads show: %s", async (_, scene) => {
+    const model = modelOf(scene.read, scene.project, {}, null);
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <FlatOverview
+          model={model}
+          project={scene.project}
+          known
+          now={{}}
+          answered={null}
+          asking={null}
+          onAsk={vi.fn()}
+        />,
+      ),
+    );
+    const shown = [...host.querySelectorAll("[data-ov-row]")].filter((row) => row.querySelector("[data-flat-ask]"));
+    const questions = shown.map((row) => {
+      const word = row.querySelector(".flat-ov-standing b")!.textContent;
+      return word === "flatPlan.status.ask" ? 1 : Number(/"count":(\d+)/.exec(word)![1]);
+    });
+    const top = host.querySelector(".flat-ov-sum .is-ask, .flat-ov-counts .is-ask")?.textContent;
+    expect(questions.reduce((all, n) => all + n, 0)).toBe(top ? Number(/"count":(\d+)/.exec(top)![1]) : 0);
     act(() => root.unmount());
   });
 

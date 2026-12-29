@@ -7,24 +7,10 @@ import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
-import {
-  checkpointCount,
-  currentStep,
-  figureForName,
-  type JobKind,
-  jobKind,
-  stepHeading,
-  stepText,
-} from "./flat-plan-helpers";
+import { checkpointCount, figureForName, type JobKind, jobKind, stepHeading, stepText } from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "./model";
-import { FIGURE_CANVAS, type MapNode, SEAT_RISE } from "./task-map";
+import { FIGURE_CANVAS, type MapNode, SEAT_RISE, SEAT_TOP, WORDS_BESIDE, WORDS_BESIDE_SEAT } from "./task-map";
 import { TaskActor } from "./TaskActor";
-
-const PIECE_GAP = 3;
-/** Shorter pieces cannot be told apart: such a task is one line, filled by its share. */
-const PIECE_MIN = 6;
-/** Half of a person: they stay on their task's path at both ends. */
-const SEAT_HALF = 0.45;
 
 interface FlatTaskNodeProps {
   node: MapNode;
@@ -41,29 +27,6 @@ interface FlatTaskNodeProps {
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
-function Track({ job, width }: { job: Job; width: number }) {
-  const steps = job.checkpoints ?? [];
-  const pieces = (width - PIECE_GAP * (steps.length - 1)) / steps.length;
-  if (steps.length > 1 && pieces >= PIECE_MIN) {
-    return (
-      <span className="fp-track" aria-hidden="true">
-        {steps.map((step, i) => (
-          // eslint-disable-next-line @eslint-react/no-array-index-key -- steps are told apart by their place only
-          <i key={i} className={step.done || job.state === "done" ? "is-ok" : undefined} />
-        ))}
-      </span>
-    );
-  }
-  const share = job.state === "done" ? 1 : steps.length ? steps.filter((s) => s.done).length / steps.length : 0;
-  return (
-    <span className="fp-track" aria-hidden="true">
-      <i>
-        <b style={{ width: `${share * 100}%` }} />
-      </i>
-    </span>
-  );
-}
-
 function Person({
   node,
   zone,
@@ -75,12 +38,8 @@ function Person({
 }: Pick<FlatTaskNodeProps, "node" | "zone" | "project" | "now" | "actorScale" | "observerRoot"> & { kind: JobKind }) {
   const { t } = useTranslation("app");
   const webglAvailable = useSyncExternalStore(subscribeActorWebGL, isActorWebGLAvailable, isActorWebGLAvailable);
-  const { job, figure: size, width } = node;
+  const { job, figure: size } = node;
   const owner = shownName(job.who);
-  const total = job.checkpoints?.length ?? 0;
-  const step = currentStep(job);
-  const share = total === 0 ? 0 : step < 0 ? 1 : (step + 0.5) / total;
-  const middle = Math.max(SEAT_HALF * size, Math.min(width - SEAT_HALF * size, width * share));
   const open = () => actions.openMember(job.who, zone.id);
   const mark = job.member === "broke" ? "bad" : !job.member && (kind === "ask" || kind === "bad") ? kind : null;
 
@@ -88,7 +47,7 @@ function Person({
     <button
       type="button"
       className="fp-figure"
-      style={{ width: size, height: size * SEAT_RISE, marginLeft: middle - size / 2 }}
+      style={{ width: size, height: size * SEAT_RISE, left: -size / 2, top: size * SEAT_TOP }}
       aria-label={t("flatPlan.viewMember", { name: owner })}
       {...tip(owner)}
       onClick={open}
@@ -142,7 +101,12 @@ export function FlatTaskNode({
   return (
     <div
       className={`fp-task is-${kind}${live ? " is-live" : ""}${selected ? " is-selected" : ""}${traced ? " is-traced" : ""}`}
-      style={{ width: node.width, height: node.height, transform: `translate(${node.x}px, ${node.y}px)` }}
+      style={{
+        width: node.width,
+        height: node.height,
+        transform: `translate(${node.x}px, ${node.y}px)`,
+        paddingLeft: node.figure ? node.figure / 2 + WORDS_BESIDE_SEAT : WORDS_BESIDE,
+      }}
       data-row-key={key}
       data-flat-task=""
       data-card-id={job.id > 0 ? job.id : undefined}
@@ -152,7 +116,7 @@ export function FlatTaskNode({
       onPointerEnter={() => onHover(job.id)}
       onPointerLeave={() => onHover(null)}
     >
-      {node.figure > 0 && (
+      {node.figure > 0 ? (
         <Person
           node={node}
           zone={zone}
@@ -162,6 +126,10 @@ export function FlatTaskNode({
           actorScale={actorScale}
           observerRoot={observerRoot}
         />
+      ) : (
+        <span className="fp-stop" aria-hidden="true">
+          {kind === "done" && <Icon name="check" size={11} />}
+        </span>
       )}
       <button
         type="button"
@@ -170,7 +138,6 @@ export function FlatTaskNode({
         aria-label={live ? undefined : `${title}, ${status}`}
         onClick={() => onSelect(key)}
       >
-        <Track job={job} width={node.width} />
         <span className="fp-task-title" {...tip(title, { clipped: true })}>
           {title}
         </span>
@@ -178,7 +145,7 @@ export function FlatTaskNode({
           <span className="fp-task-meta">
             <b>{status}</b>
             {count && ` ${count.done}/${count.total}`}
-            {owner && ` · ${owner}`}
+            {owner && <span>{owner}</span>}
           </span>
         )}
         {Boolean(says) && (

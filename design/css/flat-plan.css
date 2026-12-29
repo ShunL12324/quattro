@@ -152,10 +152,28 @@
   color: var(--muted);
 }
 
+/* How far the thread is, in words. */
+.fp-head-sum {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  margin-top: var(--u2);
+  font: var(--label);
+  color: var(--muted);
+}
+
+.fp-head-sum p {
+  margin: 0;
+}
+
+.fp-head-sum b {
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+}
+
 .fp-back:focus-visible,
 .fp-head-count-btn:focus-visible,
 .fp-head-resting:focus-visible,
-.fp-done:focus-visible,
 .fp-zoom button:focus-visible,
 .fp-task-answer:focus-visible,
 .fp-task-btn:focus-visible,
@@ -255,7 +273,7 @@
   user-select: none;
 }
 
-/* ---- The task map: tasks are stretches of one path, their words hang below it. Nothing lies behind.
+/* ---- The task map: one road from the finished work to the end, tasks are its stops. Nothing lies behind.
    The sizes of the words are known to `task-map-text.ts`, which keeps their place free. */
 .fp-links {
   position: absolute;
@@ -266,19 +284,28 @@
 
 .fp-link {
   fill: none;
-  stroke: color-mix(in srgb, var(--ink) 24%, var(--well));
-  stroke-width: 2px;
+  stroke: color-mix(in srgb, var(--ink) 20%, var(--well));
+  stroke-width: 5px;
   stroke-linecap: round;
+  stroke-linejoin: round;
   transition: opacity var(--fade);
   animation: fp-in 300ms 200ms backwards;
 }
 
 .fp-link.is-past {
-  stroke: color-mix(in srgb, var(--ink) 14%, var(--well));
+  stroke: color-mix(in srgb, var(--good) 62%, var(--well));
 }
 
 .fp-link.is-traced {
-  stroke: color-mix(in srgb, var(--ink) 70%, var(--well));
+  stroke: color-mix(in srgb, var(--ink) 42%, var(--well));
+}
+
+.fp-link.is-past.is-traced {
+  stroke: var(--good);
+}
+
+.fp-link.is-part {
+  stroke: var(--st);
 }
 
 @keyframes fp-in {
@@ -287,9 +314,12 @@
   }
 }
 
-.fp-task {
+.fp-task,
+.fp-link {
   --st: color-mix(in srgb, var(--ink) 70%, var(--well));
+}
 
+.fp-task {
   position: absolute;
   left: 0;
   top: 0;
@@ -298,21 +328,18 @@
     opacity var(--fade);
 }
 
-.fp-task.is-run,
-.fp-task.is-handed {
+.is-run:is(.fp-task, .fp-link),
+.is-handed:is(.fp-task, .fp-link) {
   --st: var(--working);
 }
 
-.fp-task:is(.is-ask, .is-question) {
+.is-ask:is(.fp-task, .fp-link),
+.is-question:is(.fp-task, .fp-link) {
   --st: var(--warn);
 }
 
-.fp-task.is-bad {
+.is-bad:is(.fp-task, .fp-link) {
   --st: var(--bad);
-}
-
-.fp-task.is-done {
-  --st: var(--good);
 }
 
 .fp-task > * {
@@ -347,31 +374,49 @@
   background: none;
 }
 
-.fp-track {
-  --dot-full: var(--st);
-  --dot-rest: color-mix(in srgb, var(--st) 32%, var(--well));
-
-  display: flex;
-  gap: 3px;
-  height: 4px;
+/* A stop on the road: hollow while it waits, with a check once it is finished. */
+.fp-stop {
+  position: absolute;
+  left: -8px;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dot-ahead);
+  color: var(--well);
 }
 
-.fp-track i {
-  flex: 1;
-  overflow: hidden;
-  border-radius: var(--r-bar);
-  background: var(--dot-rest);
+.fp-stop::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--surface-sunken);
 }
 
-.fp-track .is-ok,
-.fp-track b {
-  display: block;
-  height: 100%;
-  background: var(--dot-full);
+.fp-task:is(.is-done, .is-end) .fp-stop::before {
+  content: none;
 }
 
-.fp-task.is-done .fp-track {
-  opacity: 0.6;
+.fp-task.is-done .fp-stop {
+  background: var(--dot-walked);
+}
+
+.fp-task.is-done .fp-stop svg {
+  stroke-width: 3;
+}
+
+.fp-task.is-end .fp-stop {
+  left: -4px;
+  top: -2px;
+  width: 20px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
 }
 
 .fp-task-title,
@@ -385,7 +430,6 @@
 }
 
 .fp-task-title {
-  margin-top: 7px;
   padding-bottom: 2px;
   font: var(--weight-medium) var(--ui-size) / calc(var(--ui-size) + 4px)
     var(--font-sans);
@@ -397,10 +441,32 @@
   -webkit-line-clamp: 3;
 }
 
-.fp-task.is-done .fp-task-title {
+.fp-task:is(.is-done, .is-end) .fp-task-title {
   font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
     calc(var(--ui-size) + 3px) var(--font-sans);
   color: var(--dim);
+}
+
+.fp-task.is-fold .fp-task-title {
+  color: var(--ink);
+}
+
+.fp-task.is-end .fp-task-title {
+  color: var(--muted);
+}
+
+/* What the stop for finished work does, in its own line below the number. */
+.fp-fold-do {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 3px) var(--font-sans);
+  color: var(--dim);
+}
+
+.fp-task-btn:is(:hover, :focus-visible) .fp-fold-do {
+  color: var(--ink);
 }
 
 .fp-task-btn:is(:hover, :focus-visible, [aria-pressed="true"]) .fp-task-title {
@@ -410,13 +476,20 @@
 }
 
 .fp-task-meta {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 5px;
   margin-top: 2px;
+  overflow: hidden;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.fp-task-meta span {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--meta);
-  color: var(--dim);
 }
 
 .fp-task-meta b {
@@ -458,9 +531,9 @@
   text-underline-offset: 3px;
 }
 
-/* A person sits on the path. The picture is larger than the seat, so that hands and props are not cut. */
+/* A person sits on the road. The picture is larger than the seat, so that hands and props are not cut. */
 .fp-figure {
-  position: relative;
+  position: absolute;
   display: block;
   padding: 0;
   border: 0;
@@ -504,42 +577,7 @@ button.fp-figure {
   color: var(--on-key);
 }
 
-/* ---- Finished work in one line, and the lead who rests after it */
-.fp-done {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  height: 24px;
-  padding: 0 var(--u3);
-  border: 0;
-  border-radius: var(--r-button);
-  background: none;
-  font: var(--meta);
-  color: var(--dim);
-  white-space: nowrap;
-  transition:
-    top var(--map-move),
-    left var(--map-move);
-}
-
-.fp-done svg:first-child {
-  color: var(--good);
-}
-
-button.fp-done {
-  cursor: pointer;
-}
-
-button.fp-done:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-button.fp-done:active {
-  background: var(--surface-press);
-}
-
+/* ---- The lead who rests at the end of the road */
 .fp-rest {
   position: absolute;
   text-align: center;
@@ -547,6 +585,7 @@ button.fp-done:active {
 }
 
 .fp-rest .fp-figure {
+  position: relative;
   margin: 0 auto var(--u3);
 }
 
@@ -563,30 +602,29 @@ button.fp-done:active {
 }
 
 /* From far only titles are left, as large as can be read. */
-.is-far :is(.fp-task-meta, .fp-task-step, .fp-task-answer, .fp-rest p) {
+.is-far
+  :is(.fp-task-meta, .fp-task-step, .fp-task-answer, .fp-fold-do, .fp-rest p) {
   visibility: hidden;
 }
 
-.is-far :is(.fp-done, .fp-rest h2) {
+.is-far .fp-rest h2 {
   font-size: var(--far);
 }
 
 .is-far .fp-task .fp-task-title {
-  font-size: var(--far);
-  line-height: 1.25;
+  font-size: min(var(--far), 17px);
+  line-height: 1.15;
   -webkit-line-clamp: 2;
 }
 
+.is-far .fp-task:not(.is-live) .fp-task-title {
+  font-size: min(var(--far), 15px);
+}
+
 .fp-zoom {
-  position: absolute;
-  z-index: var(--z-menu);
-  right: 10px;
-  bottom: var(--u5);
   display: flex;
-  padding: 2px;
-  border-radius: var(--r-menu);
-  background: var(--surface-pill);
-  box-shadow: var(--depth-small);
+  flex: none;
+  margin: 0 calc(-1 * var(--u4)) 0 auto;
 }
 
 .fp-zoom button {
@@ -986,8 +1024,7 @@ button.fp-done:active {
 
 @media (prefers-reduced-motion: reduce) {
   .fp-task,
-  .fp-link,
-  .fp-done {
+  .fp-link {
     transition: none;
   }
 
