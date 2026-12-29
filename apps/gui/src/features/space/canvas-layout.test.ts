@@ -213,3 +213,20 @@ test("wide fanouts keep readable widths, reachable tasks and a finite layout at 
   expect(canvasLayout(flatRoute(jobs), 0).nodes).toHaveLength(map.nodes.length);
   expect(canvasLayout(flatRoute([]), 0).nodes).toEqual([]);
 });
+
+test("blocked and question cards reserve space for live failure or status notes even without saved says text", () => {
+  const longTitle =
+    "Keep the three-line blocked task title and its live failure note readable without clipping at the bottom edge";
+  const badBare = task(1, [], "bad");
+  badBare.title = longTitle;
+  const badSaved = { ...badBare, id: 2, says: "Failed to build" };
+  const askBare = task(3, [], "ask");
+  askBare.title = longTitle;
+  const askSaved = { ...askBare, id: 4, says: "14 or 30 days?" };
+  const badMap = canvasLayout(flatRoute([badBare, badSaved]), 389);
+  const askMap = canvasLayout(flatRoute([askBare, askSaved]), 389);
+  expect(badMap.nodes[0].height).toBe(badMap.nodes[1].height);
+  expect(askMap.nodes[0].height).toBe(askMap.nodes[1].height);
+  check(badMap);
+  check(askMap);
+});

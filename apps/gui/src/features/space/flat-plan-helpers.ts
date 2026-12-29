@@ -105,7 +105,6 @@ export function headerCounts(zone: Zone): {
     }
   }
   if (asks === 0 && zone.held?.is === "ask") asks = 1;
-  if (blocked === 0 && (zone.held?.is === "bad" || zone.held?.is === "failed")) blocked = 1;
   return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
 }
 

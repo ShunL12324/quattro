@@ -36,7 +36,13 @@ function cardHeight(row: FlatRow, width: number) {
   const question = job.state === "ask" && job.askId !== null ? 34 : 0;
   const progress = job.state === "run" || job.checkpoints?.length ? 10 : 0;
   // Activity and localized waiting text can arrive independently of the task title.
-  const note = job.says || job.outcome || job.state === "run" || (!job.state && job.after.length);
+  const note =
+    job.says ||
+    job.outcome ||
+    job.state === "run" ||
+    job.state === "bad" ||
+    job.state === "ask" ||
+    (!job.state && job.after.length);
   return body + title + question + progress + (note ? 34 : 0);
 }
 

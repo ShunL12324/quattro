@@ -67,9 +67,11 @@ export function PlanHeader({
   const { t } = useTranslation("app");
   const titleText = zone.name || zone.goal || "";
   const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
-  const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
-  const hasCounts = asks > 0 || blocked > 0 || running > 0;
   const ownerLabel = owner ? shownName(owner) : "";
+  const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
+  const showBlocked = blocked > 0 && firstBadId !== null;
+  const hasCounts = asks > 0 || showBlocked || running > 0;
+  const showResting = ownerResting && Boolean(ownerLabel) && zone.held?.is !== "failed" && zone.held?.is !== "bad";
 
   return (
     <header className="fp-head">
@@ -95,13 +97,8 @@ export function PlanHeader({
                 {t("flatPlan.countAsk", { count: asks })}
               </button>
             )}
-            {blocked > 0 && (
-              <button
-                type="button"
-                className="fp-head-count-btn is-bad"
-                disabled={firstBadId === null}
-                onClick={() => firstBadId !== null && onJumpTask(firstBadId)}
-              >
+            {showBlocked && (
+              <button type="button" className="fp-head-count-btn is-bad" onClick={() => onJumpTask(firstBadId)}>
                 {t("flatPlan.countBad", { count: blocked })}
               </button>
             )}
@@ -116,7 +113,7 @@ export function PlanHeader({
               </button>
             )}
           </span>
-        ) : ownerResting && ownerLabel ? (
+        ) : showResting ? (
           <button
             type="button"
             className="fp-head-resting"

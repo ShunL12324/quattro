@@ -541,4 +541,27 @@ describe("FlatPlan", () => {
 
     act(() => root.unmount());
   });
+
+  it("omits the blocked header shortcut on a failed turn with no blocked task while keeping the failure notice", async () => {
+    const onAsk = vi.fn();
+    const failedEmpty: Zone = {
+      ...sampleZone(),
+      name: "Gift cards",
+      goal: "",
+      steps: [],
+      people: [{ one: { name: "stella", figure: "star", does: "stuck", since: "" }, at: null }],
+      held: { is: "failed", says: "Turn failed", who: "stella", at: null, since: "", more: 0, askId: null },
+      done: 0,
+      total: 0,
+    };
+    const root = createRoot(host);
+    await act(async () => root.render(<FlatPlan zone={failedEmpty} project={7} onAsk={onAsk} />));
+
+    expect(host.querySelector(".fp-head-count-btn.is-bad")).toBeNull();
+    expect(host.querySelector(".fp-head-resting")).toBeNull();
+    expect(host.querySelector(".fp-notice.is-bad")?.textContent).toContain("Turn failed");
+    expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
+
+    act(() => root.unmount());
+  });
 });
