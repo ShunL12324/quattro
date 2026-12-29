@@ -312,6 +312,25 @@ test("a question that names no task has its own place also when its member asks 
   expect(headerCounts(z).asks).toBe(2);
 });
 
+test("every question counts in the Main thread too, and where a task does not say which one is its own", () => {
+  const ask = (id: number) => ({ id, sender: "lead", text: `Question ${id}?`, created_at: "2026-01-02" });
+  const three = [ask(7), ask(8), ask(9)];
+  const count = (id: number, assignee: string) => {
+    const groups = [
+      { id: 1, name: "Shop", created_at: "2026-01-01" },
+      { id: 2, project: 1, name: "T", created_at: "2026-01-01", work: { state: "working", owner: "lead" } },
+    ];
+    const members = ["lead", "nina"].map((name) => ({ name, status: "idle", waiting: null, kind: "agent" }));
+    const cards = [card(1, assignee, "doing", { flags: ["needs"] })];
+    const all = { ...read("omar"), groups, members: { [id]: members }, cards: { [id]: cards }, asks: { [id]: three } };
+    return headerCounts(zone(modelOf(all as unknown as Read, 1, {}, id), id)).asks;
+  };
+  // (three questions, and a task of somebody else that waits for the boss)
+  expect([count(1, "nina"), count(2, "nina")]).toEqual([4, 4]);
+  // (the task may be one of the three)
+  expect([count(1, "lead"), count(2, "lead")]).toEqual([3, 3]);
+});
+
 test("many tasks dropped in a row are left out at once, and what came after waits for what came before", () => {
   // (each names all before it: the daemon hands on what a dropped task waited for)
   const all = (id: number) => Array.from({ length: id - 1 }, (_, i) => i + 1);
