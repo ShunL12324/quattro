@@ -7,7 +7,7 @@ import { headOf } from "../../design/figures";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { figureForName } from "./flat-plan-helpers";
+import { figureForName, headerCounts } from "./flat-plan-helpers";
 import { buildMiniMap, type MiniStop } from "./mini-map";
 import { type Link, type Now, personKey, type Zone } from "./model";
 import {
@@ -32,7 +32,7 @@ export interface OverviewThreadProps {
   /** Whom the boss answered just now. */
   answered?: string;
   asking: boolean;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
   /** How wide the map is inside the thread, and here. */
   fullWidth: number;
   width: number;
@@ -97,7 +97,8 @@ export function OverviewThread(props: OverviewThreadProps) {
           aria-expanded={asking}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            onAsk(zone.id, { x: r.left, y: r.bottom });
+            // (the question its line shows, not just the first one)
+            onAsk(zone.id, { x: r.left, y: r.bottom }, zone.held?.askId ?? undefined);
           }}
         >
           {t("flatOverview.answer")}
@@ -131,12 +132,16 @@ export function OverviewThread(props: OverviewThreadProps) {
 
 function Standing({ zone, state }: { zone: Zone; state: ReturnType<typeof zoneStateOf> }) {
   const { t } = useTranslation("app");
+  // (the header adds these up, so its number is the one the threads show)
+  const { asks } = headerCounts(zone);
   const word =
     state === "failed"
       ? t("threads.failed")
       : state === "stopped"
         ? t("threads.stopped")
-        : state && t(`flatPlan.status.${state}`);
+        : state === "ask" && asks > 1
+          ? t("flatPlan.countAsk", { count: asks })
+          : state && t(`flatPlan.status.${state}`);
   const allDone = zone.total > 0 && zone.done === zone.total;
   const count = zone.total
     ? t(allDone ? "flatPlan.sumAll" : "flatPlan.sumDone", { done: zone.done, count: zone.total })

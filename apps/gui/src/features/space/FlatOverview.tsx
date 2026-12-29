@@ -22,7 +22,7 @@ export interface FlatOverviewProps {
   now: Record<string, Now>;
   answered: { id: number; name: string } | null;
   asking: { thread: number } | null;
-  onAsk: (thread: number, at: { x: number; y: number }) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 /** Free on both sides of the canvas, and between two threads. */

@@ -381,7 +381,6 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  box-shadow: var(--edge-seat);
   cursor: pointer;
 }
 
@@ -405,6 +404,7 @@
   overflow: hidden;
   border-radius: 50%;
   background: var(--surface-seat);
+  box-shadow: var(--edge-seat);
 }
 
 .flat-ov-head-crop img {
