@@ -102,7 +102,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Group, Member};
+    use crate::model::{Group, Member, MessageKind};
 
     /// What is saved outlives a daemon that dies at once, and is on the disk after [`to_disk`] (a
     /// power cut keeps no more than that), with the store open and in use.
@@ -114,7 +114,8 @@ mod tests {
         let mode = |p: &str| s.conn.query_row(&format!("PRAGMA {p}"), [], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!((mode("synchronous"), mode("wal_autocheckpoint")), (1, 40_000));
         let g = s.create_group("demo", "/p").unwrap();
-        let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap();
+        let say =
+            |t: &str| s.insert_message(g.id, "boss", t, &[], MessageKind::Chat, &MessageExtra::default()).unwrap();
         // the files as they are now: what a killed daemon leaves
         let left = |to: &str, all: bool| {
             std::fs::copy(file("a.db"), file(to)).unwrap();

@@ -21,6 +21,7 @@ mod store;
 mod tasks;
 mod text;
 mod wakeups;
+mod words;
 mod work;
 
 use std::path::PathBuf;

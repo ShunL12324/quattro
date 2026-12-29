@@ -324,7 +324,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Said, SaidKind};
+    use crate::model::{Said, SaidKind, ThreadState};
     use crate::work::tests::{Demo, demo};
 
     #[test]
@@ -579,7 +579,7 @@ mod tests {
         assert_eq!(d.since(), ["mira"]);
         let w = d.app.db().work(&g).unwrap().unwrap();
         assert_eq!((w.owner.as_str(), w.goal.as_str(), w.steps.total), ("mira", "It is there.", 1));
-        assert_eq!((w.state.as_str(), w.waiting_on), ("waits", vec![d.thread]));
+        assert_eq!((w.state, w.waiting_on), (ThreadState::Waits, vec![d.thread]));
         assert!(d.app.update_work(d.thread, BOSS, None, None, Some(&[g.id])).is_err(), "a loop");
         // another answers for it
         d.app.update_work(g.id, "lead", None, Some("june"), None).unwrap();

@@ -274,6 +274,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::MessageKind;
     use crate::store::MemberConfig;
 
     #[test]
@@ -318,8 +319,9 @@ mod tests {
         // closed: only main is woken; what waits in the thread is there when it is opened again
         let there = s.member_by_name(a.id, "kai").unwrap();
         for m in [&kai, &there] {
-            let msg =
-                s.insert_message(m.group_id, "boss", "@kai go", &["kai".into()], "chat", &Default::default()).unwrap();
+            let msg = s
+                .insert_message(m.group_id, "boss", "@kai go", &["kai".into()], MessageKind::Chat, &Default::default())
+                .unwrap();
             s.route(m.id, msg.id).unwrap();
         }
         let due = |s: &Store| s.members_to_wake().unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();

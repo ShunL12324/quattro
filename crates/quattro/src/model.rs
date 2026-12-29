@@ -6,6 +6,8 @@ pub use event::Event;
 use pulldown_cmark::{CodeBlockKind, Event as MdEvent, Parser, Tag};
 use serde::{Deserialize, Serialize};
 
+use crate::words::words;
+
 /// Reserved sender name of the human boss.
 pub const BOSS: &str = "boss";
 /// Reserved sender name of daemon notices.
@@ -78,6 +80,20 @@ impl Group {
     }
 }
 
+words! {
+    /// How a thread stands: the first of these that applies (`Store::work`).
+    pub enum ThreadState {
+        Done = "done",
+        /// It asks the boss something.
+        Asks = "asks",
+        Working = "working",
+        Waits = "waits",
+        /// It stands still, and its owner is down or was told so already.
+        Stopped = "stopped",
+        Idle = "idle",
+    }
+}
+
 /// What a thread is for and how it stands (store/work.rs).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
@@ -88,8 +104,7 @@ pub struct ThreadWork {
     pub outcome: Option<String>,
     /// The member who answers for it: the thread's lead.
     pub owner: String,
-    /// done · asks (the boss) · working · waits · idle: the first that applies
-    pub state: String,
+    pub state: ThreadState,
     pub since: String,
     /// The last progress anybody noted.
     pub note: Option<Note>,
@@ -337,6 +352,20 @@ pub struct FormerMember {
     pub memory: bool,
 }
 
+words! {
+    pub enum MessageKind {
+        Chat = "chat",
+        /// A decision request to the boss.
+        Ask = "ask",
+        /// A notice of Quattro.
+        System = "system",
+        /// For the members it names only: the app does not show it.
+        Note = "note",
+        /// What a member said while it worked: not a message (store/asides.rs).
+        Aside = "aside",
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Message {
     pub id: i64,
@@ -344,9 +373,7 @@ pub struct Message {
     pub sender: String,
     pub text: String,
     pub mentions: Vec<String>,
-    /// chat | system | ask (a decision request to the boss) | aside (what a member said while it
-    /// worked: not a message, store/asides.rs)
-    pub kind: String,
+    pub kind: MessageKind,
     /// The message this one answers (quick action "reply"); its author is woken.
     pub reply_to: Option<i64>,
     /// Absolute paths of attached files (copied under `<cwd>/.quattro/attachments/`).

@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::{MessageExtra, Store, runs::TURNS_ON_CARD};
 use crate::coded::coded;
-use crate::model::{Card, CardOpen, CardResult, CardUsage, Member, Message, Usage, now};
+use crate::model::{Card, CardOpen, CardResult, CardUsage, Member, Message, MessageKind, Usage, now};
 use crate::tasks::CardStatus;
 
 /// A committed handoff to broadcast and, when the assignee is running, deliver live.
@@ -209,7 +209,7 @@ impl Store {
                 crate::model::SYSTEM,
                 &notice.text,
                 std::slice::from_ref(&owner.name),
-                "system",
+                MessageKind::System,
                 &extra,
             )?;
             let recipient = (by != owner.name).then_some(owner.id);

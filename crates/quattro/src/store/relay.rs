@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::params;
 
 use super::{MessageExtra, Store};
-use crate::model::{Member, Message, now};
+use crate::model::{Member, Message, MessageKind, now};
 
 impl Store {
     /// Notes a delivery as taken (`relay_received`): a repeat of it is skipped.
@@ -27,7 +27,8 @@ impl Store {
     ) -> Result<(Message, i64, Option<Member>)> {
         let tx = self.conn.unchecked_transaction()?;
         let lead = self.lead(group)?;
-        let msg = self.insert_message(group, sender, text, std::slice::from_ref(&lead.name), "chat", extra)?;
+        let msg =
+            self.insert_message(group, sender, text, std::slice::from_ref(&lead.name), MessageKind::Chat, extra)?;
         self.route(lead.id, msg.id)?;
         let revived = if lead.status == "error" || lead.status == "stopped" {
             Some(self.set_status(lead.id, "idle", "")?)

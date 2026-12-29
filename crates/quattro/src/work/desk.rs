@@ -23,7 +23,7 @@ use std::time::Duration;
 use anyhow::Result;
 
 use crate::app::App;
-use crate::model::{BOSS, Group, Member, Message, now};
+use crate::model::{BOSS, Group, Member, Message, MessageKind, now};
 use crate::store::Store;
 use crate::wakeups::Kind;
 use crate::work::prompts::format_message;
@@ -120,7 +120,7 @@ fn asks(db: &Store, g: &Group, m: &Member, pending: &[Message]) -> Result<bool> 
     }
     for x in pending.iter().filter(|x| x.sender == BOSS) {
         let answers = match x.reply_to {
-            Some(id) => db.message(g.id, id).is_ok_and(|a| a.kind == "ask" && a.sender == m.name),
+            Some(id) => db.message(g.id, id).is_ok_and(|a| a.kind == MessageKind::Ask && a.sender == m.name),
             None => match db.last_ask(g.id, &m.name, x.id)? {
                 Some(ask) => !db.boss_said_between(g.id, &m.name, ask, x.id)?,
                 None => false,

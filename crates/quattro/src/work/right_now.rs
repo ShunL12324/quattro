@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 
 use crate::engine::one_line;
-use crate::model::{Card, Group, Member, SaidKind};
+use crate::model::{Card, Group, Member, SaidKind, ThreadState};
 use crate::store::Store;
 use crate::tasks::CardStatus;
 
@@ -159,7 +159,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
         })
         .collect();
     let threads = if g.project_id.is_none() { db.work_told(g, me.is_lead)? } else { vec![] };
-    for (id, title, w) in threads.iter().filter(|(_, _, w)| w.state == "idle") {
+    for (id, title, w) in threads.iter().filter(|(_, _, w)| w.state == ThreadState::Idle) {
         lines.push(format!(
             "thread #{id} {} ({}), nothing going on{}",
             one_line(title, 60),

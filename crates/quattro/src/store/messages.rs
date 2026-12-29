@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::{NEXT_ID, Store};
-use crate::model::{Answer, Ask, Card, Message, now};
+use crate::model::{Answer, Ask, Card, Message, MessageKind, now};
 
 pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
     let mentions: String = r.get("mentions")?;
@@ -16,7 +16,7 @@ pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
         sender: r.get("sender")?,
         text: r.get("text")?,
         mentions: serde_json::from_str(&mentions).unwrap_or_default(),
-        kind: r.get("kind")?,
+        kind: r.get::<_, String>("kind")?.into(),
         reply_to: r.get("reply_to")?,
         attachments: serde_json::from_str(&r.get::<_, String>("attachments")?).unwrap_or_default(),
         meta: r.get::<_, Option<String>>("meta")?.and_then(|m| serde_json::from_str(&m).ok()),
@@ -26,6 +26,9 @@ pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
         answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
     })
 }
+
+/// What the app shows of a chat: anything but notes, which are for members.
+const SHOWN: &str = "kind != 'note'";
 
 /// A message member `?3` may see: anything but a note for others (crate::work::alerts).
 const MINE: &str = "(kind != 'note' OR instr(mentions, '\"' || ?3 || '\"') > 0)";
@@ -92,7 +95,7 @@ impl Store {
         sender: &str,
         text: &str,
         mentions: &[String],
-        kind: &str,
+        kind: MessageKind,
         extra: &MessageExtra,
     ) -> Result<Message> {
         self.conn.execute(
@@ -102,7 +105,7 @@ impl Store {
                 sender,
                 text,
                 serde_json::to_string(mentions)?,
-                kind,
+                kind.as_str(),
                 extra.reply_to,
                 serde_json::to_string(&extra.attachments)?,
                 extra.meta.as_ref().map(ToString::to_string),
@@ -196,7 +199,7 @@ impl Store {
     /// The newest message the app shows (notes for members left out).
     pub fn last_shown_message_id(&self, group_id: i64) -> Result<i64> {
         Ok(self.conn.query_row(
-            "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ? AND kind != 'note'",
+            &format!("SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ? AND {SHOWN}"),
             [group_id],
             |r| r.get(0),
         )?)
@@ -211,7 +214,7 @@ impl Store {
     /// Other senders' IDs within the latest page. Each desktop applies its own read marker.
     pub fn unread_ids(&self, group_id: i64, limit: i64) -> Result<Vec<i64>> {
         let mut st = self.conn.prepare(
-            "SELECT id FROM (SELECT id, sender FROM messages WHERE group_id = ? AND kind != 'note' ORDER BY id DESC LIMIT ?) WHERE sender != 'boss'",
+            &format!("SELECT id FROM (SELECT id, sender FROM messages WHERE group_id = ? AND {SHOWN} ORDER BY id DESC LIMIT ?) WHERE sender != 'boss'"),
         )?;
         Ok(st.query_map(params![group_id, limit], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
@@ -219,7 +222,7 @@ impl Store {
     /// Messages oldest first. `before` pages backwards; `limit` keeps the newest.
     pub fn messages(&self, group_id: i64, after: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
         let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id > ? AND id < ? AND kind != 'note' ORDER BY id DESC LIMIT ?) ORDER BY id",
+            &format!("SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id > ? AND id < ? AND {SHOWN} ORDER BY id DESC LIMIT ?) ORDER BY id"),
         )?;
         let before = before.unwrap_or(i64::MAX);
         Ok(st.query_map(params![group_id, after, before, limit], message_row)?.collect::<rusqlite::Result<_>>()?)
@@ -228,10 +231,10 @@ impl Store {
     /// The newest messages before `before` whose text has `#card-N` or `#N` in it (a card's related
     /// messages, beyond what the app has loaded; it filters out `#N0`, code and the like itself).
     pub fn messages_naming(&self, group_id: i64, card: i64, before: Option<i64>, limit: i64) -> Result<Vec<Message>> {
-        let mut st = self.conn.prepare(
-            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND kind != 'note' \
-             AND (instr(text, ?) > 0 OR instr(text, ?) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id",
-        )?;
+        let mut st = self.conn.prepare(&format!(
+            "SELECT * FROM (SELECT * FROM messages WHERE group_id = ? AND id < ? AND {SHOWN} \
+             AND (instr(text, ?) > 0 OR instr(text, ?) > 0) ORDER BY id DESC LIMIT ?) ORDER BY id"
+        ))?;
         let (long, short) = (format!("#card-{card}"), format!("#{card}"));
         let before = before.unwrap_or(i64::MAX);
         Ok(st
@@ -310,14 +313,15 @@ mod tests {
     fn unseen_pages_skip_own_messages_and_stay_within_bytes() {
         let (s, g, _) = setup();
         let x = MessageExtra::default();
-        let other = s.insert_message(g.id, "otto", "for you", &[], "chat", &x).unwrap();
+        let other = s.insert_message(g.id, "otto", "for you", &[], MessageKind::Chat, &x).unwrap();
         for i in 0..50 {
-            s.insert_message(g.id, "kai", &format!("mine {i}"), &[], "chat", &x).unwrap();
+            s.insert_message(g.id, "kai", &format!("mine {i}"), &[], MessageKind::Chat, &x).unwrap();
         }
         let got = s.unseen(g.id, 0, "kai", 50, usize::MAX).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), [other.id]);
         let big = "x".repeat(1000);
-        let ids: Vec<i64> = (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], "chat", &x).unwrap().id).collect();
+        let ids: Vec<i64> =
+            (0..5).map(|_| s.insert_message(g.id, "otto", &big, &[], MessageKind::Chat, &x).unwrap().id).collect();
         let got = s.unseen(g.id, 0, "kai", 50, 2500).unwrap();
         assert_eq!(got.iter().map(|m| m.id).collect::<Vec<_>>(), ids[3..], "newest first, within the bytes");
         assert_eq!(s.unseen(g.id, 0, "kai", 50, 10).unwrap().len(), 1, "the newest even when larger");
@@ -326,7 +330,8 @@ mod tests {
     #[test]
     fn a_cards_messages_are_found_past_any_page() {
         let (s, g, _) = setup();
-        let say = |t: &str| s.insert_message(g.id, "boss", t, &[], "chat", &MessageExtra::default()).unwrap().id;
+        let say =
+            |t: &str| s.insert_message(g.id, "boss", t, &[], MessageKind::Chat, &MessageExtra::default()).unwrap().id;
         let first = say("start #card-7 please");
         for _ in 0..5 {
             say("unrelated");
@@ -342,8 +347,9 @@ mod tests {
     #[test]
     fn a_search_finds_chat_messages_across_the_history() {
         let (s, g, _) = setup();
-        let say =
-            |t: &str, kind: &str| s.insert_message(g.id, "boss", t, &[], kind, &MessageExtra::default()).unwrap().id;
+        let say = |t: &str, kind: &str| {
+            s.insert_message(g.id, "boss", t, &[], kind.to_string().into(), &MessageExtra::default()).unwrap().id
+        };
         let old = say("修复 Virtual List 的跳转", "chat");
         for _ in 0..5 {
             say("unrelated", "chat");
@@ -364,7 +370,7 @@ mod tests {
     fn a_search_can_keep_to_one_sender() {
         let (s, g, _) = setup();
         let say = |from: &str, t: &str, kind: &str| {
-            s.insert_message(g.id, from, t, &[], kind, &MessageExtra::default()).unwrap().id
+            s.insert_message(g.id, from, t, &[], kind.to_string().into(), &MessageExtra::default()).unwrap().id
         };
         let a1 = say("kai", "fixed the park timer", "chat");
         let b1 = say("kaiser", "fixed the build", "chat");
@@ -389,7 +395,7 @@ mod tests {
         let (s, g, _) = setup();
         let mut marker = 0;
         for sender in ["lead", "boss", "lead", "other", "boss", "lead"] {
-            let msg = s.insert_message(g.id, sender, "hello", &[], "chat", &Default::default()).unwrap();
+            let msg = s.insert_message(g.id, sender, "hello", &[], MessageKind::Chat, &Default::default()).unwrap();
             if marker == 0 {
                 marker = msg.id;
             }
@@ -412,26 +418,33 @@ mod tests {
         let boss = vec!["boss".to_string()];
         let none = MessageExtra::default();
         // a plain @boss is a mention, not a decision
-        s.insert_message(g.id, "lead", "@boss done", &boss, "chat", &none).unwrap();
+        s.insert_message(g.id, "lead", "@boss done", &boss, MessageKind::Chat, &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
-        let a = s.insert_message(g.id, "lead", "A or B?", &boss, "ask", &none).unwrap();
-        let b = s.insert_message(g.id, "lead", "ship now?", &boss, "ask", &none).unwrap();
+        let a = s.insert_message(g.id, "lead", "A or B?", &boss, MessageKind::Ask, &none).unwrap();
+        let b = s.insert_message(g.id, "lead", "ship now?", &boss, MessageKind::Ask, &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 2);
         // replying to one answers only that one
-        s.insert_message(g.id, "boss", "A", &[], "chat", &MessageExtra { reply_to: Some(a.id), ..Default::default() })
-            .unwrap();
+        s.insert_message(
+            g.id,
+            "boss",
+            "A",
+            &[],
+            MessageKind::Chat,
+            &MessageExtra { reply_to: Some(a.id), ..Default::default() },
+        )
+        .unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
         // a boss message to someone else does not answer the lead's question
-        s.insert_message(g.id, "boss", "@fe tweak it", &["fe".to_string()], "chat", &none).unwrap();
+        s.insert_message(g.id, "boss", "@fe tweak it", &["fe".to_string()], MessageKind::Chat, &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 1);
         // a plain boss message (it goes to the lead) answers whatever is still open
-        s.insert_message(g.id, "boss", "yes", &[], "chat", &none).unwrap();
+        s.insert_message(g.id, "boss", "yes", &[], MessageKind::Chat, &none).unwrap();
         assert_eq!(s.boss_waiting(g.id).unwrap(), 0);
         assert!(s.last_boss_mention(g.id).unwrap() >= b.id);
         // with two open, a plain message answers the latest; the older one waits for a reply to it
-        let c = s.insert_message(g.id, "lead", "name it?", &boss, "ask", &none).unwrap();
-        s.insert_message(g.id, "lead", "port?", &boss, "ask", &none).unwrap();
-        s.insert_message(g.id, "boss", "8080", &[], "chat", &none).unwrap();
+        let c = s.insert_message(g.id, "lead", "name it?", &boss, MessageKind::Ask, &none).unwrap();
+        s.insert_message(g.id, "lead", "port?", &boss, MessageKind::Ask, &none).unwrap();
+        s.insert_message(g.id, "boss", "8080", &[], MessageKind::Chat, &none).unwrap();
         let open = s.open_asks(g.id).unwrap();
         assert_eq!(open.iter().map(|m| m.id).collect::<Vec<_>>(), [c.id]);
     }

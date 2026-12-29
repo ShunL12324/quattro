@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde_json::json;
 
 use super::{MEMBER_COLS, MessageExtra, Store, member_row};
-use crate::model::{Card, ContextUse, Member, Run, Usage, now};
+use crate::model::{Card, ContextUse, Member, MessageKind, Run, Usage, now};
 
 /// Joins each card `c` to the turns spent on it (`r`), in every chat of its project: a moved card keeps
 /// its earlier ones. A turn that ended before the card was made was on a deleted card with the same ID.
@@ -216,7 +216,7 @@ impl Store {
                     crate::model::SYSTEM,
                     &notice.text,
                     std::slice::from_ref(&member.name),
-                    "system",
+                    MessageKind::System,
                     &MessageExtra { meta: Some(meta), ..Default::default() },
                 )?;
                 self.route(member.id, msg.id)?;
@@ -331,7 +331,7 @@ mod tests {
         let kai = s.create_member(g.id, "kai", false, &cfg).unwrap();
         let mut runs = vec![];
         for m in [&lead, &kai] {
-            let msg = s.insert_message(g.id, "boss", "go", &[], "chat", &MessageExtra::default()).unwrap();
+            let msg = s.insert_message(g.id, "boss", "go", &[], MessageKind::Chat, &MessageExtra::default()).unwrap();
             s.route(m.id, msg.id).unwrap();
             let run = s.create_run(m, "").unwrap();
             s.claim(m.id, run.id).unwrap();

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::model::{BOSS, Card, Group, Member, Message, Said, SaidKind, ThreadWork};
+use crate::model::{BOSS, Card, Group, Member, Message, MessageKind, Said, SaidKind, ThreadState, ThreadWork};
 use crate::tasks::CardStatus;
 
 const PLAYBOOK: &str = include_str!("../../prompts/playbook.md");
@@ -88,8 +88,8 @@ pub fn usage_guide(file: &Path) -> String {
 pub fn format_message(m: &Message, for_me: bool) -> String {
     let time = m.created_at.get(11..16).unwrap_or("");
     let marker = if for_me { "►" } else { " " };
-    let sender = if m.kind == "system" || m.kind == "note" { "(system)" } else { &m.sender };
-    let ask = if m.kind == "ask" { "[decision request] " } else { "" };
+    let sender = if matches!(m.kind, MessageKind::System | MessageKind::Note) { "(system)" } else { &m.sender };
+    let ask = if m.kind == MessageKind::Ask { "[decision request] " } else { "" };
     // the boss wrote it on an IM channel (WeChat …): answer there with `--im`
     let via = m.meta.as_ref().and_then(|v| v["via"].as_str()).map(|c| format!("[via {c}] ")).unwrap_or_default();
     // … or on another computer, through remote control
@@ -425,7 +425,13 @@ const OPEN_THREADS: usize = 12;
 fn work(w: &Wake) -> String {
     if w.group.project_id.is_none() {
         // those that may need the lead first; the rest are in `quattro now`
-        let turn = |s: &str| ["stopped", "asks", "idle", "waits"].iter().position(|x| *x == s).unwrap_or(9);
+        let turn = |s: &ThreadState| match s {
+            ThreadState::Stopped => 0,
+            ThreadState::Asks => 1,
+            ThreadState::Idle => 2,
+            ThreadState::Waits => 3,
+            ThreadState::Done | ThreadState::Working | ThreadState::Unknown(_) => 4,
+        };
         let mut threads: Vec<_> = w.work.iter().collect();
         threads.sort_by_key(|(id, _, k)| (turn(&k.state), *id));
         let shown = threads.iter().take(OPEN_THREADS);
@@ -759,7 +765,7 @@ mod tests {
             goal: "It is right.".into(),
             outcome: Some("It is right.".into()),
             owner: "kai".into(),
-            state: "working".into(),
+            state: ThreadState::Working,
             since: String::new(),
             note: None,
             steps: crate::model::Steps { done: 1, total: 4 },

@@ -604,7 +604,7 @@ mod tests {
     use super::idle::still_there;
     use super::*;
     use crate::app::Config;
-    use crate::model::{BOSS, Message, Said, SaidKind};
+    use crate::model::{BOSS, Message, MessageKind, Said, SaidKind};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
     use crate::work::prompts;
 
@@ -962,7 +962,7 @@ mod tests {
         };
         let failed = |e: &str| Outcome { error: Some(e.into()), ..Default::default() };
         let notes = |app: &Arc<App>| -> Vec<Message> {
-            app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").collect()
+            app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == MessageKind::Note).collect()
         };
         let mut events = app.subscribe();
         run(&app, &kai, failed("API Error: 500 token refresh failed"));
@@ -990,7 +990,8 @@ mod tests {
             assert!(db.unseen(g.id, 0, "mira", 100, usize::MAX).unwrap().iter().all(|m| m.id != note));
             assert!(db.unseen(g.id, 0, "lead", 100, usize::MAX).unwrap().iter().any(|m| m.id == note));
             // the visible notice in the chat stays as it was
-            let told = chat.iter().find(|m| m.kind == "system" && m.text.starts_with("kai's turn failed")).unwrap();
+            let told =
+                chat.iter().find(|m| m.kind == MessageKind::System && m.text.starts_with("kai's turn failed")).unwrap();
             // it names the turn, which the member's page of this chat lists
             let meta = serde_json::to_value(&told.meta).unwrap();
             assert_eq!(meta["params"]["run"], db.runs(g.id, Some("kai"), None, 20).unwrap()[0].id);
@@ -998,7 +999,7 @@ mod tests {
         }
         while let Ok(e) = events.try_recv() {
             if let Event::Message { message, .. } = e {
-                assert_ne!(message.kind, "note", "a note went to the app");
+                assert_ne!(message.kind, MessageKind::Note, "a note went to the app");
             }
         }
 
@@ -1015,7 +1016,7 @@ mod tests {
         // the lead's own failure: nobody to tell
         run(&app, &lead, failed("boom"));
         let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
-        assert!(!all.iter().any(|m| m.kind == "note" && m.text.contains("lead's turn")));
+        assert!(!all.iter().any(|m| m.kind == MessageKind::Note && m.text.contains("lead's turn")));
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -1054,7 +1055,9 @@ mod tests {
         // members waking members are counted, until the boss speaks
         let notes = || {
             let all = app.db().unseen(g.id, 0, "lead", 1000, usize::MAX).unwrap();
-            all.into_iter().filter(|m| m.kind == "note" && m.text.contains("woken each other")).collect::<Vec<_>>()
+            all.into_iter()
+                .filter(|m| m.kind == MessageKind::Note && m.text.contains("woken each other"))
+                .collect::<Vec<_>>()
         };
         app.post(g.id, "lead", "@kai go on", &MessageExtra::default()).unwrap();
         start(&kai);

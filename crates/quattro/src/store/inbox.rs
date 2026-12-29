@@ -162,12 +162,13 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use crate::model::MessageKind;
     use crate::store::{MessageExtra, tests::setup};
 
     #[test]
     fn claims_survive_failed_runs() {
         let (s, g, lead) = setup();
-        let msg = s.insert_message(g.id, "boss", "hi", &[], "chat", &MessageExtra::default()).unwrap();
+        let msg = s.insert_message(g.id, "boss", "hi", &[], MessageKind::Chat, &MessageExtra::default()).unwrap();
         s.route(lead.id, msg.id).unwrap();
         assert_eq!(s.members_to_wake().unwrap().len(), 1);
 
@@ -189,7 +190,7 @@ mod tests {
     fn what_the_engine_never_took_is_pending_after_a_good_end() {
         let (s, g, lead) = setup();
         let say = || {
-            let msg = s.insert_message(g.id, "boss", "hi", &[], "chat", &MessageExtra::default()).unwrap();
+            let msg = s.insert_message(g.id, "boss", "hi", &[], MessageKind::Chat, &MessageExtra::default()).unwrap();
             s.route(lead.id, msg.id).unwrap();
             msg.id
         };
