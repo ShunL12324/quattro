@@ -283,7 +283,10 @@ CREATE TABLE IF NOT EXISTS relay_peers (
 /// (`thread_work.nudged`: the last message when the owner was told that the thread stands still;
 /// `thread_work.reached`: the result its owner stated last, a CardResult; `thread_deps.met`: what the
 /// thread waited for was there once, whatever goes on in the other since;
-/// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first)
+/// `thread_same_files`: the pairs told that they change the same files, the one begun earlier first;
+/// `merges`: threads that go on in another (store/merge.rs), `asked`: the message its members write down
+/// what they know for, until that is done; with a `goal`: as soon as nobody works there;
+/// `groups.merged_into`: the thread a closed one went on in; `kept.moved`: 1 for a note from there)
 /// (`card_facts.facts`: a crate::checks::facts::Proof, one for each time a card was handed in, merged or closed)
 /// (`cards.ticks`: when each checkpoint was met, a crate::tasks::checkpoints::Ticks; `cards.result`: a CardResult)
 /// (`inbox.not_before`: epoch ms until which a message alone does not wake its member)
@@ -318,6 +321,14 @@ CREATE TABLE IF NOT EXISTS thread_same_files (
     second INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     PRIMARY KEY (first, second)
 );
+CREATE TABLE IF NOT EXISTS merges (
+    thread INTEGER PRIMARY KEY REFERENCES groups(id) ON DELETE CASCADE,
+    into_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    by TEXT NOT NULL,
+    asked INTEGER,
+    goal TEXT,
+    summary TEXT
+);
 CREATE TABLE IF NOT EXISTS front_desk (
     member INTEGER PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
     asked INTEGER,
@@ -335,6 +346,8 @@ CREATE INDEX IF NOT EXISTS card_facts_card ON card_facts(card);";
 
 const WORK_COLUMNS: &[(&str, &str, &str)] = &[
     ("groups", "thread_tasks", "INTEGER NOT NULL DEFAULT 0"),
+    ("groups", "merged_into", "INTEGER"),
+    ("kept", "moved", "INTEGER NOT NULL DEFAULT 0"),
     ("cards", "open", "TEXT"),
     ("cards", "since", "TEXT"),
     ("cards", "dropped", "TEXT"),

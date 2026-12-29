@@ -22,7 +22,13 @@ export function upsert<T extends { id: number }>(list: T[] = [], item: T): T[] {
 }
 
 /** A group as the daemon has it now: what it leaves out of the group is not so any more (a thread open again). */
-export const whole = (g: Group): Group => ({ closed_at: undefined, result: undefined, ...g });
+export const whole = (g: Group): Group => ({
+  closed_at: undefined,
+  result: undefined,
+  merged_into: undefined,
+  merging_into: undefined,
+  ...g,
+});
 
 /** The cards as read, each done one with the body it was already given (the list leaves them out). */
 export function keepBodies(before: Card[] = [], read: Card[]) {

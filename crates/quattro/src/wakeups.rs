@@ -1059,7 +1059,7 @@ mod tests {
         assert!(parse(first.due_at.as_deref().unwrap()).unwrap() > Local::now());
         assert_eq!(pending().len(), 1);
         assert_eq!(first.last_msg_id, Some(pending()[0].id));
-        app.db().read_upto(m.id, first.last_msg_id.unwrap()).unwrap();
+        app.db().read_upto(m.id, first.last_msg_id.unwrap(), &[]).unwrap();
         assert_eq!(pending().len(), 1, "a read without a turn cannot complete recurring work");
         let again = || {
             app.db().sql(&format!("UPDATE wakeups SET due_at = '{past}'"));

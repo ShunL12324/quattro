@@ -7,7 +7,7 @@ use std::sync::PoisonError;
 use super::App;
 use crate::coded::coded;
 use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, MessageKind, SYSTEM, parse_mentions};
-use crate::store::{MessageExtra, Store};
+use crate::store::{MessageExtra, Store, Told};
 
 /// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
 /// escaping); older unseen messages are left for `quattro read --before`.
@@ -111,7 +111,9 @@ impl App {
         }
         let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
-        // (a thread where nobody works any more: its project's main chat takes it, so it is not lost)
+        // (merged into another: that one takes it; a thread where nobody works any more: its project's
+        // main chat, so it is not lost)
+        let group_id = self.db().goes_on_in(group_id)?;
         let group_id = match self.parent_project_id(group_id) {
             Some(project_id) if self.db().check_open(group_id).is_err() => project_id,
             _ => group_id,
@@ -252,18 +254,36 @@ impl App {
         self.post_waking(group_id, SYSTEM, &notice.text, &extra, to, None)
     }
 
+    /// A notice is saved ([`Store::tell`]): the app hears of it, and whom it is for.
+    pub(crate) fn told(&self, t: Told) {
+        let group_id = t.msg.group_id;
+        self.emit(Event::Message { group_id, message: t.msg });
+        self.deliver_live(group_id, &t.to);
+        for m in &t.woken {
+            self.emit_member(m);
+        }
+        self.wake.notify_one();
+    }
+
     /// What a member has not seen yet (the newest from others, within [`READ_BYTES`] of text); marks
     /// it seen and its routed messages read (Store::read_upto). Returns how many were left out too: all older than the
-    /// first returned, found with `quattro read --before`.
+    /// first returned, found with `quattro read --before`. What came along unread from a thread merged into
+    /// this one is all among them: it is in no page of this chat.
     pub fn read_unseen(&self, member_id: i64, limit: i64) -> Result<(Vec<Message>, i64)> {
         let db = self.db();
         let m = db.member(member_id)?;
         let msgs = db.unseen(m.group_id, m.cursor, &m.name, limit, READ_BYTES)?;
+        let mut came = db.pending(m.id)?;
+        came.retain(|p| p.group_id != m.group_id);
         let total = db.count_unseen(m.group_id, m.cursor, &m.name)?;
         let upto = db.max_message_id(m.group_id)?;
         db.advance_cursor(m.id, upto)?;
-        db.read_upto(m.id, upto)?;
-        Ok((msgs.clone(), total - i64::try_from(msgs.len())?))
+        let ids: Vec<i64> = came.iter().map(|p| p.id).collect();
+        db.read_upto(m.id, upto, &ids)?;
+        let left = total - i64::try_from(msgs.len())?;
+        came.extend(msgs);
+        came.sort_by_key(|p| p.id);
+        Ok((came, left))
     }
 
     fn prepare_post(

@@ -73,12 +73,16 @@ export function useThreadActions(g: Group | undefined, rename: () => void): Acti
     return [
       ...origin,
       fork,
-      {
-        id: "reopen",
-        label: t("threads.reopen"),
-        icon: "restore",
-        onSelect: () => run(getState().api?.closeThread(g.id, false)),
-      },
+      ...(g.merged_into != null
+        ? []
+        : [
+            {
+              id: "reopen",
+              label: t("threads.reopen"),
+              icon: "restore",
+              onSelect: () => run(getState().api?.closeThread(g.id, false)),
+            },
+          ]),
     ];
   return [
     ...origin,

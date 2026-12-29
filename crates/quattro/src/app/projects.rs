@@ -288,6 +288,9 @@ impl App {
             if g.closed_at.is_some() {
                 return Ok(g);
             }
+            if let Some(m) = db.merging(id)? {
+                bail!("thread #{} is about to be merged into #{}: neither can be closed before that", m.thread, m.into);
+            }
             let asks = db.open_asks(id)?;
             let cards = db.cards(id)?;
             let open: Vec<_> = cards.iter().filter(|c| c.status != CardStatus::Done).collect();
@@ -320,9 +323,14 @@ impl App {
             let asked = db.asked_cards(id)?;
             let watches: Vec<_> = db.wakeups(id)?.into_iter().filter(|w| w.kind() == Kind::Watch).collect();
             let (g, withdrawn) = db.close_thread(id, result)?;
+            // (one that only began to go on in another, or the other in it)
+            for m in db.merges()?.iter().filter(|m| m.thread == id || m.into == id) {
+                db.end_merge(m.thread)?;
+            }
             let asked = db.asked_since(id, &asked)?;
             // where it came from, if that chat still goes on; else main
-            let from = g.origin.as_ref().map(|o| o.thread).filter(|t| db.check_open(*t).is_ok());
+            let from =
+                g.origin.as_ref().and_then(|o| db.goes_on_in(o.thread).ok()).filter(|t| db.check_open(*t).is_ok());
             (g, withdrawn, asked, at_work, from.unwrap_or(project_id), watches)
         };
         for m in &at_work {

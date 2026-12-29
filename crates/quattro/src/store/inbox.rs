@@ -44,9 +44,10 @@ impl Store {
             "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
              (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL
               AND COALESCE(i.not_before, 0) <= {})
-             AND m.group_id NOT IN ({}) ORDER BY id",
+             AND m.group_id NOT IN ({} UNION {}) ORDER BY id",
             chrono::Utc::now().timestamp_millis(),
-            threads::ASLEEP
+            threads::ASLEEP,
+            threads::LEAVING
         );
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
@@ -68,7 +69,13 @@ impl Store {
             "SELECT m.* FROM inbox i JOIN messages m ON m.id = i.message_id
              WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL ORDER BY m.id",
         )?;
-        Ok(st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?)
+        let mut all: Vec<Message> = st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?;
+        // (one from a thread merged into this one stays in that chat)
+        let here = self.member(member_id)?.group_id;
+        for m in all.iter_mut().filter(|m| m.group_id != here) {
+            m.meta.get_or_insert_with(|| json!({}))["said_in"] = json!(m.group_id);
+        }
+        Ok(all)
     }
 
     /// Gives every pending routed message of the member to a run.
@@ -142,19 +149,25 @@ impl Store {
     /// The member read messages up to `upto` itself. Read during a turn, they are that turn's, like
     /// those it started with: done when it succeeds, pending again when it does not. Read outside a
     /// turn, they are done except scheduled work, which still needs a turn. What a turn has claimed already stays as it is, no longer on the way.
-    pub fn read_upto(&self, member_id: i64, upto: i64) -> Result<()> {
+    /// `came`: the messages it read that a merged thread left here (Self::pending); others of those it did
+    /// not see.
+    pub fn read_upto(&self, member_id: i64, upto: i64, came: &[i64]) -> Result<()> {
+        let came = json!(came).to_string();
+        let read = "member_id = ?1 AND acked = 0 AND message_id IN (
+                        SELECT id FROM messages WHERE id <= ?2 AND group_id = (SELECT group_id FROM members WHERE id = ?1)
+                        UNION SELECT value FROM json_each(?3))";
+        self.conn
+            .execute(&format!("UPDATE inbox SET on_the_way = NULL WHERE {read}"), params![member_id, upto, came])?;
         self.conn.execute(
-            "UPDATE inbox SET on_the_way = NULL WHERE member_id = ?1 AND acked = 0 AND message_id <= ?2",
-            params![member_id, upto],
-        )?;
-        self.conn.execute(
-            "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND status = 'running')
-             UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
-             WHERE member_id = ?1 AND acked = 0 AND run_id IS NULL AND message_id <= ?2
-               AND ((SELECT id FROM turn) IS NOT NULL OR message_id NOT IN (
-                   SELECT last_msg_id FROM wakeups WHERE member_id = ?1 AND last_run_status = 'running'
-                   AND last_msg_id IS NOT NULL))",
-            params![member_id, upto],
+            &format!(
+                "WITH turn AS (SELECT MAX(id) AS id FROM runs WHERE member_id = ?1 AND status = 'running')
+                 UPDATE inbox SET run_id = (SELECT id FROM turn), acked = (SELECT id FROM turn) IS NULL
+                 WHERE {read} AND run_id IS NULL
+                   AND ((SELECT id FROM turn) IS NOT NULL OR message_id NOT IN (
+                       SELECT last_msg_id FROM wakeups WHERE member_id = ?1 AND last_run_status = 'running'
+                       AND last_msg_id IS NOT NULL))"
+            ),
+            params![member_id, upto, came],
         )?;
         Ok(())
     }
@@ -210,7 +223,7 @@ mod tests {
         s.claim(lead.id, run.id).unwrap();
         let late = say();
         s.claim_ids(lead.id, run.id, &[late]).unwrap();
-        s.read_upto(lead.id, late).unwrap();
+        s.read_upto(lead.id, late, &[]).unwrap();
         s.ack_run(run.id).unwrap();
         assert!(pending().is_empty());
     }

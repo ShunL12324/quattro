@@ -763,8 +763,10 @@ export interface Resources {
     };
     "closedThread": {
       "text": "This thread is closed. Reopen it to go on.";
+      "merged": "This thread was merged.";
       "empty": "Nothing was said in this thread.";
       "back": "Back to “{{thread}}”";
+      "goesOn": "Go to “{{thread}}”";
       "reopen": "Reopen";
       "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
       "stopped_other": "{{names}} are still stopped. Mention them with @ to go on.";
@@ -1199,6 +1201,9 @@ export interface Resources {
     "thread_started": "{{by}} opened the thread “{{title}}”";
     "thread_closed_result": "{{by}} closed the thread “{{title}}”: {{result}}";
     "thread_opened": "{{by}} opened this thread for {{owner}}: {{goal}}";
+    "thread_merge_asked": "This thread is to go on in “{{into}}”. First, everyone writes down what they know";
+    "thread_merge_read": "The thread “{{title}}” is to go on here. Its chat and tasks are read first";
+    "thread_merged": "The thread “{{title}}” goes on in “{{into}}” now";
     "thread_owner": "{{member}} answers for this thread now (before: {{before}})";
     "thread_goal": "Goal: {{goal}}";
     "thread_ready": "The thread “{{title}}” is done, so this one can go on";
@@ -1294,6 +1299,9 @@ export interface Resources {
       "thread_closed": "Thread closed";
       "thread_started": "Thread opened";
       "thread_opened": "Opened";
+      "thread_merge_asked": "Merge begun";
+      "thread_merge_read": "Merge begun";
+      "thread_merged": "Threads merged";
       "thread_owner": "New owner";
       "thread_goal": "Goal";
       "thread_ready": "Can go on";

@@ -24,6 +24,7 @@ pub(crate) mod waiting;
 
 mod at_hand;
 mod ending;
+mod merge;
 mod routing;
 mod shares;
 mod threads;

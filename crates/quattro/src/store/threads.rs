@@ -16,6 +16,10 @@ use crate::model::{Group, Member, Message, Origin, Run, now};
 pub(super) const ASLEEP: &str = "SELECT id FROM groups WHERE closed_at IS NOT NULL
      UNION SELECT g.id FROM groups g JOIN pauses p ON p.project IN (0, COALESCE(g.project, g.id))";
 
+/// The threads about to go on in another (store/merge.rs): no turn begins there, but wake-ups still
+/// fire, and what they say goes along.
+pub(super) const LEAVING: &str = "SELECT thread FROM merges WHERE goal IS NOT NULL";
+
 impl Store {
     /// A project's threads, oldest first (main is the project itself, not among them).
     pub fn threads(&self, project_id: i64) -> Result<Vec<Group>> {
@@ -30,7 +34,12 @@ impl Store {
 
     /// Refuses what would go on in a closed thread.
     pub fn check_open(&self, group_id: i64) -> Result<()> {
-        if self.group(group_id)?.closed_at.is_some() {
+        let g = self.group(group_id)?;
+        if let Some(there) = g.merged_into {
+            let text = format!("this thread goes on in thread #{there}, which it was merged into: write there");
+            return Err(coded("thread_closed", json!({}), text));
+        }
+        if g.closed_at.is_some() {
             return Err(coded("thread_closed", json!({}), "this thread is closed; the boss can reopen it"));
         }
         Ok(())
@@ -117,6 +126,10 @@ impl Store {
     }
 
     pub fn reopen_thread(&self, id: i64) -> Result<Group> {
+        // (its tasks and questions are the other's now)
+        if let Some(there) = self.group(id)?.merged_into {
+            bail!("this thread goes on in thread #{there}, which it was merged into: it cannot be reopened");
+        }
         self.keep_result(&self.group(id)?)?;
         self.conn.execute("UPDATE groups SET closed_at = NULL, result = NULL WHERE id = ?", [id])?;
         self.group(id)

@@ -234,7 +234,7 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn emit_cards(&self, cards: Vec<Card>) {
+    pub(crate) fn emit_cards(&self, cards: Vec<Card>) {
         for card in cards {
             self.emit(Event::Card { group_id: card.group_id, card });
         }
@@ -243,7 +243,7 @@ impl App {
 
 /// The cards of a chat that are new or different since `before`: one change reaches others too (a
 /// parent follows its subtasks, a card waits on another).
-pub(super) fn changed_cards(before: &[Card], after: &[Card]) -> Vec<Card> {
+pub(crate) fn changed_cards(before: &[Card], after: &[Card]) -> Vec<Card> {
     let old = |id: i64| before.iter().find(|c| c.id == id);
     let same = |c: &Card| old(c.id).is_some_and(|o| serde_json::to_value(o).ok() == serde_json::to_value(c).ok());
     after.iter().filter(|c| !same(c)).cloned().collect()

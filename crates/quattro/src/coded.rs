@@ -7,7 +7,7 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
-use crate::model::Card;
+use crate::model::{Card, Group};
 use crate::wakeups::{Cause, Gap, Kind, Say, Wakeup, clock};
 
 fn count(n: i64, what: &str) -> String {
@@ -520,6 +520,65 @@ impl Notice {
             params: json!({ "by": by, "thread": thread, "title": title, "result": result, "watches": notes(watches) }),
             text: format!("{by} closed the thread \"{title}\"{what}"),
         }
+    }
+
+    /// Two threads are to be one: whoever has work in the one that closes writes down what they know, as
+    /// they begin without it in the other.
+    pub fn thread_merge_asked(by: &str, from: &Group, into: &Group, reader: &str, who: &[&str]) -> Self {
+        let (title, into_title) =
+            (from.title.as_deref().unwrap_or_default(), into.title.as_deref().unwrap_or_default());
+        let names: Vec<String> = who.iter().map(|w| format!("@{w}")).collect();
+        Self {
+            code: "thread_merge_asked",
+            params: json!({ "by": by, "thread": from.id, "title": title, "into": into.id, "into_title": into_title }),
+            text: format!(
+                "{} this thread is to go on in thread #{} \"{into_title}\" ({by}, for the boss). You go on there without \
+                 what you remember from here, so bring what you do now to a point where it can rest, and write down what \
+                 nobody could read here: done, decided and why, tried in vain, next. On each task you have begun with \
+                 `quattro note --keep \"…\" --card N`; what is about the thread, its owner with `quattro note \"…\"`. \
+                 Then end your turn: {reader}, who answers for #{}, reads all of it and brings the two together.",
+                names.join(" "),
+                into.id,
+                into.id
+            ),
+        }
+    }
+
+    /// … and the owner of the one that goes on reads it.
+    pub fn thread_merge_read(by: &str, from: &Group, into: i64, owner: &str) -> Self {
+        let (a, title) = (from.id, from.title.as_deref().unwrap_or_default());
+        Self {
+            code: "thread_merge_read",
+            params: json!({ "by": by, "thread": a, "title": title }),
+            text: format!(
+                "@{owner} thread #{a} \"{title}\" is to go on in this one ({by}, for the boss), and you bring them \
+                 together. Whoever worked there has written down what they know.\n\
+                 1. Read #{a}: its chat (`quattro --group {a} read --before 999999999`, then further back), its tasks \
+                 (`quattro --group {a} board`) and the notes on those that are open (`quattro --group {a} card show N`).\n\
+                 2. `quattro thread merge {a} {into} --goal \"WHAT IS TRUE WHEN BOTH ARE DONE\" \"SUMMARY\"`. The summary is what \
+                 matters from #{a} here: what is done, decided and why, and still open. Its first line is one plain sentence \
+                 for the boss. All tasks, unread messages, open questions and wake-ups come over then, and #{a} closes.\n\
+                 3. Make one plan of the tasks of both."
+            ),
+        }
+    }
+
+    /// A thread went on in another: said in both and in the project's main chat. `to`: who answers for the
+    /// one that goes on, woken with what came with it.
+    pub fn thread_merged(by: &str, from: &Group, into: &Group, summary: &str, to: Option<(&str, &str)>) -> Self {
+        let (a, b) = (from.id, into.id);
+        let (title, into_title) =
+            (from.title.as_deref().unwrap_or_default(), into.title.as_deref().unwrap_or_default());
+        let text = match to {
+            Some((owner, came)) => format!(
+                "@{owner} thread #{a} \"{title}\" goes on in this one now.\nCame with it: {came}\n\nFrom #{a}: {summary}"
+            ),
+            None => format!("Thread #{a} \"{title}\" goes on in #{b} \"{into_title}\" ({by}): {summary}"),
+        };
+        let params = json!({
+            "by": by, "thread": a, "title": title, "into": b, "into_title": into_title, "summary": summary
+        });
+        Self { code: "thread_merged", params, text }
     }
 
     /// A thread has another owner: the new one is woken.

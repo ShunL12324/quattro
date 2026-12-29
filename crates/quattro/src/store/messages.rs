@@ -6,7 +6,8 @@ use anyhow::{Context, Result};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::{NEXT_ID, Store};
-use crate::model::{Answer, Ask, Card, Message, MessageKind, now};
+use crate::coded::Notice;
+use crate::model::{Answer, Ask, Card, Member, Message, MessageKind, SYSTEM, now};
 
 pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
     let mentions: String = r.get("mentions")?;
@@ -25,6 +26,14 @@ pub(super) fn message_row(r: &Row) -> rusqlite::Result<Message> {
         ask: r.get::<_, Option<String>>("ask")?.and_then(|a| serde_json::from_str(&a).ok()),
         answer: r.get::<_, Option<String>>("answer")?.and_then(|a| serde_json::from_str(&a).ok()),
     })
+}
+
+/// A notice saved with whom it is for, still to be made known (App::told).
+pub struct Told {
+    pub msg: Message,
+    pub to: Vec<i64>,
+    /// Those who had stopped and are there again.
+    pub woken: Vec<Member>,
 }
 
 /// What the app shows of a chat: anything but notes, which are for members.
@@ -290,6 +299,19 @@ impl Store {
         }
         out.reverse();
         Ok(out)
+    }
+
+    /// A notice with those it wakes. Whoever changes something along with it does both in one transaction,
+    /// then App::told.
+    pub fn tell(&self, group_id: i64, notice: &Notice, to: &[&Member]) -> Result<Told> {
+        let extra = MessageExtra { meta: Some(notice.meta()), ..MessageExtra::default() };
+        let names: Vec<String> = to.iter().map(|m| m.name.clone()).collect();
+        let msg = self.insert_message(group_id, SYSTEM, &notice.text, &names, MessageKind::System, &extra)?;
+        let mut woken = vec![];
+        for m in to {
+            woken.extend(self.wake_with(m, msg.id)?);
+        }
+        Ok(Told { msg, to: to.iter().map(|m| m.id).collect(), woken })
     }
 
     /// Number of messages after `after`, not sent by `except`.

@@ -66,6 +66,12 @@ pub struct Group {
     /// A thread that came out of another (or of main): where from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    /// A closed thread that goes on in another one: which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<i64>,
+    /// An open thread that is merged into this one as soon as nobody works in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merging_into: Option<i64>,
 }
 
 fn yes() -> bool {

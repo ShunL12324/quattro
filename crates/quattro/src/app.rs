@@ -6,7 +6,7 @@ mod chat;
 mod leftovers;
 mod library;
 mod projects;
-mod tasks;
+pub(crate) mod tasks;
 mod team;
 
 pub use chat::{RECOMMENDED, ask_text};

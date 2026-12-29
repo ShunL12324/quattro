@@ -37,3 +37,11 @@ describe("what a paired computer's thread waits for", () => {
     });
   });
 });
+
+describe("where a paired computer's merged thread goes on", () => {
+  it("names merged_into and merging_into by the app's own keys", () => {
+    const g = remoteGroup({ id: 3, project: 1, merged_into: 7, merging_into: 8 } as Group, 2);
+    expect(g.merged_into).toBe(remoteKey(2, 7));
+    expect(g.merging_into).toBe(remoteKey(2, 8));
+  });
+});

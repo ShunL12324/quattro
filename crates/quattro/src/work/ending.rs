@@ -60,7 +60,7 @@ impl App {
     }
 
     /// Every open thread of its project may stand differently now.
-    fn mark_project(&self, g: &Group) {
+    pub(super) fn mark_project(&self, g: &Group) {
         let threads = g.project_id.and_then(|p| self.db().threads(p).ok()).unwrap_or_default();
         for t in threads {
             self.mark(t.id);

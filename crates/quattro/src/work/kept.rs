@@ -21,6 +21,9 @@ pub struct Kept {
     pub by: String,
     pub text: String,
     pub at: String,
+    /// Kept in a thread that was merged into this one: whoever kept it may not know it here.
+    #[serde(default)]
+    pub moved: bool,
 }
 
 /// What `quattro note` takes for it.
@@ -67,7 +70,7 @@ fn notes(db: &Store, member: &Member, afresh: bool) -> Result<Option<String>> {
     let mut s = String::new();
     for c in cards.iter().filter(mine) {
         let Some(k) = db.kept(c.id)? else { continue };
-        if afresh && member.session_id.is_some() && k.by == member.name {
+        if afresh && member.session_id.is_some() && k.by == member.name && !k.moved {
             continue;
         }
         s.push_str(&format!("#card-{} {}\n", c.id, c.title));
