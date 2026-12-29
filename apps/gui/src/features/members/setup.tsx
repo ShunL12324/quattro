@@ -4,7 +4,7 @@
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
-import { type Engine, ENGINES, type ModelInfo } from "../../lib/api";
+import { type Engine, engineFacts, ENGINES, type ModelInfo } from "../../lib/api";
 import { Field } from "../../ui/Form";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
@@ -69,7 +69,7 @@ export function ModelPicker({
   const { t } = useTranslation(["members", "common"]);
   const { models, loading, error, refresh } = useModels(engine);
   const def = models.find((m) => m.default);
-  const name = ENGINES.find((e) => e[0] === engine)?.[1];
+  const name = engineFacts(engine).name;
   const emptyFailed = !loading && !models.length && !!error;
   return (
     <Select

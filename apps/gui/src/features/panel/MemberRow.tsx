@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Reshape } from "../../design";
 import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
-import { type Action as RunAction, ENGINES, errorText, type Member, type Run, type Waiting } from "../../lib/api";
+import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
@@ -251,7 +251,7 @@ function MemberSummaryButton({
             <span
               className="member-limited"
               data-keep="limited"
-              {...tip(t("row.limitedTip", { engine: ENGINES.find((e) => e[0] === m.engine)?.[1] ?? m.engine }))}
+              {...tip(t("row.limitedTip", { engine: engineFacts(m.engine).name }))}
             >
               {t("row.limited")}
             </span>

@@ -125,7 +125,7 @@
   "usage": {
     "edit": "用量脚本",
     "script": "脚本",
-    "none": "没有：Claude Code 自己不报用量",
+    "none": "没有：{{engine}} 自己不报用量",
     "builtIn": "没有：用引擎自己报的用量",
     "choose": "选择文件…",
     "remove": "移除",

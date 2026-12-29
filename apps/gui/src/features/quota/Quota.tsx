@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import i18n, { currentLocale } from "../../i18n";
-import { daemonErrorText, ENGINES, type QuotaSnapshot, type QuotaWindow } from "../../lib/api";
+import { daemonErrorText, engineFacts, type QuotaSnapshot, type QuotaWindow } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -14,8 +14,6 @@ import { resetText } from "./limits";
 
 /** From this much used, the rail mentions it. */
 const NEAR = 80;
-
-const engineName = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
 
 /** "5 小时", "每周", or the daemon's own label for another window. */
 function windowLabel(w: QuotaWindow) {
@@ -132,7 +130,7 @@ function alertOf(quota: Record<string, QuotaSnapshot>, now: number) {
   const all = Object.values(quota);
   const limited = all.find((q) => q.limited);
   if (limited) {
-    const engine = engineName(limited.engine);
+    const engine = engineFacts(limited.engine).name;
     const until = limited.limited_until ? resetText(limited.limited_until, now) : null;
     return {
       engine: limited.engine,
@@ -150,7 +148,7 @@ function alertOf(quota: Record<string, QuotaSnapshot>, now: number) {
       if (pct >= NEAR && (!top || pct > top.pct)) top = { q, w, pct };
     }
   if (!top) return null;
-  const engine = top.w.group ?? engineName(top.q.engine);
+  const engine = top.w.group ?? engineFacts(top.q.engine).name;
   const reset = top.w.resets_at ? resetText(top.w.resets_at, now) : null;
   return {
     engine: top.q.engine,

@@ -1504,7 +1504,7 @@ export interface Resources {
     "usage": {
       "edit": "Usage script";
       "script": "Script";
-      "none": "None: Claude Code does not report its usage";
+      "none": "None: {{engine}} does not report its usage";
       "builtIn": "None: the engine's own report is used";
       "choose": "Choose file…";
       "remove": "Remove";

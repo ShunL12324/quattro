@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import { ms, reduced } from "../../design/motion";
 import { currentLocale } from "../../i18n";
-import { ENGINES, type EngineStats, type StatsBucket, type TokenStats, type Usage } from "../../lib/api";
+import { engineFacts, type EngineStats, type StatsBucket, type TokenStats, type Usage } from "../../lib/api";
 import {
   addUsage,
   type AxisTick,
@@ -25,7 +25,6 @@ import {
   buildAxisTicks,
   buildStackedWave,
   easeStandard,
-  engineColorVar,
   estimateTickWidth,
   formatCompact,
   niceCeiling,
@@ -42,8 +41,6 @@ const CHART_H = 140;
 const PAD_TOP = 14;
 const PAD_BOTTOM = 6;
 const PLOT_H = CHART_H - PAD_TOP - PAD_BOTTOM;
-
-const engineLabel = (id: string) => ENGINES.find((e) => e[0] === id)?.[1] ?? id;
 
 /** Format an axis tick cleanly for the active bucket granularity. */
 function formatTick(iso: string, range: TokenStats["range"]): string {
@@ -301,8 +298,8 @@ function WavePlotSvg({
       <defs>
         {reportedEngines.map((e) => (
           <linearGradient key={e.engine} id={`${uid}-grad-${e.engine}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={engineColorVar(e.engine)} stopOpacity="0.34" />
-            <stop offset="100%" stopColor={engineColorVar(e.engine)} stopOpacity="0.05" />
+            <stop offset="0%" stopColor={engineFacts(e.engine).color} stopOpacity="0.34" />
+            <stop offset="100%" stopColor={engineFacts(e.engine).color} stopOpacity="0.05" />
           </linearGradient>
         ))}
       </defs>
@@ -347,7 +344,7 @@ function WavePlotSvg({
               strokeRefs.current[e.engine] = el;
             }}
             fill="none"
-            stroke={engineColorVar(e.engine)}
+            stroke={engineFacts(e.engine).color}
             strokeWidth="1.6"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -368,7 +365,7 @@ function WavePlotSvg({
                   cx={activeX}
                   cy={dot.y}
                   r="3.5"
-                  fill={engineColorVar(dot.engine)}
+                  fill={engineFacts(dot.engine).color}
                 />
               ),
           )}
@@ -432,7 +429,7 @@ function WavePopover({ details, stageRef, width, activeX }: WavePopoverProps) {
         <div className="stats-popover-rows">
           {details.rows.map((r) => (
             <div key={r.engine} className="stats-popover-row">
-              <span className="stats-swatch" style={{ color: engineColorVar(r.engine) }} aria-hidden="true" />
+              <span className="stats-swatch" style={{ color: engineFacts(r.engine).color }} aria-hidden="true" />
               <span className="stats-popover-name">{r.name}</span>
               <span className="stats-popover-value">{formatCompact(r.used)}</span>
             </div>
@@ -498,8 +495,8 @@ function WaveFooter({
         <div className="stats-legend">
           {reportedEngines.map((e) => (
             <span key={e.engine} className="stats-legend-item">
-              <span className="stats-swatch" style={{ color: engineColorVar(e.engine) }} aria-hidden="true" />
-              <span>{engineLabel(e.engine)}</span>
+              <span className="stats-swatch" style={{ color: engineFacts(e.engine).color }} aria-hidden="true" />
+              <span>{engineFacts(e.engine).name}</span>
             </span>
           ))}
         </div>
@@ -589,7 +586,7 @@ export function WaveChart({ data }: { data: TokenStats }) {
     const heading = formatBucketHeading(iso, data.bucket, data.range, (date) => t("stats.weekOf", { date }));
     const rows = reportedEngines.map((e) => {
       const u = e.series[safeActiveIdx];
-      return { engine: e.engine, name: engineLabel(e.engine), used: u ? totalTokens(u) : 0 };
+      return { engine: e.engine, name: engineFacts(e.engine).name, used: u ? totalTokens(u) : 0 };
     });
     const sum = reportedEngines.reduce((acc, e) => addUsage(acc, e.series[safeActiveIdx] ?? zeroUsage()), zeroUsage());
     return { heading, rows, sum };
