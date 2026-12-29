@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { stageCards } from "../../lib/cards";
+import { Icon } from "../../design";
+import { leafCards, stageCards } from "../../lib/cards";
 import { actions, finishedCards, projectCards, useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
 import { PaneState } from "../../ui/PaneState";
@@ -22,11 +23,27 @@ export function Tasks({ groupId }: { groupId: number }) {
   const cards = useMemo(() => projectCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const finished = useMemo(() => finishedCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const dropped = useMemo(() => stageCards(cards, "dropped"), [cards]);
-  const total = useMemo(
-    () => stageCards(cards, "doing").length + stageCards(cards, "todo").length + finished.length,
-    [cards, finished.length],
-  );
   const working = cards.some((c) => c.status !== "done");
+  const isThread = useMemo(() => groups.find((g) => g.id === groupId)?.project != null, [groups, groupId]);
+  // a thread counts what its map shows; the overview counts the rows of its board
+  const total = useMemo(
+    () =>
+      isThread
+        ? leafCards(cards).length
+        : stageCards(cards, "doing").length + stageCards(cards, "todo").length + finished.length,
+    [cards, finished.length, isThread],
+  );
+  // the line over the finished ones: in the same unit as the heading, and no number where it would only repeat it
+  const doneCount = useMemo(() => {
+    if (!isThread) return finished.length;
+    const rows = new Set(finished.map((c) => c.id));
+    const done = leafCards(cards).filter((c) => rows.has(c.id) || (c.parent != null && rows.has(c.parent))).length;
+    return done === total ? undefined : done;
+  }, [isThread, finished, cards, total]);
+  const emptyThread = isThread && all[groupId]?.length === 0;
+  // a thread's map without tasks has the New task button itself
+  const mapShown = useStore((s) => s.panelViews.members);
+  const mapHasNew = isThread && total === 0 && mapShown;
   const [looking, setLooking] = useState(false);
   const open = takesWork(groups, groupId);
   const [creating, setCreating] = useState(false);
@@ -41,22 +58,38 @@ export function Tasks({ groupId }: { groupId: number }) {
   }, [groupId, threads, connected]);
   return (
     <section className="tasks-view">
-      <TasksHead count={total} onNew={open ? () => setCreating(true) : undefined} />
-      <Pane label={t("panel:tabs.tasks")}>
-        <div className="ptab-body task-tab">
-          {working ? (
-            <Board groupId={groupId} cards={cards} done={finished.length} />
-          ) : (
-            (finished.length > 0 || !dropped.length) && <PaneState text={t(finished.length ? "allDone" : "note")} />
+      {emptyThread ? (
+        <div className="view-head tasks-empty-row">
+          <p className="tasks-empty-note clip">{t("noneInThread")}</p>
+          {open && !mapHasNew && (
+            <button type="button" className="btn ghost mini" onClick={() => setCreating(true)}>
+              <Icon name="plus" size={14} />
+              {t("newTask")}
+            </button>
           )}
-          {finished.length > 0 && (
-            <QuietLine count={finished.length} onClick={() => setLooking(true)}>
-              {t("finished.line")}
-            </QuietLine>
-          )}
-          {dropped.length > 0 && <Dropped groupId={groupId} cards={cards} dropped={dropped} />}
         </div>
-      </Pane>
+      ) : (
+        <>
+          <TasksHead count={total} onNew={open && !mapHasNew ? () => setCreating(true) : undefined} />
+          <Pane label={t("panel:tabs.tasks")}>
+            <div className="ptab-body task-tab">
+              {working ? (
+                <Board groupId={groupId} cards={cards} done={finished.length} />
+              ) : (
+                ((!isThread && finished.length > 0) || (!finished.length && !dropped.length)) && (
+                  <PaneState text={t(finished.length ? "allDone" : "note")} />
+                )
+              )}
+              {finished.length > 0 && (
+                <QuietLine count={doneCount} onClick={() => setLooking(true)}>
+                  {t("finished.line")}
+                </QuietLine>
+              )}
+              {dropped.length > 0 && <Dropped groupId={groupId} cards={cards} dropped={dropped} />}
+            </div>
+          </Pane>
+        </>
+      )}
       {looking && <Finished groupId={groupId} cards={finished} onClose={() => setLooking(false)} />}
       {creating && <NewTaskDialog groupId={groupId} onClose={() => setCreating(false)} />}
     </section>

@@ -448,6 +448,7 @@ export interface Resources {
     "linesLoading": "Reading the changes…";
     "linesFailed": "These changes couldn't be read.";
     "allCommitted": "Everything is committed.";
+    "noneInProject": "No changes in this project yet.";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
@@ -1027,6 +1028,7 @@ export interface Resources {
       "count_other": "{{count}} members";
       "add": "Add a member yourself (the lead usually recruits as needed)";
       "error": "Failed";
+      "owner": "Owner";
       "stopped": "Stopped";
       "others": "Others";
       "resting": "Resting";
@@ -1678,6 +1680,7 @@ export interface Resources {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
+    "noneInThread": "No tasks in this thread yet.";
     "back": "Tasks";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the project";

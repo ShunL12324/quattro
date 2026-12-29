@@ -147,7 +147,8 @@
 .sheet-dialog[data-dialog="member"] > .stack {
   flex: 1;
   margin: 0;
-  padding: var(--u2) calc(var(--dialog-pad) - var(--scroll-inset, 0px)) var(--dialog-pad);
+  padding: var(--u2) calc(var(--dialog-pad) - var(--scroll-inset, 0px))
+    var(--dialog-pad);
   scroll-padding-block: var(--u5);
 }
 .sheet-dialog[data-dialog="member"] > .stack.scrolled {
@@ -917,4 +918,9 @@
 }
 .resting:active {
   background: var(--surface-press);
+}
+/* who answers for the open thread */
+.resting-owner {
+  flex: none;
+  color: var(--dim);
 }

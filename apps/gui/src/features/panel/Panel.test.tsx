@@ -339,3 +339,62 @@ it("keeps unlinked active members visible above the roster toggle without duplic
   const toggle = el.querySelector<HTMLButtonElement>(".team-list > .quiet-line")!;
   expect(toggle.querySelector(".clip")?.textContent).toBe("Others");
 });
+
+const inThread = (cards: Card[]) => {
+  store.state.cards = { ...shop.read.cards, 4: cards };
+};
+const view = (el: HTMLElement, v: PanelView) => el.querySelector<HTMLElement>(`.panel-view[data-view="${v}"]`);
+const newTask = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".tasks-view > .view-head button.btn");
+
+it("leaves the New task button of an empty thread to the map, and has it in one line when the map is off", () => {
+  inThread([]);
+  const el = renderPanel(4);
+  expect(view(el, "tasks")?.style.display).toBe("none");
+  expect(view(el, "project")?.style.display).not.toBe("none");
+  expect(el.querySelectorAll(".panel-split")).toHaveLength(1);
+  expect(newTask(el)).toBeNull();
+
+  store.state.panelViews = { members: false, tasks: true, project: true };
+  renderPanel(4);
+  expect(view(el, "tasks")?.style.display).not.toBe("none");
+  expect(el.querySelector(".tasks-empty-note")?.textContent).toBe("No tasks in this thread yet.");
+  act(() => newTask(el)!.click());
+  expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeTruthy();
+});
+
+it("keeps the dropped tasks in reach when nothing else is left, with one New task button", () => {
+  const card = shop.read.cards[4][0];
+  inThread([{ ...card, children: [], parent: null, status: "done", dropped: "Not needed" }]);
+  const el = renderPanel(4);
+  expect(view(el, "tasks")?.style.display).not.toBe("none");
+  expect(el.querySelector(".tasks-view .quiet-line")?.textContent).toContain("Dropped");
+  expect(el.querySelector(".tasks-total")).toBeNull();
+  expect(newTask(el)).toBeNull();
+
+  store.state.panelViews = { members: false, tasks: true, project: true };
+  renderPanel(4);
+  expect(newTask(el)).toBeTruthy();
+});
+
+it("counts the tasks of a thread as its map does: subtasks, not their parent, and none dropped", () => {
+  const card = { ...shop.read.cards[4][0], children: [], parent: null, dropped: null, status: "done" } as Card;
+  inThread([
+    { ...card, id: 901, children: [902, 903, 904] },
+    { ...card, id: 902, parent: 901 },
+    { ...card, id: 903, parent: 901 },
+    { ...card, id: 904, parent: 901, dropped: "Not needed" },
+    { ...card, id: 905 },
+  ]);
+  const el = renderPanel(4);
+  expect(el.querySelector(".tasks-total")?.textContent).toBe("3");
+  // all of them are finished: the heading has said how many
+  const finished = () => el.querySelector<HTMLButtonElement>('.tasks-view .quiet-line[aria-haspopup="dialog"]')!;
+  expect(finished().querySelector(".board-count")).toBeNull();
+  act(() => finished().click());
+  expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe("2");
+
+  inThread([...(store.state.cards as Record<number, Card[]>)[4], { ...card, id: 906, status: "todo" }]);
+  renderPanel(4);
+  expect(el.querySelector(".tasks-total")?.textContent).toBe("4");
+  expect(finished().querySelector(".board-count")?.textContent).toBe("3");
+});

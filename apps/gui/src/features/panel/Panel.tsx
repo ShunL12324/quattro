@@ -8,7 +8,7 @@ import { Activity, memo, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { visiblePanelTabs } from "../../lib/model/navigation";
-import { actions, ChatGroup, groupChanges, PANEL_VIEWS, type PanelView, useStore } from "../../lib/store";
+import { actions, ChatGroup, EMPTY, groupChanges, PANEL_VIEWS, type PanelView, useStore } from "../../lib/store";
 import { Seg } from "../../ui/Seg";
 import { Recruit } from "../members/Recruit";
 import { Counts } from "../space/Counts";
@@ -23,8 +23,31 @@ import { TabPane } from "./TabPane";
 export function Panel({ project, active, tasks }: { project: number; active: number; tasks: ReactNode }) {
   const panelRef = useRef<HTMLElement>(null);
   const views = useStore((s) => s.panelViews);
-  usePanelShares(panelRef, views);
-  const on = PANEL_VIEWS.filter((v) => views[v]);
+  const inThread = active !== project;
+  const threadEmpty = useStore((s) => s.cards[active]?.length === 0);
+  // In an empty thread the map already owns the New task entry; hide the empty Tasks pane while Members is shown.
+  const hideEmptyTasks = inThread && views.members && threadEmpty;
+  const shownViews: Record<PanelView, boolean> = {
+    members: views.members,
+    tasks: views.tasks && !hideEmptyTasks,
+    project: views.project,
+  };
+  const projectEmpty = useStore((s) => {
+    const ch = groupChanges(s, project);
+    const roots = ch?.roots ?? EMPTY;
+    const firstFailed = !!ch?.partial && !!ch.error;
+    const tabs = visiblePanelTabs({ hasChanges: !!roots.length, firstChangesReadFailed: firstFailed });
+    const tab = tabs.includes(s.panelTab) ? s.panelTab : tabs[0];
+    if (tab === "changes") {
+      return !!ch && !ch.partial && !ch.error && roots.every((r) => r.files.length === 0 && r.ahead.length === 0);
+    }
+    if (tab === "graph") {
+      return !!ch && !ch.partial && roots.every((r) => r.recent.length === 0 && r.ahead.length === 0);
+    }
+    return false;
+  });
+  usePanelShares(panelRef, shownViews, active);
+  const on = PANEL_VIEWS.filter((v) => shownViews[v]);
   // the divider over a view that is on, from the one above it
   const split = (v: PanelView) => {
     const i = on.indexOf(v);
@@ -34,20 +57,20 @@ export function Panel({ project, active, tasks }: { project: number; active: num
     <aside ref={panelRef} className="panel" data-tauri-drag-region>
       <ViewSwitch />
       {/* (gone when it is off, and the floor with it) */}
-      {views.members && (
+      {shownViews.members && (
         <div className="panel-view" data-view="members">
           <Team project={project} active={active} />
         </div>
       )}
       {split("tasks")}
-      <Activity mode={views.tasks ? "visible" : "hidden"}>
+      <Activity mode={shownViews.tasks ? "visible" : "hidden"}>
         <div className="panel-view" data-view="tasks">
           {tasks}
         </div>
       </Activity>
       {split("project")}
-      <Activity mode={views.project ? "visible" : "hidden"}>
-        <div className="panel-view" data-view="project">
+      <Activity mode={shownViews.project ? "visible" : "hidden"}>
+        <div className="panel-view" data-view="project" data-project-empty={projectEmpty ? "true" : "false"}>
           <WorkList project={project} />
         </div>
       </Activity>

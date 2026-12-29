@@ -11,6 +11,7 @@
     "count_other": "{{count}} members",
     "add": "Add a member yourself (the lead usually recruits as needed)",
     "error": "Failed",
+    "owner": "Owner",
     "stopped": "Stopped",
     "others": "Others",
     "resting": "Resting"

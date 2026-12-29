@@ -5,12 +5,10 @@
 import { useTranslation } from "react-i18next";
 
 import { type PanelView } from "../../lib/store";
-import { apply, DEFAULT, keep, saved, type Shares } from "./shares";
+import { apply, currentShares, DEFAULT, keep, LEAST, type Shares } from "./shares";
 
 /** px per ↑/↓ */
 const STEP = 16;
-/** The least height of each view; scaled proportionally on very short frames so neither pane crushes. */
-const LEAST: Record<PanelView, number> = { members: 180, tasks: 76, project: 76 };
 
 export function PanelSplit({ above, below }: { above: PanelView; below: PanelView }) {
   const { t } = useTranslation("panel");
@@ -20,7 +18,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
     const height = (v: PanelView) =>
       split.parentElement!.querySelector<HTMLElement>(`:scope > [data-view="${v}"]`)!.offsetHeight;
     const [top, both] = [height(above), height(above) + height(below)];
-    const shares = saved();
+    const shares = currentShares(split.parentElement);
     if (both <= 0) return () => shares;
     const sum = shares[above] + shares[below];
     const totalMin = LEAST[above] + LEAST[below];

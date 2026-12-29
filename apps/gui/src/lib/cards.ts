@@ -19,6 +19,9 @@ export function subtasks(card: Card, cards: Card[]): Card[] {
 export type Stage = CardStatus | "dropped";
 export const stageOf = (c: Card): Stage => (c.status === "done" && c.dropped != null ? "dropped" : c.status);
 
+/** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none dropped. */
+export const leafCards = (cards: Card[]): Card[] => cards.filter((c) => !c.dropped && !c.children?.length);
+
 /** A stage's cards in the order the board shows them: flagged first, then newest; closed ones by when they were closed. */
 export function stageCards(cards: Card[], stage: Stage): Card[] {
   // subtasks sit inside their parent, not in a stage of their own

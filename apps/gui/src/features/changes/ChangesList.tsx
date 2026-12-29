@@ -2,7 +2,7 @@
 // made for one thread's cards. First the ones being worked on, a row each that opens to its files (M/A/D/R/U), its
 // unmerged commits and the recent ones; those that only wait to be merged are behind one line. No human git actions.
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -419,7 +419,8 @@ function ChangesStatus({
     return <small className="changes-note">{t("loading")}</small>;
   }
   if (!hasRows) {
-    return <PaneState text={t("allCommitted")} />;
+    const hasCommits = changes.roots.some((r) => r.recent.length > 0);
+    return <PaneState text={t(hasCommits ? "allCommitted" : "noneInProject")} />;
   }
   return null;
 }
@@ -435,8 +436,19 @@ export function ChangesList({ groupId }: { groupId: number }) {
   // the row clicked is marked at once, before its diff shows
   const current = detail.asked;
   const [opened, setOpened] = useState<Record<string, boolean>>({});
-  const [waitingOpen, setWaitingOpen] = useState(false);
+  const [waitingChoice, setWaitingChoice] = useState<boolean | null>(null);
+  const [roomy, setRoomy] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    const scroller = listRef.current?.closest<HTMLElement>(".panel-tab");
+    if (!scroller) return;
+    const check = () => setRoomy(scroller.clientHeight >= 170);
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(scroller);
+    return () => watch.disconnect();
+  }, []);
   const allCards = useStore((s) => s.cards);
   const cards: Card[] = Object.values(allCards).flat();
   const members = useTeam(useStore((s) => s.active) ?? groupId);
@@ -452,6 +464,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
 
   const working = roots.filter((r) => r.files.length > 0);
   const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
+  const waitingOpen = waitingChoice ?? (roomy && working.length === 0);
   // every diff the list offers, in its order, for ← → in the open one
   const openers = collectOpeners([...working, ...waiting], groupId, api);
   const stepOf = (o: OpenDiff): Step | undefined => {
@@ -490,11 +503,11 @@ export function ChangesList({ groupId }: { groupId: number }) {
 
   return (
     <>
-      <div className="changes-list">
+      <div ref={listRef} className="changes-list">
         {working.map(renderSection)}
         {waiting.length > 0 && (
           <section>
-            <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingOpen(!waitingOpen)}>
+            <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingChoice(!waitingOpen)}>
               {t("waitingToMerge")}
             </QuietLine>
             <Unfold open={waitingOpen}>{waiting.map(renderSection)}</Unfold>

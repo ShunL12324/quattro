@@ -7,6 +7,7 @@
     "count_other": "共 {{count}} 人",
     "add": "手动添加成员（通常由负责人按需招募）",
     "error": "失败",
+    "owner": "负责人",
     "stopped": "已停止",
     "others": "其他成员",
     "resting": "休息中"
