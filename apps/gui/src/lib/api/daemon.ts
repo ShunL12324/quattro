@@ -1,9 +1,43 @@
 export type Engine = "claude" | "codex" | "agy";
-export const ENGINES: [Engine, string][] = [
-  ["claude", "Claude Code"],
-  ["codex", "Codex"],
-  ["agy", "Antigravity"],
-];
+
+/** What the app has to know about an engine beyond what the daemon says of it. */
+interface EngineFacts {
+  name: string;
+  /** Its colour in the statistics. */
+  color: string;
+  /** Its turns say how many tokens they used: without that, 0 means "not reported". */
+  reportsTokens: boolean;
+  /** What its token counts leave out, said below them. */
+  tokensNote: "stats.claudeSubagents" | null;
+  /** It says how much of its allowance is used, without a script of the user's. */
+  reportsUsage: boolean;
+}
+
+/** The one list of engines, in the order they are shown: a new one does not compile until every
+ * question is answered for it. */
+const FACTS: Record<Engine, EngineFacts> = {
+  claude: {
+    name: "Claude Code",
+    color: "var(--kind-archive)",
+    reportsTokens: true,
+    tokensNote: "stats.claudeSubagents",
+    reportsUsage: false,
+  },
+  codex: { name: "Codex", color: "var(--good)", reportsTokens: true, tokensNote: null, reportsUsage: true },
+  agy: { name: "Antigravity", color: "var(--info)", reportsTokens: false, tokensNote: null, reportsUsage: true },
+};
+
+export const ENGINES = (Object.keys(FACTS) as Engine[]).map((id): [Engine, string] => [id, FACTS[id].name]);
+
+/** An engine's facts; one that only a newer daemon knows goes by its id. */
+export const engineFacts = (id: string): EngineFacts =>
+  (FACTS as Partial<Record<string, EngineFacts>>)[id] ?? {
+    name: id,
+    color: "var(--violet)",
+    reportsTokens: true,
+    tokensNote: null,
+    reportsUsage: true,
+  };
 
 export interface ModelInfo {
   id: string;

@@ -39,14 +39,6 @@ export function formatCompact(n: number): string {
 /** Exact integer with the active locale's grouping separator. */
 export const formatExact = (n: number): string => Math.round(n).toLocaleString(currentLocale());
 
-/** Theme-adaptive CSS custom property for an engine's chart series & bar color. */
-export function engineColorVar(id: string): string {
-  if (id === "claude") return "var(--stats-claude)";
-  if (id === "codex") return "var(--stats-codex)";
-  if (id === "agy") return "var(--stats-agy)";
-  return "var(--stats-other)";
-}
-
 /** Clean chart ceiling with gentle headroom above the highest peak. */
 export function niceCeiling(maxValue: number): number {
   if (maxValue <= 0) return 1;

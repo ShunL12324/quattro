@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { ApiError, type Engine, errorText, inTauri } from "../../lib/api";
+import { ApiError, type Engine, engineFacts, errorText, inTauri } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
@@ -24,6 +24,7 @@ export function UsageScript({ engine }: { engine: Engine }) {
   const api = useStore((s) => s.api);
   const settings = useStore((s) => s.usageSettings);
   const script = settings?.scripts[engine];
+  const facts = engineFacts(engine);
   const [busy, setBusy] = useState(false);
   // the last try went well: how many limits it gave (what went wrong shows with the usage itself)
   const [works, setWorks] = useState<number | null>(null);
@@ -72,7 +73,9 @@ export function UsageScript({ engine }: { engine: Engine }) {
               {script.script.join(" ")}
             </code>
           ) : (
-            <span className="launch-hint">{t(engine === "claude" ? "usage.none" : "usage.builtIn")}</span>
+            <span className="launch-hint">
+              {facts.reportsUsage ? t("usage.builtIn") : t("usage.none", { engine: facts.name })}
+            </span>
           )}
           {inTauri && (
             <button type="button" className="btn mini" onClick={() => void choose()}>

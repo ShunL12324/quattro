@@ -2,11 +2,6 @@
  * Uses only design-system surface roles, type tokens, spacing u1-u10, and motion tokens. */
 
 .stats {
-  --stats-claude: var(--kind-archive);
-  --stats-codex: var(--good);
-  --stats-agy: var(--info);
-  --stats-other: var(--violet);
-
   gap: var(--u6);
   min-width: 0;
 }
