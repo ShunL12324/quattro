@@ -77,7 +77,8 @@ const nextFrame = () =>
 export async function goTo(groupId: number, message: number | null = null): Promise<boolean> {
   const seq = ++jumpSeq;
   const closed = closeDetailPages();
-  const switched = getState().active !== groupId;
+  // (Schedules stands in place of the open chat, which is drawn anew after it)
+  const switched = getState().active !== groupId || getState().schedulesOpen;
   if (switched) await actions.open(groupId);
   if (seq !== jumpSeq || getState().active !== groupId) return false;
   if (message !== null) {

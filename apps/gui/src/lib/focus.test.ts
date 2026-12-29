@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = { active: 1 as number | null, taskDetail: null as number | null, panelOpen: true };
+const state = { active: 1 as number | null, taskDetail: null as number | null, panelOpen: true, schedulesOpen: false };
 const openSpy = vi.fn(async (id: number) => {
   state.active = id;
   state.taskDetail = null;
+  state.schedulesOpen = false;
 });
 const closeTaskSpy = vi.fn(() => {
   state.taskDetail = null;
@@ -63,6 +64,7 @@ let unregisterPageCloser: (() => void) | null = null;
 beforeEach(() => {
   state.active = 1;
   state.taskDetail = null;
+  state.schedulesOpen = false;
   openSpy.mockClear();
   closeTaskSpy.mockClear();
   unregisterPageCloser = registerPageCloser(closePages);
@@ -113,6 +115,22 @@ it("goTo closes open detail pages before switching to a different chat", async (
   expect(row.scrollIntoView).toHaveBeenCalled();
   expect(document.activeElement).toBe(row);
   expect(row.classList.contains("flash")).toBe(true);
+});
+
+it("goTo leaves Schedules for the chat that was open before, and shows the message once it is drawn", async () => {
+  state.schedulesOpen = true;
+  const drawn: HTMLElement[] = [];
+  openSpy.mockImplementationOnce(async () => {
+    state.schedulesOpen = false;
+    // the chat is drawn anew, after the store has changed
+    requestAnimationFrame(() => drawn.push(mountMessage(1, 42)));
+  });
+
+  expect(await goTo(1, 42)).toBe(true);
+
+  expect(openSpy).toHaveBeenCalledWith(1);
+  expect(drawn[0].scrollIntoView).toHaveBeenCalled();
+  expect(document.activeElement).toBe(drawn[0]);
 });
 
 it("jumpToMessage closes an open task even when its close handler leaves taskDetail set", async () => {

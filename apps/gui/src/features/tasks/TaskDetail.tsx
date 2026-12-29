@@ -403,7 +403,7 @@ export function TaskDetail({ card }: { card: Card }) {
           retryBody={retryBody}
           hasOtherContent={hasOtherContent}
           editing={!!edit}
-          onJumpToMessage={(messageId) => void goTo(card.group_id, messageId)}
+          onJumpToMessage={(messageId, chat = card.group_id) => void goTo(chat, messageId)}
         />
 
         {kids.length > 0 && (

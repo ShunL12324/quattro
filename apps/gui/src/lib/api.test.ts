@@ -125,6 +125,18 @@ describe("message search query params", () => {
 });
 
 describe("changing a thread on a paired computer", () => {
+  it("maps the chat a moved task's messages stand in", async () => {
+    const said = { message: 19, by: "mira", at: "2026-12-15T10:12:00Z", group_id: 3 };
+    const card = { id: 5, group_id: 7, open: { ...said, kind: "question" }, result: { ...said, text: "Done" } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok([card])));
+    const [read] = await new Api("http://127.0.0.1:1", "t").cards(remoteKey(2, 7));
+    expect([read.group_id, read.open?.group_id, read.result?.group_id]).toEqual([
+      remoteKey(2, 7),
+      remoteKey(2, 3),
+      remoteKey(2, 3),
+    ]);
+  });
+
   it("maps paired-host replies for closeThread, updateGroup, moveMessage, and updateWork", async () => {
     const host = 2;
     const key = remoteKey(host, 3);

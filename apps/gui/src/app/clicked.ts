@@ -13,7 +13,7 @@ async function follow() {
   // a text being written in a dialog is worth more than the jump
   if (!closeDialogs()) return;
   await actions.open(place.group);
-  await jumpToMessage(place.group, place.message);
+  await jumpToMessage(place.group, place.message, true);
 }
 
 /** Follows clicks from now on (the projects are loaded), and one that came before. */

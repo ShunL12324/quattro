@@ -919,6 +919,48 @@ describe("Silver D6 tasks", () => {
     }
   });
 
+  it("opens a moved task's question and result in the chat they were said in, else in the task's own", async () => {
+    const at = "2026-12-15T10:12:00Z";
+    const moved: Card = {
+      ...CARDS[0],
+      id: 42,
+      group_id: 2,
+      open: { kind: "question", by: "iris", at, message: 802, text: "Which colour?", group_id: 3 },
+      result: { text: "Handed in", message: 803, by: "iris", at, group_id: 3 },
+    };
+    // an older daemon does not say the chat
+    const older: Card = {
+      ...moved,
+      open: { ...moved.open!, group_id: undefined },
+      result: { ...moved.result!, group_id: undefined },
+    };
+    STORE_STATE.messages = {};
+    STORE_STATE.asks = {};
+    for (const [card, chat] of [
+      [moved, 3],
+      [older, 2],
+    ] as const) {
+      for (const link of [".task-hold.warn button", ".task-fact-result button"]) {
+        STORE_STATE.active = 1;
+        openGroupSpy.mockClear();
+        loadThroughSpy.mockClear();
+        render(<TaskDetail card={card} />);
+        const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+        await act(async () => {
+          page.querySelector<HTMLButtonElement>(link)!.click();
+          await new Promise<void>((r) => {
+            setTimeout(r, 20);
+          });
+        });
+        expect(openGroupSpy).toHaveBeenCalledWith(chat);
+        expect(loadThroughSpy.mock.lastCall?.slice(0, 2)).toEqual([chat, link.includes("hold") ? 802 : 803]);
+        act(() => root!.unmount());
+        root = null;
+        host!.remove();
+      }
+    }
+  });
+
   it("validates empty titles, restores focus, and handles Escape, Back, and Ctrl+Enter in the task editor", async () => {
     render(<TaskDetail card={CARDS[0]} />);
     const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
