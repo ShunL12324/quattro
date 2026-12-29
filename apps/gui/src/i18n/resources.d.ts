@@ -763,8 +763,10 @@ export interface Resources {
     };
     "closedThread": {
       "text": "This thread is closed. Reopen it to go on.";
+      "merged": "This thread was merged.";
       "empty": "Nothing was said in this thread.";
       "back": "Back to “{{thread}}”";
+      "goesOn": "Go to “{{thread}}”";
       "reopen": "Reopen";
       "stopped_one": "{{names}} is still stopped. Mention it with @ to go on.";
       "stopped_other": "{{names}} are still stopped. Mention them with @ to go on.";

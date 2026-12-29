@@ -66,7 +66,7 @@ const THREADS = [
     title,
     "做完了，合进主分支。",
     400 + i * 90,
-    { done: true },
+    { done: true, ...(i === 1 && { merged_into: 104 }) },
   ]),
   ...["搜索结果按时间排", "图片附件点开能放大", "定时唤醒错过后补上", "成员头像换成新的一套"].map((title, i) => [
     title,

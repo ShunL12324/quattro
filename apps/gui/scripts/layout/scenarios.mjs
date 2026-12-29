@@ -539,6 +539,19 @@ export const SCENARIOS = [
       await page.waitForTimeout(400);
       if (!(await page.locator(".hq-card").getAttribute("aria-current")))
         fail("the closed thread does not lead back to the main thread");
+
+      // a merged closed thread hides Reopen and links straight to the thread it goes on in
+      await page.locator('[data-part="closed"]:visible .quiet-line').click();
+      await page.waitForTimeout(400);
+      await page.locator("dialog[open] .finished-row").filter({ hasText: "掉线后自动重连" }).click();
+      await page.waitForTimeout(500);
+      if ((await page.locator(".closed-thread .btn:visible").count()) !== 1)
+        fail("a merged closed thread must show only the target link, without Reopen");
+      out.push(...(await snap(await checks(page, all(".closed-thread")))));
+      await page.locator(".closed-thread .btn:visible").first().click();
+      await page.waitForTimeout(400);
+      if (!(await page.locator(".group-head:visible h2").innerText()).includes("A thread with a long English title"))
+        fail("clicking the merged link did not open the target thread");
       return out;
     },
   },

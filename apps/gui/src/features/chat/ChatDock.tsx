@@ -9,6 +9,7 @@ import { isPaused } from "../../lib/pause";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
+import { tip } from "../../ui/tooltip";
 import { OfflineBanner } from "./ChatStates";
 import { Composer } from "./Composer";
 
@@ -44,7 +45,9 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
   const [busy, setBusy] = useState(false);
-  // where the line that says it is done stands: the thread it was split off, else main
+  // a merged thread cannot be reopened; the link to the thread it goes on in stands in Reopen's place
+  const mergedId = useStore((s) => s.groups.find((x) => x.id === groupId)?.merged_into ?? null);
+  const merged = useStore((s) => (mergedId != null ? s.groups.find((x) => x.id === mergedId) : undefined));
   const told = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
     const from = s.groups.find((x) => x.id === g?.origin?.thread && !x.closed_at);
@@ -57,13 +60,42 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
       .catch((e) => actions.fail(errorText(e)))
       .finally(() => setBusy(false));
   };
+  if (mergedId != null) {
+    const target = merged ?? told;
+    const linkText = target
+      ? t(merged ? "closedThread.goesOn" : "closedThread.back", { thread: threadTitle(target) })
+      : "";
+    return (
+      <div className="closed-thread">
+        <Icon name="done" size={16} />
+        <span className="fill">{t("closedThread.merged")}</span>
+        {target && (
+          <button
+            type="button"
+            className={merged ? "btn mini closed-thread-link" : "btn ghost mini closed-thread-link"}
+            {...tip(linkText, { clipped: true })}
+            onClick={() => void actions.open(target.id)}
+          >
+            <span className="clip">{linkText}</span>
+            {merged && <Icon name="arrow-right" size={14} />}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const backText = told ? t("closedThread.back", { thread: threadTitle(told) }) : "";
   return (
     <div className="closed-thread">
       <Icon name="done" size={16} />
       <span className="fill">{t("closedThread.text")}</span>
       {told && (
-        <button type="button" className="btn ghost mini" onClick={() => void actions.open(told.id)}>
-          <span className="clip">{t("closedThread.back", { thread: threadTitle(told) })}</span>
+        <button
+          type="button"
+          className="btn ghost mini closed-thread-link"
+          {...tip(backText, { clipped: true })}
+          onClick={() => void actions.open(told.id)}
+        >
+          <span className="clip">{backText}</span>
         </button>
       )}
       <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>

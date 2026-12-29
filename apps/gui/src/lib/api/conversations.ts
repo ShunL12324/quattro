@@ -49,6 +49,10 @@ export interface Group {
   /** The thread is done; `result` says in one line how it ended. */
   closed_at?: string | null;
   result?: string | null;
+  /** A closed thread that goes on in another one: that thread's key (cleared if the target is deleted). */
+  merged_into?: number | null;
+  /** An open thread about to go on in another once nobody works in it (nothing shown for it). */
+  merging_into?: number | null;
   /** Only in the list response (kept up to date by the store): the last
    *  thing said, also while working; when the last message came; who is at work, and who waits for something. */
   last_line?: { who: string; text: string } | null;

@@ -48,6 +48,8 @@ export const remoteGroup = (g: Group, host: number): Group => ({
   ...(g.shares && { shares: remoteShares(g.shares, host) }),
   ...(g.work && { work: remoteWork(g.work, host) }),
   ...(g.origin && { origin: { ...g.origin, thread: remoteKey(host, g.origin.thread) } }),
+  ...(g.merged_into != null && { merged_into: remoteKey(host, g.merged_into) }),
+  ...(g.merging_into != null && { merging_into: remoteKey(host, g.merging_into) }),
 });
 /** A paired computer's schedule as the app keys it. */
 export const remoteSchedule = (s: Schedule, host: number): Schedule => ({
