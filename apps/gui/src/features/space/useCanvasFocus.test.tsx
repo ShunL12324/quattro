@@ -204,8 +204,16 @@ function getViewport(): HTMLDivElement {
   return el;
 }
 
-function wheel(init: WheelEventInit) {
-  return new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+/** Move the map by hand: press on the empty canvas, drag, let go. */
+function drag(dx: number, dy: number) {
+  const el = getViewport();
+  const at = (type: string, clientX: number, clientY: number) =>
+    el.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", clientX, clientY }),
+    );
+  at("pointerdown", 0, 0);
+  at("pointermove", dx, dy);
+  at("pointerup", dx, dy);
 }
 
 async function flushMicrotasks() {
@@ -353,9 +361,9 @@ describe("useCanvasFocus", () => {
 
     await renderWith(done36);
 
-    // User scrolls down to read older card 115.
+    // User moves down the map to read older card 115.
     await act(async () => {
-      getViewport().dispatchEvent(wheel({ deltaY: 1000 }));
+      drag(0, -1000);
     });
     await flushMicrotasks();
 
@@ -430,7 +438,7 @@ describe("useCanvasFocus", () => {
       latest.vp!.zoomIn();
       latest.vp!.zoomIn();
       latest.vp!.zoomIn();
-      getViewport().dispatchEvent(wheel({ deltaX: 500, deltaY: 500 }));
+      drag(-500, -500);
     });
     await flushMicrotasks();
     const zoomedScale = latest.vp!.getTransform().scale;
@@ -454,7 +462,7 @@ describe("useCanvasFocus", () => {
 
     // The reader moves the map by hand; test arrival off RIGHT edge (x = 980, y = 450)
     await act(async () => {
-      getViewport().dispatchEvent(wheel({ deltaX: -20, deltaY: 0 }));
+      drag(20, 0);
     });
     const rightJob = makeJob(22, "run", "Righty");
     const rectsRight = new Map(rectsLeft);
@@ -464,7 +472,7 @@ describe("useCanvasFocus", () => {
 
     // Manually pan right until rightJob is in view -> pill clears automatically!
     await act(async () => {
-      getViewport().dispatchEvent(wheel({ deltaX: 950, deltaY: 0 }));
+      drag(-950, 0);
     });
     await flushMicrotasks();
     expect(latest.vp!.isRectInView(rectsRight.get(22)!)).toBe(true);
@@ -518,16 +526,16 @@ describe("useCanvasFocus", () => {
     expect(latest.focus.view).toBe("history");
     expect(latest.pill).toEqual({ kind: "back-to-work" });
 
-    // Scroll down to open task 99 -> Back to work clears because active work is visible.
+    // Move down to open task 99 -> Back to work clears because active work is visible.
     await act(async () => {
-      getViewport().dispatchEvent(wheel({ deltaY: 2000 }));
+      drag(0, -2000);
     });
     await flushMicrotasks();
     expect(latest.pill).toBeNull();
 
-    // Scroll back up to top -> Back to work reappears -> clicking showCurrentWork returns to current view.
+    // Move back up to the top -> Back to work reappears -> clicking showCurrentWork returns to current view.
     await act(async () => {
-      getViewport().dispatchEvent(wheel({ deltaY: -2000 }));
+      drag(0, 2000);
     });
     await flushMicrotasks();
     expect(latest.pill).toEqual({ kind: "back-to-work" });
@@ -576,7 +584,7 @@ describe("useCanvasFocus", () => {
 
     await act(async () => {
       latest.vp!.zoomIn();
-      getViewport().dispatchEvent(wheel({ deltaY: 300 }));
+      drag(0, -300);
     });
     await flushMicrotasks();
     const scaleBeforeResize = latest.vp!.getTransform().scale;

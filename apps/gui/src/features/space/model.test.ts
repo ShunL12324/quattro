@@ -312,6 +312,19 @@ test("a question that names no task has its own place also when its member asks 
   expect(headerCounts(z).asks).toBe(2);
 });
 
+test("many tasks dropped in a row are left out at once, and what came after waits for what came before", () => {
+  // (each names all before it: the daemon hands on what a dropped task waited for)
+  const all = (id: number) => Array.from({ length: id - 1 }, (_, i) => i + 1);
+  const row = Array.from({ length: 60 }, (_, i) =>
+    card(i + 1, "nina", "todo", { after: all(i + 1), ...(i > 0 && i < 59 && { dropped: "2026-01-02" }) }),
+  );
+  const z = thread(row, {});
+  expect(z.steps.map((s) => [s.id, s.after])).toEqual([
+    [1, []],
+    [60, [1]],
+  ]);
+});
+
 test("a task with a stage of an older version is drawn as one at work", () => {
   expect(job(thread([card(1, "nina", "review")], {}), 1).state).toBe("run");
 });

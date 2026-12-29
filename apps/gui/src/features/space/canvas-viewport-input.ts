@@ -1,4 +1,4 @@
-// Low-level DOM interaction binders for CanvasViewport: wheel/trackpad pan & zoom,
+// Low-level DOM interaction binders for CanvasViewport: wheel zoom at the pointer,
 // Safari/WKWebView gesture pinch, pointer drag & multi-touch pinch, keyboard movement, and focus reveal.
 import {
   KEY_PAN_FAST,
@@ -90,7 +90,9 @@ export function bindWheelAndGesture(el: HTMLElement, bridge: InputBridge): () =>
     const space = bridge.getSpace();
     const cur = bridge.getTransform();
 
-    if (e.ctrlKey || e.metaKey) {
+    // Scrolling zooms and dragging moves, as on a map. Shift, or a wheel tilted sideways, still moves sideways.
+    const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (e.ctrlKey || e.metaKey || !sideways) {
       if (gestureBaseScale !== null) return;
       const mult = wheelZoomMultiplier(e.deltaY, e.deltaMode, space.viewport.height);
       const anchor = localPoint(el, e.clientX, e.clientY);
