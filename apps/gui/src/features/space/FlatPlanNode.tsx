@@ -3,13 +3,16 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { shownName } from "../../lib/format";
+import { usePrefs } from "../../lib/prefs";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
+import { measureMetaWidth, readMetaFontMetrics } from "./canvas-text";
 import {
   type CanvasArea,
   type CanvasNode,
+  cardNoteText,
   checkpointCount,
   figureForName,
   foldedGroupTitle,
@@ -97,22 +100,6 @@ interface FlatTaskNodeProps {
 function statusText(kind: JobKind, job: Job, t: ReturnType<typeof useTranslation<"app">>["t"]): string {
   if (kind === "run" && job.idle) return t("flatPlan.status.idle");
   return t(`flatPlan.status.${kind}`);
-}
-
-function cardNote(
-  kind: JobKind,
-  job: Job,
-  waits: readonly string[],
-  now: Now | undefined,
-  t: ReturnType<typeof useTranslation<"app">>["t"],
-): string {
-  if (kind === "ask" || kind === "bad") return job.says || now?.words || "";
-  if (kind === "wait" && waits.length > 0) {
-    if (waits.length === 1) return t("flatPlan.waitsFor", { names: waits[0] });
-    return t("flatPlan.waitsForMore", { name: waits[0], count: waits.length - 1 });
-  }
-  if (kind === "run") return now?.words || job.outcome || "";
-  return job.outcome || "";
 }
 
 function TaskActorSlot({
@@ -231,9 +218,16 @@ function OpenTaskCard({
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }) {
   const { t } = useTranslation("app");
+  const { uiSize } = usePrefs();
   const canAnswer = kind === "ask" && job.askId !== null;
   const compact = node.width < TIGHT_CARD_WIDTH;
   const runProgress = kind === "run" && !job.idle && progress !== null ? `${progress.done}/${progress.total}` : null;
+  const statusAvail = compact
+    ? Math.max(24, node.width - 18)
+    : Math.max(24, node.width - (showsHead(kind, job.who) ? 64 : 32));
+  const showRunProgress =
+    runProgress !== null &&
+    measureMetaWidth(`${status} ${runProgress}`, 500, readMetaFontMetrics(uiSize)) <= statusAvail;
 
   return (
     <>
@@ -259,8 +253,8 @@ function OpenTaskCard({
               {owner || t("space.nobody")}
             </span>
             <span className={`fp-task-status is-${kind}`}>
-              {compact && runProgress ? runProgress : status}
-              {!compact && runProgress ? <span className="fp-task-progress"> {runProgress}</span> : null}
+              {status}
+              {showRunProgress ? <span className="fp-task-progress"> {runProgress}</span> : null}
             </span>
           </span>
         </span>
@@ -330,7 +324,10 @@ export function FlatTaskNode({
   const title = stepHeading(job, t("flatPlan.offCardAsk"));
   const owner = job.who ? shownName(job.who) : "";
   const status = statusText(kind, job, t);
-  const note = cardNote(kind, job, waits, now, t);
+  const note = cardNoteText(kind, job, waits, now, {
+    one: (names) => t("flatPlan.waitsFor", { names }),
+    more: (name, count) => t("flatPlan.waitsForMore", { name, count }),
+  });
   const noteTip = kind === "wait" && waits.length > 0 ? t("flatPlan.waitsFor", { names: waits.join(", ") }) : note;
   const tight = kind !== "done" && node.width < TIGHT_CARD_WIDTH;
   const cls = [

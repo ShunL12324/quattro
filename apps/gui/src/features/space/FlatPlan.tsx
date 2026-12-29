@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 
 import type { Group } from "../../lib/api";
+import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
 import { NewTaskDialog } from "../tasks/NewTaskDialog";
@@ -11,10 +12,14 @@ import { canvasLayout } from "./canvas-layout";
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
 import {
   activityForJob,
+  cardNoteText,
   completedTaskCount,
   initialFocusBox,
+  jobKind,
   relatedGraph,
+  stepHeading,
   threadOwnerState,
+  waitingNames,
 } from "./flat-plan-helpers";
 import { flatRoute } from "./flat-route";
 import { CompletedLine, EmptyThread, FocusPill, PlanHeader, ThreadNotice } from "./FlatPlanChrome";
@@ -416,6 +421,33 @@ function usePlanHandlers(
   return { onViewportSize, onTransformChange, onToggleBranch, onToggleHistory, onSelectTask, onJumpTask };
 }
 
+function usePlanLayout(
+  route: ReturnType<typeof flatRoute>,
+  viewportWidth: number,
+  uiSize: number,
+  byId: ReadonlyMap<number, Zone["steps"][number]>,
+  zone: Zone,
+  now: Readonly<Record<string, Now>>,
+) {
+  const { t } = useTranslation("app");
+  return useMemo(() => {
+    const offCardAsk = t("flatPlan.offCardAsk");
+    const formatWaits = {
+      one: (names: string) => t("flatPlan.waitsFor", { names }),
+      more: (name: string, count: number) => t("flatPlan.waitsForMore", { name, count }),
+    };
+    return canvasLayout(route, viewportWidth > 0 ? viewportWidth : DEFAULT_WIDTH, {
+      uiSize,
+      titleFor: (job) => stepHeading(job, offCardAsk),
+      noteFor: (job) => {
+        const kind = jobKind(job, byId);
+        const waits = kind === "wait" ? waitingNames(job, byId) : [];
+        return cardNoteText(kind, job, waits, activityForJob(zone, job, now), formatWaits);
+      },
+    });
+  }, [route, viewportWidth, uiSize, byId, zone, now, t]);
+}
+
 export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const { t } = useTranslation(["app", "tasks"]);
   const { t: tr } = useTranslation("chat");
@@ -468,15 +500,13 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
       [zone, t, tr],
     ),
   );
+  const { uiSize } = usePrefs();
   const byId = useMemo(() => new Map(zone.steps.map((s) => [s.id, s])), [zone.steps]);
   const route = useMemo(
     () => flatRoute(zone.steps, session.overrides, focus.view),
     [zone.steps, session.overrides, focus.view],
   );
-  const layout = useMemo(
-    () => canvasLayout(route, session.viewportWidth > 0 ? session.viewportWidth : DEFAULT_WIDTH),
-    [route, session.viewportWidth],
-  );
+  const layout = usePlanLayout(route, session.viewportWidth, uiSize, byId, zone, now);
   const pill = useCanvasFocusLayout(focus, layout.nodes);
   const focusBox = useMemo(() => initialFocusBox(layout.nodes, byId), [layout.nodes, byId]);
 

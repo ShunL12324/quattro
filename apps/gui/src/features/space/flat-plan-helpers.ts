@@ -77,6 +77,23 @@ export function stepHeading(job: Job, fallback: string): string {
   return job.title || job.says || fallback;
 }
 
+/** Exact note text shown on an open task card (shared between layout measurement and rendering). */
+export function cardNoteText(
+  kind: JobKind,
+  job: Job,
+  waits: readonly string[],
+  now: Now | undefined,
+  formatWaits: { one: (name: string) => string; more: (name: string, count: number) => string },
+): string {
+  if (kind === "ask" || kind === "bad") return job.says || now?.words || "";
+  if (kind === "wait" && waits.length > 0) {
+    if (waits.length === 1) return formatWaits.one(waits[0]);
+    return formatWaits.more(waits[0], waits.length - 1);
+  }
+  if (kind === "run") return now?.words || job.outcome || "";
+  return job.outcome || "";
+}
+
 /** Header action counts and first target task ID for ask, blocked, and working states. */
 export function headerCounts(zone: Zone): {
   asks: number;

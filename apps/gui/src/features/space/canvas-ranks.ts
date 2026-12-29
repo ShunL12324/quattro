@@ -9,12 +9,13 @@ export interface Cell {
   width: number;
   height: number;
   cx: number;
+  roof: number;
   top: number;
   floor: number;
 }
 
 function cell(index: number | null, rank: number): Cell {
-  return { index, rank, position: 0, above: [], below: [], width: 0, height: 0, cx: 0, top: 0, floor: 0 };
+  return { index, rank, position: 0, above: [], below: [], width: 0, height: 0, cx: 0, roof: 0, top: 0, floor: 0 };
 }
 
 /** At most three cards on a tier. Work beyond that stays on the canvas below. */

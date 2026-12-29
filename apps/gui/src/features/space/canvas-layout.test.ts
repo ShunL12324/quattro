@@ -223,10 +223,79 @@ test("blocked and question cards reserve space for live failure or status notes 
   const askBare = task(3, [], "ask");
   askBare.title = longTitle;
   const askSaved = { ...askBare, id: 4, says: "14 or 30 days?" };
-  const badMap = canvasLayout(flatRoute([badBare, badSaved]), 389);
-  const askMap = canvasLayout(flatRoute([askBare, askSaved]), 389);
+  const liveNote = (j: Job) => j.says || (j.state === "bad" ? "Failed" : j.state === "ask" ? "Needs input" : "");
+  const badMap = canvasLayout(flatRoute([badBare, badSaved]), 389, { noteFor: liveNote });
+  const askMap = canvasLayout(flatRoute([askBare, askSaved]), 389, { noteFor: liveNote });
   expect(badMap.nodes[0].height).toBe(badMap.nodes[1].height);
   expect(askMap.nodes[0].height).toBe(askMap.nodes[1].height);
   check(badMap);
   check(askMap);
+});
+
+test("single-line English titles, optional notes, CJK wrapping and long unbreakable words size accurately", () => {
+  const shortDone = { ...task(1), title: "Put the tracking page together" };
+  const longWordDone = {
+    ...task(2, [1]),
+    title: "https://very-long-unbreakable-domain.example.com/deployments/canary-rollout-check",
+  };
+  // i18n-ignore -- CJK wrapping unit test fixture
+  const zhDone = { ...task(3, [2]), title: "在慢网络下测试物流跟踪页并核对状态文案与退货指南" };
+  const map = canvasLayout(flatRoute([shortDone, longWordDone, zhDone]), 389);
+  const [n1, n2, n3] = map.nodes.filter((n) => n.row.kind === "task");
+  expect(n1.height).toBe(48);
+  expect(n2.height).toBeGreaterThan(n1.height);
+  expect(n3.height).toBeGreaterThan(n1.height);
+  // Linked rows have a 44 px vertical gap so wide S-curves stay smooth.
+  expect(n2.y - (n1.y + n1.height)).toBe(44);
+  check(map);
+
+  const noNote = { ...task(10, [], "run"), title: "Let customers change the delivery day" };
+  const oneLineNote = { ...noNote, id: 11, outcome: "Editing routes" };
+  const twoLineNote = {
+    ...noNote,
+    id: 12,
+    outcome: "Comparing checkout delivery windows across all active courier partners before switching",
+  };
+  const noteMap = canvasLayout(flatRoute([noNote, oneLineNote, twoLineNote]), 389);
+  const [m0, m1, m2] = noteMap.nodes;
+  expect(m1.height - m0.height).toBe(18);
+  expect(m2.height - m1.height).toBe(16);
+  check(noteMap);
+});
+
+test("finished prerequisites bottom-align beside tall open cards and lone standalone tasks use narrow width", () => {
+  const doneA = { ...task(1, [], "done"), title: "Collect orders" };
+  const doneB = { ...task(2, [], "done"), title: "Review returns" };
+  const askC = {
+    ...task(3, [], "ask"),
+    askId: 91,
+    title: "Should customers pick a morning or evening delivery slot?",
+    says: "Choose 14 or 30 days for the trial window",
+  };
+  const runNext = { ...task(4, [1, 2, 3], "run"), title: "Wire delivery picker" };
+  const map = canvasLayout(flatRoute([doneA, doneB, askC, runNext]), 389);
+  const byKey = new Map(map.nodes.map((n) => [n.row.key, n]));
+  const a = byKey.get("task:1")!;
+  const b = byKey.get("task:2")!;
+  const c = byKey.get("task:3")!;
+  expect(a.height).toBeLessThan(c.height);
+  expect(a.y + a.height).toBe(c.y + c.height);
+  expect(b.y + b.height).toBe(c.y + c.height);
+  check(map);
+
+  // Lone standalone task fills the narrow panel width and caps comfortably on wide panels.
+  const alone = { ...task(50, [], "run"), title: "Let customers change the delivery day" };
+  const narrow = canvasLayout(flatRoute([alone]), 389);
+  const wide = canvasLayout(flatRoute([alone]), 590);
+  expect(narrow.nodes[0].width).toBe(357);
+  expect(wide.nodes[0].width).toBe(360);
+  check(narrow);
+  check(wide);
+
+  // Larger Settings -> Appearance UI size increases card heights at the same panel width.
+  const larger = canvasLayout(flatRoute([alone]), 389, { uiSize: 17 });
+  expect(larger.nodes[0].width).toBe(narrow.nodes[0].width);
+  expect(larger.nodes[0].height).toBeGreaterThan(narrow.nodes[0].height);
+  expect(larger.height).toBeGreaterThan(narrow.height);
+  check(larger);
 });

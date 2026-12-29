@@ -283,9 +283,9 @@ describe("FlatPlan canvas view", () => {
     expect(askCard.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
     expect(askCard.querySelector(".fp-head-mark.is-ask")).not.toBeNull();
 
-    // Narrow 3-up working card shows real checkpoint count 1/2 in place of running label
+    // Narrow 3-up working card keeps the status word and drops the checkpoint count when both would overflow
     const runCard = host.querySelector('[data-card-id="8"]')!;
-    expect(runCard.querySelector(".fp-task-status.is-run")?.textContent).toBe("1/2");
+    expect(runCard.querySelector(".fp-task-status.is-run")?.textContent).toBe("flatPlan.status.run");
 
     // Waiting card shows both waiting owner and prerequisite name
     const waitCard = host.querySelector('[data-card-id="10"]')!;

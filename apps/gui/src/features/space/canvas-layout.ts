@@ -1,5 +1,7 @@
 import { canvasRanks, type Cell } from "./canvas-ranks";
+import { measureMetaLines, readMetaFontMetrics, type TextMetrics } from "./canvas-text";
 import type { FlatEdge, flatRoute, FlatRow, RouteArea } from "./flat-route";
+import type { Job } from "./model";
 
 type Route = ReturnType<typeof flatRoute>;
 interface Box {
@@ -13,37 +15,55 @@ interface CanvasNode extends Box {
   row: FlatRow;
 }
 
+export interface CanvasLayoutOptions {
+  /** Current Settings -> Appearance UI size (px); recomputes heights when changed without resizing the panel. */
+  uiSize?: number;
+  /** Exact rendered title per task (defaults to `job.title || job.says`). */
+  titleFor?: (job: Job) => string;
+  /** Exact rendered note per task (defaults to job fields without live runtime status). */
+  noteFor?: (job: Job) => string;
+}
+
 const GAP = 8,
   PAD = 8,
   HEADER = 32,
-  SLOT = 10;
+  SLOT = 10,
+  LINKED_ROW_GAP = 44;
 const MIN_CARD = 104,
-  MAX_CARD = 236;
+  MAX_CARD = 236,
+  MAX_SINGLE_CARD = 360,
+  TIGHT_CARD_WIDTH = 144;
 
-function textLines(text: string, width: number) {
-  // Size for a 12 px title at up to three lines, including full-width CJK.
-  let length = 0;
-  for (const char of text) length += char.codePointAt(0)! > 255 ? 13 : 7;
-  return Math.min(3, Math.max(1, Math.ceil(length / Math.max(24, width - 28))));
+function defaultTitle(job: Job): string {
+  return job.title || job.says || "";
 }
 
-function cardHeight(row: FlatRow, width: number) {
+function defaultNote(job: Job): string {
+  if (job.state === "ask" || job.state === "bad") return job.says || "";
+  if (job.state === "run") return job.outcome || "";
+  return job.outcome || "";
+}
+
+function cardHeight(row: FlatRow, width: number, metrics: TextMetrics, options?: CanvasLayoutOptions) {
   if (row.kind === "branch") return HEADER;
   const { job } = row;
-  const title = 16 * textLines(job.title, width);
-  if (job.state === "done") return 30 + title;
-  const body = 72 + (width < 144 ? 16 : 0);
+  const line = metrics.lineHeight;
+  const usable = Math.max(24, width - 18);
+  const titleText = options?.titleFor ? options.titleFor(job) : defaultTitle(job);
+  const titleLines = Math.max(1, measureMetaLines(titleText, usable, 3, 500, metrics));
+  const title = line * titleLines;
+  if (job.state === "done") return 16 + line + title;
+
+  const hasHead = Boolean(job.who);
+  const tight = width < TIGHT_CARD_WIDTH;
+  const topRow = hasHead ? 46 + 6 + (tight ? line : 0) : 2 * line + 6;
+  const noteText = options?.noteFor ? options.noteFor(job) : defaultNote(job);
+  const noteLines = noteText ? measureMetaLines(noteText, usable, 2, 400, metrics) : 0;
+  const note = noteLines > 0 ? 2 + line * noteLines : 0;
   const question = job.state === "ask" && job.askId !== null ? 34 : 0;
-  const progress = job.state === "run" || job.checkpoints?.length ? 10 : 0;
-  // Activity and localized waiting text can arrive independently of the task title.
-  const note =
-    job.says ||
-    job.outcome ||
-    job.state === "run" ||
-    job.state === "bad" ||
-    job.state === "ask" ||
-    (!job.state && job.after.length);
-  return body + title + question + progress + (note ? 34 : 0);
+  const progress = job.checkpoints?.length ? 10 : 0;
+  // 6px top + 6px bottom padding + 2px cushion for subpixel font rounding.
+  return 14 + topRow + title + note + question + progress;
 }
 
 function extent(row: Cell[], minWidth: number) {
@@ -79,7 +99,14 @@ function alignCenters(rows: Cell[][], width: number) {
   }
 }
 
-function measure(route: Route, area: RouteArea, edges: FlatEdge[], available: number) {
+function measure(
+  route: Route,
+  area: RouteArea,
+  edges: FlatEdge[],
+  available: number,
+  metrics: TextMetrics,
+  options?: CanvasLayoutOptions,
+) {
   const columns = Math.max(1, Math.min(3, Math.floor((available - 2 * PAD + GAP) / (MIN_CARD + GAP))));
   const { rows, wires, lanes } = canvasRanks(area.members, edges, columns);
   const laneWidth = lanes ? lanes * 8 + PAD : 0;
@@ -87,26 +114,31 @@ function measure(route: Route, area: RouteArea, edges: FlatEdge[], available: nu
     (w, row) => Math.max(w, extent(row, MIN_CARD)),
     Math.max(1, available - 2 * PAD - laneWidth),
   );
+  const maxCard = area.kind === "standalone" && area.members.length === 1 ? MAX_SINGLE_CARD : MAX_CARD;
   for (const row of rows) {
     const cards = row.filter((c) => c.index !== null).length;
     const share = (inner - (row.length - cards) * SLOT - (row.length - 1) * GAP) / Math.max(1, cards);
     for (const c of row) {
-      c.width = c.index === null ? SLOT : Math.min(MAX_CARD, Math.floor(share));
-      c.height = c.index === null ? 0 : cardHeight(route.rows[c.index], c.width);
+      c.width = c.index === null ? SLOT : Math.min(maxCard, Math.floor(share));
+      c.height = c.index === null ? 0 : cardHeight(route.rows[c.index], c.width, metrics, options);
     }
   }
   alignCenters(rows, inner);
+  const rowGap = area.kind === "standalone" ? GAP : LINKED_ROW_GAP;
   let y = area.headerIndex === null ? PAD : HEADER + GAP;
   if (lanes) y += 20;
   for (const row of rows) {
     const h = row.reduce((n, c) => Math.max(n, c.height), 0);
     for (const c of row) {
-      c.top = y;
+      c.roof = y;
       c.floor = y + h;
+      const cellRow = c.index === null ? null : route.rows[c.index];
+      const bottomAlign = area.kind !== "standalone" && cellRow?.kind === "task" && cellRow.job.state === "done";
+      c.top = bottomAlign ? y + h - c.height : y;
     }
-    y += h + (area.kind === "standalone" ? GAP : 32);
+    y += h + rowGap;
   }
-  if (rows.length) y += PAD - (area.kind === "standalone" ? GAP : 32);
+  if (rows.length) y += PAD - rowGap;
   else y = HEADER;
   return { rows, wires, inner, width: inner + laneWidth + PAD * 2, height: y + (lanes ? 20 : 0) };
 }
@@ -116,26 +148,28 @@ function curve(stops: Cell[], x: number, y: number, outerX: number | null) {
     b = stops[stops.length - 1];
   const sx = x + a.cx,
     tx = x + b.cx;
-  let path = `M${sx} ${y + a.top + a.height} V${y + a.floor}`;
+  const startY = y + a.top + a.height;
+  const exit = y + a.floor;
+  let path = startY < exit ? `M${sx} ${startY} V${exit}` : `M${sx} ${startY}`;
   if (outerX !== null) {
-    const exit = y + a.floor,
-      entry = y + b.top;
+    const entry = y + b.roof;
     // Turn below the source tier and above the target, even for a backwards edge.
     const outY = exit + 14,
       inY = entry - 14;
     const direction = Math.sign(inY - outY);
-    return (
-      path +
+    path +=
       ` C${sx} ${outY} ${outerX} ${exit} ${outerX} ${outY}` +
-      ` V${inY - direction * 2} C${outerX} ${inY} ${tx} ${inY} ${tx} ${entry}`
-    );
+      ` V${inY - direction * 2} C${outerX} ${inY} ${tx} ${inY} ${tx} ${entry}`;
+    if (b.top > b.roof) path += ` V${y + b.top}`;
+    return path;
   }
   for (let i = 1; i < stops.length; i++) {
     const prev = stops[i - 1],
       next = stops[i];
-    const mid = y + (prev.floor + next.top) / 2;
-    path += ` C${x + prev.cx} ${mid} ${x + next.cx} ${mid} ${x + next.cx} ${y + next.top}`;
+    const mid = y + (prev.floor + next.roof) / 2;
+    path += ` C${x + prev.cx} ${mid} ${x + next.cx} ${mid} ${x + next.cx} ${y + next.roof}`;
     if (next.index === null) path += ` V${y + next.floor}`;
+    else if (next.top > next.roof) path += ` V${y + next.top}`;
   }
   return path;
 }
@@ -153,7 +187,8 @@ function slim(area: RouteArea, edges: FlatEdge[]) {
 }
 
 /** Positions, group bounds and curves all use the same unscaled canvas coordinates. */
-export function canvasLayout(route: Route, panelWidth: number) {
+export function canvasLayout(route: Route, panelWidth: number, options?: CanvasLayoutOptions) {
+  const metrics = readMetaFontMetrics(options?.uiSize);
   const panel = Math.max(MIN_CARD + 4 * PAD, Number.isFinite(panelWidth) ? Math.floor(panelWidth) : 0);
   const room = panel - 2 * PAD;
   const nodes: CanvasNode[] = [],
@@ -185,7 +220,7 @@ export function canvasLayout(route: Route, panelWidth: number) {
     for (const g of shelf) {
       const narrow = Math.floor((room - GAP) / 3);
       const available = !pair ? room : g.slim ? narrow : room - GAP - narrow;
-      const box = measure(route, g.area, g.edges, available);
+      const box = measure(route, g.area, g.edges, available, metrics, options);
       const { headerIndex } = g.area;
       if (headerIndex !== null) {
         nodes[headerIndex] = {

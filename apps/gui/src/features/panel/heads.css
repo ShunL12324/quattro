@@ -54,6 +54,11 @@
   margin-left: calc(-1 * var(--panel-inset));
 }
 
+/* keep the disclosure arrow right after the count ("Tasks 14 ›"), away from "+ New task" */
+.tasks-line > .quiet-line > .svgbox:last-child > svg {
+  margin-left: 0;
+}
+
 /* a thread without tasks: one line in the heading's place */
 .tasks-empty-note {
   min-width: 0;
