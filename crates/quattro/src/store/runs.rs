@@ -7,6 +7,13 @@ use serde_json::json;
 use super::{MEMBER_COLS, MessageExtra, Store, member_row};
 use crate::model::{Card, ContextUse, Member, Run, Usage, now};
 
+/// Joins each card `c` to the turns spent on it (`r`), in every chat of its project: a moved card keeps
+/// its earlier ones. A turn that ended before the card was made was on a deleted card with the same ID.
+pub(super) const TURNS_ON_CARD: &str = "JOIN runs r ON r.card_id = c.id
+        AND (r.ended_at IS NULL OR julianday(r.ended_at) >= julianday(c.created_at))
+    JOIN groups dest ON dest.id = c.group_id
+    JOIN groups src ON src.id = r.group_id AND COALESCE(src.project, src.id) = COALESCE(dest.project, dest.id)";
+
 pub(super) fn run_row(r: &Row) -> rusqlite::Result<Run> {
     Ok(Run {
         id: r.get("id")?,

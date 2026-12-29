@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Row, params};
 use serde_json::json;
 
-use super::{MessageExtra, Store};
+use super::{MessageExtra, Store, runs::TURNS_ON_CARD};
 use crate::coded::coded;
 use crate::model::{Card, CardUsage, Member, Message, Usage, now};
 use crate::tasks::CardStatus;
@@ -130,7 +130,7 @@ impl Store {
         }
         // what the turns on each card used; a parent's adds its subtasks'
         let mut st =
-            self.conn.prepare("SELECT card_id, tokens FROM runs WHERE group_id = ? AND card_id IS NOT NULL")?;
+            self.conn.prepare(&format!("SELECT c.id, r.tokens FROM cards c {TURNS_ON_CARD} WHERE c.group_id = ?"))?;
         let mut own: HashMap<i64, CardUsage> = HashMap::new();
         for row in st.query_map([group_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)))? {
             let (card, tokens) = row?;
@@ -395,7 +395,7 @@ impl Store {
 mod tests {
     use super::*;
     use crate::model::Group;
-    use crate::store::tests::setup;
+    use crate::store::{members::MemberConfig, tests::setup};
 
     #[test]
     fn failed_handoff_rolls_back_the_card_and_message() {
@@ -406,6 +406,50 @@ mod tests {
         assert!(s.create_card(g.id, "t", "", Some("lead"), "boss", None, &[]).is_err());
         assert!(s.cards(g.id).unwrap().is_empty());
         assert_eq!(s.max_message_id(g.id).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_moved_card_keeps_the_turns_spent_on_it() {
+        let (s, g, lead) = setup();
+        let thread = s.begin_thread(g.id, "Footer", true, None).unwrap().id;
+        let engine = MemberConfig { engine: Some(lead.engine.clone()), ..Default::default() };
+        let there = s.create_member(thread, "ada", false, &engine).unwrap();
+        let create = |title, parent| s.create_card(g.id, title, "", None, "lead", parent, &[]).unwrap().0.id;
+        let (whole, stays) = (create("whole", None), create("stays", None));
+        let part = create("part", Some(whole));
+        let turn = |who: &Member, card, input| {
+            let run = s.create_run(who, "log").unwrap().id;
+            s.set_run_card(run, Some(card)).unwrap();
+            s.set_run_usage(run, Some(&Usage { input, ..Default::default() }), None).unwrap();
+            s.finish_run(run, "ok", None).unwrap();
+            let ago = now_minus(input);
+            s.conn.execute("UPDATE runs SET started_at = ? WHERE id = ?", params![ago, run]).unwrap();
+        };
+        let used = |chat| {
+            let of = |c: Card| c.usage.map(|u| (c.id, u.runs, u.tokens.input));
+            s.cards(chat).unwrap().into_iter().filter_map(of).collect::<Vec<_>>()
+        };
+        let minutes = |chat| s.spent(chat).unwrap().iter().map(|x| (x.card, x.minutes)).collect::<Vec<_>>();
+        for (card, input) in [(whole, 10), (part, 20), (stays, 5)] {
+            turn(&lead, card, input);
+        }
+        s.conn.execute("UPDATE cards SET status = 'doing'", []).unwrap();
+        s.move_cards(g.id, &[whole], thread).unwrap();
+        turn(&there, part, 40);
+
+        assert_eq!(used(thread), [(whole, 3, 70), (part, 2, 60)]);
+        assert_eq!(used(g.id), [(stays, 1, 5)]);
+        assert_eq!((minutes(thread), minutes(g.id)), (vec![(whole, 10), (part, 60)], vec![(stays, 5)]));
+
+        // the thread goes, its IDs are given out again: the old turns in the main chat are not theirs
+        s.delete_group(thread).unwrap();
+        s.conn.execute("UPDATE runs SET ended_at = ?1 WHERE card_id = ?2", params![now_minus(1), part]).unwrap();
+        assert_eq!(create("new", None), part);
+        assert_eq!(used(g.id), [(stays, 1, 5)]);
+    }
+
+    fn now_minus(minutes: i64) -> String {
+        (chrono::Local::now() - chrono::Duration::minutes(minutes)).to_rfc3339()
     }
 
     #[test]

@@ -4,7 +4,7 @@
 use anyhow::Result;
 use rusqlite::params;
 
-use super::Store;
+use super::{Store, runs::TURNS_ON_CARD};
 
 /// A member's running turn, in the main chat or a thread.
 pub struct AtWork {
@@ -47,14 +47,14 @@ impl Store {
 
     /// The minutes of all turns on each card in progress, and on the latest finished ones.
     pub fn spent(&self, group: i64) -> Result<Vec<Spent>> {
-        let mut st = self.conn.prepare_cached(
+        let mut st = self.conn.prepare_cached(&format!(
             "SELECT c.id, c.status = 'done',
                     CAST(ROUND(SUM(julianday(COALESCE(r.ended_at, ?3)) - julianday(r.started_at)) * 1440) AS INTEGER)
-             FROM (SELECT * FROM (SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'done' AND dropped IS NULL
+             FROM (SELECT * FROM (SELECT * FROM cards WHERE group_id = ?1 AND status = 'done' AND dropped IS NULL
                                   ORDER BY updated_at DESC LIMIT ?2)
-                   UNION ALL SELECT id, status FROM cards WHERE group_id = ?1 AND status = 'doing') c
-             JOIN runs r ON r.group_id = ?1 AND r.card_id = c.id GROUP BY c.id",
-        )?;
+                   UNION ALL SELECT * FROM cards WHERE group_id = ?1 AND status = 'doing') c
+             {TURNS_ON_CARD} GROUP BY c.id",
+        ))?;
         let rows = st.query_map(params![group, LATEST, crate::model::now()], |r| {
             Ok(Spent { card: r.get(0)?, done: r.get(1)?, minutes: r.get(2)? })
         })?;
