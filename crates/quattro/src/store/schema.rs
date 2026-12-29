@@ -589,7 +589,8 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS runs_started ON runs(unixepoch(started_at), id, group_id, engine, ended_at, tokens);
          CREATE INDEX IF NOT EXISTS wakeups_member ON wakeups(member_id);
          CREATE INDEX IF NOT EXISTS token_hours_time ON token_hours(hour);
-         CREATE INDEX IF NOT EXISTS runs_card ON runs(group_id, card_id, tokens) WHERE card_id IS NOT NULL;
+         DROP INDEX IF EXISTS runs_card; -- by chat, before a moved card kept its turns
+         CREATE INDEX IF NOT EXISTS runs_on_card ON runs(card_id, group_id, ended_at, tokens) WHERE card_id IS NOT NULL;
          CREATE INDEX IF NOT EXISTS messages_ask ON messages(group_id, id) WHERE kind = 'ask';
          CREATE INDEX IF NOT EXISTS messages_boss ON messages(group_id, id) WHERE sender = 'boss';",
     )?;
@@ -719,8 +720,12 @@ mod tests {
                 "COVERING INDEX runs_member",
             ),
             (
-                format!("SELECT card_id, tokens FROM runs WHERE group_id = {} AND card_id IS NOT NULL", g.id),
-                "COVERING INDEX runs_card",
+                format!(
+                    "SELECT c.id, r.tokens FROM cards c {} WHERE c.group_id = {}",
+                    crate::store::runs::TURNS_ON_CARD,
+                    g.id
+                ),
+                "COVERING INDEX runs_on_card",
             ),
             (format!("SELECT * FROM messages WHERE group_id = {} AND kind = 'ask' ORDER BY id", g.id), "messages_ask"),
             (
