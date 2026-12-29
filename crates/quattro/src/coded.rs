@@ -571,9 +571,7 @@ impl Notice {
             (from.title.as_deref().unwrap_or_default(), into.title.as_deref().unwrap_or_default());
         let text = match to {
             Some((owner, came)) => format!(
-                "@{owner} thread #{a} \"{title}\" goes on in this one now.\nCame with it: {came}. Unread messages, wake-ups \
-                 and watches came too.\nMake one plan of the tasks of both: put them in order (`quattro card edit N --parent P`, \
-                 `quattro card link`), and of two for the same thing drop one (`quattro card drop`).\n\nFrom #{a}: {summary}"
+                "@{owner} thread #{a} \"{title}\" goes on in this one now.\nCame with it: {came}\n\nFrom #{a}: {summary}"
             ),
             None => format!("Thread #{a} \"{title}\" goes on in #{b} \"{into_title}\" ({by}): {summary}"),
         };

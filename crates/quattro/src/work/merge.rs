@@ -143,6 +143,11 @@ impl App {
                 let ids: Vec<String> = asks.iter().map(|(_, copy)| format!("#{}", copy.id)).collect();
                 came += &format!("; open questions to the boss, asked again here as {}", ids.join(", "));
             }
+            came += ". Unread messages, wake-ups and watches came too.";
+            if !moved.is_empty() {
+                came += "\nMake one plan of the tasks of both: put them in order (`quattro card edit N --parent P`, \
+                         `quattro card link`), and of two for the same thing drop one (`quattro card drop`).";
+            }
             let cards = crate::app::tasks::changed_cards(&before, &db.cards(m.into)?);
             (db.group(m.thread)?, db.group(m.into)?, asks, cards, came)
         };
