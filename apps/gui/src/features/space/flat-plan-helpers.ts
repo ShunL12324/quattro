@@ -116,35 +116,16 @@ export function completedTaskCount(zone: Zone): number {
   return count;
 }
 
-/** All reachable upstream and downstream nodes and edges from a focused node (cycle-safe, path-only). */
-export function relatedGraph(
-  edges: readonly { from: number; to: number }[],
-  id: number | null,
-): { nodes: Set<number>; edges: Set<string> } {
-  const nodes = new Set<number>();
-  const litEdges = new Set<string>();
-  if (id === null) return { nodes, edges: litEdges };
-
-  const walk = (direction: "up" | "down") => {
-    const visited = new Set<number>([id]);
-    const queue = [id];
-    while (queue.length > 0) {
-      const curr = queue.shift()!;
-      for (const edge of edges) {
-        const hit = direction === "up" ? edge.to === curr : edge.from === curr;
-        if (!hit) continue;
-        litEdges.add(`${edge.from}:${edge.to}`);
-        const next = direction === "up" ? edge.from : edge.to;
-        if (!visited.has(next)) {
-          visited.add(next);
-          nodes.add(next);
-          queue.push(next);
-        }
-      }
-    }
+/** A task with all that comes before it and after it. */
+export function relatedTasks(jobs: readonly Job[], id: number | null): Set<number> {
+  if (id === null) return new Set();
+  const before = new Map(jobs.map((job) => [job.id, job.after.filter((x) => jobs.some((other) => other.id === x))]));
+  const behind = new Map<number, number[]>();
+  for (const job of jobs) for (const from of job.after) behind.set(from, [...(behind.get(from) ?? []), job.id]);
+  const walk = (ways: ReadonlyMap<number, number[]>) => {
+    const seen = new Set([id]);
+    for (const at of seen) for (const next of ways.get(at) ?? []) seen.add(next);
+    return seen;
   };
-
-  walk("up");
-  walk("down");
-  return { nodes, edges: litEdges };
+  return new Set([...walk(before), ...walk(behind)]);
 }

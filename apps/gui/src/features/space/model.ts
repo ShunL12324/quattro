@@ -35,6 +35,8 @@ export interface Job {
   checkpoints?: { text: string; done: boolean }[];
   /** What came out of it, in one line; only of a finished one. */
   result?: string;
+  /** When it was finished. */
+  finished?: string;
 }
 export interface One {
   name: string;
@@ -59,6 +61,8 @@ export interface Held {
   since: string;
   /** How many others of this kind there are. */
   more: number;
+  /** All tasks are finished: it holds nothing up any more. */
+  over?: boolean;
 }
 export interface Zone {
   id: number;
@@ -353,6 +357,7 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
         ...(state === "run" && !works && { idle: true }),
         ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),
         ...(part && { part }),
+        ...(state === "done" && { finished: c.result?.at ?? c.updated_at }),
         ...toldOf(c),
       };
     });
@@ -434,7 +439,7 @@ function zoneHeld(
     .map(({ one, at }) => ({ says: error(one.name), who: one.name, at, since: one.since }))
     .sort((a, b) => Number(b.who === failed) - Number(a.who === failed));
   const brokenHeld = pickHeld("failed", broken);
-  if (brokenHeld) return brokenHeld;
+  if (brokenHeld) return d.cards.length > 0 && d.open.length === 0 ? { ...brokenHeld, over: true } : brokenHeld;
 
   const card = (c: Card, says: string, who: string) => ({
     ...{ says, who, at: known.has(c.id) ? c.id : null },

@@ -6,16 +6,13 @@ import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { figureForName, headerCounts } from "./flat-plan-helpers";
 import type { Held, Zone } from "./model";
-import { FIGURE_CANVAS, REST_FIGURE, SEAT_RISE, type TaskMap } from "./task-map";
 import { TaskActor } from "./TaskActor";
 import type { useCanvasFocusLayout } from "./useCanvasFocus";
-
-/** How far down the resting lead's picture their feet are. */
-const REST_FEET = 0.6;
 
 function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>["t"]): string {
   if (held.is === "waits") return t("flatPlan.heldWaits", { threads: held.says });
   if (held.is === "stopped") return t("flatPlan.heldStopped");
+  if (held.over) return t("flatPlan.heldBrokeOff", { name: shownName(held.who) });
   if (held.is === "failed") return held.says || t("flatPlan.heldFailed");
   return held.says || t("space.blocked");
 }
@@ -33,7 +30,7 @@ export function ThreadNotice({
   if (!held || (held.at !== null && held.is !== "failed")) return null;
   if (held.is === "ask" && zone.steps.some((s) => s.state === "ask")) return null;
   if (held.is === "handed") return null;
-  const tone = held.is === "ask" ? "ask" : held.is === "failed" || held.is === "bad" ? "bad" : "wait";
+  const tone = held.is === "ask" ? "ask" : !held.over && (held.is === "failed" || held.is === "bad") ? "bad" : "wait";
   return (
     <div className={`fp-notice is-${tone}`}>
       <span className="fp-notice-text">{heldNoticeText(held, t)}</span>
@@ -74,6 +71,7 @@ export function PlanHeader({
   const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
   const ownerLabel = owner ? shownName(owner) : "";
   const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
+  const left = zone.total - zone.done;
   const showBlocked = blocked > 0 && firstBadId !== null;
   const hasCounts = asks > 0 || showBlocked || running > 0;
   const showResting = ownerResting && Boolean(ownerLabel) && zone.held?.is !== "failed" && zone.held?.is !== "bad";
@@ -137,6 +135,12 @@ export function PlanHeader({
           {goalText}
         </p>
       )}
+      {zone.total > 0 && (
+        <p className="fp-head-sum" data-flat-sum="">
+          <b>{t(left > 0 ? "flatPlan.sumDone" : "flatPlan.sumAll", { done: zone.done, count: zone.total })}</b>
+          {left > 0 && ` · ${t("flatPlan.sumLeft", { count: left })}`}
+        </p>
+      )}
     </header>
   );
 }
@@ -180,94 +184,6 @@ export function EmptyThread({
           {t("tasks:newTask")}
         </button>
       )}
-    </div>
-  );
-}
-
-/** The one line on the map that stands for all finished tasks. */
-export function DoneLabel({
-  done,
-  expanded,
-  onToggle,
-}: {
-  done: NonNullable<TaskMap["done"]>;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  const { t } = useTranslation("app");
-  const text = (
-    <>
-      <Icon name="check" size={13} />
-      <span>
-        {t("flatPlan.status.done")} {done.count}
-      </span>
-    </>
-  );
-  const at = { left: done.x, top: done.y };
-  if (!done.opens) {
-    return (
-      <span className="fp-done" style={at} data-flat-completed="" data-done-count={done.count}>
-        {text}
-      </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      className="fp-done"
-      style={at}
-      data-flat-completed=""
-      data-done-count={done.count}
-      aria-expanded={expanded}
-      onClick={onToggle}
-    >
-      {text}
-      <Icon name={expanded ? "back" : "next"} size={12} />
-    </button>
-  );
-}
-
-/** The lead after the last task, once everything is finished. */
-export function RestingLead({
-  rest,
-  zone,
-  project,
-  owner,
-  resting,
-  actorScale,
-  observerRoot,
-}: {
-  rest: NonNullable<TaskMap["rest"]>;
-  zone: Zone;
-  project: number;
-  owner: string;
-  resting: boolean;
-  actorScale: number;
-  observerRoot: Element | null;
-}) {
-  const { t } = useTranslation("app");
-  return (
-    <div
-      className="fp-rest"
-      style={{ left: rest.x, top: rest.line - REST_FIGURE * REST_FEET, width: rest.width }}
-      data-flat-rest=""
-    >
-      {Boolean(owner) && (
-        <span className="fp-figure" style={{ width: REST_FIGURE, height: REST_FIGURE * SEAT_RISE }}>
-          <TaskActor
-            figure={figureForName(zone, owner)}
-            seed={`${project}:${owner}`}
-            act={resting ? "sleep" : "wait"}
-            sits
-            size={REST_FIGURE * FIGURE_CANVAS}
-            scale={actorScale}
-            animated={false}
-            observerRoot={observerRoot}
-          />
-        </span>
-      )}
-      <h2>{t("flatPlan.allDone")}</h2>
-      {Boolean(owner) && resting && <p>{t("flatPlan.restUntil", { name: shownName(owner) })}</p>}
     </div>
   );
 }

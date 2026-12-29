@@ -352,12 +352,20 @@ export interface Resources {
         "wait": "Waiting";
         "done": "Done";
       };
-      "seeAll": "See all";
+      "seeAll": "Whole plan";
       "backToNow": "Back to now";
       "zoomIn": "Zoom in";
       "zoomOut": "Zoom out";
       "allDone": "All done";
       "restUntil": "{{name}} is resting until there is new work";
+      "sumDone": "{{done}} of {{count}} done";
+      "sumLeft": "{{count}} left";
+      "sumAll": "All {{count}} done";
+      "doneStop": "{{count}} done";
+      "showDone": "Show";
+      "hideDone": "Hide";
+      "end": "Finish";
+      "heldBrokeOff": "{{name}}'s last turn broke off";
     };
     "flatOverview": {
       "resting": "Resting";
