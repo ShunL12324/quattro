@@ -386,17 +386,25 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
       };
     })
     .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
+  const onTasks = new Set(d.open.filter(isAsking).map((c) => askIdForCard(d, people, c)));
   const byPeople = people
     .filter((p) => p.one.does === "ask")
     .flatMap(({ one, at }) => {
       const c = d.open.find((x) => (at !== null ? x.id === at : personAt(people, x, "ask")?.name === one.name));
-      const loose = c ? [] : looseAsksBy(d, one.name);
-      if (loose.length)
-        return loose.map((a) => ({ says: questionOf(a), who: one.name, at, askId: a.id, since: a.created_at }));
       const aid = c && askIdForCard(d, people, c);
+      // (not known which one is the task's: none of them is told apart from it)
+      const loose = c && aid === undefined ? [] : looseAsksBy(d, one.name).filter((a) => !onTasks.has(a.id));
+      const apart = loose.map((a) => ({
+        says: questionOf(a),
+        who: one.name,
+        at: null,
+        askId: a.id,
+        since: a.created_at,
+      }));
+      if (!c && apart.length) return apart;
       const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
       const says = by ? questionOf(by) : c ? questionText(d, people, c) : saidByMember(d, one.name);
-      return { says, who: one.name, at, askId: aid ?? null, since: one.since };
+      return [{ says, who: one.name, at, askId: aid ?? null, since: one.since }, ...apart];
     });
   const list = [...byPeople, ...byCard].map((h) => ({
     ...h,

@@ -289,6 +289,15 @@ test("two questions of one member that name no task can both be answered", () =>
   expect(headerCounts(z).asks).toBe(2);
 });
 
+test("a question that names no task has its own place also when its member asks at a task", () => {
+  const ask = (id: number) => ({ id, sender: "nina", text: `Question ${id}?`, created_at: "2026-01-02" });
+  const z = thread([card(1, "nina", "doing", { flags: ["needs"], asks: 7 })], {}, [ask(7), ask(8)]);
+  expect(job(z, 1)).toMatchObject({ state: "ask", askId: 7 });
+  expect(z.steps.filter((s) => s.id < 0).map((s) => [s.title, s.askId])).toEqual([["Question 8?", 8]]);
+  expect(at(z, "nina")).toMatchObject({ at: 1 });
+  expect(headerCounts(z).asks).toBe(2);
+});
+
 test("a task with a stage of an older version is drawn as one at work", () => {
   expect(job(thread([card(1, "nina", "review" as Card["status"])], {}), 1).state).toBe("run");
 });
