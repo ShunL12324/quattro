@@ -1,5 +1,5 @@
 // Pure camera, fit, zoom-anchor, bounds, resize, visibility, anchor, and reveal math for CanvasViewport.
-// World coordinates are unscaled CSS pixels from canvasLayout(route, clientWidth), which already
+// World coordinates are unscaled CSS pixels from buildTaskMap, which already
 // include the map's own outer margin (default viewport padding is 0).
 
 export interface ViewportRect {
@@ -96,26 +96,22 @@ export function computeLimits({
   return { minScale, maxScale, fitScale, padding };
 }
 
-function axisBounds(scaledSize: number, viewSize: number, padding: number): [number, number] {
-  if (viewSize <= padding * 2) {
-    const center = (viewSize - scaledSize) / 2;
-    return [center, center];
-  }
-  if (scaledSize + padding * 2 <= viewSize) {
-    return [padding, viewSize - padding - scaledSize];
-  }
-  return [viewSize - padding - scaledSize, padding];
+/** The map moves freely: only this much of it (px) has to stay in sight. */
+const KEEP_IN_SIGHT = 80;
+
+function axisBounds(scaledSize: number, viewSize: number): [number, number] {
+  const keep = Math.min(KEEP_IN_SIGHT, scaledSize, viewSize);
+  return [keep - scaledSize, viewSize - keep];
 }
 
-/** Valid translation range for a given scale so every world edge is reachable and the map cannot be lost offscreen. */
+/** Valid translation range for a given scale: free in all directions, but the map cannot be lost offscreen. */
 export function panBounds(space: ViewportSpace, scale: number): ViewportBounds {
-  const padding = space.padding ?? DEFAULT_VIEWPORT_PADDING;
   if (!validSize(space.world) || !validSize(space.viewport)) {
     return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
   }
   const viewH = usableHeight(space.viewport, space.bottomInset);
-  const [minX, maxX] = axisBounds(space.world.width * scale, space.viewport.width, padding);
-  const [minY, maxY] = axisBounds(space.world.height * scale, viewH, padding);
+  const [minX, maxX] = axisBounds(space.world.width * scale, space.viewport.width);
+  const [minY, maxY] = axisBounds(space.world.height * scale, viewH);
   return { minX, maxX, minY, maxY };
 }
 
@@ -193,6 +189,37 @@ export function computeInitialTransform(space: ViewportSpace, focusRect?: Viewpo
   const sw = world.width * scale;
   const x = sw + padding * 2 <= viewport.width ? (viewport.width - sw) / 2 : padding;
   return clampTransform({ x, y: padding, scale }, space);
+}
+
+const FIT_MARGIN = 12;
+const FIT_TOP = 8;
+/** Maps shown whole at this scale or above are still as good to read as at full size. */
+const WHOLE_BELOW = 0.85;
+
+/** Camera that shows the whole map. */
+export function fitTransform(space: ViewportSpace): ViewportTransform {
+  if (!validSize(space.world) || !validSize(space.viewport)) return { x: 0, y: 0, scale: 1 };
+  const { world, viewport } = space;
+  const viewH = usableHeight(viewport, space.bottomInset);
+  const scale = Math.min(1, (viewH - FIT_MARGIN * 2) / world.height, viewport.width / world.width);
+  return clampTransform(
+    { x: (viewport.width - world.width * scale) / 2, y: Math.max(FIT_TOP, (viewH - world.height * scale) / 2), scale },
+    space,
+  );
+}
+
+/** What the middle button of the zoom bar can do: show everything, go back, or nothing when all is in sight. */
+export function overviewStep(view: ViewportTransform, space: ViewportSpace): "all" | "back" | null {
+  if (!validSize(space.world) || !validSize(space.viewport)) return null;
+  const fit = fitTransform(space).scale;
+  if (Math.abs(view.scale - fit) < 0.01 && view.scale < WHOLE_BELOW) return "back";
+  const viewH = usableHeight(space.viewport, space.bottomInset);
+  const whole =
+    view.x >= -1 &&
+    view.y >= -1 &&
+    view.x + space.world.width * view.scale <= space.viewport.width + 1 &&
+    view.y + space.world.height * view.scale <= viewH + 1;
+  return whole && view.scale > WHOLE_BELOW && view.scale < 1.01 ? null : "all";
 }
 
 /** Zooms to `nextScale` while keeping the world point under `anchor` (viewport-local px) fixed. */

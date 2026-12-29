@@ -7,6 +7,7 @@ import {
   clampTransform,
   computeInitialTransform,
   DEFAULT_VIEWPORT_PADDING,
+  fitTransform,
   isWorldRectInView,
   panBy,
   type Point2D,
@@ -24,7 +25,8 @@ import {
   zoomAtPoint,
 } from "./canvas-viewport-math";
 
-const GLIDE_DURATION_MS = 260;
+/** Same as `--map-move` in canvas-viewport.css, plus one frame. */
+const GLIDE_DURATION_MS = 440;
 
 interface RevealOptions {
   margin?: number;
@@ -39,21 +41,26 @@ export interface UseCanvasViewportOptions {
   worldWidth: number;
   worldHeight: number;
   resetKey: string | number;
-  initialFocus?: ViewportRect | null;
+  /** Camera the map opens with, and goes back to on `0`. Keep it stable while the map stays the same. */
+  home?: (space: ViewportSpace) => ViewportTransform;
+  /** While the camera is at home, go along when home moves (a live update). Off while somebody reads. */
+  followHome?: boolean;
   padding?: number;
   /** Optional height (px) occluded at the bottom of the viewport (e.g. floating detail card). */
   bottomInset?: number;
   onViewportSize?: (size: ViewportSize) => void;
   onTransformChange?: (view: ViewportTransform) => void;
   onBackgroundClick?: () => void;
-  /** Fires only on user-initiated pan/zoom (never on automatic reset, reveal, anchor shift, or resize). */
+  /** Fires only when the reader moves the camera (never on automatic reset, reveal, anchor shift, or resize). */
   onUserInteract?: () => void;
   /** Fires when the user presses `0` to reset the camera. */
   onUserReset?: () => void;
 }
 
 export interface CanvasViewportHandle {
-  reset: (focusRect?: ViewportRect | null, options?: ResetOptions) => void;
+  reset: (focusRect?: ViewportRect, options?: ResetOptions) => void;
+  /** Glides to the whole map, as the reader's own move. */
+  showAll: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
   revealRect: (rect: ViewportRect, options?: number | RevealOptions) => void;
@@ -104,6 +111,7 @@ interface ResizeBinding {
   transformRef: RefObject<ViewportTransform>;
   resetKeyRef: RefObject<string | number>;
   initializedKeyRef: RefObject<string | number | null>;
+  atHomeRef: RefObject<boolean>;
   onViewportSizeRef: RefObject<((size: ViewportSize) => void) | undefined>;
   setViewportSize: (size: ViewportSize) => void;
   getSpace: () => ViewportSpace;
@@ -118,6 +126,7 @@ function useViewportResize(binding: ResizeBinding) {
     transformRef,
     resetKeyRef,
     initializedKeyRef,
+    atHomeRef,
     onViewportSizeRef,
     setViewportSize,
     getSpace,
@@ -143,7 +152,10 @@ function useViewportResize(binding: ResizeBinding) {
         validSize(next) &&
         validSize(worldRef.current)
       ) {
+        const atHome = atHomeRef.current;
         commit(preserveOnResize(transformRef.current, prev, getSpace()), false, false);
+        // The camera only kept its middle: a map that was at home still is, and goes there next.
+        atHomeRef.current = atHome;
       }
     };
 
@@ -153,6 +165,7 @@ function useViewportResize(binding: ResizeBinding) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [
+    atHomeRef,
     commit,
     getSpace,
     initializedKeyRef,
@@ -188,10 +201,11 @@ function useViewportHandle({
       const space = getSpace();
       const anchor = { x: space.viewport.width / 2, y: space.viewport.height / 2 };
       const cur = transformRef.current;
-      commit(zoomAtPoint(cur, cur.scale * factor, anchor, space), true, false);
+      commit(zoomAtPoint(cur, cur.scale * factor, anchor, space), true, true);
     };
     return {
       reset,
+      showAll: () => commit(fitTransform(getSpace()), true, true),
       zoomIn: () => zoomBy(ZOOM_STEP),
       zoomOut: () => zoomBy(1 / ZOOM_STEP),
       revealRect: (rect, revealOptions) => {
@@ -213,12 +227,51 @@ function useViewportHandle({
   }, [commit, getSpace, reset, transformRef, viewportSizeRef, worldRef]);
 }
 
+interface ViewportInputOptions {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  transformRef: RefObject<ViewportTransform>;
+  getSpace: () => ViewportSpace;
+  commit: (next: ViewportTransform, user?: boolean, smooth?: boolean) => void;
+  reset: (focusRectOverride?: ViewportRect, options?: ResetOptions) => void;
+  setDragging: (dragging: boolean) => void;
+  onUserResetRef: RefObject<(() => void) | undefined>;
+  onBackgroundClickRef: RefObject<(() => void) | undefined>;
+}
+
+/** Wheel, pointer and keyboard move the camera. */
+function useViewportInput(options: ViewportInputOptions) {
+  const { viewportRef, transformRef, getSpace, commit, reset, setDragging } = options;
+  const { onUserResetRef, onBackgroundClickRef } = options;
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const bridge = {
+      getTransform: () => transformRef.current,
+      getSpace,
+      commit: (next: ViewportTransform, user?: boolean) => commit(next, Boolean(user), false),
+      reset: () => reset(undefined, { smooth: true }),
+      onUserReset: () => onUserResetRef.current?.(),
+      setDragging,
+      onBackgroundClick: () => onBackgroundClickRef.current?.(),
+    };
+    const offWheel = bindWheelAndGesture(el, bridge);
+    const offPointer = bindPointerPanZoom(el, bridge);
+    const offKeys = bindViewportKeysAndFocus(el, bridge);
+    return () => {
+      offWheel();
+      offPointer();
+      offKeys();
+    };
+  }, [commit, getSpace, reset, setDragging, viewportRef, transformRef, onUserResetRef, onBackgroundClickRef]);
+}
+
 export function useCanvasViewport(options: UseCanvasViewportOptions) {
   const {
     worldWidth,
     worldHeight,
     resetKey,
-    initialFocus = null,
+    home = computeInitialTransform,
+    followHome = false,
     padding = DEFAULT_VIEWPORT_PADDING,
     bottomInset = 0,
     onViewportSize,
@@ -240,7 +293,10 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
   const paddingRef = useRef(padding);
   const bottomInsetRef = useRef(bottomInset);
   const resetKeyRef = useRef<string | number>(resetKey);
-  const initialFocusRef = useRef<ViewportRect | null>(initialFocus);
+  const homeRef = useRef(home);
+  const homeWasRef = useRef(home);
+  const atHomeRef = useRef(false);
+  const followHomeRef = useRef(followHome);
   const initializedKeyRef = useRef<string | number | null>(null);
   const onViewportSizeRef = useRef(onViewportSize);
   const onTransformChangeRef = useRef(onTransformChange);
@@ -253,7 +309,8 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
     paddingRef.current = padding;
     bottomInsetRef.current = bottomInset;
     resetKeyRef.current = resetKey;
-    initialFocusRef.current = initialFocus;
+    homeRef.current = home;
+    followHomeRef.current = followHome;
     onViewportSizeRef.current = onViewportSize;
     onTransformChangeRef.current = onTransformChange;
     onBackgroundClickRef.current = onBackgroundClick;
@@ -274,10 +331,11 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
   const commit = useCallback(
     (next: ViewportTransform, user = false, smooth = false) => {
       const prev = transformRef.current;
-      if (user || !smooth) cancelGlide();
+      if (!smooth) cancelGlide();
       transformRef.current = next;
       if (!sameTransform(prev, next)) {
-        if (smooth && !user) triggerGlide();
+        atHomeRef.current = false;
+        if (smooth) triggerGlide();
         setTransform(next);
         onTransformChangeRef.current?.(next);
         if (user) onUserInteractRef.current?.();
@@ -287,11 +345,12 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
   );
 
   const reset = useCallback(
-    (focusRectOverride?: ViewportRect | null, resetOptions?: ResetOptions) => {
+    (focusRectOverride?: ViewportRect, resetOptions?: ResetOptions) => {
       const space = getSpace();
       if (!validSize(space.world) || !validSize(space.viewport)) return;
-      const focus = focusRectOverride !== undefined ? focusRectOverride : initialFocusRef.current;
-      commit(computeInitialTransform(space, focus), false, Boolean(resetOptions?.smooth));
+      const next = focusRectOverride ? computeInitialTransform(space, focusRectOverride) : homeRef.current(space);
+      commit(next, false, Boolean(resetOptions?.smooth));
+      if (!focusRectOverride) atHomeRef.current = true;
     },
     [commit, getSpace],
   );
@@ -303,6 +362,7 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
     transformRef,
     resetKeyRef,
     initializedKeyRef,
+    atHomeRef,
     onViewportSizeRef,
     setViewportSize,
     getSpace,
@@ -322,33 +382,33 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
     }
     if (initializedKeyRef.current !== resetKey) {
       initializedKeyRef.current = resetKey;
-      commit(computeInitialTransform(space, initialFocusRef.current), false, false);
+      homeWasRef.current = home;
+      commit(home(space), false, false);
+      atHomeRef.current = true;
       return;
     }
-    commit(clampTransform(transformRef.current, space), false, false);
-  }, [resetKey, worldWidth, worldHeight, padding, bottomInset, viewportSize, commit]);
+    const homeMoved = homeWasRef.current !== home;
+    homeWasRef.current = home;
+    if (atHomeRef.current && followHomeRef.current) {
+      commit(home(space), false, homeMoved);
+      atHomeRef.current = true;
+      return;
+    }
+    const clamped = clampTransform(transformRef.current, space);
+    // An unchanged camera keeps the glide it is in.
+    if (!sameTransform(clamped, transformRef.current)) commit(clamped, false, false);
+  }, [home, resetKey, worldWidth, worldHeight, padding, bottomInset, viewportSize, commit]);
 
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const bridge = {
-      getTransform: () => transformRef.current,
-      getSpace,
-      commit: (next: ViewportTransform, user?: boolean) => commit(next, Boolean(user), false),
-      reset: () => reset(),
-      onUserReset: () => onUserResetRef.current?.(),
-      setDragging,
-      onBackgroundClick: () => onBackgroundClickRef.current?.(),
-    };
-    const offWheel = bindWheelAndGesture(el, bridge);
-    const offPointer = bindPointerPanZoom(el, bridge);
-    const offKeys = bindViewportKeysAndFocus(el, bridge);
-    return () => {
-      offWheel();
-      offPointer();
-      offKeys();
-    };
-  }, [commit, getSpace, reset]);
+  useViewportInput({
+    viewportRef,
+    transformRef,
+    getSpace,
+    commit,
+    reset,
+    setDragging,
+    onUserResetRef,
+    onBackgroundClickRef,
+  });
 
   const overflow = verticalOverflow(transform, {
     world: { width: worldWidth, height: worldHeight },

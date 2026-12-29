@@ -20,13 +20,13 @@ export interface FocusLayoutNode {
   y: number;
   width: number;
   height: number;
-  row: { kind: "task"; job: Pick<Job, "id"> } | { kind: string };
+  job: Pick<Job, "id">;
 }
 
 export type PendingCameraAction =
-  | { kind: "focus-task"; taskId: number | null; smooth: boolean; resetScale: boolean }
+  | { kind: "focus-task"; taskId: number; smooth: boolean; resetScale: boolean }
   | { kind: "reveal-task"; taskId: number; smooth: boolean; resetScale: boolean }
-  | { kind: "view-reset"; useInitialFocus: boolean };
+  | { kind: "home" };
 
 export interface FocusState {
   threadKey: string;
@@ -46,8 +46,6 @@ export interface FocusState {
   lastSelectedId: number | null;
   /** Whether the user manually interacted after selecting lastSelectedId. */
   interactedSinceSelect: boolean;
-  /** Set when the last open task finishes while watching current view. */
-  finishedAll: { seq: number; ids: number[] } | null;
 }
 
 export interface FocusPropsInput {
@@ -60,27 +58,6 @@ const MAX_READABLE_SHOW_SCALE = 1.25;
 
 function isOpenJob(job: Pick<Job, "state">): boolean {
   return job.state !== "done";
-}
-
-function statePriority(state: Job["state"]): number {
-  if (state === "ask") return 0;
-  if (state === "bad") return 1;
-  if (state === "run") return 2;
-  if (state === "handed") return 3;
-  if (state === "") return 4;
-  return 5;
-}
-
-/** Highest-priority open task to frame when clicking Show / Back to work without a specific unseen task. */
-export function pickUrgentOpenTaskId(jobs: readonly Job[]): number | null {
-  let best: Job | null = null;
-  for (const job of jobs) {
-    if (!isOpenJob(job)) continue;
-    if (!best || statePriority(job.state) < statePriority(best.state)) {
-      best = job;
-    }
-  }
-  return best?.id ?? null;
 }
 
 function buildJobMaps(jobs: readonly Job[]) {
@@ -109,7 +86,6 @@ export function initFocusState(
   jobs: readonly Job[],
   selectedTaskId: number | null,
   prevPendingSeq = 0,
-  prevFinishedSeq = 0,
 ): FocusState {
   const { knownOpen, knownState } = buildJobMaps(jobs);
   return {
@@ -125,7 +101,6 @@ export function initFocusState(
     anchorSeq: 0,
     lastSelectedId: selectedTaskId,
     interactedSinceSelect: false,
-    finishedAll: prevFinishedSeq > 0 ? { seq: prevFinishedSeq, ids: [] } : null,
   };
 }
 
@@ -136,7 +111,6 @@ function isInitialHydration(prevKnown: ReadonlyMap<number, boolean>, jobs: reado
 function detectTransitions(prev: FocusState, jobs: readonly Job[]) {
   const newOpenIds: number[] = [];
   const newlyActiveIds: number[] = [];
-  const justFinishedIds: number[] = [];
 
   for (const job of jobs) {
     const open = isOpenJob(job);
@@ -147,11 +121,9 @@ function detectTransitions(prev: FocusState, jobs: readonly Job[]) {
       newOpenIds.push(job.id);
     } else if (open && prevSt === "" && (job.state === "run" || job.state === "ask" || job.state === "bad")) {
       newlyActiveIds.push(job.id);
-    } else if (!open && wasOpen === true) {
-      justFinishedIds.push(job.id);
     }
   }
-  return { newOpenIds, newlyActiveIds, justFinishedIds };
+  return { newOpenIds, newlyActiveIds };
 }
 
 function mergeUnseenIds(
@@ -201,39 +173,38 @@ function reconcileNewOpenTasks(
     view: "current",
     hadOpenTasks: hasOpen,
     unseenIds: [],
-    pending: { kind: "focus-task", taskId: newestId, smooth: prev.hadOpenTasks, resetScale: !prev.hadOpenTasks },
+    // The first work after a rest changes the whole map, so the camera goes where it opens.
+    pending: prev.hadOpenTasks
+      ? { kind: "focus-task", taskId: newestId, smooth: true, resetScale: false }
+      : { kind: "home" },
     pendingSeq: prev.pendingSeq + 1,
   };
 }
 
-function reconcileFinishedAll(
-  prev: FocusState,
-  base: FocusState,
-  justFinishedIds: number[],
-  reading: boolean,
-): FocusState {
+function reconcileFinishedAll(prev: FocusState, base: FocusState, reading: boolean): FocusState {
   if (reading) {
     return { ...base, hadOpenTasks: false, unseenIds: [], anchorSeq: prev.anchorSeq + 1 };
   }
-  const lastFinished = justFinishedIds.length > 0 ? justFinishedIds[justFinishedIds.length - 1] : null;
-  const nextSeq = lastFinished !== null ? prev.pendingSeq + 1 : prev.pendingSeq;
   return {
     ...base,
     view: "current",
     hadOpenTasks: false,
     unseenIds: [],
-    pending:
-      lastFinished !== null ? { kind: "reveal-task", taskId: lastFinished, smooth: false, resetScale: true } : null,
-    pendingSeq: nextSeq,
-    finishedAll: { seq: (prev.finishedAll?.seq ?? 0) + 1, ids: justFinishedIds },
+    pending: { kind: "home" },
+    pendingSeq: prev.pendingSeq + 1,
   };
+}
+
+/** Somebody looks at something of their own choice: live updates must hold still under their eyes. */
+export function isReading(state: Pick<FocusState, "exploring" | "view">, selectedTaskId: number | null): boolean {
+  return state.exploring || state.view === "history" || selectedTaskId !== null;
 }
 
 /** Reconciles thread switches, live task arrivals/completions, and selection changes into the next focus state. */
 export function reconcileFocusProps(prev: FocusState, input: FocusPropsInput): FocusState {
   const { threadKey, jobs, selectedTaskId } = input;
   if (threadKey !== prev.threadKey) {
-    return initFocusState(threadKey, jobs, selectedTaskId, prev.pendingSeq, prev.finishedAll?.seq ?? 0);
+    return initFocusState(threadKey, jobs, selectedTaskId, prev.pendingSeq);
   }
 
   const { knownOpen, knownState } = buildJobMaps(jobs);
@@ -255,10 +226,10 @@ export function reconcileFocusProps(prev: FocusState, input: FocusPropsInput): F
     return { ...base, hadOpenTasks: hasOpen, unseenIds: [] };
   }
 
-  const reading = prev.exploring || prev.view === "history" || selectedTaskId !== null;
-  const { newOpenIds, newlyActiveIds, justFinishedIds } = detectTransitions(prev, jobs);
+  const reading = isReading(prev, selectedTaskId);
+  const { newOpenIds, newlyActiveIds } = detectTransitions(prev, jobs);
   if (newOpenIds.length > 0) return reconcileNewOpenTasks(prev, base, knownOpen, newOpenIds, hasOpen, reading);
-  if (prev.hadOpenTasks && !hasOpen) return reconcileFinishedAll(prev, base, justFinishedIds, reading);
+  if (prev.hadOpenTasks && !hasOpen) return reconcileFinishedAll(prev, base, reading);
 
   const prunedUnseen = mergeUnseenIds(prev.unseenIds, knownOpen, []);
   if (!reading && newlyActiveIds.length > 0) {
@@ -284,16 +255,11 @@ export function reconcileFocusProps(prev: FocusState, input: FocusPropsInput): F
   };
 }
 
-function isTaskNode(node: FocusLayoutNode): node is FocusLayoutNode & { row: { kind: "task"; job: Pick<Job, "id"> } } {
-  return node.row.kind === "task" && "job" in node.row;
-}
-
-/** Extracts world-space task card rects by stable task ID, ignoring branch/header nodes. */
+/** Extracts world-space task card rects by stable task ID. */
 export function extractTaskRects(nodes: readonly FocusLayoutNode[]): Map<number, ViewportRect> {
   const rects = new Map<number, ViewportRect>();
   for (const node of nodes) {
-    if (!isTaskNode(node)) continue;
-    rects.set(node.row.job.id, { x: node.x, y: node.y, width: node.width, height: node.height });
+    rects.set(node.job.id, { x: node.x, y: node.y, width: node.width, height: node.height });
   }
   return rects;
 }

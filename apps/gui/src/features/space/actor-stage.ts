@@ -15,6 +15,8 @@ export interface ActorSlotOptions {
   figure: string;
   seed?: string;
   act: Act;
+  /** They sit on the ground whatever they do. */
+  sits?: boolean;
   size: number;
   scale: number;
   animated: boolean;
@@ -342,11 +344,16 @@ class ActorStage {
     const [nextPxW, nextPxH] = backingSize(cssW, cssH, this.dpr, nextScale);
 
     const modelChanged =
-      nextFigure !== slot.figure || nextAct !== slot.act || next.turn !== slot.turn || next.animated !== slot.animated;
+      nextFigure !== slot.figure ||
+      nextAct !== slot.act ||
+      next.sits !== slot.sits ||
+      next.turn !== slot.turn ||
+      next.animated !== slot.animated;
     const sizeChanged = nextPxW !== slot.pxW || nextPxH !== slot.pxH;
 
     slot.figure = nextFigure;
     slot.act = nextAct;
+    slot.sits = next.sits;
     slot.turn = next.turn;
     slot.animated = next.animated;
     slot.propSize = nextSize;
@@ -385,6 +392,7 @@ class ActorStage {
       ctx,
       figure: resolveActorFigure(opts.figure, opts.seed),
       act: resolveActorAct(opts.act),
+      sits: opts.sits,
       turn: opts.turn,
       animated: opts.animated,
       propSize: cssSize,

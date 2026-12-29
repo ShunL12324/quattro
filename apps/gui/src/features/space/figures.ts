@@ -34,6 +34,7 @@ import {
   PARTS,
   type Pose,
   REST,
+  SIT,
   soft,
   WAVE,
 } from "./figures-poses";
@@ -45,6 +46,8 @@ export interface Someone {
   id: string;
   figure: string;
   act: Act;
+  /** They do it sitting on the ground, whatever it is. */
+  sits?: boolean;
   /** Where their feet are. */
   x: number;
   y: number;
@@ -132,7 +135,7 @@ class Figure {
     const works = act === "write" || act === "read" || act === "run";
     const over = doing.lasts !== undefined && t >= doing.lasts;
     const quietCheer = act === "cheer" && (over || still);
-    const p: Pose = { ...REST, ...(quietCheer ? {} : doing.pose) };
+    const p: Pose = { ...REST, ...(quietCheer ? {} : doing.pose), ...(this.who.sits ? SIT : {}) };
     if (this.who.turn) p.turn = this.who.turn;
     const phase = this.phaseFor(act, t);
     if (!still) this.animatePose(p, act, t, phase, over);

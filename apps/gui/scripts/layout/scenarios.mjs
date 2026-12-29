@@ -221,7 +221,7 @@ const spaceNames = async ({ page, snap }) => {
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
 
-  // Return to overview via Back button, then open the busy 12-task thread with foldable completed branches.
+  // Return to overview via Back button, then open the busy 12-task thread with folded finished work.
   await plan.locator("[data-flat-back]:visible").first().click();
   await overview.waitFor();
   await page.waitForTimeout(250);
@@ -231,39 +231,25 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
-    const branch = plan.locator("[data-flat-branch]").first();
-    if (await branch.count()) {
-      // On compact 960x600 panels initialFocus frames active work below the folded branch; pan up via Shift+ArrowUp until visible in viewport.
-      const vp = plan.locator("[data-canvas-viewport]").first();
-      await vp.focus();
-      for (let step = 0; step < 4; step++) {
-        const inView = await plan.evaluate((root) => {
-          const v = root.querySelector("[data-canvas-viewport]")?.getBoundingClientRect();
-          const b = root.querySelector("[data-flat-branch]")?.getBoundingClientRect();
-          return !!v && !!b && b.top >= v.top + 2 && b.bottom <= v.bottom - 2;
-        });
-        if (inView) break;
-        await page.keyboard.press("Shift+ArrowUp");
-        await page.waitForTimeout(80);
-      }
-      const wasOpen = (await branch.getAttribute("aria-expanded")) === "true";
-      const beforeTasks = await plan.locator("[data-flat-task]:visible").count();
-      await branch.click();
-      await page.waitForTimeout(250);
-      const afterTasks = await plan.locator("[data-flat-task]:visible").count();
-      const edgesAfter = await plan.locator("svg path").count();
-      const toggledOpen = (await branch.getAttribute("aria-expanded")) === "true";
-      if (toggledOpen === wasOpen) fail("branch toggle did not change aria-expanded");
-      if (wasOpen ? afterTasks >= beforeTasks : afterTasks <= beforeTasks)
-        fail(`toggling branch did not update task count (${beforeTasks} -> ${afterTasks})`);
-      if (edgesAfter < 1) fail("toggling branch lost outgoing dependency paths");
+    // Finished work is folded into one line that opens to the left. By keyboard: the camera may keep the line out of sight.
+    const done = plan.locator("button[data-flat-completed]").first();
+    if (await done.count()) {
+      const tasks = () => plan.locator("[data-flat-task]:visible").count();
+      const isOpen = async () => (await done.getAttribute("aria-expanded")) === "true";
+      const beforeTasks = await tasks();
+      if (await isOpen()) fail("finished work is open before anybody opened it");
+      await done.press("Enter");
+      await page.waitForTimeout(400);
+      if (!(await isOpen())) fail("the line of finished work did not open");
+      const afterTasks = await tasks();
+      if (afterTasks <= beforeTasks) fail(`opening finished work showed no tasks (${beforeTasks} -> ${afterTasks})`);
       out.push(...(await snap(await checks(page, all(".team-surface")))));
-      await branch.click();
-      await page.waitForTimeout(250);
-      const restoredTasks = await plan.locator("[data-flat-task]:visible").count();
-      if (((await branch.getAttribute("aria-expanded")) === "true") !== wasOpen || restoredTasks !== beforeTasks)
-        fail(`restoring branch did not restore task count (${restoredTasks} !== ${beforeTasks})`);
-    }
+      await done.press("Enter");
+      await page.waitForTimeout(400);
+      const restoredTasks = await tasks();
+      if ((await isOpen()) || restoredTasks !== beforeTasks)
+        fail(`closing finished work left ${restoredTasks} tasks instead of ${beforeTasks}`);
+    } else fail("the busy thread shows no line of finished work");
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
   }

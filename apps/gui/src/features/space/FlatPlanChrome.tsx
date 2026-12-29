@@ -6,8 +6,12 @@ import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { figureForName, headerCounts } from "./flat-plan-helpers";
 import type { Held, Zone } from "./model";
+import { FIGURE_CANVAS, REST_FIGURE, SEAT_RISE, type TaskMap } from "./task-map";
 import { TaskActor } from "./TaskActor";
 import type { useCanvasFocusLayout } from "./useCanvasFocus";
+
+/** How far down the resting lead's picture their feet are. */
+const REST_FEET = 0.6;
 
 function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>["t"]): string {
   if (held.is === "waits") return t("flatPlan.heldWaits", { threads: held.says });
@@ -155,6 +159,7 @@ export function EmptyThread({
 
   return (
     <div className="fp-empty-view" data-flat-empty="">
+      <div className="cv-dots" aria-hidden="true" />
       {Boolean(owner) && (
         <button
           type="button"
@@ -178,39 +183,120 @@ export function EmptyThread({
   );
 }
 
-export function CompletedLine({
-  count,
-  onlyDone,
+/** The one line on the map that stands for all finished tasks. */
+export function DoneLabel({
+  done,
   expanded,
   onToggle,
 }: {
-  count: number;
-  onlyDone: boolean;
+  done: NonNullable<TaskMap["done"]>;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const { t } = useTranslation("app");
-  if (count <= 0) return null;
+  const text = (
+    <>
+      <Icon name="check" size={13} />
+      <span>
+        {t("flatPlan.status.done")} {done.count}
+      </span>
+    </>
+  );
+  const at = { left: done.x, top: done.y };
+  if (!done.opens) {
+    return (
+      <span className="fp-done" style={at} data-flat-completed="" data-done-count={done.count}>
+        {text}
+      </span>
+    );
+  }
   return (
     <button
       type="button"
-      className="fp-completed-line"
+      className="fp-done"
+      style={at}
       data-flat-completed=""
-      data-done-count={count}
-      disabled={onlyDone}
-      aria-expanded={onlyDone || expanded}
+      data-done-count={done.count}
+      aria-expanded={expanded}
       onClick={onToggle}
     >
-      <span className="fp-completed-check" aria-hidden="true">
-        <Icon name="check" size={14} />
-      </span>
-      <span className="fp-completed-text">{t("flatPlan.completed", { count })}</span>
-      {!onlyDone && (
-        <span className="fp-completed-chev" aria-hidden="true">
-          <Icon name="next" size={12} />
+      {text}
+      <Icon name={expanded ? "back" : "next"} size={12} />
+    </button>
+  );
+}
+
+/** The lead after the last task, once everything is finished. */
+export function RestingLead({
+  rest,
+  zone,
+  project,
+  owner,
+  resting,
+  actorScale,
+  observerRoot,
+}: {
+  rest: NonNullable<TaskMap["rest"]>;
+  zone: Zone;
+  project: number;
+  owner: string;
+  resting: boolean;
+  actorScale: number;
+  observerRoot: Element | null;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    <div
+      className="fp-rest"
+      style={{ left: rest.x, top: rest.line - REST_FIGURE * REST_FEET, width: rest.width }}
+      data-flat-rest=""
+    >
+      {Boolean(owner) && (
+        <span className="fp-figure" style={{ width: REST_FIGURE, height: REST_FIGURE * SEAT_RISE }}>
+          <TaskActor
+            figure={figureForName(zone, owner)}
+            seed={`${project}:${owner}`}
+            act={resting ? "sleep" : "wait"}
+            sits
+            size={REST_FIGURE * FIGURE_CANVAS}
+            scale={actorScale}
+            animated={false}
+            observerRoot={observerRoot}
+          />
         </span>
       )}
-    </button>
+      <h2>{t("flatPlan.allDone")}</h2>
+      {Boolean(owner) && resting && <p>{t("flatPlan.restUntil", { name: shownName(owner) })}</p>}
+    </div>
+  );
+}
+
+export function ZoomBar({
+  middle,
+  onZoomOut,
+  onZoomIn,
+  onMiddle,
+}: {
+  middle: "all" | "back" | null;
+  onZoomOut: () => void;
+  onZoomIn: () => void;
+  onMiddle: () => void;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    <div className="fp-zoom" data-canvas-no-drag="">
+      <button type="button" aria-label={t("flatPlan.zoomOut")} onClick={onZoomOut}>
+        −
+      </button>
+      {middle !== null && (
+        <button type="button" data-flat-overview={middle} onClick={onMiddle}>
+          {t(middle === "back" ? "flatPlan.backToNow" : "flatPlan.seeAll")}
+        </button>
+      )}
+      <button type="button" aria-label={t("flatPlan.zoomIn")} onClick={onZoomIn}>
+        +
+      </button>
+    </div>
   );
 }
 

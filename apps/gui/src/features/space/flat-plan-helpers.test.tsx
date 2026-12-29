@@ -8,8 +8,8 @@ import { resetActorStageForTest } from "./actor-stage";
 import {
   activityForJob,
   completedTaskCount,
+  currentStep,
   headerCounts,
-  initialFocusBox,
   relatedGraph,
   threadOwnerState,
 } from "./flat-plan-helpers";
@@ -198,18 +198,8 @@ describe("flat-plan helpers", () => {
     expect(rel.edges.has("4:5")).toBe(true);
   });
 
-  it("prioritizes ask > bad > run > quiet for initialFocusBox and counts header actions accurately", () => {
+  it("counts what the header can jump to and finds the step a task is at", () => {
     const z = busyZone();
-    const byId = new Map(z.steps.map((s) => [s.id, s]));
-    const focus = initialFocusBox(
-      [
-        { index: 0, row: { kind: "task", key: "task:8", job: z.steps[7] }, x: 100, y: 100, width: 115, height: 118 },
-        { index: 1, row: { kind: "task", key: "task:7", job: z.steps[6] }, x: 10, y: 100, width: 115, height: 118 },
-        { index: 2, row: { kind: "task", key: "task:9", job: z.steps[8] }, x: 200, y: 100, width: 115, height: 118 },
-      ],
-      byId,
-    );
-    expect(focus).toEqual({ x: 10, y: 100, width: 115, height: 118 });
     expect(headerCounts(z)).toEqual({
       asks: 1,
       blocked: 1,
@@ -219,6 +209,8 @@ describe("flat-plan helpers", () => {
       firstRunId: 8,
     });
     expect(completedTaskCount(z)).toBe(6);
+    expect(currentStep(z.steps[7])).toBe(1);
+    expect(currentStep(z.steps[6])).toBe(-1);
   });
 
   it("resolves actual group owner resting state only when confirmed free and scopes live activity to the task owner seat", () => {
@@ -272,34 +264,37 @@ describe("FlatPlan canvas view", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders narrow 3-up cards with short Answer action, checkpoint count 1/2, waiting owner, and shared dependency highlight", async () => {
+  it("draws open tasks with their steps, state and person, waiting ones with their title only, and darkens a whole path", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} onAsk={onAsk} />));
 
-    // Narrow 3-up ask card uses short flatPlan.answer action and fallback mark when WebGL is absent
-    const askCard = host.querySelector('[data-card-id="7"]')!;
-    expect(askCard.querySelector("[data-flat-ask]")?.textContent).toBe("flatPlan.answer");
-    expect(askCard.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
-    expect(askCard.querySelector(".fp-head-mark.is-ask")).not.toBeNull();
+    const askTask = host.querySelector('[data-card-id="7"]')!;
+    expect(askTask.querySelector("[data-flat-ask]")?.textContent).toContain("flatPlan.answer");
+    expect(askTask.querySelector(".fp-task-step")?.textContent).toBe("Approve $4 restocking fee?");
+    // Without WebGL a drawn person and a mark stand in.
+    expect(askTask.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
+    expect(askTask.querySelector(".fp-head-mark.is-ask")).not.toBeNull();
 
-    // Narrow 3-up working card keeps the status word and drops the checkpoint count when both would overflow
-    const runCard = host.querySelector('[data-card-id="8"]')!;
-    expect(runCard.querySelector(".fp-task-status.is-run")?.textContent).toBe("flatPlan.status.run");
+    // One piece per step, the finished one full, and the open one in words.
+    const runTask = host.querySelector('[data-card-id="8"]')!;
+    expect(runTask.querySelectorAll(".fp-track i")).toHaveLength(2);
+    expect(runTask.querySelectorAll(".fp-track .is-ok")).toHaveLength(1);
+    expect(runTask.querySelector(".fp-task-meta")?.textContent).toContain("1/2");
+    expect(runTask.querySelector(".fp-task-step")?.textContent).toBe("Attach tax invoice");
 
-    // Waiting card shows both waiting owner and prerequisite name
-    const waitCard = host.querySelector('[data-card-id="10"]')!;
-    expect(waitCard.querySelector(".fp-card-owner")?.textContent).toContain("Jun");
-    expect(waitCard.querySelector(".fp-card-note")?.textContent).toContain("Return fee confirmation");
+    // A waiting task has no person and no state line.
+    const waitTask = host.querySelector('[data-card-id="10"]')!;
+    expect(waitTask.querySelector(".fp-task-title")?.textContent).toBe("Refund dry run");
+    expect(waitTask.querySelector(".fp-figure")).toBeNull();
+    expect(waitTask.querySelector(".fp-task-meta")).toBeNull();
 
-    // Selecting middle shared task highlights upstream direct prerequisites (#3, #6) and downstream checks (#10, #11, #12)
+    // Selecting middle shared task darkens the lines and tasks after it
     await act(async () => {
-      runCard.querySelector<HTMLButtonElement>(".fp-task-btn")!.click();
+      runTask.querySelector<HTMLButtonElement>(".fp-task-btn")!.click();
     });
-    expect(host.querySelectorAll('path.fp-edge[data-edge-lit="1"]').length).toBeGreaterThanOrEqual(4);
-    expect(host.querySelector('[data-card-id="3"]')?.getAttribute("data-node-related")).toBe("1");
-    expect(host.querySelector('[data-card-id="6"]')?.getAttribute("data-node-related")).toBe("1");
-    expect(waitCard.getAttribute("data-node-related")).toBe("1");
+    expect(host.querySelectorAll('path.fp-link[data-edge-lit="1"]').length).toBeGreaterThanOrEqual(4);
+    expect(waitTask.getAttribute("data-node-related")).toBe("1");
     expect(host.querySelector('[data-card-id="11"]')?.getAttribute("data-node-related")).toBe("1");
     expect(host.querySelector("[data-flat-detail]")).not.toBeNull();
 
@@ -308,7 +303,7 @@ describe("FlatPlan canvas view", () => {
       host.querySelector(".flat-plan")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
-    expect(host.querySelectorAll('path.fp-edge[data-edge-lit="1"]').length).toBe(0);
+    expect(host.querySelectorAll('path.fp-link[data-edge-lit="1"]').length).toBe(0);
 
     // Header count shortcut for blocked jumps to #9 and opens its details
     await act(async () => {
@@ -342,11 +337,11 @@ describe("FlatPlan canvas view", () => {
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} onAsk={onAsk} />));
 
-    const askCard = host.querySelector('[data-card-id="7"]')!;
-    expect(askCard.querySelector('[data-task-actor][data-actor-mode="live"]')).not.toBeNull();
-    expect(askCard.querySelector(".fp-head-mark")).toBeNull();
+    const askTask = host.querySelector('[data-card-id="7"]')!;
+    expect(askTask.querySelector('[data-task-actor][data-actor-mode="live"]')).not.toBeNull();
+    expect(askTask.querySelector(".fp-head-mark")).toBeNull();
 
-    // Finished thread shows confirmed resting owner in header and foldable group areas
+    // Finished thread shows confirmed resting owner in header and asleep after the last tasks
     const finished: Zone = {
       ...busyZone(),
       id: 52,
@@ -360,17 +355,9 @@ describe("FlatPlan canvas view", () => {
     await act(async () => root.render(<FlatPlan zone={finished} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Tao");
 
-    const branch1 = () => host.querySelector<HTMLButtonElement>('[data-flat-branch="branch:1"]')!;
-    const branch4 = () => host.querySelector<HTMLButtonElement>('[data-flat-branch="branch:4"]')!;
-    expect(branch1().getAttribute("aria-expanded")).toBe("true");
-    expect(branch4().getAttribute("aria-expanded")).toBe("true");
-    await act(async () => {
-      branch1().click();
-    });
-    expect(branch1().getAttribute("aria-expanded")).toBe("false");
-    expect(branch4().getAttribute("aria-expanded")).toBe("true");
-    expect(host.querySelector('[data-card-id="1"]')).toBeNull();
-    expect(host.querySelector('[data-card-id="4"]')).not.toBeNull();
+    expect(host.querySelector("[data-flat-rest]")?.textContent).toContain("flatPlan.allDone");
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(6);
+    expect(host.querySelector("[data-flat-task] .fp-figure")).toBeNull();
 
     act(() => root.unmount());
   });

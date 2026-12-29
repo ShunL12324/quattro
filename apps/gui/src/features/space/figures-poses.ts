@@ -31,7 +31,8 @@ export const REST: Pose = {
   ...{ ax: 0.22, ay: 0.05, az: 0.05, bx: -0.22, by: 0.05, bz: 0.05, legA: 0, legB: 0, ex: 0, ey: 0 },
   ...{ laptop: 0, book: 0, gear: 0, sign: 0, mark: 0, folder: 0, glass: 0, zed: 0 },
 };
-const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
+/** Sitting on the ground with the legs forward. */
+export const SIT = { up: -0.075, legA: -1.45, legB: -1.45 };
 
 /** What tells the most is a little larger than life: it has to be read from far. */
 export const LARGER: Partial<Record<Joint, number>> = {

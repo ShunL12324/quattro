@@ -3,7 +3,7 @@ import "./canvas-viewport.css";
 
 import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle } from "react";
 
-import type { ViewportRect, ViewportSize, ViewportTransform } from "./canvas-viewport-math";
+import type { ViewportRect, ViewportSize, ViewportSpace, ViewportTransform } from "./canvas-viewport-math";
 import { type CanvasViewportHandle, useCanvasViewport } from "./useCanvasViewport";
 
 export type { CanvasViewportHandle, ViewportRect, ViewportSize };
@@ -13,9 +13,11 @@ export interface CanvasViewportProps {
   worldHeight: number;
   /** Project+thread key (e.g. `${project}:${zone.id}`). Changing resets camera; same key preserves pan/zoom across live updates, folds & resizes. */
   resetKey: string | number;
-  /** World-space rect of active/urgent work (`ask` / `bad` / `run`) to frame first on oversized maps and Reset (`0`). */
-  initialFocus?: ViewportRect | null;
-  /** Optional extra padding around the world bounds (defaults to 0 because canvasLayout already includes outer margin). */
+  /** Camera the map opens with, and goes back to on `0`. Keep it stable while the map stays the same. */
+  home?: (space: ViewportSpace) => ViewportTransform;
+  /** While the camera is at home, go along when home moves (a live update). Off while somebody reads. */
+  followHome?: boolean;
+  /** Optional extra padding around the world bounds (defaults to 0 because the map already includes outer margin). */
   padding?: number;
   /** Optional height (px) occluded at the bottom of the viewport (e.g. floating detail card). */
   bottomInset?: number;
@@ -35,17 +37,30 @@ export interface CanvasViewportProps {
 interface ViewportStyle extends CSSProperties {
   "--ft": string;
   "--fb": string;
+  "--dot-gap": string;
+  "--dot-at": string;
 }
 
 interface StageStyle extends CSSProperties {
   "--canvas-scale": string;
 }
 
+const DOT_GAP = 24;
+const DOT_GAP_MIN = 16;
+
+/** The dots move and scale with the map, but never get closer than is calm to look at. */
+function dotGap(scale: number): number {
+  let gap = DOT_GAP * scale;
+  while (gap < DOT_GAP_MIN) gap *= 2;
+  return gap;
+}
+
 export function CanvasViewport({
   worldWidth,
   worldHeight,
   resetKey,
-  initialFocus,
+  home,
+  followHome,
   padding,
   bottomInset,
   ariaLabel,
@@ -62,7 +77,8 @@ export function CanvasViewport({
     worldWidth,
     worldHeight,
     resetKey,
-    initialFocus,
+    home,
+    followHome,
     padding,
     bottomInset,
     onViewportSize,
@@ -77,6 +93,8 @@ export function CanvasViewport({
   const viewportStyle: ViewportStyle = {
     "--ft": overflow.top ? "16px" : "0px",
     "--fb": overflow.bottom ? "16px" : "0px",
+    "--dot-gap": `${dotGap(transform.scale)}px`,
+    "--dot-at": `${transform.x}px ${transform.y}px`,
   };
 
   const stageStyle: StageStyle = {
@@ -102,6 +120,7 @@ export function CanvasViewport({
       data-dragging={dragging ? "1" : undefined}
       data-gliding={gliding ? "1" : undefined}
     >
+      <div className="cv-dots" aria-hidden="true" />
       <div className="cv-world" data-canvas-world="" style={stageStyle}>
         {children}
       </div>

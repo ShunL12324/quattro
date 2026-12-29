@@ -5,8 +5,10 @@ import {
   clampTransform,
   computeInitialTransform,
   computeLimits,
+  fitTransform,
   isWorldRectInView,
   MIN_READABLE_FIT,
+  overviewStep,
   panBounds,
   panBy,
   pickAnchorTaskId,
@@ -57,15 +59,15 @@ describe("canvas-viewport-math", () => {
     expect(initial.x).toBe(0);
     expect(initial.y).toBe(0);
 
-    // Even if initialFocus spans the entire 1,298 px dense group, keep left edge at x = 0 instead of hiding the header left.
+    // Even if initialFocus spans the entire 1,298 px dense group, keep the left edge in sight instead of hiding the header left.
     const wideFocus = computeInitialTransform(dense, { x: 8, y: 40, width: 1280, height: 220 });
     expect(wideFocus.scale).toBeGreaterThanOrEqual(MIN_READABLE_FIT);
-    expect(wideFocus.x).toBeCloseTo(0, 1);
+    expect(wideFocus.x).toBeGreaterThanOrEqual(0);
+    expect(wideFocus.x).toBeLessThanOrEqual(8);
 
     // Pan bounds reach the far right edge of the dense group.
     const bounds = panBounds(dense, initial.scale);
-    expect(bounds.maxX).toBe(0);
-    expect(bounds.minX).toBeCloseTo(389 - 1298 * initial.scale, 1);
+    expect(bounds.minX).toBeLessThanOrEqual(389 - 1298 * initial.scale);
   });
 
   it("keeps oversized maps at readable scale and frames urgent/active initialFocus first", () => {
@@ -108,22 +110,32 @@ describe("canvas-viewport-math", () => {
     expect((anchor.y - zoomedOut.y) / zoomedOut.scale).toBeCloseTo(worldBeforeY, 3);
   });
 
-  it("lets panning reach all four world edges and never loses the map offscreen", () => {
+  it("pans freely in all directions and never loses the map offscreen", () => {
     const space: ViewportSpace = { world: { width: 800, height: 600 }, viewport: { width: 400, height: 300 } };
-    const bounds = panBounds(space, 1);
-    expect(bounds).toEqual({ minX: -400, maxX: 0, minY: -300, maxY: 0 });
+    expect(panBounds(space, 1)).toEqual({ minX: -720, maxX: 320, minY: -520, maxY: 220 });
 
     const topLeft = panBy({ x: -200, y: -150, scale: 1 }, { x: 999, y: 999 }, space);
-    expect(topLeft).toEqual({ x: 0, y: 0, scale: 1 });
+    expect(topLeft).toEqual({ x: 320, y: 220, scale: 1 });
 
     const bottomRight = panBy({ x: -200, y: -150, scale: 1 }, { x: -999, y: -999 }, space);
-    expect(bottomRight).toEqual({ x: -400, y: -300, scale: 1 });
+    expect(bottomRight).toEqual({ x: -720, y: -520, scale: 1 });
 
-    // Undersized map stays inside the viewport.
-    const small: ViewportSpace = { world: { width: 200, height: 150 }, viewport: { width: 400, height: 300 } };
-    const smallBounds = panBounds(small, 1);
-    expect(smallBounds).toEqual({ minX: 0, maxX: 200, minY: 0, maxY: 150 });
-    expect(clampTransform({ x: -500, y: 500, scale: 1 }, small)).toEqual({ x: 0, y: 150, scale: 1 });
+    // A map smaller than its window moves as well.
+    const small: ViewportSpace = { world: { width: 200, height: 60 }, viewport: { width: 400, height: 300 } };
+    expect(panBounds(small, 1)).toEqual({ minX: -120, maxX: 320, minY: 0, maxY: 240 });
+    expect(clampTransform({ x: -500, y: 500, scale: 1 }, small)).toEqual({ x: -120, y: 240, scale: 1 });
+  });
+
+  it("offers to show all, or to go back, only when there is more to see", () => {
+    const wide: ViewportSpace = { world: { width: 1600, height: 500 }, viewport: { width: 400, height: 500 } };
+    const whole = fitTransform(wide);
+    expect(whole.scale).toBeCloseTo(0.25, 4);
+    expect(overviewStep({ x: 0, y: 0, scale: 1 }, wide)).toBe("all");
+    expect(overviewStep(whole, wide)).toBe("back");
+
+    const small: ViewportSpace = { world: { width: 300, height: 200 }, viewport: { width: 400, height: 500 } };
+    expect(overviewStep(fitTransform(small), small)).toBeNull();
+    expect(overviewStep({ x: -120, y: 0, scale: 1 }, small)).toBe("all");
   });
 
   it("supports simultaneous two-finger pinch zoom and pan anchored to finger midpoint", () => {

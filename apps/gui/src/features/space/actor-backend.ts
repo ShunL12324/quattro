@@ -15,6 +15,7 @@ export interface RenderableSlot {
   id: string;
   figure: string;
   act: Act;
+  sits?: boolean;
   turn?: number;
   animated: boolean;
   pxW: number;
@@ -101,6 +102,7 @@ export function createThreeBackend(
           id: s.id,
           figure: s.figure,
           act: s.act,
+          sits: s.sits,
           x: 0,
           y: 0,
           z: 0,
@@ -138,7 +140,7 @@ export function createThreeBackend(
         camera.updateProjectionMatrix();
         lastAspect = aspect;
       }
-      const frame = framingForAct(slot.act);
+      const frame = framingForAct(slot.act, slot.sits);
       const span = aspect < 1 ? frame.span / aspect : frame.span;
       const dz = span / (2 * TAN_HALF_FOV);
       camera.position.set(frame.cx, frame.cy + dz * ELEVATION, dz);

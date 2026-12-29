@@ -3,6 +3,7 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { computeInitialTransform, type ViewportSpace } from "./canvas-viewport-math";
 import { CanvasViewport, type CanvasViewportHandle, type ViewportRect, type ViewportSize } from "./CanvasViewport";
 
 interface MockBox {
@@ -128,7 +129,7 @@ function wheelEvent(init: WheelEventInit = {}) {
 }
 
 describe("CanvasViewport", () => {
-  it("reports usable viewport size, fits ordinary maps at scale 1, and frames initialFocus on oversized maps", async () => {
+  it("reports usable viewport size, fits ordinary maps at scale 1, and opens a new thread at its home", async () => {
     const onViewportSize = vi.fn<(s: ViewportSize) => void>();
     const ref = createRef<CanvasViewportHandle>();
 
@@ -155,9 +156,10 @@ describe("CanvasViewport", () => {
 
     // Switch to an oversized thread with urgent work near (650, 900).
     const urgent: ViewportRect = { x: 650, y: 900, width: 180, height: 110 };
+    const home = (space: ViewportSpace) => computeInitialTransform(space, urgent);
     await act(async () => {
       root.render(
-        <CanvasViewport ref={ref} worldWidth={1200} worldHeight={1600} resetKey={2} initialFocus={urgent}>
+        <CanvasViewport ref={ref} worldWidth={1200} worldHeight={1600} resetKey={2} home={home}>
           <button type="button" data-flat-task="" />
         </CanvasViewport>,
       );

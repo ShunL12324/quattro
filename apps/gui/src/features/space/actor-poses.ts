@@ -35,6 +35,8 @@ const FRAMING: Partial<Record<Act, ActorFraming>> = {
 };
 
 const DEFAULT_FRAMING: ActorFraming = { cx: 0, cy: 0.54, span: 1.14 };
+/** One frame for everybody who sits: the ground is always at the same height of the picture. */
+const SITTING: ActorFraming = { cx: 0, cy: 0.68, span: 1.56 };
 
 function workAct(kind: Now["kind"] | undefined): Act {
   if (kind === "read" || kind === "search" || kind === "web") return "read";
@@ -59,7 +61,8 @@ export function resolveActorAct(act: string): Act {
 }
 
 /** Camera framing for an Act so faces, hands, and props stay legible from 46px cards to zoomed views. */
-export function framingForAct(act: Act): ActorFraming {
+export function framingForAct(act: Act, sits = false): ActorFraming {
+  if (sits) return SITTING;
   return FRAMING[act] ?? DEFAULT_FRAMING;
 }
 

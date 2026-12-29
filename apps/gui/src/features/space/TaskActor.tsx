@@ -14,6 +14,8 @@ export interface TaskActorProps {
   seed?: string;
   /** Pose from `figures-poses.ts` — typically `actorActForJob(job, now)`. */
   act: Act;
+  /** They sit on the ground whatever they do. */
+  sits?: boolean;
   /** Square CSS size in px (e.g. 46–58 on cards, 96 in portrait/detail). Defaults to 48. */
   size?: number;
   /** Current `CanvasViewport` zoom scale (default 1). Keeps zoomed characters crisp up to 256px backing cap. */
@@ -41,6 +43,7 @@ export function TaskActor({
   figure,
   seed,
   act,
+  sits,
   size = 48,
   scale = 1,
   animated,
@@ -66,6 +69,7 @@ export function TaskActor({
       figure: resolvedFigure,
       seed,
       act: resolvedAct,
+      sits,
       size: cssSize,
       scale,
       animated: shouldAnimate,
@@ -77,7 +81,7 @@ export function TaskActor({
     } else {
       handleRef.current.update(opts);
     }
-  }, [webglAvailable, resolvedFigure, seed, resolvedAct, cssSize, scale, shouldAnimate, turn, observerRoot]);
+  }, [webglAvailable, resolvedFigure, seed, resolvedAct, sits, cssSize, scale, shouldAnimate, turn, observerRoot]);
 
   useLayoutEffect(() => {
     return () => {

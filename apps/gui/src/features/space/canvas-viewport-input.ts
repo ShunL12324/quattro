@@ -55,7 +55,7 @@ function isDragBlocked(target: EventTarget | null): boolean {
 function isBackgroundTarget(target: EventTarget | null): boolean {
   const el = asElement(target);
   if (!el) return true;
-  return !el.closest('button, a, input, textarea, select, [role="button"], [data-flat-task], [data-flat-branch]');
+  return !el.closest('button, a, input, textarea, select, [role="button"], [data-flat-task]');
 }
 
 function localPoint(el: HTMLElement, clientX: number, clientY: number): Point2D {

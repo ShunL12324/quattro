@@ -1,5 +1,10 @@
 /* Scoped pan-and-zoom viewport for the thread task canvas (#card-1507, #card-1522). */
 
+/* One movement for the camera, the dots and the tasks, so that a gliding map moves as one piece. */
+:root {
+  --map-move: 420ms cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
 .cv-viewport {
   position: relative;
   flex: 1;
@@ -25,6 +30,20 @@
   outline-offset: -2px;
 }
 
+/* The bare ground: faint dots, so that dragging and zooming have something to move. */
+.cv-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in srgb, var(--ink) 13%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-position: var(--dot-at);
+  background-size: var(--dot-gap) var(--dot-gap);
+  pointer-events: none;
+}
+
 .cv-world {
   position: absolute;
   top: 0;
@@ -34,11 +53,17 @@
 }
 
 .cv-viewport[data-gliding="1"] .cv-world {
-  transition: transform var(--shift) var(--ease);
+  transition: transform var(--map-move);
+}
+
+.cv-viewport[data-gliding="1"] .cv-dots {
+  transition:
+    background-position var(--map-move),
+    background-size var(--map-move);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-viewport[data-gliding="1"] .cv-world {
+  .cv-viewport[data-gliding="1"] :is(.cv-world, .cv-dots) {
     transition: none;
   }
 }

@@ -1,13 +1,8 @@
 import { figureFor } from "../../design/figures";
 import type { Group } from "../../lib/api";
-import type { canvasLayout } from "./canvas-layout";
-import type { FlatEdge } from "./flat-route";
 import { type Job, type Now, personKey, type Zone } from "./model";
 
 export type JobKind = "ask" | "bad" | "run" | "handed" | "ready" | "wait" | "done";
-
-export type CanvasNode = ReturnType<typeof canvasLayout>["nodes"][number];
-export type CanvasArea = ReturnType<typeof canvasLayout>["areas"][number];
 
 /** Semantic visual state of a task on the flat plan. */
 export function jobKind(job: Job, byId: ReadonlyMap<number, Job>): JobKind {
@@ -51,11 +46,6 @@ export function figureForName(zone: Zone, name: string, cardId?: number): string
   return name ? figureFor(name) : "";
 }
 
-/** Open tasks with an owner render a 3D actor (still for waiting/ready/handed, animated for active work/ask/bad). */
-export function showsHead(kind: JobKind, who: string): boolean {
-  return Boolean(who) && kind !== "done";
-}
-
 /** Resolve the thread's actual owner from the group record (never fabricated) and whether they are confirmed resting. */
 export function threadOwnerState(zone: Zone, groups: readonly Group[]): { owner: string; resting: boolean } {
   const group = groups.find((g) => g.id === zone.id);
@@ -77,21 +67,16 @@ export function stepHeading(job: Job, fallback: string): string {
   return job.title || job.says || fallback;
 }
 
-/** Exact note text shown on an open task card (shared between layout measurement and rendering). */
-export function cardNoteText(
-  kind: JobKind,
-  job: Job,
-  waits: readonly string[],
-  now: Now | undefined,
-  formatWaits: { one: (name: string) => string; more: (name: string, count: number) => string },
-): string {
-  if (kind === "ask" || kind === "bad") return job.says || now?.words || "";
-  if (kind === "wait" && waits.length > 0) {
-    if (waits.length === 1) return formatWaits.one(waits[0]);
-    return formatWaits.more(waits[0], waits.length - 1);
-  }
-  if (kind === "run") return now?.words || job.outcome || "";
-  return job.outcome || "";
+/** The first step that is still open; -1 when there is none. */
+export function currentStep(job: Job): number {
+  return job.checkpoints?.findIndex((c) => !c.done) ?? -1;
+}
+
+/** What the map says below a task's state: why it stands still, or the step it is at. */
+export function stepText(job: Job, title: string): string {
+  if (job.state === "ask" || job.state === "bad") return job.says === title ? "" : job.says;
+  if (job.state !== "run") return "";
+  return job.checkpoints?.[currentStep(job)]?.text ?? "";
 }
 
 /** Header action counts and first target task ID for ask, blocked, and working states. */
@@ -136,16 +121,16 @@ export function completedTaskCount(zone: Zone): number {
 
 /** All reachable upstream and downstream nodes and edges from a focused node (cycle-safe, path-only). */
 export function relatedGraph(
-  edges: readonly FlatEdge[],
-  selectedIndex: number,
+  edges: readonly { from: number; to: number }[],
+  id: number | null,
 ): { nodes: Set<number>; edges: Set<string> } {
   const nodes = new Set<number>();
   const litEdges = new Set<string>();
-  if (selectedIndex < 0) return { nodes, edges: litEdges };
+  if (id === null) return { nodes, edges: litEdges };
 
   const walk = (direction: "up" | "down") => {
-    const visited = new Set<number>([selectedIndex]);
-    const queue = [selectedIndex];
+    const visited = new Set<number>([id]);
+    const queue = [id];
     while (queue.length > 0) {
       const curr = queue.shift()!;
       for (const edge of edges) {
@@ -165,42 +150,4 @@ export function relatedGraph(
   walk("up");
   walk("down");
   return { nodes, edges: litEdges };
-}
-
-const FOCUS_RANK: Record<JobKind, number> = {
-  ask: 0,
-  bad: 1,
-  run: 2,
-  handed: 3,
-  ready: 4,
-  wait: 5,
-  done: 6,
-};
-
-/** Highest-priority visible node for initial framing when a large map cannot fit at once. */
-export function initialFocusBox(
-  nodes: readonly CanvasNode[],
-  byId: ReadonlyMap<number, Job>,
-): { x: number; y: number; width: number; height: number } | null {
-  let best: CanvasNode | null = null;
-  let bestRank = Infinity;
-  for (const node of nodes) {
-    if (node.row.kind !== "task") continue;
-    const rank = FOCUS_RANK[jobKind(node.row.job, byId)];
-    if (rank < bestRank) {
-      bestRank = rank;
-      best = node;
-    }
-  }
-  return best ? { x: best.x, y: best.y, width: best.width, height: best.height } : null;
-}
-
-/** Summary title for a folded linked group: prefers explicit shared part name, else the final task's title. */
-export function foldedGroupTitle(ids: readonly number[], rowTitle: string, byId: ReadonlyMap<number, Job>): string {
-  if (!ids.length) return rowTitle;
-  const first = byId.get(ids[0]);
-  if (first?.part && rowTitle === first.part) return rowTitle;
-  let lastId = ids[0];
-  for (const id of ids) if (id > lastId) lastId = id;
-  return byId.get(lastId)?.title || rowTitle;
 }

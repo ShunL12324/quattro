@@ -1,6 +1,8 @@
 // Cached browser-font text measurement and word-wrapping for the 2D task canvas.
 // Runs only during React layout memos (never in animation frames) and falls back cleanly in jsdom/SSR tests.
 
+export type TextWeight = 400 | 500 | 600;
+
 export interface TextMetrics {
   fontFamily: string;
   fontSize: number;
@@ -82,9 +84,9 @@ function fallbackWidth(text: string, fontSize: number, weight: number): number {
 }
 
 /** Measure single-line rendered width in CSS pixels for a text run in the UI meta font. */
-export function measureMetaWidth(
+function measureMetaWidth(
   text: string,
-  weight: 400 | 500 = 500,
+  weight: TextWeight = 500,
   metrics: TextMetrics = readMetaFontMetrics(),
 ): number {
   if (!text) return 0;
@@ -110,7 +112,7 @@ function advanceLongWord(
   word: string,
   usableWidth: number,
   maxLines: number,
-  weight: 400 | 500,
+  weight: TextWeight,
   metrics: TextMetrics,
   state: { lines: number; lineWidth: number },
 ) {
@@ -131,7 +133,7 @@ export function measureMetaLines(
   text: string,
   maxWidth: number,
   maxLines: number,
-  weight: 400 | 500,
+  weight: TextWeight,
   metrics: TextMetrics = readMetaFontMetrics(),
 ): number {
   const trimmed = text.trim();

@@ -21,10 +21,10 @@ import {
   type FocusState,
   initFocusState,
   isReadableShowScale,
+  isReading,
   type MapViewMode,
   nodesExtent,
   type PendingCameraAction,
-  pickUrgentOpenTaskId,
   reconcileFocusProps,
   sameRect,
   visibleUnseenTaskIds,
@@ -57,7 +57,6 @@ export interface UseCanvasFocusOptions {
   viewportRef: RefObject<CanvasViewportHandle | null>;
   bottomInset?: number;
   onClearSelection?: () => void;
-  onAllTasksFinished?: (finishedIds: number[]) => void;
 }
 
 interface CameraSnapshot {
@@ -75,7 +74,6 @@ interface FocusInternal {
   latestTaskRectsRef: RefObject<Map<number, ViewportRect>>;
   latestTransformRef: RefObject<ViewportTransform>;
   latestViewportSizeRef: RefObject<ViewportSize>;
-  onAllTasksFinishedRef: RefObject<((finishedIds: number[]) => void) | undefined>;
   pruneUnseen: (visibleIds: readonly number[]) => void;
   syncCamera: (next: CameraSnapshot) => void;
 }
@@ -83,10 +81,13 @@ interface FocusInternal {
 export interface CanvasFocusController {
   view: MapViewMode;
   resetKey: string;
+  /** The reader chose what they look at, so live updates hold still. */
+  reading: boolean;
+  camera: CameraSnapshot;
   toggleHistory: () => void;
   showCurrentWork: () => void;
+  goHome: () => void;
   revealTask: (taskId: number, options?: RevealTaskOptions) => void;
-  markExploring: () => void;
   onUserInteract: () => void;
   onUserReset: () => void;
   onTransformChange: (view: ViewportTransform) => void;
@@ -109,7 +110,6 @@ interface FocusActionsDeps {
   setRawState: Dispatch<SetStateAction<FocusState>>;
   setCamera: Dispatch<SetStateAction<CameraSnapshot>>;
   viewportRef: RefObject<CanvasViewportHandle | null>;
-  jobsRef: RefObject<readonly Job[]>;
   bottomInsetRef: RefObject<number>;
   onClearSelectionRef: RefObject<(() => void) | undefined>;
   latestTaskRectsRef: RefObject<Map<number, ViewportRect>>;
@@ -122,7 +122,6 @@ function useFocusActions(deps: FocusActionsDeps) {
     setRawState,
     setCamera,
     viewportRef,
-    jobsRef,
     bottomInsetRef,
     onClearSelectionRef,
     latestTaskRectsRef,
@@ -176,7 +175,7 @@ function useFocusActions(deps: FocusActionsDeps) {
         view: nextView,
         exploring: nextView === "history",
         unseenIds: nextView === "current" ? [] : prev.unseenIds,
-        pending: { kind: "view-reset", useInitialFocus: nextView === "current" },
+        pending: { kind: "home" },
         pendingSeq: prev.pendingSeq + 1,
       };
     });
@@ -185,18 +184,31 @@ function useFocusActions(deps: FocusActionsDeps) {
   const showCurrentWork = useCallback(() => {
     onClearSelectionRef.current?.();
     setRawState((prev) => {
-      const targetId = prev.unseenIds[prev.unseenIds.length - 1] ?? pickUrgentOpenTaskId(jobsRef.current);
+      const targetId = prev.unseenIds[prev.unseenIds.length - 1];
       const switchingView = prev.view !== "current";
       return {
         ...prev,
         view: "current",
         exploring: false,
         unseenIds: [],
-        pending: { kind: "focus-task", taskId: targetId, smooth: !switchingView, resetScale: true },
+        pending:
+          targetId === undefined
+            ? { kind: "home" }
+            : { kind: "focus-task", taskId: targetId, smooth: !switchingView, resetScale: true },
         pendingSeq: prev.pendingSeq + 1,
       };
     });
-  }, [jobsRef, onClearSelectionRef, setRawState]);
+  }, [onClearSelectionRef, setRawState]);
+
+  /** The camera only: opened finished work stays open. */
+  const goHome = useCallback(() => {
+    setRawState((prev) => ({
+      ...prev,
+      exploring: prev.view === "history",
+      pending: { kind: "home" },
+      pendingSeq: prev.pendingSeq + 1,
+    }));
+  }, [setRawState]);
 
   const revealTask = useCallback(
     (taskId: number, revealOptions?: RevealTaskOptions) => {
@@ -214,10 +226,6 @@ function useFocusActions(deps: FocusActionsDeps) {
     },
     [latestTaskRectsRef, setRawState],
   );
-
-  const markExploring = useCallback(() => {
-    setRawState((prev) => (prev.exploring ? prev : { ...prev, exploring: true }));
-  }, [setRawState]);
 
   const onUserInteract = useCallback(() => {
     setRawState((prev) =>
@@ -252,8 +260,8 @@ function useFocusActions(deps: FocusActionsDeps) {
     syncCamera,
     toggleHistory,
     showCurrentWork,
+    goHome,
     revealTask,
-    markExploring,
     onUserInteract,
     onUserReset,
     onTransformChange,
@@ -262,16 +270,7 @@ function useFocusActions(deps: FocusActionsDeps) {
 }
 
 export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusController {
-  const {
-    project,
-    threadId,
-    jobs,
-    selectedTaskId,
-    viewportRef,
-    bottomInset = 0,
-    onClearSelection,
-    onAllTasksFinished,
-  } = options;
+  const { project, threadId, jobs, selectedTaskId, viewportRef, bottomInset = 0, onClearSelection } = options;
 
   const threadKey = `${project}:${threadId}`;
   const [rawState, setRawState] = useState<FocusState>(() => initFocusState(threadKey, jobs, selectedTaskId));
@@ -281,30 +280,25 @@ export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusContr
   });
 
   // Render-time prop reconciliation ensures view switches (such as preserving history when a new task
-  // arrives on an all-done thread while reading) take effect on the very same render before flatRoute.
+  // arrives on an all-done thread while reading) take effect on the very same render before the layout.
   const state = reconcileFocusProps(rawState, { threadKey, jobs, selectedTaskId });
   if (state !== rawState) setRawState(state);
 
-  const jobsRef = useRef(jobs);
   const bottomInsetRef = useRef(bottomInset);
   const onClearSelectionRef = useRef(onClearSelection);
-  const onAllTasksFinishedRef = useRef(onAllTasksFinished);
   const latestTaskRectsRef = useRef<Map<number, ViewportRect>>(new Map());
   const latestTransformRef = useRef<ViewportTransform>(camera.transform);
   const latestViewportSizeRef = useRef<ViewportSize>(camera.viewportSize);
 
   useLayoutEffect(() => {
-    jobsRef.current = jobs;
     bottomInsetRef.current = bottomInset;
     onClearSelectionRef.current = onClearSelection;
-    onAllTasksFinishedRef.current = onAllTasksFinished;
   });
 
   const actions = useFocusActions({
     setRawState,
     setCamera,
     viewportRef,
-    jobsRef,
     bottomInsetRef,
     onClearSelectionRef,
     latestTaskRectsRef,
@@ -323,7 +317,6 @@ export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusContr
       latestTaskRectsRef,
       latestTransformRef,
       latestViewportSizeRef,
-      onAllTasksFinishedRef,
       pruneUnseen: actions.pruneUnseen,
       syncCamera: actions.syncCamera,
     }),
@@ -334,10 +327,12 @@ export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusContr
     () => ({
       view: state.view,
       resetKey: threadKey,
+      reading: isReading(state, selectedTaskId),
+      camera,
       toggleHistory: actions.toggleHistory,
       showCurrentWork: actions.showCurrentWork,
+      goHome: actions.goHome,
       revealTask: actions.revealTask,
-      markExploring: actions.markExploring,
       onUserInteract: actions.onUserInteract,
       onUserReset: actions.onUserReset,
       onTransformChange: actions.onTransformChange,
@@ -345,12 +340,14 @@ export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusContr
       _internal: internal,
     }),
     [
-      state.view,
+      state,
       threadKey,
+      selectedTaskId,
+      camera,
       actions.toggleHistory,
       actions.showCurrentWork,
+      actions.goHome,
       actions.revealTask,
-      actions.markExploring,
       actions.onUserInteract,
       actions.onUserReset,
       actions.onTransformChange,
@@ -372,16 +369,14 @@ function runPendingCameraAction(
   vp: CanvasViewportHandle,
   action: PendingCameraAction,
   taskRects: ReadonlyMap<number, ViewportRect>,
-  jobs: readonly Job[],
 ) {
-  if (action.kind === "view-reset") {
-    vp.reset(action.useInitialFocus ? undefined : null, { smooth: false });
+  if (action.kind === "home") {
+    vp.reset(undefined, { smooth: true });
     return;
   }
-  const targetId = action.taskId ?? pickUrgentOpenTaskId(jobs);
-  const rect = targetId !== null ? taskRects.get(targetId) : undefined;
+  const rect = taskRects.get(action.taskId);
   if (!rect) {
-    if (action.resetScale) vp.reset(null, { smooth: action.smooth });
+    if (action.resetScale) vp.reset(undefined, { smooth: action.smooth });
     return;
   }
   const curScale = vp.getTransform().scale;
@@ -418,8 +413,6 @@ function preserveAnchorIfMoved(
 interface LayoutStepRefs {
   prevSnapshotRef: RefObject<LayoutSnapshot | null>;
   appliedPendingSeqRef: RefObject<number>;
-  notifiedFinishedSeqRef: RefObject<number>;
-  postFinishFollowIdRef: RefObject<number | null>;
   revealedSelectionRef: RefObject<{ threadKey: string; id: number | null; inset: number }>;
 }
 
@@ -434,27 +427,14 @@ interface CameraAdjustmentInput {
 }
 
 function applyCameraAdjustment({ vp, internal, taskRects, prev, sameThread, space, refs }: CameraAdjustmentInput) {
-  const { state, jobs, selectedTaskId } = internal;
-  const reading = state.exploring || state.view === "history" || selectedTaskId !== null;
+  const { state, selectedTaskId } = internal;
   if (state.pending !== null && state.pendingSeq !== refs.appliedPendingSeqRef.current) {
     refs.appliedPendingSeqRef.current = state.pendingSeq;
-    runPendingCameraAction(vp, state.pending, taskRects, jobs);
+    runPendingCameraAction(vp, state.pending, taskRects);
     return;
   }
   if (!sameThread || !prev || !validSize(space.viewport) || !validSize(space.world)) return;
-  if (reading) {
-    refs.postFinishFollowIdRef.current = null;
-    preserveAnchorIfMoved(vp, prev, taskRects, selectedTaskId, space);
-    return;
-  }
-  const followId = refs.postFinishFollowIdRef.current;
-  if (followId === null) return;
-  refs.postFinishFollowIdRef.current = null;
-  const prevRect = prev.rects.get(followId);
-  const nextRect = taskRects.get(followId);
-  if (nextRect && (!prevRect || !sameRect(prevRect, nextRect))) {
-    vp.reset(nextRect, { smooth: false });
-  }
+  if (isReading(state, selectedTaskId)) preserveAnchorIfMoved(vp, prev, taskRects, selectedTaskId, space);
 }
 
 function syncLayoutCamera(
@@ -468,15 +448,6 @@ function syncLayoutCamera(
 
   const prev = refs.prevSnapshotRef.current;
   const sameThread = prev !== null && prev.threadKey === state.threadKey;
-  if (!sameThread) refs.postFinishFollowIdRef.current = null;
-
-  if (state.finishedAll && state.finishedAll.seq !== refs.notifiedFinishedSeqRef.current) {
-    refs.notifiedFinishedSeqRef.current = state.finishedAll.seq;
-    if (state.finishedAll.ids.length > 0) {
-      refs.postFinishFollowIdRef.current = state.finishedAll.ids[state.finishedAll.ids.length - 1];
-      internal.onAllTasksFinishedRef.current?.(state.finishedAll.ids);
-    }
-  }
 
   const vp = viewportRef.current;
   if (!vp) {
@@ -527,7 +498,7 @@ function syncLayoutCamera(
 }
 
 /**
- * Second phase of `useCanvasFocus`: call right after `canvasLayout(...)` with `layout.nodes`.
+ * Second phase of `useCanvasFocus`: call right after `buildTaskMap(...)` with its nodes.
  * Preserves the reader's anchor card across live updates, executes queued reveals/resets,
  * reveals newly selected cards above `bottomInset`, and computes the floating pill state.
  */
@@ -541,8 +512,6 @@ export function useCanvasFocusLayout(
 
   const prevSnapshotRef = useRef<LayoutSnapshot | null>(null);
   const appliedPendingSeqRef = useRef(0);
-  const notifiedFinishedSeqRef = useRef(0);
-  const postFinishFollowIdRef = useRef<number | null>(null);
   const revealedSelectionRef = useRef<{ threadKey: string; id: number | null; inset: number }>({
     threadKey: "",
     id: null,
@@ -553,8 +522,6 @@ export function useCanvasFocusLayout(
     syncLayoutCamera(internal, taskRects, fallbackWorld, {
       prevSnapshotRef,
       appliedPendingSeqRef,
-      notifiedFinishedSeqRef,
-      postFinishFollowIdRef,
       revealedSelectionRef,
     });
   });

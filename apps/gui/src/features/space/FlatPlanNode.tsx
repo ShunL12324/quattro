@@ -3,87 +3,31 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { shownName } from "../../lib/format";
-import { usePrefs } from "../../lib/prefs";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
-import { measureMetaWidth, readMetaFontMetrics } from "./canvas-text";
 import {
-  type CanvasArea,
-  type CanvasNode,
-  cardNoteText,
   checkpointCount,
+  currentStep,
   figureForName,
-  foldedGroupTitle,
   type JobKind,
   jobKind,
-  showsHead,
   stepHeading,
-  waitingNames,
+  stepText,
 } from "./flat-plan-helpers";
-import type { FlatRow } from "./flat-route";
 import type { Job, Now, Zone } from "./model";
+import { FIGURE_CANVAS, type MapNode, SEAT_RISE } from "./task-map";
 import { TaskActor } from "./TaskActor";
 
-type BranchRow = Extract<FlatRow, { kind: "branch" }>;
-
-const TIGHT_CARD_WIDTH = 144;
-const ACTOR_SIZE = 46;
-
-interface FlatBranchNodeProps {
-  node: CanvasNode;
-  row: BranchRow;
-  area: CanvasArea | undefined;
-  byId: ReadonlyMap<number, Job>;
-  viewportWidth: number;
-  onToggle: (key: string, folded: boolean) => void;
-}
-
-export function FlatBranchNode({ node, row, area, byId, viewportWidth, onToggle }: FlatBranchNodeProps) {
-  const { t } = useTranslation("app");
-  const isStandalone = area?.kind === "standalone";
-  const count = row.ids.length;
-  const foldedTitle = foldedGroupTitle(row.ids, row.title, byId);
-  const label = isStandalone
-    ? t("flatPlan.standaloneTasks", { count })
-    : row.folded
-      ? foldedTitle
-      : t("flatPlan.linkedTasks", { count });
-  const ariaLabel = row.folded
-    ? t("flatPlan.openBranch", { title: isStandalone ? label : foldedTitle })
-    : t("flatPlan.foldBranch", { title: isStandalone ? label : foldedTitle });
-  // On wide groups that exceed the viewport, keep title, count and chevron reachable at the left edge.
-  const wideCap = node.width > viewportWidth - 16 ? Math.max(180, viewportWidth - 24) : undefined;
-
-  return (
-    <button
-      type="button"
-      className={`fp-branch fp-node${row.folded ? " is-folded" : " is-open"}`}
-      style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
-      data-row-key={row.key}
-      data-flat-branch={row.key}
-      aria-expanded={!row.folded}
-      aria-label={ariaLabel}
-      onClick={() => onToggle(row.key, !row.folded)}
-    >
-      <span className="fp-branch-inner" style={wideCap ? { maxWidth: wideCap } : undefined}>
-        <span className="fp-branch-title" {...tip(label)}>
-          {label}
-        </span>
-        {row.folded && !isStandalone && <span className="fp-branch-num">{count}</span>}
-        <span className="fp-branch-chev" aria-hidden="true">
-          <Icon name="next" size={12} />
-        </span>
-      </span>
-    </button>
-  );
-}
+const PIECE_GAP = 3;
+/** Shorter pieces cannot be told apart: such a task is one line, filled by its share. */
+const PIECE_MIN = 6;
+/** Half of a person: they stay on their task's path at both ends. */
+const SEAT_HALF = 0.45;
 
 interface FlatTaskNodeProps {
-  node: CanvasNode;
-  rowKey: string;
-  job: Job;
+  node: MapNode;
   zone: Zone;
   project: number;
   byId: ReadonlyMap<number, Job>;
@@ -93,218 +37,82 @@ interface FlatTaskNodeProps {
   actorScale: number;
   observerRoot: Element | null;
   onSelect: (key: string) => void;
-  onHover?: (index: number | null) => void;
+  onHover: (id: number | null) => void;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
-function statusText(kind: JobKind, job: Job, t: ReturnType<typeof useTranslation<"app">>["t"]): string {
-  if (kind === "run" && job.idle) return t("flatPlan.status.idle");
-  return t(`flatPlan.status.${kind}`);
-}
-
-function TaskActorSlot({
-  job,
-  zone,
-  project,
-  kind,
-  owner,
-  now,
-  actorScale,
-  observerRoot,
-}: {
-  job: Job;
-  zone: Zone;
-  project: number;
-  kind: JobKind;
-  owner: string;
-  now: Now | undefined;
-  actorScale: number;
-  observerRoot: Element | null;
-}) {
-  const { t } = useTranslation("app");
-  const webglAvailable = useSyncExternalStore(subscribeActorWebGL, isActorWebGLAvailable, isActorWebGLAvailable);
-  if (!showsHead(kind, job.who)) {
-    return <span className={`fp-state-dot is-${kind}`} aria-hidden="true" />;
-  }
-  const figure = figureForName(zone, job.who, job.id);
-  const animated = isJobActorAnimated(job);
-
-  return (
-    <span className="fp-head-slot">
-      <span
-        role="button"
-        tabIndex={0}
-        className="fp-head-btn"
-        style={{ width: ACTOR_SIZE, height: ACTOR_SIZE }}
-        aria-label={t("flatPlan.viewMember", { name: owner })}
-        {...tip(owner)}
-        onClick={(e) => {
-          e.stopPropagation();
-          actions.openMember(job.who, zone.id);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            e.stopPropagation();
-            actions.openMember(job.who, zone.id);
-          }
-        }}
-      >
-        <TaskActor
-          figure={figure}
-          act={actorActForJob(job, now)}
-          size={ACTOR_SIZE}
-          scale={actorScale}
-          animated={animated}
-          observerRoot={observerRoot}
-          seed={`${project}:${job.who}`}
-          className="fp-actor-canvas"
-        />
+function Track({ job, width }: { job: Job; width: number }) {
+  const steps = job.checkpoints ?? [];
+  const pieces = (width - PIECE_GAP * (steps.length - 1)) / steps.length;
+  if (steps.length > 1 && pieces >= PIECE_MIN) {
+    return (
+      <span className="fp-track" aria-hidden="true">
+        {steps.map((step, i) => (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- steps are told apart by their place only
+          <i key={i} className={step.done || job.state === "done" ? "is-ok" : undefined} />
+        ))}
       </span>
-      {!webglAvailable && kind === "ask" && (
-        <span className="fp-head-mark is-ask" aria-hidden="true" data-layout-ignore="">
-          ?
-        </span>
-      )}
-      {!webglAvailable && kind === "bad" && (
-        <span className="fp-head-mark is-bad" aria-hidden="true" data-layout-ignore="">
-          !
-        </span>
-      )}
-      {!webglAvailable && kind === "run" && !job.idle && (
-        <span className="fp-head-mark is-run" aria-hidden="true" data-layout-ignore="" />
-      )}
+    );
+  }
+  const share = job.state === "done" ? 1 : steps.length ? steps.filter((s) => s.done).length / steps.length : 0;
+  return (
+    <span className="fp-track" aria-hidden="true">
+      <i>
+        <b style={{ width: `${share * 100}%` }} />
+      </i>
     </span>
   );
 }
 
-function OpenTaskCard({
+function Person({
   node,
-  rowKey,
-  job,
   zone,
   project,
   kind,
-  title,
-  owner,
-  status,
-  note,
-  noteTip,
-  progress,
   now,
-  selected,
   actorScale,
   observerRoot,
-  onSelect,
-  onAsk,
-}: {
-  node: CanvasNode;
-  rowKey: string;
-  job: Job;
-  zone: Zone;
-  project: number;
-  kind: JobKind;
-  title: string;
-  owner: string;
-  status: string;
-  note: string;
-  noteTip: string;
-  progress: { done: number; total: number } | null;
-  now: Now | undefined;
-  selected: boolean;
-  actorScale: number;
-  observerRoot: Element | null;
-  onSelect: (key: string) => void;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-}) {
+}: Pick<FlatTaskNodeProps, "node" | "zone" | "project" | "now" | "actorScale" | "observerRoot"> & { kind: JobKind }) {
   const { t } = useTranslation("app");
-  const { uiSize } = usePrefs();
-  const canAnswer = kind === "ask" && job.askId !== null;
-  const compact = node.width < TIGHT_CARD_WIDTH;
-  const runProgress = kind === "run" && !job.idle && progress !== null ? `${progress.done}/${progress.total}` : null;
-  const statusAvail = compact
-    ? Math.max(24, node.width - 18)
-    : Math.max(24, node.width - (showsHead(kind, job.who) ? 64 : 32));
-  const showRunProgress =
-    runProgress !== null &&
-    measureMetaWidth(`${status} ${runProgress}`, 500, readMetaFontMetrics(uiSize)) <= statusAvail;
+  const webglAvailable = useSyncExternalStore(subscribeActorWebGL, isActorWebGLAvailable, isActorWebGLAvailable);
+  const { job, figure: size, width } = node;
+  const owner = shownName(job.who);
+  const total = job.checkpoints?.length ?? 0;
+  const step = currentStep(job);
+  const share = total === 0 ? 0 : step < 0 ? 1 : (step + 0.5) / total;
+  const middle = Math.max(SEAT_HALF * size, Math.min(width - SEAT_HALF * size, width * share));
+  const open = () => actions.openMember(job.who, zone.id);
 
   return (
-    <>
-      <button
-        type="button"
-        className={`fp-task-btn is-open${canAnswer ? " has-ask" : ""}`}
-        aria-pressed={selected}
-        onClick={() => onSelect(rowKey)}
-      >
-        <span className="fp-card-top">
-          <TaskActorSlot
-            job={job}
-            zone={zone}
-            project={project}
-            kind={kind}
-            owner={owner}
-            now={now}
-            actorScale={actorScale}
-            observerRoot={observerRoot}
-          />
-          <span className="fp-card-who">
-            <span className="fp-card-owner" {...tip(owner || t("space.nobody"))}>
-              {owner || t("space.nobody")}
-            </span>
-            <span className={`fp-task-status is-${kind}`}>
-              {status}
-              {showRunProgress ? <span className="fp-task-progress"> {runProgress}</span> : null}
-            </span>
-          </span>
+    <button
+      type="button"
+      className="fp-figure"
+      style={{ width: size, height: size * SEAT_RISE, marginLeft: middle - size / 2 }}
+      aria-label={t("flatPlan.viewMember", { name: owner })}
+      {...tip(owner)}
+      onClick={open}
+    >
+      <TaskActor
+        figure={figureForName(zone, job.who, job.id)}
+        act={actorActForJob(job, now)}
+        sits
+        size={size * FIGURE_CANVAS}
+        scale={actorScale}
+        animated={isJobActorAnimated(job)}
+        observerRoot={observerRoot}
+        seed={`${project}:${job.who}`}
+      />
+      {!webglAvailable && (kind === "ask" || kind === "bad") && (
+        <span className={`fp-head-mark is-${kind}`} aria-hidden="true" data-layout-ignore="">
+          {kind === "ask" ? "?" : "!"}
         </span>
-
-        <span className="fp-task-title" {...tip(title)}>
-          {title}
-        </span>
-
-        {Boolean(note) && (
-          <span className={`fp-card-note${kind === "ask" || kind === "bad" ? " is-urgent" : ""}`} {...tip(noteTip)}>
-            {note}
-          </span>
-        )}
-
-        {progress !== null && (
-          <span
-            className="fp-card-meter"
-            role="img"
-            aria-label={t("flatPlan.checkpoints", { done: progress.done, total: progress.total })}
-          >
-            <span
-              className="fp-card-meter-fill"
-              style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-            />
-          </span>
-        )}
-      </button>
-
-      {canAnswer && (
-        <button
-          type="button"
-          className="fp-key-btn fp-card-ask"
-          data-flat-ask=""
-          data-canvas-no-drag=""
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
-          }}
-        >
-          {t("flatPlan.answer")}
-        </button>
       )}
-    </>
+    </button>
   );
 }
 
 export function FlatTaskNode({
   node,
-  rowKey,
-  job,
   zone,
   project,
   byId,
@@ -318,77 +126,80 @@ export function FlatTaskNode({
   onAsk,
 }: FlatTaskNodeProps) {
   const { t } = useTranslation("app");
+  const { job, live } = node;
+  const key = `task:${job.id}`;
   const kind = jobKind(job, byId);
-  const waits = kind === "wait" ? waitingNames(job, byId) : [];
-  const progress = checkpointCount(job);
   const title = stepHeading(job, t("flatPlan.offCardAsk"));
+  const status = t(`flatPlan.status.${kind === "run" && job.idle ? "idle" : kind}`);
+  const count = checkpointCount(job);
   const owner = job.who ? shownName(job.who) : "";
-  const status = statusText(kind, job, t);
-  const note = cardNoteText(kind, job, waits, now, {
-    one: (names) => t("flatPlan.waitsFor", { names }),
-    more: (name, count) => t("flatPlan.waitsForMore", { name, count }),
-  });
-  const noteTip = kind === "wait" && waits.length > 0 ? t("flatPlan.waitsFor", { names: waits.join(", ") }) : note;
-  const tight = kind !== "done" && node.width < TIGHT_CARD_WIDTH;
-  const cls = [
-    "fp-task",
-    "fp-node",
-    `is-${kind}`,
-    tight ? "is-tight" : "",
-    selected ? "is-selected" : "",
-    traced ? "is-traced" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const steps = stepText(job, title);
+  // Without steps, the line says what the member does right now. It keeps its place while nothing is known.
+  const activity = kind === "run" && !steps;
+  const says = activity ? now?.words : steps;
 
   return (
     <div
-      className={cls}
-      style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
-      data-row-key={rowKey}
+      className={`fp-task is-${kind}${live ? " is-live" : ""}${selected ? " is-selected" : ""}${traced ? " is-traced" : ""}`}
+      style={{ width: node.width, height: node.height, transform: `translate(${node.x}px, ${node.y}px)` }}
+      data-row-key={key}
       data-flat-task=""
       data-card-id={job.id > 0 ? job.id : undefined}
       data-job-state={kind}
       data-full-title={title}
       data-node-related={traced ? "1" : undefined}
-      onPointerEnter={onHover ? () => onHover(node.index) : undefined}
-      onPointerLeave={onHover ? () => onHover(null) : undefined}
+      onPointerEnter={() => onHover(job.id)}
+      onPointerLeave={() => onHover(null)}
     >
-      {kind === "done" ? (
-        <button type="button" className="fp-task-btn is-done" aria-pressed={selected} onClick={() => onSelect(rowKey)}>
-          <span className="fp-task-title" {...tip(title)}>
-            {title}
-          </span>
-          <span className="fp-done-meta">
-            <span className="fp-state-check" aria-hidden="true">
-              <Icon name="check" size={12} />
-            </span>
-            <span className="fp-done-who" {...tip(owner || status)}>
-              {owner || status}
-            </span>
-          </span>
-        </button>
-      ) : (
-        <OpenTaskCard
+      {node.figure > 0 && (
+        <Person
           node={node}
-          rowKey={rowKey}
-          job={job}
           zone={zone}
           project={project}
           kind={kind}
-          title={title}
-          owner={owner}
-          status={status}
-          note={note}
-          noteTip={noteTip}
-          progress={progress}
           now={now}
-          selected={selected}
           actorScale={actorScale}
           observerRoot={observerRoot}
-          onSelect={onSelect}
-          onAsk={onAsk}
         />
+      )}
+      <button
+        type="button"
+        className="fp-task-btn"
+        aria-pressed={selected}
+        aria-label={live ? undefined : `${title}, ${status}`}
+        onClick={() => onSelect(key)}
+      >
+        <Track job={job} width={node.width} />
+        <span className="fp-task-title" {...tip(title, { clipped: true })}>
+          {title}
+        </span>
+        {live && (
+          <span className="fp-task-meta">
+            <b>{status}</b>
+            {count && ` ${count.done}/${count.total}`}
+            {owner && ` · ${owner}`}
+          </span>
+        )}
+        {Boolean(says) && (
+          <span className={`fp-task-step${activity ? " is-activity" : ""}`} {...tip(says, { clipped: true })}>
+            {says}
+          </span>
+        )}
+      </button>
+      {kind === "ask" && job.askId !== null && (
+        <button
+          type="button"
+          className="fp-task-answer"
+          data-flat-ask=""
+          data-canvas-no-drag=""
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
+          }}
+        >
+          {t("flatPlan.answer")}
+          <Icon name="next" size={12} />
+        </button>
       )}
     </div>
   );

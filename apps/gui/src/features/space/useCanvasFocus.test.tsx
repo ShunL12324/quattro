@@ -95,7 +95,7 @@ function buildLayout(jobs: readonly Job[], view: "current" | "history", customRe
       continue;
     }
     const height = job.state === "done" ? 56 : 120;
-    nodes.push({ x: 12, y, width: 365, height, row: { kind: "task", job } });
+    nodes.push({ x: 12, y, width: 365, height, job });
     y += height + 16;
   }
   return { nodes, width, height: Math.max(120, y) };
@@ -109,7 +109,6 @@ interface HarnessProps {
   bottomInset?: number;
   customRects?: Map<number, FocusLayoutNode>;
   onClearSelection?: () => void;
-  onAllTasksFinished?: (ids: number[]) => void;
   onExpose: (api: {
     focus: CanvasFocusController;
     pill: CanvasFocusPill | null;
@@ -126,7 +125,6 @@ function Harness({
   bottomInset = 0,
   customRects,
   onClearSelection,
-  onAllTasksFinished,
   onExpose,
 }: HarnessProps) {
   const viewportRef = useRef<CanvasViewportHandle>(null);
@@ -138,7 +136,6 @@ function Harness({
     viewportRef,
     bottomInset,
     onClearSelection,
-    onAllTasksFinished,
   });
   const layout = buildLayout(jobs, focus.view, customRects);
   const pill = useCanvasFocusLayout(focus, layout.nodes);
@@ -159,7 +156,7 @@ function Harness({
       onViewportSize={focus.onViewportSize}
     >
       {layout.nodes.map((node) => {
-        const id = node.row.kind === "task" && "job" in node.row ? node.row.job.id : 0;
+        const id = node.job.id;
         return <div key={id} data-card-id={id} />;
       })}
     </CanvasViewport>
@@ -281,7 +278,6 @@ describe("useCanvasFocus", () => {
 
   it("auto-focuses repeated independent, linked, and join tasks when idle after 36 finished tasks", async () => {
     let latest!: Parameters<HarnessProps["onExpose"]>[0];
-    const onAllTasksFinished = vi.fn();
     const done36 = Array.from({ length: 36 }, (_, i) => makeJob(101 + i, "done", "Lin"));
 
     const renderWith = async (jobs: readonly Job[]) => {
@@ -292,7 +288,6 @@ describe("useCanvasFocus", () => {
             threadId={37}
             jobs={jobs}
             selectedTaskId={null}
-            onAllTasksFinished={onAllTasksFinished}
             onExpose={(api) => {
               latest = api;
             }}
@@ -311,26 +306,24 @@ describe("useCanvasFocus", () => {
     await renderWith(step1);
     expect(latest.focus.view).toBe("current");
     expect(latest.pill).toBeNull();
-    expect(latest.nodes.map((n) => (n.row.kind === "task" && "job" in n.row ? n.row.job.id : -1))).toEqual([201]);
+    expect(latest.nodes.map((n) => n.job.id)).toEqual([201]);
     expect(latest.vp!.isRectInView(latest.nodes[0])).toBe(true);
 
-    // 2. Task 201 finishes -> notifies onAllTasksFinished and reveals finished 201 cleanly.
+    // 2. Task 201 finishes -> nothing is announced; the camera's home shows the end of the work.
     const step2 = [...done36, makeJob(201, "done", "Milo")];
     await renderWith(step2);
-    expect(onAllTasksFinished).toHaveBeenCalledWith([201]);
-    const rect201 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 201)!;
-    expect(latest.vp!.isRectInView(rect201)).toBe(true);
+    expect(latest.pill).toBeNull();
 
     // 3. Linked task 202 (after 201), parallel task 203, and join task 204 (after 202, 203) stay in view.
     const step3 = [...step2, makeJob(202, "run", "Milo", [201])];
     await renderWith(step3);
     expect(latest.focus.view).toBe("current");
     expect(latest.pill).toBeNull();
-    expect(latest.nodes.map((n) => (n.row.kind === "task" && "job" in n.row ? n.row.job.id : -1))).toEqual([201, 202]);
+    expect(latest.nodes.map((n) => n.job.id)).toEqual([201, 202]);
 
     const step4 = [...step3, makeJob(203, "run", "Ada"), makeJob(204, "run", "Rui", [202, 203])];
     await renderWith(step4);
-    const rect204 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 204)!;
+    const rect204 = latest.nodes.find((n) => n.job.id === 204)!;
     expect(latest.vp!.isRectInView(rect204)).toBe(true);
     expect(latest.pill).toBeNull();
   });
@@ -366,7 +359,7 @@ describe("useCanvasFocus", () => {
     });
     await flushMicrotasks();
 
-    const anchorNodeBefore = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 115)!;
+    const anchorNodeBefore = latest.nodes.find((n) => n.job.id === 115)!;
     const screenYBefore = latest.vp!.getTransform().y + anchorNodeBefore.y * latest.vp!.getTransform().scale;
 
     // Live new task 201 is inserted at the TOP of the map (pushing all 36 finished cards down by +136px).
@@ -375,7 +368,7 @@ describe("useCanvasFocus", () => {
 
     // View seamlessly preserved all 36 finished cards in "history", anchor card did not budge, and Show pill appeared.
     expect(latest.focus.view).toBe("history");
-    const anchorNodeAfter = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 115)!;
+    const anchorNodeAfter = latest.nodes.find((n) => n.job.id === 115)!;
     const screenYAfter = latest.vp!.getTransform().y + anchorNodeAfter.y * latest.vp!.getTransform().scale;
     expect(screenYAfter).toBeCloseTo(screenYBefore, 1);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 201, who: "Milo" });
@@ -383,7 +376,7 @@ describe("useCanvasFocus", () => {
     // Second live task 202 also arrives at top while still reading -> anchor STILL steady, pill updates to newest.
     const withSecondTop = [makeJob(202, "run", "Ada"), ...withNewTop];
     await renderWith(withSecondTop);
-    const anchorNodeAfter2 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 115)!;
+    const anchorNodeAfter2 = latest.nodes.find((n) => n.job.id === 115)!;
     const screenYAfter2 = latest.vp!.getTransform().y + anchorNodeAfter2.y * latest.vp!.getTransform().scale;
     expect(screenYAfter2).toBeCloseTo(screenYBefore, 1);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 202, who: "Ada" });
@@ -396,7 +389,7 @@ describe("useCanvasFocus", () => {
     expect(onClearSelection).toHaveBeenCalledTimes(1);
     expect(latest.focus.view).toBe("current");
     expect(latest.pill).toBeNull();
-    const rect202 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 202)!;
+    const rect202 = latest.nodes.find((n) => n.job.id === 202)!;
     expect(latest.vp!.isRectInView(rect202)).toBe(true);
   });
 
@@ -406,8 +399,8 @@ describe("useCanvasFocus", () => {
 
     const centerJob = makeJob(10, "run", "Lin");
     const baseRects = new Map<number, FocusLayoutNode>([
-      [10, { x: 450, y: 450, width: 160, height: 90, row: { kind: "task", job: centerJob } }],
-      [11, { x: 1000, y: 900, width: 160, height: 90, row: { kind: "task", job: makeJob(11, "run", "Hao") } }],
+      [10, { x: 450, y: 450, width: 160, height: 90, job: centerJob }],
+      [11, { x: 1000, y: 900, width: 160, height: 90, job: makeJob(11, "run", "Hao") }],
     ]);
     const initialJobs = [centerJob, makeJob(11, "run", "Hao")];
 
@@ -446,7 +439,7 @@ describe("useCanvasFocus", () => {
     // Arrival off LEFT edge (x = 12, y = 450)
     const leftJob = makeJob(21, "run", "Lefty");
     const rectsLeft = new Map(baseRects);
-    rectsLeft.set(21, { x: 12, y: 450, width: 160, height: 90, row: { kind: "task", job: leftJob } });
+    rectsLeft.set(21, { x: 12, y: 450, width: 160, height: 90, job: leftJob });
     await renderCustom([...initialJobs, leftJob], rectsLeft);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 21, who: "Lefty" });
 
@@ -459,13 +452,13 @@ describe("useCanvasFocus", () => {
     expect(latest.vp!.getTransform().scale).toBeLessThanOrEqual(1.25);
     expect(latest.vp!.isRectInView(rectsLeft.get(21)!)).toBe(true);
 
-    // Mark exploring (e.g., user folded a group) and test arrival off RIGHT edge (x = 980, y = 450)
+    // The reader moves the map by hand; test arrival off RIGHT edge (x = 980, y = 450)
     await act(async () => {
-      latest.focus.markExploring();
+      getViewport().dispatchEvent(wheel({ deltaX: -20, deltaY: 0 }));
     });
     const rightJob = makeJob(22, "run", "Righty");
     const rectsRight = new Map(rectsLeft);
-    rectsRight.set(22, { x: 980, y: 450, width: 160, height: 90, row: { kind: "task", job: rightJob } });
+    rectsRight.set(22, { x: 980, y: 450, width: 160, height: 90, job: rightJob });
     await renderCustom([...initialJobs, leftJob, rightJob], rectsRight);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 22, who: "Righty" });
 
@@ -480,7 +473,7 @@ describe("useCanvasFocus", () => {
     // Arrival off BOTTOM edge (y = 950), then task finishes before user clicks Show -> pill clears!
     const bottomJob = makeJob(23, "run", "Bottom");
     const rectsBottom = new Map(rectsRight);
-    rectsBottom.set(23, { x: 980, y: 950, width: 160, height: 90, row: { kind: "task", job: bottomJob } });
+    rectsBottom.set(23, { x: 980, y: 950, width: 160, height: 90, job: bottomJob });
     await renderCustom([...initialJobs, leftJob, rightJob, bottomJob], rectsBottom);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 23, who: "Bottom" });
 
@@ -548,7 +541,7 @@ describe("useCanvasFocus", () => {
 
     // Selecting a card that would be occluded by bottomInset reveals it above bottomInset without fighting later manual pan.
     await renderWith(99, 140);
-    const rect99 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 99)!;
+    const rect99 = latest.nodes.find((n) => n.job.id === 99)!;
     const trAfterSelect = latest.vp!.getTransform();
     expect(trAfterSelect.y + (rect99.y + rect99.height) * trAfterSelect.scale).toBeLessThanOrEqual(320 - 140);
 
@@ -558,7 +551,7 @@ describe("useCanvasFocus", () => {
     });
     await flushMicrotasks();
     expect(latest.focus.view).toBe("history");
-    const rect10 = latest.nodes.find((n) => n.row.kind === "task" && "job" in n.row && n.row.job.id === 10)!;
+    const rect10 = latest.nodes.find((n) => n.job.id === 10)!;
     expect(latest.vp!.isRectInView(rect10)).toBe(true);
   });
 

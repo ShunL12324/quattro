@@ -155,10 +155,11 @@
 .fp-back:focus-visible,
 .fp-head-count-btn:focus-visible,
 .fp-head-resting:focus-visible,
-.fp-completed-line:focus-visible,
-.fp-branch:focus-visible,
+.fp-done:focus-visible,
+.fp-zoom button:focus-visible,
+.fp-task-answer:focus-visible,
 .fp-task-btn:focus-visible,
-.fp-head-btn:focus-visible,
+.fp-figure:focus-visible,
 .fp-key-btn:focus-visible,
 .fp-ask-btn:focus-visible,
 .fp-pill:focus-visible,
@@ -225,64 +226,6 @@
   background: var(--surface-key-press);
 }
 
-/* ---- Single completed history line ("36 completed") */
-.fp-completed-line {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  width: 100%;
-  min-height: var(--hit);
-  padding: 0 var(--u6);
-  border: 0;
-  background: transparent;
-  color: var(--dim);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  text-align: left;
-  cursor: pointer;
-}
-
-.fp-completed-line:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.fp-completed-line:active:not(:disabled) {
-  background: var(--surface-press);
-}
-
-.fp-completed-line:disabled {
-  cursor: default;
-  opacity: 1;
-}
-
-.fp-completed-check {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  color: var(--good);
-}
-
-.fp-completed-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fp-completed-chev {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  transition: rotate var(--step) var(--ease);
-}
-
-.fp-completed-line[aria-expanded="true"] .fp-completed-chev {
-  rotate: 90deg;
-}
-
 /* ---- Pannable / zoomable 2D map body & world */
 .fp-body {
   position: relative;
@@ -301,8 +244,8 @@
   height: 100%;
   mask-image: linear-gradient(
     transparent,
-    #000 var(--ft, 0px),
-    #000 calc(100% - var(--fb, 0px)),
+    #000 14px,
+    #000 calc(100% - 22px),
     transparent 100%
   );
 }
@@ -312,314 +255,226 @@
   user-select: none;
 }
 
-/* ---- Decorative tonal group areas underneath wires and cards */
-.fp-areas {
+/* ---- The task map: tasks are stretches of one path, their words hang below it. Nothing lies behind.
+   The sizes of the words are known to `task-map-text.ts`, which keeps their place free. */
+.fp-links {
   position: absolute;
   inset: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.fp-area {
-  position: absolute;
-  border-radius: var(--r-modal);
-  background: var(--surface-hover);
-}
-
-.fp-area.is-bare {
-  background: transparent;
-}
-
-/* ---- SVG curved dependency links, crossing halos, arrowheads & earlier stubs */
-.fp-svg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
   overflow: visible;
   pointer-events: none;
+}
+
+.fp-link {
   fill: none;
+  stroke: color-mix(in srgb, var(--ink) 24%, var(--well));
+  stroke-width: 2px;
   stroke-linecap: round;
-  stroke-linejoin: round;
+  transition: opacity var(--fade);
+  animation: fp-in 300ms 200ms backwards;
 }
 
-.fp-edge-group {
-  color: color-mix(in srgb, var(--ink) 34%, var(--well));
-  transition: opacity var(--fade) var(--ease);
+.fp-link.is-past {
+  stroke: color-mix(in srgb, var(--ink) 14%, var(--well));
 }
 
-.fp-edge-group.is-run {
-  color: var(--working);
+.fp-link.is-traced {
+  stroke: color-mix(in srgb, var(--ink) 70%, var(--well));
 }
 
-.fp-edge-group.is-ask {
-  color: color-mix(in srgb, var(--warn) 70%, var(--well));
+@keyframes fp-in {
+  from {
+    opacity: 0;
+  }
 }
 
-.fp-edge-group.is-bad {
-  color: color-mix(in srgb, var(--bad) 75%, var(--well));
-}
-
-.fp-edge-halo {
-  stroke: color-mix(in srgb, var(--ink) 5%, var(--well));
-  stroke-width: 5;
-  stroke-dasharray: 0 32 36 32;
-  stroke-linecap: butt;
-}
-
-.fp-edge,
-.fp-edge-top,
-.fp-edge-tip {
-  stroke: currentcolor;
-  stroke-width: 1.5;
-  transition: stroke var(--fade) var(--ease);
-}
-
-.fp-edge-hit {
-  stroke: transparent;
-  stroke-width: 10;
-  pointer-events: stroke;
-  cursor: pointer;
-}
-
-.fp-edge-stub {
-  stroke: color-mix(in srgb, var(--ink) 34%, var(--well));
-  stroke-width: 1.5;
-  stroke-dasharray: 1.5 3.5;
-}
-
-.fp-world.is-tracing .fp-edge-group:not(.is-lit) {
-  opacity: 0.3;
-}
-
-.fp-world.is-tracing .fp-edge-group.is-lit {
-  color: var(--ink);
-  opacity: 1;
-}
-
-.fp-world.is-tracing .fp-edge-group.is-lit.is-run {
-  color: var(--working);
-}
-
-.fp-world.is-tracing .fp-edge-group.is-lit.is-ask {
-  color: var(--warn);
-}
-
-.fp-world.is-tracing .fp-edge-group.is-lit.is-bad {
-  color: var(--bad);
-}
-
-/* ---- Interactive cards & branch headers layer (paints above SVG via DOM order) */
-.fp-cards {
-  position: relative;
-  z-index: 2;
-}
-
-.fp-node {
-  position: absolute;
-  box-sizing: border-box;
-  transition:
-    opacity var(--fade) var(--ease),
-    background-color var(--touch) var(--ease);
-}
-
-.fp-world.is-tracing .fp-task:not(.is-selected):not(.is-traced) {
-  opacity: 0.3;
-}
-
-/* ---- Completed group header / fold toggle */
-.fp-branch {
-  display: flex;
-  align-items: center;
-  padding: 0 var(--u5);
-  border: 0;
-  border-radius: var(--r-modal);
-  background: transparent;
-  color: var(--dim);
-  font: var(--meta);
-  text-align: left;
-  cursor: pointer;
-}
-
-.fp-branch:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.fp-branch:active {
-  background: var(--surface-press);
-}
-
-.fp-branch-inner {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  width: 100%;
-  min-width: 0;
-}
-
-.fp-branch-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fp-branch.is-folded .fp-branch-title {
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-.fp-branch-num {
-  flex: none;
-  color: var(--dim);
-  font-weight: var(--weight-regular);
-}
-
-.fp-branch-chev {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  transition: rotate var(--step) var(--ease);
-}
-
-.fp-branch[aria-expanded="true"] .fp-branch-chev {
-  rotate: 90deg;
-}
-
-/* ---- Task cards: lifted open cards vs quiet done/wait cards */
 .fp-task {
-  border-radius: var(--r-card);
-  background: var(--surface-control-flat);
-  box-shadow: var(--depth-small);
-  overflow: hidden;
+  --st: color-mix(in srgb, var(--ink) 70%, var(--well));
+
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition:
+    transform var(--map-move),
+    opacity var(--fade);
 }
 
-.fp-task.is-done,
-.fp-task.is-wait {
-  background: var(--surface-current);
-  box-shadow: none;
+.fp-task.is-run,
+.fp-task.is-handed {
+  --st: var(--working);
 }
 
-.fp-task:hover,
-.fp-task.is-selected {
-  background: var(--surface-control-hover);
+.fp-task.is-ask {
+  --st: var(--warn);
 }
 
-.fp-task.is-done:hover,
-.fp-task.is-done.is-selected,
-.fp-task.is-wait:hover,
-.fp-task.is-wait.is-selected {
-  background: var(--surface-press);
+.fp-task.is-bad {
+  --st: var(--bad);
 }
 
-.fp-task.is-selected {
-  z-index: var(--z-menu);
-  box-shadow: var(--edge-sample-on), var(--depth-small);
+.fp-task.is-done {
+  --st: var(--good);
 }
 
-.fp-task.is-bad.is-selected {
-  box-shadow: var(--edge-field-error), var(--depth-small);
+.fp-task > * {
+  animation: fp-in 260ms;
+}
+
+.is-tracing :is(.fp-task, .fp-link):not(.is-traced) {
+  opacity: 0.28;
 }
 
 .fp-task-btn {
-  display: flex;
-  flex-direction: column;
+  display: block;
   width: 100%;
-  height: 100%;
-  padding: var(--u3) var(--u4);
+  padding: 0;
   border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font: var(--meta);
+  background: none;
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
 
-.fp-task-btn.has-ask {
-  padding-bottom: calc(var(--hit-s) + var(--u5));
+/* The words start at the edge of the button, so the ring stands off from them. */
+.fp-task-btn:focus-visible {
+  outline-offset: 4px;
+}
+
+/* Nothing lies behind a task: pointing at it underlines its words instead. */
+:is(.fp-task-btn, .fp-task-answer, .fp-figure):not(:disabled):is(
+    :hover,
+    :active
+  ) {
+  background: none;
+}
+
+.fp-track {
+  --dot-full: var(--st);
+  --dot-rest: color-mix(in srgb, var(--st) 32%, var(--well));
+
+  display: flex;
+  gap: 3px;
+  height: 4px;
+}
+
+.fp-track i {
+  flex: 1;
+  overflow: hidden;
+  border-radius: var(--r-bar);
+  background: var(--dot-rest);
+}
+
+.fp-track .is-ok,
+.fp-track b {
+  display: block;
+  height: 100%;
+  background: var(--dot-full);
+}
+
+.fp-task.is-done .fp-track {
+  opacity: 0.6;
+}
+
+.fp-task-title,
+.fp-task-step {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .fp-task-title {
-  display: -webkit-box;
-  flex: none;
-  min-width: 0;
-  overflow: hidden;
+  margin-top: 7px;
+  padding-bottom: 2px;
+  font: var(--weight-medium) var(--ui-size) / calc(var(--ui-size) + 4px)
+    var(--font-sans);
+}
+
+.fp-task.is-live .fp-task-title {
+  font: var(--weight-semibold) calc(var(--ui-size) + 1.5px) /
+    calc(var(--ui-size) + 6px) var(--font-sans);
   -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .fp-task.is-done .fp-task-title {
-  color: var(--muted);
-}
-
-/* ---- Compact done card footer (check + owner) */
-.fp-done-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  margin-top: var(--u1);
-  min-width: 0;
+  font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 3px) var(--font-sans);
   color: var(--dim);
 }
 
-.fp-state-check {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  color: var(--good);
+.fp-task-btn:is(:hover, :focus-visible, [aria-pressed="true"]) .fp-task-title {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-underline-offset: 3px;
 }
 
-.fp-done-who {
-  min-width: 0;
+.fp-task-meta {
+  display: block;
+  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font: var(--meta);
+  color: var(--dim);
 }
 
-/* ---- Open task card top row (46px live 3D actor + owner + state) */
-.fp-card-top {
-  flex: none;
+.fp-task-meta b {
+  font-weight: var(--weight-medium);
+  color: var(--st);
+}
+
+.fp-task-step {
+  margin-top: 3px;
+  font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 4px) var(--font-sans);
+  color: var(--muted);
+}
+
+.fp-task-step.is-activity {
+  -webkit-line-clamp: 1;
+}
+
+.fp-task:is(.is-ask, .is-bad) .fp-task-step {
+  color: var(--ink);
+}
+
+.fp-task-answer {
   display: flex;
   align-items: center;
-  gap: var(--u3);
-  margin: 0 0 var(--u3);
-  min-width: 0;
+  gap: 2px;
+  margin: 2px 0 0 calc(var(--u2) * -1);
+  padding: 0 var(--u2);
+  border: 0;
+  background: none;
+  font: var(--weight-medium) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 7px) var(--font-sans);
+  color: var(--st);
+  cursor: pointer;
 }
 
-.fp-head-slot {
+.fp-task-answer:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A person sits on the path. The picture is larger than the seat, so that hands and props are not cut. */
+.fp-figure {
   position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  margin-left: calc(-1 * var(--u2));
-}
-
-.fp-head-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   padding: 0;
   border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
+  background: none;
+}
+
+button.fp-figure {
   cursor: pointer;
-  overflow: hidden;
 }
 
-.fp-head-btn:hover {
-  background: var(--surface-hover);
-}
-
-.fp-actor-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
+.fp-figure .fp-actor {
+  position: absolute;
+  left: -15%;
+  top: -33.3%;
   pointer-events: none;
 }
 
@@ -649,149 +504,112 @@
   color: var(--on-key);
 }
 
-.fp-head-mark.is-run {
-  right: 0;
-  bottom: 0;
-  width: 9px;
-  height: 9px;
-  background: var(--dot-busy);
-}
-
-.fp-state-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: var(--edge-pip);
-  box-sizing: border-box;
-}
-
-.fp-state-dot.is-ask {
-  background: var(--dot-warn);
-  box-shadow: none;
-}
-
-.fp-state-dot.is-bad {
-  background: var(--dot-bad);
-  box-shadow: none;
-}
-
-.fp-state-dot.is-run {
-  background: var(--dot-busy);
-  box-shadow: none;
-}
-
-.fp-state-dot.is-handed,
-.fp-state-dot.is-ready {
-  background: var(--dot-good);
-  box-shadow: none;
-}
-
-.fp-card-who {
+/* ---- Finished work in one line, and the lead who rests after it */
+.fp-done {
+  position: absolute;
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
+  align-items: center;
+  gap: var(--u3);
+  height: 24px;
+  padding: 0 var(--u3);
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  font: var(--meta);
+  color: var(--dim);
+  white-space: nowrap;
+  transition:
+    top var(--map-move),
+    left var(--map-move);
 }
 
-.fp-card-owner {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--weight-regular);
+.fp-done svg:first-child {
+  color: var(--good);
+}
+
+button.fp-done {
+  cursor: pointer;
+}
+
+button.fp-done:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+button.fp-done:active {
+  background: var(--surface-press);
+}
+
+.fp-rest {
+  position: absolute;
+  text-align: center;
   color: var(--dim);
 }
 
-.fp-task-status {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.fp-rest .fp-figure {
+  margin: 0 auto var(--u3);
+}
+
+.fp-rest h2 {
+  margin: 0;
+  font: var(--label);
   font-weight: var(--weight-medium);
-  color: var(--dim);
-}
-
-.fp-task-status.is-ask {
-  color: var(--warn);
-}
-
-.fp-task-status.is-bad {
-  color: var(--bad);
-}
-
-.fp-task-status.is-run {
-  color: var(--working);
-}
-
-.fp-task-status.is-ready,
-.fp-task-status.is-handed {
   color: var(--ink);
 }
 
-.fp-task-progress {
-  color: var(--dim);
-  font-weight: var(--weight-regular);
+.fp-rest p {
+  margin: 2px 0 0;
+  font: var(--meta);
 }
 
-/* Narrow 3-up cards (< 144px): owner sits beside the 46px actor and status takes a full line below */
-.fp-task.is-tight .fp-card-top {
-  flex-wrap: wrap;
-  row-gap: 0;
+/* From far only titles are left, as large as can be read. */
+.is-far :is(.fp-task-meta, .fp-task-step, .fp-task-answer, .fp-rest p) {
+  visibility: hidden;
 }
 
-.fp-task.is-tight .fp-card-who {
-  display: contents;
+.is-far :is(.fp-done, .fp-rest h2) {
+  font-size: var(--far);
 }
 
-.fp-task.is-tight .fp-card-owner {
-  flex: 1;
-  min-width: 0;
-}
-
-.fp-task.is-tight .fp-task-status {
-  flex-basis: 100%;
-}
-
-.fp-card-note {
-  display: -webkit-box;
-  flex: none;
-  margin-top: var(--u1);
-  overflow: hidden;
+.is-far .fp-task .fp-task-title {
+  font-size: var(--far);
+  line-height: 1.25;
   -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  color: var(--dim);
-  overflow-wrap: anywhere;
 }
 
-.fp-card-note.is-urgent {
+.fp-zoom {
+  position: absolute;
+  z-index: var(--z-menu);
+  right: 10px;
+  bottom: var(--u5);
+  display: flex;
+  padding: 2px;
+  border-radius: var(--r-menu);
+  background: var(--surface-pill);
+  box-shadow: var(--depth-small);
+}
+
+.fp-zoom button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  font: var(--meta);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fp-zoom button:hover {
+  background: var(--surface-hover);
   color: var(--ink);
 }
 
-.fp-card-meter {
-  flex: none;
-  display: block;
-  width: 100%;
-  height: 3px;
-  margin-top: var(--u3);
-  border-radius: var(--radius-pill);
-  background: var(--surface-meter);
-  overflow: hidden;
-}
-
-.fp-card-meter-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--dot-busy);
-}
-
-.fp-task.is-ask .fp-card-meter-fill {
-  background: var(--dot-signal);
-}
-
-.fp-task.is-bad .fp-card-meter-fill {
-  background: var(--dot-bad);
+.fp-zoom button:active {
+  background: var(--surface-press);
 }
 
 /* ---- Primary key button (Answer on ask card, New task on empty view) */
@@ -818,13 +636,6 @@
 
 .fp-key-btn:active {
   background: var(--surface-key-press);
-}
-
-.fp-card-ask {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
 }
 
 /* ---- Floating Show / Back to current work pill */
@@ -1101,6 +912,10 @@
 
 /* ---- Empty thread view (actual owner actor when present + New task) */
 .fp-empty-view {
+  --dot-gap: 22px;
+  --dot-at: 0 0;
+
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1167,25 +982,19 @@
   .fp-head {
     padding: 0 var(--u4) var(--u2);
   }
-
-  .fp-completed-line {
-    padding: 0 var(--u4);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp-completed-chev,
-  .fp-branch-chev,
-  .fp-node,
-  .fp-edge-group,
-  .fp-edge,
-  .fp-edge-top,
-  .fp-edge-tip {
+  .fp-task,
+  .fp-link,
+  .fp-done {
     transition: none;
   }
 
   .fp-pill,
-  .fp-detail {
+  .fp-detail,
+  .fp-link,
+  .fp-task > * {
     animation: none;
   }
 }
