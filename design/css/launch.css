@@ -170,18 +170,6 @@
   --s: var(--launch-art-main);
 }
 
-.empty-art--pair > .av:first-of-type {
-  margin-right: var(--u7);
-}
-
-.empty-art--pair > .av:nth-of-type(2) {
-  --s: var(--hit);
-  position: absolute;
-  right: 5%;
-  bottom: 4%;
-  transform: rotate(18deg);
-}
-
 .place {
   display: flex;
   flex-direction: column;

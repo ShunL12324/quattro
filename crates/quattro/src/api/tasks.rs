@@ -138,7 +138,8 @@ pub(super) async fn card_facts(State(app): AppState, Path((key, id)): Path<(Stri
     ok(app.db().proofs(g.id, Some(id))?)
 }
 
-/// The newest of these for every card of the chat.
+/// The newest of these for every card of the chat. Only the app 0.1.91 asks for it: it stays for a computer that
+/// still runs that one.
 pub(super) async fn all_facts(State(app): AppState, Path(key): Path<String>) -> ApiResult {
     let g = group(&app, &key)?;
     ok(app.db().proofs(g.id, None)?)

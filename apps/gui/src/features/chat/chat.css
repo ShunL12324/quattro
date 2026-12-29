@@ -525,10 +525,6 @@ summary.steps-head {
   text-align: left;
 }
 
-.steps-list .step-files {
-  overflow-wrap: anywhere;
-}
-
 .steps-trace .action {
   display: flex;
   align-items: center;
@@ -705,7 +701,6 @@ summary.steps-head {
 /* ------------------------------------------------------------------ narrow column */
 
 @container (max-width: 610px) {
-  .thread-line,
   .stream,
   .dock {
     --chat-inset: var(--u6);
@@ -751,7 +746,7 @@ summary.steps-head {
 }
 
 /* a single line break in a message is a line break (the parser keeps it as a newline in the text) */
-:is(.text, .md, .doc-text, .decision-body, .needs-text) :is(p, li) {
+:is(.text, .md, .doc-text, .decision-body) :is(p, li) {
   white-space: pre-line;
 }
 

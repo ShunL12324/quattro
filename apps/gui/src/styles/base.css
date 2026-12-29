@@ -4,21 +4,9 @@
 
 /* ------------------------------------------------------------------ keyframes (CSS loops only) */
 
-@keyframes q-fade {
-  from {
-    opacity: 0;
-  }
-}
-
 @keyframes q-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes q-caret {
-  50% {
-    opacity: 0;
   }
 }
 
@@ -33,18 +21,6 @@
   30% {
     transform: translateY(-3px);
     opacity: 1;
-  }
-}
-
-@keyframes av-blink {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-
-  45%,
-  55% {
-    transform: scaleY(0.12);
   }
 }
 
@@ -75,7 +51,6 @@ body {
 .log,
 .diff,
 .aset-notes,
-.dialog-body,
 .menu-list {
   scrollbar-gutter: stable;
 }
