@@ -42,45 +42,36 @@ fn merge_row(r: &Row) -> rusqlite::Result<Merge> {
 }
 
 impl Store {
-    /// Keeps a merge to be carried out (asked for again: as it is now).
-    pub fn ask_merge(&self, m: &Merge) -> Result<()> {
-        self.atomic(|| {
-            for id in [m.thread, m.into] {
-                let g = self.group(id)?;
-                if g.project_id.is_none() {
-                    bail!("the Main thread cannot be merged: only its threads can");
-                }
-                self.check_open(id)?;
+    /// Refuses what cannot be merged, also for another merge of one of the two: each is in one at most.
+    pub fn check_merge(&self, thread: i64, into: i64) -> Result<()> {
+        for id in [thread, into] {
+            if self.group(id)?.project_id.is_none() {
+                bail!("the Main thread cannot be merged: only its threads can");
             }
-            if m.thread == m.into {
-                bail!("name two threads: the one that closes and the one that goes on");
-            }
-            if self.group(m.thread)?.project_id != self.group(m.into)?.project_id {
-                bail!("both threads must be of one project");
-            }
-            let others = self.merges()?;
-            if others.iter().any(|o| o.thread == m.into || o.into == m.thread) {
-                bail!("one of these two waits for another merge: let that one end first");
-            }
-            if self.merged_loops(m.thread, m.into)? {
-                bail!(
-                    "a third thread waits on one of these two and the other waits on it, so together they would wait \
-                     on themselves: change that first with `quattro thread after`"
-                );
-            }
-            self.conn.execute(
-                "INSERT OR REPLACE INTO merges (thread, into_id, by, asked, goal, summary) VALUES (?, ?, ?, ?, ?, ?)",
-                params![
-                    m.thread,
-                    m.into,
-                    m.by,
-                    m.asked,
-                    m.ready.as_ref().map(|r| r.goal.trim()),
-                    m.ready.as_ref().map(|r| r.summary.trim()),
-                ],
-            )?;
-            Ok(())
-        })
+            self.check_open(id)?;
+        }
+        if thread == into {
+            bail!("name two threads: the one that closes and the one that goes on");
+        }
+        if self.group(thread)?.project_id != self.group(into)?.project_id {
+            bail!("both threads must be of one project");
+        }
+        if let Some(o) = self.merges()?.iter().find(|o| [o.thread, o.into].iter().any(|t| [thread, into].contains(t))) {
+            let (a, b) = (o.thread, o.into);
+            bail!(
+                "#{a} is being merged into #{b} already: let that end first, or call it off with \
+                 `quattro thread merge {a} {b} --stop`"
+            );
+        }
+        self.check_waits(thread, into)
+    }
+
+    pub fn keep_merge(&self, thread: i64, into: i64, by: &str, asked: i64) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO merges (thread, into_id, by, asked) VALUES (?, ?, ?, ?)",
+            params![thread, into, by, asked],
+        )?;
+        Ok(())
     }
 
     pub fn merges(&self) -> Result<Vec<Merge>> {
@@ -88,17 +79,37 @@ impl Store {
         Ok(st.query_map([], merge_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The merge of these two, as it stands.
+    pub fn merge_of(&self, thread: i64, into: i64) -> Result<Option<Merge>> {
+        Ok(self.merges()?.into_iter().find(|m| m.thread == thread && m.into == into))
+    }
+
+    /// How it goes on, said by the owner of the one that does (`None`: not said yet).
+    pub fn set_ready(&self, thread: i64, ready: Option<&Ready>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE merges SET goal = ?, summary = ? WHERE thread = ?",
+            params![ready.map(|r| r.goal.trim()), ready.map(|r| r.summary.trim()), thread],
+        )?;
+        Ok(())
+    }
+
     pub fn end_merge(&self, thread: i64) -> Result<()> {
         self.conn.execute("DELETE FROM merges WHERE thread = ?", [thread])?;
         Ok(())
     }
 
-    /// Whether all that `asked` woke have ended the turn it woke them for (one whose engine fails is not
-    /// waited for).
-    pub fn written_down(&self, m: &Merge) -> Result<bool> {
-        let open = "SELECT 1 FROM inbox i JOIN members p ON p.id = i.member_id WHERE i.message_id = ? AND i.acked = 0
-                    AND p.removed = 0 AND p.status NOT IN ('error', 'stopped')";
-        Ok(!self.conn.prepare_cached(open)?.exists([m.asked])? && self.turns_in(m.thread)?.is_empty())
+    /// Who has not ended the turn yet that `asked` woke them for, or another there (one whose engine
+    /// fails is not waited for).
+    pub fn still_writing(&self, m: &Merge) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT p.name FROM inbox i JOIN members p ON p.id = i.member_id WHERE i.message_id = ? AND i.acked = 0
+             AND p.removed = 0 AND p.status NOT IN ('error', 'stopped')",
+        )?;
+        let mut names: Vec<String> = st.query_map([m.asked], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        names.extend(self.turns_in(m.thread)?);
+        names.sort();
+        names.dedup();
+        Ok(names)
     }
 
     /// The owner of the one that goes on is told to read the other: once.
@@ -140,46 +151,54 @@ impl Store {
         Ok(edges)
     }
 
-    fn merged_loops(&self, a: i64, b: i64) -> Result<bool> {
+    /// Refuses to make one of two threads that a third stands between: it would wait on itself.
+    pub fn check_waits(&self, a: i64, b: i64) -> Result<()> {
         let edges = self.waits_beside(a, b, true)?;
-        Ok(reaches(&edges, a, b) || reaches(&edges, b, a))
+        for (one, other) in [(a, b), (b, a)] {
+            if let Some((_, third)) = edges.iter().find(|(t, after)| *t == one && reaches(&edges, *after, other)) {
+                bail!(
+                    "#{one} waits on #{third}, which waits on #{other}, so together they would wait on themselves: change \
+                     that first with `quattro thread after`"
+                );
+            }
+        }
+        Ok(())
     }
 
-    /// Moves everything of `m.thread` into `m.into` and closes it: all or nothing. Returns the open
-    /// questions to the boss, as they stand in the closed thread now and where they are asked again.
-    pub fn merge_threads(&self, m: &Merge, ready: &Ready) -> Result<Vec<(Message, Message)>> {
-        self.atomic(|| {
-            let (from, into) = (m.thread, m.into);
-            self.set_goal(into, &ready.goal)?;
-            self.conn.execute("UPDATE thread_work SET nudged = NULL WHERE thread = ?", [into])?;
+    /// Moves everything of `from` into `into` and closes it (in the caller's transaction: all or
+    /// nothing). Returns the open questions to the boss, as they stand in the closed thread now and where
+    /// they are asked again.
+    pub fn merge_threads(&self, from: i64, into: i64, ready: &Ready) -> Result<Vec<(Message, Message)>> {
+        // (what waits on what can have changed since it was asked for)
+        self.check_waits(from, into)?;
+        self.set_goal(into, &ready.goal)?;
+        self.conn.execute("UPDATE thread_work SET nudged = NULL WHERE thread = ?", [into])?;
 
-            self.merge_people(from, into)?;
-            self.conn
-                .execute("UPDATE kept SET moved = 1 WHERE card IN (SELECT id FROM cards WHERE group_id = ?)", [from])?;
-            self.conn.execute("UPDATE cards SET group_id = ? WHERE group_id = ?", [into, from])?;
-            // (the mark of a process stays with it: a process belongs to the chat it was started in)
-            self.conn.execute("UPDATE leftovers SET group_id = ? WHERE group_id = ? AND pid IS NULL", [into, from])?;
-            self.merge_waits(from, into)?;
+        self.merge_people(from, into)?;
+        self.conn
+            .execute("UPDATE kept SET moved = 1 WHERE card IN (SELECT id FROM cards WHERE group_id = ?)", [from])?;
+        self.conn.execute("UPDATE cards SET group_id = ? WHERE group_id = ?", [into, from])?;
+        // (the mark of a process stays with it: a process belongs to the chat it was started in)
+        self.conn.execute("UPDATE leftovers SET group_id = ? WHERE group_id = ? AND pid IS NULL", [into, from])?;
+        self.merge_waits(from, into)?;
 
-            let mut asks = vec![];
-            for ask in self.open_asks(from)? {
-                asks.push(self.ask_there(&ask, into)?);
-            }
-            // a quote of what was said there goes on here
-            self.conn.execute(
-                "UPDATE im_said SET group_id = ?, message_id = NULL WHERE group_id = ? AND host = 0",
-                [into, from],
-            )?;
-            self.conn.execute("UPDATE im_channels SET focus = ? WHERE focus = ?", [into, from])?;
+        let mut asks = vec![];
+        for ask in self.open_asks(from)? {
+            asks.push(self.ask_there(&ask, into)?);
+        }
+        // a quote of what was said there goes on here
+        self.conn.execute(
+            "UPDATE im_said SET group_id = ?, message_id = NULL WHERE group_id = ? AND host = 0",
+            [into, from],
+        )?;
+        self.conn.execute("UPDATE im_channels SET focus = ? WHERE focus = ?", [into, from])?;
 
-            self.conn.execute(
-                "UPDATE groups SET closed_at = ?, result = ?, merged_into = ? WHERE id = ?",
-                params![now(), ready.summary, into, from],
-            )?;
-            // (with the rest: carried out once, whatever stops the daemon now)
-            self.end_merge(from)?;
-            Ok(asks)
-        })
+        self.conn.execute(
+            "UPDATE groups SET closed_at = ?, result = ?, merged_into = ? WHERE id = ?",
+            params![now(), ready.summary, into, from],
+        )?;
+        self.end_merge(from)?;
+        Ok(asks)
     }
 
     /// What waits for each member there waits for the same person here.
@@ -213,7 +232,9 @@ impl Store {
             "UPDATE OR IGNORE inbox SET member_id = ?1, run_id = NULL
              WHERE member_id = ?2 AND acked = 0 AND run_id IS NULL AND message_id IN (
                  SELECT m.id FROM messages m WHERE m.id = inbox.message_id AND (
-                     json_extract(m.meta, '$.step.kind') IN ('finished', 'question', 'problem')
+                     json_extract(m.meta, '$.step.kind') IN ('finished', 'problem')
+                     OR (json_extract(m.meta, '$.step.kind') = 'question'
+                         AND instr(m.mentions, '\"' || ?5 || '\"') = 0 AND instr(m.mentions, '\"all\"') = 0)
                      OR (m.sender = ?3 AND instr(m.mentions, '\"' || ?5 || '\"') = 0)
                      OR (m.sender = ?4 AND (m.meta ->> '$.code' LIKE 'card_%' OR m.meta ->> '$.code' LIKE 'thread_%'))))",
             params![to, from, BOSS, SYSTEM, name],
@@ -246,7 +267,7 @@ impl Store {
         for (thread, after, met) in old {
             let here = |id: i64| if id == from { into } else { id };
             let (thread, after) = (here(thread), here(after));
-            // (a loop made since the merge was asked for)
+            // (a loop here is of threads that no longer wait: see check_waits)
             if thread == after || reaches(&self.waits_beside(from, from, !met)?, after, thread) {
                 continue;
             }

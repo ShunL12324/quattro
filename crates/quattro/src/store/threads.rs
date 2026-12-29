@@ -126,9 +126,12 @@ impl Store {
     }
 
     pub fn reopen_thread(&self, id: i64) -> Result<Group> {
+        // (its tasks and questions are the other's now)
+        if let Some(there) = self.group(id)?.merged_into {
+            bail!("this thread goes on in thread #{there}, which it was merged into: it cannot be reopened");
+        }
         self.keep_result(&self.group(id)?)?;
-        self.conn
-            .execute("UPDATE groups SET closed_at = NULL, result = NULL, merged_into = NULL WHERE id = ?", [id])?;
+        self.conn.execute("UPDATE groups SET closed_at = NULL, result = NULL WHERE id = ?", [id])?;
         self.group(id)
     }
 

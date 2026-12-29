@@ -524,7 +524,8 @@ pub(crate) enum ThreadCmd {
     },
     /// Merge THREAD into INTO, when the boss says so. Without --goal (project lead): whoever works in THREAD
     /// writes down what they know, then the owner of INTO reads it. With --goal and a summary (that
-    /// owner): all of THREAD goes on in INTO, and THREAD closes; it waits for the turns that run there
+    /// owner): all of THREAD goes on in INTO, and THREAD closes; it waits for the turns that run there.
+    /// With --stop (project lead): it is called off, as long as nothing has moved
     Merge {
         /// The thread that closes
         #[arg(value_parser = message_id)]
@@ -541,6 +542,9 @@ pub(crate) enum ThreadCmd {
         /// Read the summary from this file
         #[arg(long, requires = "goal", conflicts_with = "summary")]
         file: Option<PathBuf>,
+        /// Call off a merge that has not moved anything yet
+        #[arg(long, conflicts_with = "goal")]
+        stop: bool,
     },
     /// Close the thread you are in with what came of it, in one line (lead only), when the boss says so:
     /// nothing goes on in it until the boss reopens it. A result alone: `quattro done`. Refused while the boss has an open question there

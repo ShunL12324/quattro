@@ -323,17 +323,24 @@ pub(super) struct MergeInto {
     /// With both: the owner of `into` has read this thread, and it goes on there.
     goal: Option<String>,
     summary: Option<String>,
+    /// It is called off.
+    #[serde(default)]
+    stop: bool,
 }
 
 /// One thread goes on in another (crate::work::merge).
 pub(super) async fn merge_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<MergeInto>) -> ApiResult {
     let g = group(&app, &key)?;
     let by = b.by.unwrap_or(BOSS.into());
+    if b.stop {
+        app.stop_merge(g.id, b.into, &by)?;
+        return ok(json!({}));
+    }
     if b.goal.is_none() && b.summary.is_none() {
         return ok(json!({ "asked": app.begin_merge(g.id, b.into, &by)? }));
     }
     let ready = Ready { goal: b.goal.unwrap_or_default(), summary: b.summary.unwrap_or_default() };
-    let (group, waits_for) = app.finish_merge(g.id, b.into, &by, ready)?;
+    let (group, waits_for) = app.finish_merge(g.id, b.into, &by, &ready)?;
     ok(json!({ "group": group, "waits_for": waits_for }))
 }
 

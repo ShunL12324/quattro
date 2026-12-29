@@ -60,8 +60,13 @@ pub(super) fn thread(ctx: &Ctx, cmd: Option<ThreadCmd>) -> Result<()> {
             thread_work(ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?;
         }
         Some(ThreadCmd::After { after, thread }) => thread_work(ctx, thread, json!({ "after": after }))?,
-        Some(ThreadCmd::Merge { thread, into, goal, summary, file }) => {
+        Some(ThreadCmd::Merge { thread, into, goal, summary, file, stop }) => {
             let path = format!("/api/groups/{thread}/merge");
+            if stop {
+                c.send("POST", &path, Some(json!({ "by": ctx.me, "into": into, "stop": true })))?;
+                println!("called off: #{thread} and #{into} go on as they are, and both owners are told");
+                return Ok(());
+            }
             let Some(goal) = goal else {
                 let v: Value = c.json("POST", &path, Some(json!({ "by": ctx.me, "into": into })))?;
                 println!(

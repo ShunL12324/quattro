@@ -37,7 +37,7 @@ pub use groups::CHAIN_BUDGET;
 pub use im::{Asked, Said, Who};
 pub use members::MemberConfig;
 pub use merge::{Merge, Ready};
-pub use messages::MessageExtra;
+pub use messages::{MessageExtra, Told};
 pub use now::AtWork;
 pub use plan::kept_links;
 pub use work::MergedFolder;
