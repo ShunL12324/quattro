@@ -26,7 +26,7 @@ pub struct Plan {
     /// Whom they wake.
     pub to: Vec<String>,
     /// The card they are about, and what is open on it from now on (`None`: nothing).
-    card: Option<(i64, Option<SaidKind>)>,
+    pub card: Option<(i64, Option<SaidKind>)>,
     /// The thread's line from now on.
     line: bool,
     /// They state what came of the whole thread.
@@ -211,9 +211,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Event;
     use crate::store::MessageExtra;
-    use crate::work::tests::demo;
+    use crate::work::tests::{Demo, demo};
 
     #[test]
     fn a_message_knows_whom_it_wakes() {
@@ -258,6 +257,36 @@ mod tests {
     }
 
     #[test]
+    fn a_subtask_sent_back_tells_of_every_card_it_changes() {
+        let d = demo("back");
+        let create = |title: &str, who: Option<&str>, parent, after: &[i64]| {
+            d.app.create_card(d.thread, "kai", title, "", who, parent, after).unwrap().id
+        };
+        let whole = create("Links", None, None, &[]);
+        let part = create("Long links", Some("mira"), Some(whole), &[]);
+        let (next, last) = (create("Then", Some("june"), None, &[whole]), create("Last", None, None, &[part]));
+        create("Apart", None, None, &[]);
+        let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
+        d.app.update_card(d.thread, "kai", part, done).unwrap();
+        d.quiet();
+
+        let mut events = d.app.subscribe();
+        d.step("kai", "One does not work.", SaidKind::SentBack, Some(part), None).unwrap();
+        let told = Demo::told(&mut events);
+        let seen: Vec<_> = told.iter().map(|(_, c)| (c.id, c.status.clone(), c.waiting_on.clone())).collect();
+        assert_eq!(
+            seen,
+            [
+                (whole, CardStatus::Doing, vec![]),
+                (part, CardStatus::Doing, vec![]),
+                (next, CardStatus::Todo, vec![whole]),
+                (last, CardStatus::Todo, vec![part]),
+            ]
+        );
+        assert_eq!(d.woken(), ["mira"], "nobody else is woken");
+    }
+
+    #[test]
     fn a_card_says_why_it_is_stuck() {
         let d = demo("stuck");
         let card = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
@@ -290,15 +319,7 @@ mod tests {
         };
         let mut events = d.app.subscribe();
         // the cards the app was told of, with their question
-        let mut told = || {
-            let mut cards = vec![];
-            while let Ok(e) = events.try_recv() {
-                if let Event::Card { card, .. } = e {
-                    cards.push((card.id, card.asks));
-                }
-            }
-            cards
-        };
+        let mut told = || Demo::told(&mut events).into_iter().map(|(_, c)| (c.id, c.asks)).collect::<Vec<_>>();
 
         assert!(ask(Some(elsewhere)).unwrap_err().to_string().contains("not a task of this chat"));
         ask(None).unwrap();

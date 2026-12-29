@@ -1,4 +1,5 @@
 import {
+  type Card,
   type DaemonEvent,
   errorText,
   groupRef,
@@ -172,6 +173,26 @@ function applyMemberRemoved(groupId: number, name: string) {
   }));
 }
 
+function applyCard(groupId: number, card: Card) {
+  const { host } = groupRef(groupId);
+  set((s) => {
+    // moved here from another chat: it leaves that one's list
+    const left = Object.entries(s.cards)
+      .filter(([id, list]) => {
+        const chat = Number(id);
+        return chat !== groupId && groupRef(chat).host === host && list.some((c) => c.id === card.id);
+      })
+      .map(([id, list]) => [id, list.filter((c) => c.id !== card.id)]);
+    return {
+      cards: {
+        ...s.cards,
+        ...Object.fromEntries(left),
+        [groupId]: upsert(s.cards[groupId], { ...card, body_left_out: false }),
+      },
+    };
+  });
+}
+
 function applyRun(e: Extract<DaemonEvent, { kind: "run" }>) {
   if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
   set((s) => {
@@ -212,10 +233,7 @@ const EVENT_DISPATCH: EventDispatch = {
       ),
     })),
   member_removed: (e) => applyMemberRemoved(e.group_id, e.name),
-  card: (e) =>
-    set((s) => ({
-      cards: { ...s.cards, [e.group_id]: upsert(s.cards[e.group_id], { ...e.card, body_left_out: false }) },
-    })),
+  card: (e) => applyCard(e.group_id, e.card),
   run: applyRun,
   draining: (e) => set({ draining: true, waitsFor: e.waits_for ?? [] }),
   pause: (e) => set({ pause: e.pause }),
