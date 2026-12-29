@@ -15,7 +15,8 @@ export function isRestingZone(z: Zone): boolean {
   // (a turn that broke off after everything was finished holds nothing up)
   if (z.held?.over) return !z.people.some((p) => p.one.does === "work" || p.one.does === "ask");
   if (z.held !== null) return false;
-  if (z.standing !== "idle" && z.standing !== "done") return false;
+  const still = z.standing === "quiet" && isZoneAllDone(z);
+  if (z.standing !== "idle" && z.standing !== "done" && !still) return false;
   return !z.people.some((p) => p.one.does !== "free");
 }
 

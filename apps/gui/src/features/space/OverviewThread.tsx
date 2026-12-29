@@ -177,6 +177,16 @@ const workerLines = (zone: Zone, now: Record<string, Now>, said: (who: string, t
       );
     });
 
+/** Of a thread with work left where nobody goes on. */
+const stillLines = (zone: Zone, quiet: boolean, text: string) =>
+  zone.standing === "quiet" && !quiet
+    ? [
+        <span key="still" className="flat-ov-line">
+          {text}
+        </span>,
+      ]
+    : [];
+
 function Lines({ zone, zones, links, now, quiet }: OverviewThreadProps) {
   const { t } = useTranslation("app");
   const said = (who: string, text: string) =>
@@ -215,6 +225,7 @@ function Lines({ zone, zones, links, now, quiet }: OverviewThreadProps) {
       </span>,
     );
   else {
+    lines.push(...stillLines(zone, quiet, t("threads.stoppedLine")));
     if (waitsOn.length)
       lines.push(
         <span key="waits" className="flat-ov-line">

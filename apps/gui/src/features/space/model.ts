@@ -416,8 +416,8 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
     says: h.says || (d.open.find((c) => c.id === h.at)?.title ?? ""),
   }));
   if (list.length) return list;
-  // (the thread says that something waits, and what it is was not read yet)
-  if (d.standing !== "asks" && d.standing !== "quiet") return [];
+  // (the thread says that something waits, and what it is was not read yet; one that only stands still asks nothing)
+  if (d.standing !== "asks" && !d.told) return [];
   const onlyAsk = d.asks.length === 1 ? d.asks[0] : undefined;
   const says = d.told ? asked(d.told.text) : d.asks[0] ? questionOf(d.asks[0]) : "";
   const who = d.told?.who ?? d.asks[0]?.sender ?? "";
