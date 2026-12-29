@@ -318,6 +318,22 @@ export function fail(error: string | null) {
   set({ error });
 }
 
+let unreadable: { chat: number; error: string } | null = null;
+
+/** A chat could not be read. One that was removed meanwhile has nothing to say. */
+export function failReading(chat: number, error: string) {
+  if (!state.groups.some((g) => g.id === chat)) return;
+  unreadable = { chat, error };
+  fail(error);
+}
+
+/** The chat was removed: the notice that it could not be read goes (the read can fail before the removal is told). */
+export function forgetFailedRead(chat: number) {
+  if (unreadable?.chat !== chat) return;
+  if (state.error === unreadable.error) fail(null);
+  unreadable = null;
+}
+
 const teams = new Map<number, Teammate[]>();
 const sameMate = (a: Teammate, b: Teammate) =>
   a === b || (Object.keys(b) as (keyof Member)[]).every((k) => k === "action" || k === "activity" || a[k] === b[k]);

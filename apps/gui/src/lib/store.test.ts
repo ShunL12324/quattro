@@ -378,6 +378,43 @@ it("keeps what tasks did while their lists were being read, and goes on after a 
   expect(listed(1)).toContain("7 Links");
 });
 
+it("says nothing of a thread removed while it is read, and still brings the other lists", async () => {
+  const { actions, getState, api, emit } = await start();
+  const thread = { ...group(3), project: 1 };
+  const other = { id: 5, group_id: 1, title: "Links", updated_at: "1" } as Card;
+  let removed = () => {};
+  Object.assign(api, {
+    cards: async (id: number) => {
+      if (id !== 3) return [other];
+      removed();
+      throw new Error("no project 3");
+    },
+  });
+  const remove = () => emit({ kind: "group_removed", group_id: 3 });
+
+  // the removal is told before the read fails
+  emit({ kind: "group", group: thread });
+  removed = remove;
+  await actions.loadProjectCards(1);
+  expect(getState().error).toBeNull();
+  expect(getState().cards[1]).toEqual([other]);
+
+  // the read fails first: the notice goes with the thread
+  emit({ kind: "group", group: thread });
+  removed = () => {};
+  await actions.loadProjectCards(1);
+  expect(getState().error).toContain("no project 3");
+  remove();
+  expect(getState().error).toBeNull();
+
+  // another notice stays
+  emit({ kind: "group", group: thread });
+  await actions.loadProjectCards(1);
+  actions.fail("Disk full");
+  remove();
+  expect(getState().error).toBe("Disk full");
+});
+
 it("keeps this computer's allowance when a paired computer tells its own", async () => {
   const { getState, emit } = await start();
   const allowance = (plan: string): QuotaSnapshot => ({

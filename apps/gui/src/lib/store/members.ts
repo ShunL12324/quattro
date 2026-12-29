@@ -1,7 +1,7 @@
 import { errorText, type Member, type Run } from "../api";
 import { loadGroup } from "./conversations";
 import { readMembers, withRun } from "./merge";
-import { fail, set, state } from "./state";
+import { failReading, set, state } from "./state";
 
 /** A running turn read from the daemon (the member list opening before any run event came). */
 export function liveRun(run: Run) {
@@ -13,7 +13,7 @@ export function openMember(name: string, group = state.active) {
   if (group === null) return;
   set({ member: { name, group }, runToOpen: null });
   // a thread not opened yet: who is in it is still to be read
-  if (!state.members[group]) loadGroup(group, true).catch((e) => fail(errorText(e)));
+  if (!state.members[group]) loadGroup(group, true).catch((e) => failReading(group, errorText(e)));
 }
 
 export function closeMember() {
@@ -31,7 +31,7 @@ export async function loadOffice(project: number) {
     // (a paired computer with an older version has no office: thread by thread)
     read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
   } catch (e) {
-    fail(errorText(e));
+    failReading(project, errorText(e));
     return;
   }
   if (state.api !== api) return;
