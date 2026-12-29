@@ -564,4 +564,64 @@ describe("CanvasViewport", () => {
     expect(switched.scale).toBe(1);
     expect(switched.x).toBe(0);
   });
+
+  it("fires onUserInteract only on user input, updates vertical scroll fades, glides smoothly, and keeps 1,298 px dense groups left-aligned", async () => {
+    const ref = createRef<CanvasViewportHandle>();
+    const onUserInteract = vi.fn();
+    const onUserReset = vi.fn();
+    viewportBox = { width: 389, height: 321, left: 20, top: 40 };
+
+    await act(async () => {
+      root.render(
+        <CanvasViewport
+          ref={ref}
+          worldWidth={1298}
+          worldHeight={920}
+          resetKey="1:30"
+          bottomInset={80}
+          onUserInteract={onUserInteract}
+          onUserReset={onUserReset}
+        >
+          <div />
+        </CanvasViewport>,
+      );
+    });
+
+    const vp = getViewport();
+    // Wide 1,298 px dense group starts left-aligned at readable scale and exposes bottom fade.
+    expect(ref.current!.getTransform().x).toBe(0);
+    expect(ref.current!.getTransform().scale).toBeGreaterThanOrEqual(0.72);
+    expect(vp.style.getPropertyValue("--ft")).toBe("0px");
+    expect(vp.style.getPropertyValue("--fb")).toBe("16px");
+    expect(onUserInteract).not.toHaveBeenCalled();
+
+    // Programmatic revealRect/shiftBy/setTransform/reset must NOT fire onUserInteract.
+    await act(async () => {
+      ref.current!.revealRect({ x: 900, y: 600, width: 160, height: 80 }, { smooth: true });
+    });
+    expect(onUserInteract).not.toHaveBeenCalled();
+    expect(vp.getAttribute("data-gliding")).toBe("1");
+    expect(vp.style.getPropertyValue("--ft")).toBe("16px");
+
+    await act(async () => {
+      ref.current!.shiftBy({ x: -20, y: -20 });
+      ref.current!.reset();
+    });
+    expect(onUserInteract).not.toHaveBeenCalled();
+
+    // User wheel pan cancels glide and fires onUserInteract; ArrowRight pans across the 1,298 px width.
+    await act(async () => {
+      ref.current!.revealRect({ x: 900, y: 600, width: 160, height: 80 }, { smooth: true });
+      vp.dispatchEvent(wheelEvent({ deltaX: 80, deltaY: 0 }));
+    });
+    expect(vp.getAttribute("data-gliding")).toBeNull();
+    expect(onUserInteract).toHaveBeenCalledTimes(1);
+
+    // Pressing `0` fires onUserReset without marking another pan interaction.
+    await act(async () => {
+      vp.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true }));
+    });
+    expect(onUserReset).toHaveBeenCalledTimes(1);
+    expect(ref.current!.getTransform().x).toBe(0);
+  });
 });

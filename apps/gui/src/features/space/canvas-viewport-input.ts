@@ -21,8 +21,9 @@ const DRAG_THRESHOLD_PX = 6;
 export interface InputBridge {
   getTransform: () => ViewportTransform;
   getSpace: () => ViewportSpace;
-  commit: (next: ViewportTransform) => void;
+  commit: (next: ViewportTransform, user?: boolean) => void;
   reset: () => void;
+  onUserReset: () => void;
   setDragging: (dragging: boolean) => void;
   onBackgroundClick: () => void;
 }
@@ -93,13 +94,13 @@ export function bindWheelAndGesture(el: HTMLElement, bridge: InputBridge): () =>
       if (gestureBaseScale !== null) return;
       const mult = wheelZoomMultiplier(e.deltaY, e.deltaMode, space.viewport.height);
       const anchor = localPoint(el, e.clientX, e.clientY);
-      bridge.commit(zoomAtPoint(cur, cur.scale * mult, anchor, space));
+      bridge.commit(zoomAtPoint(cur, cur.scale * mult, anchor, space), true);
       return;
     }
 
     const delta = wheelPanDelta(e.deltaX, e.deltaY, e.deltaMode, e.shiftKey, space.viewport);
     if (delta.x !== 0 || delta.y !== 0) {
-      bridge.commit(panBy(cur, delta, space));
+      bridge.commit(panBy(cur, delta, space), true);
     }
   };
 
@@ -114,7 +115,7 @@ export function bindWheelAndGesture(el: HTMLElement, bridge: InputBridge): () =>
     e.preventDefault();
     if (gestureBaseScale === null || !Number.isFinite(e.scale) || e.scale <= 0) return;
     const anchor = localPoint(el, e.clientX, e.clientY);
-    bridge.commit(zoomAtPoint(bridge.getTransform(), gestureBaseScale * e.scale, anchor, bridge.getSpace()));
+    bridge.commit(zoomAtPoint(bridge.getTransform(), gestureBaseScale * e.scale, anchor, bridge.getSpace()), true);
   };
 
   const onGestureEnd = (raw: Event) => {
@@ -230,6 +231,7 @@ function createTouchTracker(el: HTMLElement, bridge: InputBridge, onDragComplete
           { prevA, prevB, nextA: touches.get(aId)!.last, nextB: touches.get(bId)!.last },
           bridge.getSpace(),
         ),
+        true,
       );
       return;
     }
@@ -241,7 +243,7 @@ function createTouchTracker(el: HTMLElement, bridge: InputBridge, onDragComplete
     }
     const delta = { x: next.x - entry.last.x, y: next.y - entry.last.y };
     entry.last = next;
-    bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()));
+    bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()), true);
   };
 
   const end = (pointerId: number) => {
@@ -345,7 +347,7 @@ export function bindPointerPanZoom(el: HTMLElement, bridge: InputBridge): () => 
     const delta = { x: e.clientX - drag.lastX, y: e.clientY - drag.lastY };
     drag.lastX = e.clientX;
     drag.lastY = e.clientY;
-    bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()));
+    bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()), true);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -422,7 +424,7 @@ export function bindViewportKeysAndFocus(el: HTMLElement, bridge: InputBridge): 
       const delta = panMap[e.key];
       if (delta) {
         e.preventDefault();
-        bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()));
+        bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()), true);
         return;
       }
     }
@@ -431,16 +433,17 @@ export function bindViewportKeysAndFocus(el: HTMLElement, bridge: InputBridge): 
       e.preventDefault();
       e.stopPropagation();
       const cur = bridge.getTransform();
-      bridge.commit(zoomAtPoint(cur, cur.scale * ZOOM_STEP, keyboardZoomAnchor(el), bridge.getSpace()));
+      bridge.commit(zoomAtPoint(cur, cur.scale * ZOOM_STEP, keyboardZoomAnchor(el), bridge.getSpace()), true);
     } else if (e.key === "-" || e.key === "_") {
       e.preventDefault();
       e.stopPropagation();
       const cur = bridge.getTransform();
-      bridge.commit(zoomAtPoint(cur, cur.scale / ZOOM_STEP, keyboardZoomAnchor(el), bridge.getSpace()));
+      bridge.commit(zoomAtPoint(cur, cur.scale / ZOOM_STEP, keyboardZoomAnchor(el), bridge.getSpace()), true);
     } else if (e.key === "0") {
       e.preventDefault();
       e.stopPropagation();
       bridge.reset();
+      bridge.onUserReset();
     }
   };
 
@@ -455,13 +458,14 @@ export function bindViewportKeysAndFocus(el: HTMLElement, bridge: InputBridge): 
     const vp = el.getBoundingClientRect();
     const tr = target.getBoundingClientRect();
     if (vp.width <= 0 || vp.height <= 0 || (tr.width <= 0 && tr.height <= 0)) return;
+    const inset = bridge.getSpace().bottomInset ?? 0;
     const delta = revealClientDelta(
       { x: tr.left, y: tr.top, width: tr.width, height: tr.height },
-      { x: vp.left, y: vp.top, width: vp.width, height: vp.height },
+      { x: vp.left, y: vp.top, width: vp.width, height: Math.max(1, vp.height - inset) },
       REVEAL_MARGIN,
     );
     if (delta.x !== 0 || delta.y !== 0) {
-      bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()));
+      bridge.commit(panBy(bridge.getTransform(), delta, bridge.getSpace()), true);
     }
   };
 

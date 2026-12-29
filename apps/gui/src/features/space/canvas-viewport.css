@@ -1,4 +1,4 @@
-/* Scoped pan-and-zoom viewport for the thread task canvas (#card-1507). */
+/* Scoped pan-and-zoom viewport for the thread task canvas (#card-1507, #card-1522). */
 
 .cv-viewport {
   position: relative;
@@ -31,6 +31,16 @@
   left: 0;
   transform-origin: 0 0;
   will-change: transform;
+}
+
+.cv-viewport[data-gliding="1"] .cv-world {
+  transition: transform var(--shift) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-viewport[data-gliding="1"] .cv-world {
+    transition: none;
+  }
 }
 
 /* During an active drag, prevent child hover/click flash without losing pointer tracking on the viewport. */
