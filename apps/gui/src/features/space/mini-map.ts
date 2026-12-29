@@ -30,7 +30,7 @@ const ROW = { live: 30, still: 10 };
 const ROAD = { top: 0, straight: 4, turn: 9, track: 5, corner: 6 };
 
 /** Who is at work, asks, is stuck, or handed in and still there, sits at the task. */
-export const isSeated = (job: Job) =>
+const isSeated = (job: Job) =>
   isLive(job) && (job.state !== "handed" || Boolean(job.member)) && Boolean(job.who);
 
 /** The road as wide as it is inside the thread, brought down to `width`. */

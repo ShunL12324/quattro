@@ -276,7 +276,7 @@ function Head({ name: member, figure, mark, thread, does }: HeadProps) {
         {src ? <img src={src} alt="" draggable={false} /> : <Avatar form={figure} size="sm" />}
       </span>
       {mark !== "run" && (
-        <span className="flat-ov-mark" aria-hidden="true">
+        <span className="flat-ov-mark" aria-hidden="true" data-layout-ignore="">
           {mark === "ask" ? "?" : "!"}
         </span>
       )}
