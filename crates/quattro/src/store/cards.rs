@@ -324,31 +324,20 @@ impl Store {
             edges.push((id, a));
         }
 
-        // Finishing a card settles everything that was pending on it.
-        let flags = if p.status == Some(CardStatus::Done) {
-            Some(String::new())
-        } else {
-            p.flags.as_ref().map(|fs| fs.join(","))
-        };
-        if let Some(f) = flags {
-            self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![f, id])?;
+        if let Some(fs) = &p.flags {
+            self.conn.execute("UPDATE cards SET flags = ? WHERE id = ?", params![fs.join(","), id])?;
         }
-        if p.status == Some(CardStatus::Done) {
-            self.conn.execute("UPDATE cards SET open = NULL WHERE id = ?", [id])?;
-        } else if p.status.is_some() {
-            self.conn.execute("UPDATE cards SET dropped = NULL WHERE id = ?", [id])?;
-        }
-        if p.status.as_ref().is_some_and(|s| *s != CardStatus::Done && *s != card.status) {
-            self.set_card_result(id, None)?;
+        let status = p.status.as_ref().unwrap_or(&card.status);
+        if p.status.is_some() || p.flags.is_some() {
+            self.set_stage(card, status, card.dropped.as_deref().filter(|_| *status == CardStatus::Done))?;
         }
         let body = p.body.as_deref().map(|b| crate::tasks::checkpoints::keep(&card.checkpoints, b));
         if let Some(b) = &body {
             self.set_ticks(id, &card.checkpoints, b)?;
         }
-        let fields: [(&str, Option<Option<&str>>); 4] = [
+        let fields: [(&str, Option<Option<&str>>); 3] = [
             ("title", p.title.as_deref().map(Some)),
             ("body", body.as_deref().map(Some)),
-            ("status", p.status.as_ref().map(|s| Some(s.as_str()))),
             ("assignee", p.assignee.as_deref().map(|a| Some(a).filter(|a| !a.is_empty()))),
         ];
         for (col, value) in fields {
@@ -356,9 +345,7 @@ impl Store {
                 self.conn.execute(&format!("UPDATE cards SET {col} = ? WHERE id = ?"), params![v, id])?;
             }
         }
-        let moved = p.status.as_ref().is_some_and(|s| *s != card.status)
-            || p.assignee.as_deref().is_some_and(|a| a != card.assignee.as_deref().unwrap_or_default());
-        if moved {
+        if p.assignee.as_deref().is_some_and(|a| a != card.assignee.as_deref().unwrap_or_default()) {
             self.conn.execute("UPDATE cards SET since = ? WHERE id = ?", params![now(), id])?;
         }
         if let Some(parent) = p.parent {
@@ -375,6 +362,30 @@ impl Store {
         self.derive_parents(group_id)
     }
 
+    /// Puts a card (as it was until now) in a stage, given up when `dropped` says why: the one way to
+    /// finish or reopen one, whoever does it. Finished, nothing is open or flagged on it any more.
+    /// What came of it goes when it is given up, reopened, or moved back or on by hand; a parent that
+    /// only follows its subtasks from one unfinished stage to another keeps it.
+    pub(super) fn set_stage(&self, card: &Card, status: &CardStatus, dropped: Option<&str>) -> Result<()> {
+        let done = *status == CardStatus::Done;
+        let moved = *status != card.status;
+        let again = moved && !done && (card.status == CardStatus::Done || card.children.is_empty());
+        let since = moved || dropped.is_some() != card.dropped.is_some();
+        self.conn.execute(
+            "UPDATE cards SET status = ?2, dropped = ?3, updated_at = ?4,
+                    since = CASE WHEN ?5 THEN ?4 ELSE since END,
+                    flags = CASE WHEN ?6 THEN '' ELSE flags END,
+                    open = CASE WHEN ?6 THEN NULL ELSE open END,
+                    result = CASE WHEN ?7 THEN NULL ELSE result END
+             WHERE id = ?1",
+            params![card.id, status.as_str(), dropped, now(), since, done, again || dropped.is_some()],
+        )?;
+        if dropped.is_some() && card.dropped.is_none() {
+            self.hand_on_waits(card.id)?;
+        }
+        Ok(())
+    }
+
     /// Brings every parent's status in line with its children's.
     fn derive_parents(&self, group_id: i64) -> Result<()> {
         let cards = self.cards(group_id)?;
@@ -385,18 +396,7 @@ impl Store {
             let all = children[0].dropped.as_ref().filter(|_| children.iter().all(|k| k.dropped.is_some()));
             let dropped = all.or(c.dropped.as_ref()).filter(|_| status == CardStatus::Done);
             if status != c.status || dropped.is_some() != c.dropped.is_some() {
-                // a finished parent settles its flags too, as any finished card
-                let flags = if status == CardStatus::Done { String::new() } else { c.flags.join(",") };
-                self.conn.execute(
-                    "UPDATE cards SET status = ?1, flags = ?2, updated_at = ?3, since = ?3, dropped = ?5 WHERE id = ?4",
-                    params![status.as_str(), flags, now(), c.id, dropped],
-                )?;
-                if c.status == CardStatus::Done && status != CardStatus::Done {
-                    self.set_card_result(c.id, None)?;
-                }
-                if dropped.is_some() {
-                    self.hand_on_waits(c.id)?;
-                }
+                self.set_stage(c, &status, dropped.map(String::as_str))?;
             }
         }
         Ok(())
@@ -564,6 +564,88 @@ mod tests {
         assert_eq!(s.update_card(g.id, b.id, &none).unwrap().parent, None);
         assert_eq!(card(p.id).status, CardStatus::Done);
         assert_eq!(CardStatus::parent_of([&CardStatus::Todo, &CardStatus::Todo]), CardStatus::Todo);
+    }
+
+    #[test]
+    fn a_finished_card_leaves_nothing_open_however_it_ends_or_opens_again() {
+        use crate::model::{CardOpen, CardResult, SaidKind};
+        let (s, g, _) = setup();
+        let card = |id| s.card(g.id, id).unwrap();
+        let create = |title, parent| s.create_card(g.id, title, "", None, "lead", parent, &[]).unwrap().0.id;
+        // in progress and handed in, with a question open and a flag
+        let begun = |parent| {
+            let id = create("t", parent);
+            mv(&s, &g, id, "doing").unwrap();
+            id
+        };
+        let hand_in = |id| {
+            let (by, text, at) = ("ada".to_string(), "ready".to_string(), "then".to_string());
+            let result = CardResult { text: text.clone(), message: 1, by: by.clone(), at: at.clone(), group_id: None };
+            s.set_card_result(id, Some(&result)).unwrap();
+            let open = CardOpen { kind: SaidKind::Question, by, message: 1, text, at, group_id: None };
+            s.set_card_open(g.id, id, Some(&open)).unwrap();
+            let flags = CardPatch { flags: Some(vec!["needs".into()]), ..Default::default() };
+            s.update_card(g.id, id, &flags).unwrap()
+        };
+        // its stage, whether it is given up, whether anything is open or flagged, whether it has a result
+        let stands = |id| {
+            let c = card(id);
+            (c.status, c.dropped.is_some(), c.open.is_some() || !c.flags.is_empty(), c.result.is_some())
+        };
+        let drop = |id| {
+            let patch = CardPatch { dropped: Some("not needed".into()), ..Default::default() };
+            s.update_card(g.id, id, &patch).unwrap();
+        };
+        let (done, doing) = (CardStatus::Done, CardStatus::Doing);
+
+        // by hand
+        let a = begun(None);
+        hand_in(a);
+        assert_eq!(stands(a), (doing.clone(), false, true, true));
+        mv(&s, &g, a, "done").unwrap();
+        assert_eq!(stands(a), (done.clone(), false, false, true), "what came of it stays");
+        hand_in(a);
+        assert_eq!(stands(a), (done.clone(), false, false, true), "nothing opens on a finished card");
+        mv(&s, &g, a, "doing").unwrap();
+        assert_eq!(stands(a), (doing.clone(), false, false, false));
+
+        // given up
+        hand_in(a);
+        drop(a);
+        assert_eq!(stands(a), (done.clone(), true, false, false));
+        mv(&s, &g, a, "doing").unwrap();
+        assert_eq!(stands(a), (doing.clone(), false, false, false));
+
+        // a parent, by its subtasks
+        let whole = create("whole", None);
+        let (b, c) = (begun(Some(whole)), begun(Some(whole)));
+        hand_in(whole);
+        mv(&s, &g, b, "done").unwrap();
+        assert_eq!(stands(whole), (doing.clone(), false, true, true), "not finished yet");
+        mv(&s, &g, c, "done").unwrap();
+        assert_eq!(stands(whole), (done.clone(), false, false, true));
+        mv(&s, &g, c, "doing").unwrap();
+        assert_eq!(stands(whole), (doing.clone(), false, false, false));
+
+        // a parent, by its last open subtask taken out
+        hand_in(whole);
+        s.update_card(g.id, c, &CardPatch { parent: Some(0), ..Default::default() }).unwrap();
+        assert_eq!(stands(whole), (done.clone(), false, false, true));
+
+        // a parent whose subtasks are all given up, and one given up itself
+        let given_up = create("given up", None);
+        let parts = [begun(Some(given_up)), begun(Some(given_up))];
+        hand_in(given_up);
+        parts.into_iter().for_each(drop);
+        assert_eq!(stands(given_up), (done.clone(), true, false, false));
+        let itself = create("itself", None);
+        let part = begun(Some(itself));
+        hand_in(itself);
+        hand_in(part);
+        drop(itself);
+        assert_eq!([stands(itself), stands(part)], [(done.clone(), true, false, false), (done, true, false, false)]);
+        mv(&s, &g, part, "doing").unwrap();
+        assert_eq!(stands(itself), (doing, false, false, false));
     }
 
     #[test]
