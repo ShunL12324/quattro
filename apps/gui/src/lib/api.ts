@@ -49,7 +49,6 @@ import type {
   LibraryUndo,
   LibraryVersion,
   ProjectChanges,
-  Proof,
   TreeEntry,
   UploadedAttachment,
 } from "./api/projectFiles";
@@ -371,8 +370,6 @@ export class Api {
   /** Where a file of the group's folder is served as it is (a paired computer's file reaches this
    *  one only through the local daemon; see openDownload). */
   fileUrl = (id: number, path: string) => this.url(this.g(id, `/file?${new URLSearchParams({ path, raw: "1" })}`));
-  /** The latest proof of each card that has one (an older daemon has no such list: it fails). */
-  facts = (id: number) => this.gcall<Proof[]>("GET", id, "/facts");
   tree = (id: number, path = "") => this.gcall<TreeEntry[]>("GET", id, `/tree?${new URLSearchParams({ path })}`);
   file = (id: number, path: string) => this.gcall<FilePreview>("GET", id, `/file?${new URLSearchParams({ path })}`);
   /** The members of main and of every open thread of a project (each with its `group_id`). */

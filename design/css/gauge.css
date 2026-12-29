@@ -16,21 +16,6 @@
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
-/* Member rows show their own activity or wait icon beside the time. */
-.member-state [data-state] {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  color: var(--text-2);
-}
-.member-state.attention [data-state] {
-  color: inherit;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .member-state [data-state="working"] .ic-stage-active {
-    animation: turn var(--live-turn) var(--live-steps) infinite;
-  }
-}
 .status-summary .status-slash {
   color: var(--text-3);
   margin-inline: var(--hair);

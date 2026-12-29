@@ -1010,7 +1010,7 @@
 
 /* The foreground surface owns the only bold title. The root says that a dialog is open (ui/Dialog.tsx):
    `:has()` on the window is asked again for every row that comes into the chat. */
-:root[data-dialog-open] .desktop :is(.group-head h2, .profile-in h1) {
+:root[data-dialog-open] .desktop .group-head h2 {
   font-weight: 400;
 }
 

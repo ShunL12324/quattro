@@ -42,14 +42,6 @@
   color: var(--text-3);
 }
 
-/* a quiet line in a tab: an empty board, an empty library (design/css/pages.css .panel-note) */
-.panel-note {
-  margin: 0;
-  padding: var(--sm) var(--row-pad);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
 .panel-off .panel-col > .panel {
   opacity: 0;
   transition-delay: 0ms;
@@ -91,18 +83,6 @@
   padding-bottom: var(--u2);
 }
 
-/* ---- group settings (GroupSettings.tsx): the kit's .group-fields rows (label | field, the help or
- * the error under the field); what the app adds is the error */
-.group-fields .field-error {
-  grid-column: 2;
-  font: var(--meta);
-  color: var(--danger);
-}
-
-.group-fields > .pset-end {
-  margin-top: var(--md);
-}
-
 /* the retry of a failed member sits at the row's end */
 .member > .btn {
   margin-right: var(--row-pad);
@@ -121,22 +101,6 @@
 .member-summary b.clip {
   flex-shrink: 0;
   max-width: 50%;
-}
-
-.waiting-for > .svgbox {
-  flex: none;
-}
-
-/* the kit centres these icons under the portrait (design/css/tasks.css `.progress-now .action > svg`
- * …); the app draws an icon inside a .svgbox, which takes the portrait's width here */
-.progress-now .action > .svgbox,
-.waiting-for > .svgbox,
-.member-model > .svgbox,
-.member-tools > .run-stats > .svgbox {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--member-size);
 }
 
 .portrait {

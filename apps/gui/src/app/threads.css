@@ -181,18 +181,8 @@
     color: var(--muted);
   }
 
-  .thread-call,
-  .thread-faces {
+  .thread-call {
     flex: none;
-  }
-
-  .thread-faces {
-    display: flex;
-    margin-right: var(--u1);
-  }
-
-  .thread-faces > .av {
-    --s: 16px;
   }
 
   .thread-new {
@@ -272,133 +262,9 @@
     margin-bottom: var(--u3);
   }
 
-  /* ---------------------------------------------------------------- a thread that is a task */
-  .thread-count {
-    flex: none;
-    color: var(--muted);
-  }
-
   /* a long title in the menu that moves a message */
   .action-pop .nm {
     display: block;
-  }
-
-  /* what it is for, how far, whose it is, how it stands: one line in the header, under the title, on
-   * the conversation's column */
-  .group-head:has(> .thread-line) {
-    flex-direction: column;
-    align-items: stretch;
-    height: auto;
-  }
-
-  .group-head:has(> .thread-line) > .heading-in {
-    flex: none;
-    height: calc(var(--ledge) - var(--caption));
-  }
-
-  .thread-line {
-    display: flex;
-    align-items: center;
-    gap: var(--u2);
-    width: min(calc(100% - 2 * var(--chat-inset)), var(--measure));
-    min-width: 0;
-    margin-inline: auto;
-    padding-bottom: var(--u3);
-    color: var(--muted);
-    font: var(--label);
-  }
-
-  .thread-line > svg {
-    flex: none;
-  }
-
-  .thread-line > button {
-    flex: none;
-    max-width: 30%;
-    min-height: var(--hit-s);
-    padding: 0 var(--u2);
-    border-radius: var(--r-button);
-  }
-
-  .thread-line > button:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--ink);
-  }
-
-  /* its words start on the column */
-  .thread-line > .thread-goal {
-    flex: 1;
-    max-width: none;
-    min-width: 0;
-    margin-left: calc(-1 * var(--u2));
-    color: var(--ink);
-    text-align: left;
-  }
-
-  .thread-line > svg + .thread-goal {
-    margin-left: 0;
-  }
-
-  .thread-goal.unset {
-    color: var(--dim);
-  }
-
-  .thread-goal-field {
-    min-width: 0;
-    height: var(--hit-s);
-    margin-left: calc(-1 * var(--u2));
-    padding: 0 var(--u2);
-    border-radius: var(--r-field);
-    outline: none;
-    background: var(--surface-field);
-    box-shadow: var(--edge-field-focus);
-    color: var(--ink);
-    font: var(--label);
-  }
-
-  .thread-line > :is(.thread-owner, .thread-state, .thread-steps) {
-    font: var(--meta);
-    font-variant-numeric: var(--numbers);
-  }
-
-  .thread-line > button:is(.thread-state, .thread-steps) {
-    max-width: none;
-    white-space: nowrap;
-  }
-
-  .thread-steps-short {
-    display: none;
-  }
-
-  /* Keep the goal readable alongside the panel. The full count remains the accessible name. */
-  @container (max-width: 640px) {
-    .thread-steps-long {
-      display: none;
-    }
-
-    .thread-steps-short {
-      display: inline;
-    }
-  }
-
-  .thread-owner {
-    display: flex;
-    align-items: center;
-    gap: var(--u3);
-    min-width: 0;
-  }
-
-  .thread-owner > .av {
-    --s: 18px;
-  }
-
-  .thread-state {
-    max-width: 30%;
-    color: var(--dim);
-  }
-
-  .thread-state:is([data-state="asks"], [data-state="stopped"]) {
-    color: var(--warn);
   }
 
   /* under the boss's message: where it was moved, undo, elsewhere */
@@ -475,18 +341,6 @@
     transform: rotate(180deg);
   }
 
-  .thread-project {
-    flex: none;
-    color: var(--dim);
-    font-weight: var(--weight-label);
-  }
-
-  .thread-project::after {
-    content: "/";
-    margin-left: var(--u3);
-    color: var(--off);
-  }
-
   .thread-pop {
     position: fixed;
     inset: auto;
@@ -523,49 +377,14 @@
     white-space: nowrap;
   }
 
-  @container (max-width: 520px) {
-    .thread-project {
-      display: none;
-    }
-  }
-
   /* the open thread's name takes the room of the folder's path (one folder for all of them): its icon is left */
   .with-threads > .group-head h2 {
     flex: 0 1 auto;
     max-width: 100%;
   }
 
-  .origin-link {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--u2);
-    min-width: 0;
-    max-width: 160px;
-    padding: var(--u2) var(--u3);
-    border-radius: var(--r-button);
-    color: var(--dim);
-    font: var(--meta);
-  }
-
-  .origin-link:hover {
-    background: var(--surface-hover);
-    color: var(--ink);
-  }
-
-  /* beside the column the header can be short: the way back keeps its icon (and its hint) */
-  @container (max-width: 520px) {
-    .origin-link .clip {
-      display: none;
-    }
-  }
-
   .with-threads > .group-head .folder-actions {
     flex: none;
-  }
-
-  .with-threads > .group-head .folder-link .clip {
-    display: none;
   }
 
   /* ---------------------------------------------------------------- no room for the side panel: it lies over

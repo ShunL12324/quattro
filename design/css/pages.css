@@ -35,11 +35,6 @@
 .listing {
   gap: 0;
 }
-.panel-note {
-  padding: var(--sm) var(--row-pad);
-  font: var(--meta);
-  color: var(--text-3);
-}
 .listing > button,
 .listing summary,
 .file {
