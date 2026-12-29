@@ -57,6 +57,7 @@
     "none": "Not selected"
   },
   "listSeparator": ", ",
+  "clauseSeparator": "; ",
   "channel": {
     "wechat": "WeChat"
   },

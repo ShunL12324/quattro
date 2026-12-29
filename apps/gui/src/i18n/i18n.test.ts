@@ -101,6 +101,18 @@ describe("notices", () => {
     expect(noticeDetail(noticeOf({ text: "", meta: { code: "reloaded", params: { member: "vic" } } }))).toBeNull();
   });
 
+  it("counts what nobody watches any more in the line and names it in the detail", () => {
+    const watches = ["PRINT log", "printer state"];
+    const left = { code: "watches_on_dismiss", params: { member: "vera", watches } };
+    expect(noticeText({ text: "", meta: left })).toBe("Since vera left, nobody watches 2 things");
+    expect(noticeDetail(noticeOf({ text: "", meta: left }))).toContain("PRINT log; printer state");
+    const params = { by: "lead", thread: 3, title: "Printer days", result: null };
+    const closed = { code: "thread_closed", params: { ...params, watches } };
+    expect(noticeText({ text: "", meta: closed })).not.toContain("PRINT log");
+    expect(noticeDetail(noticeOf({ text: "", meta: closed }))).toContain("PRINT log; printer state");
+    expect(noticeDetail(noticeOf({ text: "", meta: { ...closed, params } }))).toBeNull();
+  });
+
   it("quotes a notice in a card's detail as the chat says it", async () => {
     const { relatedText } = await import("../features/tasks/stage");
     const { previewText } = await import("../lib/format");

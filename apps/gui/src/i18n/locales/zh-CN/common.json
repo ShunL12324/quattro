@@ -57,6 +57,7 @@
     "none": "未选择"
   },
   "listSeparator": "、",
+  "clauseSeparator": "；",
   "channel": {
     "wechat": "微信"
   },

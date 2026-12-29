@@ -93,6 +93,9 @@ export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }
 /** Who did it, as the reader sees it ("boss" is the reader). */
 const who = (name: string) => (name === "boss" ? i18n.t("common:role.you") : name);
 
+/** Texts that may hold commas themselves, one after another. */
+const listed = (texts: string[]) => texts.join(i18n.t("common:clauseSeparator"));
+
 /** The first card a member's own note names ("#card-138: take sample 2 …" → "138"). */
 const cardOf = (note: string) => note.match(/#card-(\d+)/)?.[1];
 
@@ -103,7 +106,7 @@ const NOTICES: {
     icon: string;
     tone?: NoticeTone;
     text: (p: NoticeParams[C]) => string;
-    detail?: (p: NoticeParams[C]) => string;
+    detail?: (p: NoticeParams[C]) => string | undefined;
   };
 } = {
   relay_failed: { icon: "offline", tone: "bad", text: (p) => i18n.t("notices:relay_failed", p) },
@@ -126,16 +129,15 @@ const NOTICES: {
   },
   thread_closed: {
     icon: "done",
-    text: ({ by, title, result, watches }) => {
-      const closed = i18n.t("notices:thread_closed", {
+    text: ({ by, title, result }) =>
+      i18n.t("notices:thread_closed", {
         by: who(by),
         title,
         result: result ?? undefined,
         context: result ? "result" : undefined,
-      });
-      if (!watches?.length) return closed;
-      return `${closed}\n${i18n.t("notices:watches_ended", { watches: watches.join("; ") })}`;
-    },
+      }),
+    detail: ({ watches }) =>
+      watches?.length ? i18n.t("notices:watches_ended", { watches: listed(watches) }) : undefined,
   },
   thread_opened: { icon: "done", text: (p) => i18n.t("notices:thread_opened", p) },
   thread_started: { icon: "branch", text: (p) => i18n.t("notices:thread_started", p) },
@@ -275,12 +277,12 @@ const NOTICES: {
   leftovers_on_done: {
     icon: "warning",
     tone: "warn",
-    text: ({ card, member, items }) => i18n.t("notices:leftovers_on_done", { card, member, items: items.join("; ") }),
+    text: ({ card, member, items }) => i18n.t("notices:leftovers_on_done", { card, member, items: listed(items) }),
   },
   leftovers_on_dismiss: {
     icon: "warning",
     tone: "warn",
-    text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: items.join("; ") }),
+    text: ({ member, items }) => i18n.t("notices:leftovers_on_dismiss", { member, items: listed(items) }),
   },
   // a member's own wake-up (`quattro wake`): its note is written for itself (paths, numbers), so the
   // line says only who is back and on which card; the note, and when or why it fired, on demand
@@ -323,8 +325,7 @@ const NOTICES: {
   wake_report: {
     icon: "clock",
     text: ({ member }) => i18n.t("notices:wake_said", { member }),
-    detail: ({ member, id, note, lines }) =>
-      i18n.t("notices:wake_report", { member, id, note, lines: lines.join("; ") }),
+    detail: ({ member, id, note, lines }) => i18n.t("notices:wake_report", { member, id, note, lines: listed(lines) }),
   },
   wake_fault: {
     icon: "warning",
@@ -348,12 +349,13 @@ const NOTICES: {
     tone: "warn",
     text: ({ member, from, to }) => i18n.t("notices:wake_gap", { member, from, to }),
     detail: ({ notes, cause }) =>
-      i18n.t("notices:wake_gap_detail", { notes: notes.join("; "), context: cause ?? undefined }),
+      i18n.t("notices:wake_gap_detail", { notes: listed(notes), context: cause ?? undefined }),
   },
   watches_on_dismiss: {
     icon: "warning",
     tone: "warn",
-    text: ({ member, watches }) => i18n.t("notices:watches_on_dismiss", { member, watches: watches.join("; ") }),
+    text: ({ member, watches }) => i18n.t("notices:watches_on_dismiss", { member, count: watches.length }),
+    detail: ({ watches }) => i18n.t("notices:watches_for_lead", { watches: listed(watches) }),
   },
   library_restored: {
     icon: "history",
@@ -399,8 +401,8 @@ export function noticeText(m: Pick<Message, "text" | "meta">): string {
 
 /** A notice's full text when its line leaves values out (a wake-up's note), else null. */
 export function noticeDetail(n: Notice | null): string | null {
-  const detail = n && (NOTICES[n.code].detail as ((p: Notice["params"]) => string) | undefined);
-  return detail ? detail(n.params) : null;
+  const detail = n && (NOTICES[n.code].detail as ((p: Notice["params"]) => string | undefined) | undefined);
+  return (n && detail?.(n.params)) ?? null;
 }
 
 /** A notice's icon: what happened, at a glance. */

@@ -93,7 +93,9 @@
   "wake_gap_detail_asleep": "The computer was asleep. Not watched: {{notes}}",
   "wake_gap_detail_paused": "You had paused. Not watched: {{notes}}",
   "watches_ended": "No longer watched: {{watches}}",
-  "watches_on_dismiss": "Since {{member}} left, nobody watches: {{watches}} (for the lead to handle)",
+  "watches_for_lead": "{{watches}} (for the lead to handle)",
+  "watches_on_dismiss_one": "Since {{member}} left, nobody watches {{count}} thing",
+  "watches_on_dismiss_other": "Since {{member}} left, nobody watches {{count}} things",
   "kind": {
     "relay_failed": "Message from another project not received",
     "member_joined": "Member joined",

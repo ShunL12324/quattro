@@ -82,7 +82,8 @@
   "wake_gap_detail_asleep": "当时电脑处于睡眠状态。未监视的内容：{{notes}}",
   "wake_gap_detail_paused": "当时已被你暂停。未监视的内容：{{notes}}",
   "watches_ended": "不再监视：{{watches}}",
-  "watches_on_dismiss": "{{member}} 离开后，以下内容无人监视：{{watches}}，待负责人处理",
+  "watches_for_lead": "{{watches}}（待负责人处理）",
+  "watches_on_dismiss_other": "{{member}} 离开后，{{count}} 项内容无人监视",
   "kind": {
     "relay_failed": "跨项目消息未送达",
     "member_joined": "成员加入",
