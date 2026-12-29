@@ -313,7 +313,7 @@ test("a question that names no task has its own place also when its member asks 
 });
 
 test("a task with a stage of an older version is drawn as one at work", () => {
-  expect(job(thread([card(1, "nina", "review" as Card["status"])], {}), 1).state).toBe("run");
+  expect(job(thread([card(1, "nina", "review")], {}), 1).state).toBe("run");
 });
 
 test("with all threads in view who only waits is not seen, unless nobody does anything", () => {

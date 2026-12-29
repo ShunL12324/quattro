@@ -323,9 +323,9 @@ describe("FlatPlan canvas view", () => {
       ...busyZone(),
       id: 52,
       standing: "done",
-      done: 6,
-      total: 6,
-      steps: busyZone().steps.slice(0, 6),
+      done: 3,
+      total: 3,
+      steps: busyZone().steps.slice(0, 3),
       people: [{ one: { name: "tao", figure: "tao", does: "free", since: "" }, at: null }],
       held: null,
     };
@@ -333,7 +333,7 @@ describe("FlatPlan canvas view", () => {
     expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Tao");
 
     expect(host.querySelector("[data-flat-rest]")?.textContent).toContain("flatPlan.allDone");
-    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(6);
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(3);
     expect(host.querySelector("[data-flat-task] .fp-figure")).toBeNull();
 
     act(() => root.unmount());
