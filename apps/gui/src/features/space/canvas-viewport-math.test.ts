@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  anchorTransform,
   clampTransform,
   computeInitialTransform,
   computeLimits,
+  isWorldRectInView,
   MIN_READABLE_FIT,
   panBounds,
   panBy,
+  pickAnchorTaskId,
   pinchTransform,
   preserveOnResize,
   revealClientDelta,
   revealWorldRect,
+  verticalOverflow,
   type ViewportSpace,
   wheelPanDelta,
   wheelZoomMultiplier,
@@ -18,7 +22,7 @@ import {
 } from "./canvas-viewport-math";
 
 describe("canvas-viewport-math", () => {
-  it("fits ordinary maps at native scale 1 and scales down mildly taller maps to a readable fit", () => {
+  it("fits ordinary maps at native scale 1 and scrolls vertically on taller normal-width maps", () => {
     const exactSpace: ViewportSpace = { world: { width: 389, height: 300 }, viewport: { width: 389, height: 321 } };
     const exact = computeInitialTransform(exactSpace);
     expect(exact.scale).toBe(1);
@@ -32,12 +36,36 @@ describe("canvas-viewport-math", () => {
     expect(tall.x).toBeCloseTo(100, 2);
     expect(tall.y).toBe(0);
 
-    // Mildly taller ordinary map (321 / 400 = 0.8025 >= 0.72) fits entirely.
-    const mild: ViewportSpace = { world: { width: 389, height: 400 }, viewport: { width: 389, height: 321 } };
-    const fitted = computeInitialTransform(mild);
-    expect(fitted.scale).toBeCloseTo(321 / 400, 4);
-    expect(fitted.x).toBeCloseTo((389 - 389 * fitted.scale) / 2, 2);
-    expect(fitted.y).toBeCloseTo(0, 2);
+    // Normal-width taller map keeps crisp native scale = 1 and starts at top (vertical scroll handles height).
+    const taller: ViewportSpace = { world: { width: 389, height: 600 }, viewport: { width: 389, height: 321 } };
+    const fitted = computeInitialTransform(taller);
+    expect(fitted.scale).toBe(1);
+    expect(fitted.x).toBe(0);
+    expect(fitted.y).toBe(0);
+
+    // Normal-width taller map with below-fold initialFocus scrolls directly to it at scale = 1.
+    const focused = computeInitialTransform(taller, { x: 16, y: 460, width: 170, height: 80 });
+    expect(focused.scale).toBe(1);
+    expect(focused.y + 460).toBeGreaterThanOrEqual(0);
+    expect(focused.y + 540).toBeLessThanOrEqual(321);
+  });
+
+  it("left-aligns very wide 1,298 px dense groups at 389 px so headers and fold actions stay reachable", () => {
+    const dense: ViewportSpace = { world: { width: 1298, height: 920 }, viewport: { width: 389, height: 321 } };
+    const initial = computeInitialTransform(dense, null);
+    expect(initial.scale).toBeGreaterThanOrEqual(MIN_READABLE_FIT);
+    expect(initial.x).toBe(0);
+    expect(initial.y).toBe(0);
+
+    // Even if initialFocus spans the entire 1,298 px dense group, keep left edge at x = 0 instead of hiding the header left.
+    const wideFocus = computeInitialTransform(dense, { x: 8, y: 40, width: 1280, height: 220 });
+    expect(wideFocus.scale).toBeGreaterThanOrEqual(MIN_READABLE_FIT);
+    expect(wideFocus.x).toBeCloseTo(0, 1);
+
+    // Pan bounds reach the far right edge of the dense group.
+    const bounds = panBounds(dense, initial.scale);
+    expect(bounds.maxX).toBe(0);
+    expect(bounds.minX).toBeCloseTo(389 - 1298 * initial.scale, 1);
   });
 
   it("keeps oversized maps at readable scale and frames urgent/active initialFocus first", () => {
@@ -171,5 +199,43 @@ describe("canvas-viewport-math", () => {
     expect(huge.minScale).toBeGreaterThanOrEqual(0.15);
     expect(huge.minScale).toBeLessThan(0.35);
     expect(huge.maxScale).toBe(2.5);
+  });
+
+  it("checks visibility in all four directions with bottomInset, scroll fades, and anchor preservation", () => {
+    const space: ViewportSpace = {
+      world: { width: 1200, height: 1000 },
+      viewport: { width: 400, height: 300 },
+      bottomInset: 100,
+    };
+    const view = { x: -300, y: -250, scale: 1 };
+
+    // Inside usable area (x in [300, 700], y in [250, 450])
+    expect(isWorldRectInView(view, { x: 400, y: 300, width: 120, height: 60 }, space)).toBe(true);
+    // Off top, bottom (behind bottomInset), left, right
+    expect(isWorldRectInView(view, { x: 400, y: 120, width: 120, height: 60 }, space)).toBe(false);
+    expect(isWorldRectInView(view, { x: 400, y: 470, width: 120, height: 60 }, space)).toBe(false);
+    expect(isWorldRectInView(view, { x: 100, y: 300, width: 120, height: 60 }, space)).toBe(false);
+    expect(isWorldRectInView(view, { x: 750, y: 300, width: 120, height: 60 }, space)).toBe(false);
+
+    // Vertical overflow accounts for bottomInset.
+    expect(verticalOverflow({ x: 0, y: 0, scale: 1 }, space)).toEqual({ top: false, bottom: true });
+    expect(verticalOverflow({ x: 0, y: -800, scale: 1 }, space)).toEqual({ top: true, bottom: false });
+
+    // Anchor prefers selected task, else topmost visible task, and keeps screen position exact at any scale.
+    const rects = new Map([
+      [10, { x: 20, y: 80, width: 160, height: 50 }],
+      [20, { x: 20, y: 270, width: 160, height: 50 }],
+      [30, { x: 20, y: 360, width: 160, height: 50 }],
+    ]);
+    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, null)).toBe(20);
+    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, 30)).toBe(30);
+
+    const prevTransform = { x: -120, y: -400, scale: 1.5 };
+    const prevRect = { x: 100, y: 320, width: 160, height: 50 };
+    const nextRect = { x: 140, y: 520, width: 160, height: 50 };
+    const anchored = anchorTransform(prevTransform, prevRect, nextRect, space);
+    expect(anchored.scale).toBe(1.5);
+    expect(anchored.x + nextRect.x * anchored.scale).toBeCloseTo(prevTransform.x + prevRect.x * 1.5, 2);
+    expect(anchored.y + nextRect.y * anchored.scale).toBeCloseTo(prevTransform.y + prevRect.y * 1.5, 2);
   });
 });

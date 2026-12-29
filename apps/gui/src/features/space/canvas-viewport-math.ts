@@ -1,4 +1,4 @@
-// Pure camera, fit, zoom-anchor, bounds, resize, and reveal math for CanvasViewport.
+// Pure camera, fit, zoom-anchor, bounds, resize, visibility, anchor, and reveal math for CanvasViewport.
 // World coordinates are unscaled CSS pixels from canvasLayout(route, clientWidth), which already
 // include the map's own outer margin (default viewport padding is 0).
 
@@ -38,6 +38,8 @@ export interface ViewportSpace {
   world: ViewportSize;
   viewport: ViewportSize;
   padding?: number;
+  /** Optional height (px) occluded at the bottom of the viewport (e.g. floating detail card). */
+  bottomInset?: number;
 }
 
 export interface Point2D {
@@ -69,12 +71,24 @@ export function validSize(size: ViewportSize): boolean {
   return Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
 }
 
-export function computeLimits({ world, viewport, padding = DEFAULT_VIEWPORT_PADDING }: ViewportSpace): ViewportLimits {
+/** Usable viewport height after subtracting any floating bottom overlay (e.g. detail strip). */
+export function usableHeight(viewport: ViewportSize, bottomInset = 0): number {
+  const inset = Number.isFinite(bottomInset) && bottomInset > 0 ? bottomInset : 0;
+  return Math.max(1, viewport.height - inset);
+}
+
+export function computeLimits({
+  world,
+  viewport,
+  padding = DEFAULT_VIEWPORT_PADDING,
+  bottomInset = 0,
+}: ViewportSpace): ViewportLimits {
   if (!validSize(world) || !validSize(viewport)) {
     return { minScale: DEFAULT_MIN_SCALE_CAP, maxScale: DEFAULT_MAX_SCALE, fitScale: 1, padding };
   }
+  const viewH = usableHeight(viewport, bottomInset);
   const availW = Math.max(1, viewport.width - padding * 2);
-  const availH = Math.max(1, viewport.height - padding * 2);
+  const availH = Math.max(1, viewH - padding * 2);
   const contain = Math.min(1, availW / world.width, availH / world.height);
   const fitScale = Math.max(MIN_ABSOLUTE_SCALE, contain);
   const minScale = Math.max(MIN_ABSOLUTE_SCALE, Math.min(DEFAULT_MIN_SCALE_CAP, contain * 0.85));
@@ -99,8 +113,9 @@ export function panBounds(space: ViewportSpace, scale: number): ViewportBounds {
   if (!validSize(space.world) || !validSize(space.viewport)) {
     return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
   }
+  const viewH = usableHeight(space.viewport, space.bottomInset);
   const [minX, maxX] = axisBounds(space.world.width * scale, space.viewport.width, padding);
-  const [minY, maxY] = axisBounds(space.world.height * scale, space.viewport.height, padding);
+  const [minY, maxY] = axisBounds(space.world.height * scale, viewH, padding);
   return { minX, maxX, minY, maxY };
 }
 
@@ -120,26 +135,37 @@ export function clampTransform(view: ViewportTransform, space: ViewportSpace): V
 
 /**
  * Initial camera for a thread:
- * - Ordinary maps (fit scale >= MIN_READABLE_FIT): fit entirely at readable scale (<= 1), horizontally centered.
- * - Oversized maps: stay at a readable scale and frame `focusRect` (active/urgent work) first when provided.
+ * - Maps that fit the viewport width (`world.width <= availW`): stay at crisp native `scale = 1`, horizontally
+ *   centered, scrolling vertically to `focusRect` only when `focusRect` falls below the initial fold.
+ * - Wider maps (`world.width > availW`): fit at readable scale (`>= MIN_READABLE_FIT`, `<= 1`) and center
+ *   `focusRect` (active/urgent work) when provided.
  */
 export function computeInitialTransform(space: ViewportSpace, focusRect?: ViewportRect | null): ViewportTransform {
-  const { world, viewport, padding = DEFAULT_VIEWPORT_PADDING } = space;
+  const { world, viewport, padding = DEFAULT_VIEWPORT_PADDING, bottomInset = 0 } = space;
   if (!validSize(world) || !validSize(viewport)) {
     return { x: 0, y: 0, scale: 1 };
   }
+  const viewH = usableHeight(viewport, bottomInset);
   const availW = Math.max(1, viewport.width - padding * 2);
-  const availH = Math.max(1, viewport.height - padding * 2);
-  const contain = Math.min(1, availW / world.width, availH / world.height);
+  const availH = Math.max(1, viewH - padding * 2);
 
-  if (contain >= MIN_READABLE_FIT) {
-    const scale = contain;
-    const sw = world.width * scale;
-    const sh = world.height * scale;
-    const x = (viewport.width - sw) / 2;
-    const slackY = viewport.height - sh;
-    const y = slackY <= padding * 2 + 24 ? slackY / 2 : padding;
-    return clampTransform({ x, y, scale }, space);
+  if (world.width <= availW + 0.5) {
+    const x = (viewport.width - world.width) / 2;
+    if (world.height <= availH + 0.5) {
+      const slackY = viewH - world.height;
+      const y = slackY <= padding * 2 + 24 ? slackY / 2 : padding;
+      return clampTransform({ x, y, scale: 1 }, space);
+    }
+    if (focusRect && focusRect.width > 0 && focusRect.height > 0) {
+      const y =
+        focusRect.y + focusRect.height <= availH - padding
+          ? padding
+          : focusRect.height <= availH - 16
+            ? viewH / 2 - (focusRect.y + focusRect.height / 2)
+            : padding + 8 - focusRect.y;
+      return clampTransform({ x, y, scale: 1 }, space);
+    }
+    return clampTransform({ x, y: padding, scale: 1 }, space);
   }
 
   const widthFit = availW / world.width;
@@ -150,11 +176,15 @@ export function computeInitialTransform(space: ViewportSpace, focusRect?: Viewpo
       Math.max(1, availH - 16) / focusRect.height,
     );
     const scale = widthFit >= MIN_READABLE_FIT ? Math.min(1, widthFit) : clamp(focusFit, MIN_READABLE_FIT, 1);
-    const x = viewport.width / 2 - (focusRect.x + focusRect.width / 2) * scale;
+    const focusScaledW = focusRect.width * scale;
+    const x =
+      focusScaledW <= availW - 16
+        ? viewport.width / 2 - (focusRect.x + focusRect.width / 2) * scale
+        : padding + 8 - focusRect.x * scale;
     const focusScaledH = focusRect.height * scale;
     const y =
       focusScaledH <= availH - 16
-        ? viewport.height / 2 - (focusRect.y + focusRect.height / 2) * scale
+        ? viewH / 2 - (focusRect.y + focusRect.height / 2) * scale
         : padding + 8 - focusRect.y * scale;
     return clampTransform({ x, y, scale }, space);
   }
@@ -234,7 +264,7 @@ function revealAxisDelta(start: number, end: number, limit: number, margin: numb
   return 0;
 }
 
-/** Minimum pan delta to bring a world rect into view without changing scale. */
+/** Minimum pan delta to bring a world rect into view in all four directions without changing scale. */
 export function revealWorldRect(
   view: ViewportTransform,
   rect: ViewportRect,
@@ -242,14 +272,106 @@ export function revealWorldRect(
   margin = REVEAL_MARGIN,
 ): ViewportTransform {
   if (!validSize(space.world) || !validSize(space.viewport)) return view;
+  const viewH = usableHeight(space.viewport, space.bottomInset);
   const left = view.x + rect.x * view.scale;
   const right = left + rect.width * view.scale;
   const top = view.y + rect.y * view.scale;
   const bottom = top + rect.height * view.scale;
   const dx = revealAxisDelta(left, right, space.viewport.width, margin);
-  const dy = revealAxisDelta(top, bottom, space.viewport.height, margin);
+  const dy = revealAxisDelta(top, bottom, viewH, margin);
   if (dx === 0 && dy === 0) return view;
   return panBy(view, { x: dx, y: dy }, space);
+}
+
+/** Whether a world rect's body is visibly inside the usable viewport in both horizontal and vertical directions. */
+export function isWorldRectInView(
+  view: ViewportTransform,
+  rect: ViewportRect,
+  space: ViewportSpace,
+  margin = 0,
+): boolean {
+  if (!validSize(space.viewport) || rect.width <= 0 || rect.height <= 0) return false;
+  const viewW = space.viewport.width;
+  const viewH = usableHeight(space.viewport, space.bottomInset);
+  const left = view.x + rect.x * view.scale;
+  const right = left + rect.width * view.scale;
+  const top = view.y + rect.y * view.scale;
+  const bottom = top + rect.height * view.scale;
+  const cx = left + (rect.width * view.scale) / 2;
+  const cy = top + rect.height * view.scale * 0.55;
+  const safeX = Math.min(margin, viewW / 4);
+  const safeY = Math.min(margin, viewH / 4);
+  const inX = (cx > safeX && cx < viewW - safeX) || (left <= safeX && right >= viewW - safeX);
+  const inY = (cy > safeY && cy < viewH - safeY) || (top <= safeY && bottom >= viewH - safeY);
+  return inX && inY;
+}
+
+/** Whether the scaled world extends past the top or bottom of the usable viewport (for scroll-edge fades). */
+export function verticalOverflow(view: ViewportTransform, space: ViewportSpace): { top: boolean; bottom: boolean } {
+  if (!validSize(space.world) || !validSize(space.viewport)) return { top: false, bottom: false };
+  const viewH = usableHeight(space.viewport, space.bottomInset);
+  return {
+    top: view.y < -1,
+    bottom: view.y + space.world.height * view.scale > viewH + 1,
+  };
+}
+
+/** Picks the card to hold still across a live update: selected card first, else topmost visible card. */
+export function pickAnchorTaskId(
+  rects: ReadonlyMap<number, ViewportRect>,
+  view: ViewportTransform,
+  space: ViewportSpace,
+  selectedTaskId: number | null,
+): number | null {
+  if (selectedTaskId !== null && rects.has(selectedTaskId)) return selectedTaskId;
+  if (!validSize(space.viewport) || rects.size === 0) return null;
+  const viewW = space.viewport.width;
+  const viewH = usableHeight(space.viewport, space.bottomInset);
+
+  let bestVisible: { id: number; rect: ViewportRect } | null = null;
+  let bestBelowTop: { id: number; rect: ViewportRect } | null = null;
+
+  for (const [id, rect] of rects) {
+    const left = view.x + rect.x * view.scale;
+    const right = left + rect.width * view.scale;
+    const top = view.y + rect.y * view.scale;
+    const bottom = top + rect.height * view.scale;
+
+    if (bottom > 0 && top < viewH && right > 0 && left < viewW) {
+      if (
+        !bestVisible ||
+        rect.y < bestVisible.rect.y - 0.5 ||
+        (Math.abs(rect.y - bestVisible.rect.y) <= 0.5 && rect.x < bestVisible.rect.x)
+      ) {
+        bestVisible = { id, rect };
+      }
+    } else if (bottom > 0) {
+      if (!bestBelowTop || rect.y < bestBelowTop.rect.y) {
+        bestBelowTop = { id, rect };
+      }
+    }
+  }
+  return bestVisible?.id ?? bestBelowTop?.id ?? null;
+}
+
+/** Computes a transform that keeps an anchored card at its exact previous screen position after a layout reflow. */
+export function anchorTransform(
+  prevTransform: ViewportTransform,
+  prevRect: ViewportRect,
+  nextRect: ViewportRect,
+  space: ViewportSpace,
+): ViewportTransform {
+  const scale = prevTransform.scale;
+  const prevScreenX = prevTransform.x + prevRect.x * scale;
+  const prevScreenY = prevTransform.y + prevRect.y * scale;
+  return clampTransform(
+    {
+      x: prevScreenX - nextRect.x * scale,
+      y: prevScreenY - nextRect.y * scale,
+      scale,
+    },
+    space,
+  );
 }
 
 /** Minimum pan delta to bring an element's client rect inside the viewport's client rect. */
