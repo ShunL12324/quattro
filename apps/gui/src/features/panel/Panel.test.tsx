@@ -39,6 +39,9 @@ vi.mock("../../lib/store", async (load) => {
       ...actual.actions,
       toggleView: (v: PanelView) => toggleViewSpy(v),
       showTab: (...args: unknown[]) => showTabSpy(...args),
+      unfoldTasks: (id: number | null) => {
+        store.state.tasksOpenIn = id;
+      },
       setStageOpen: (stage: OpenStage, open: boolean) => setStageOpenSpy(stage, open),
       loadProjectCards: (...args: unknown[]) => loadProjectCardsSpy(...args),
       openCard: (...args: unknown[]) => openCardSpy(...args),
@@ -114,6 +117,8 @@ beforeEach(() => {
     stagesOpen: { doing: false, todo: false },
     stageShown: { doing: 50, todo: 50 },
     openCard: null,
+    // (most tests read the list: unfolded under the map)
+    tasksOpenIn: 4,
   };
 });
 
@@ -287,8 +292,7 @@ it("starts Tasks grouped by counts, keeps all task actions reachable, and hides 
   const expectedOpen = cards.filter((c) => c.status === "doing" || c.status === "todo").length;
 
   const el = renderPanel(4);
-  const head = el.querySelector<HTMLElement>(".tasks-view > .view-head")!;
-  expect(head.querySelector(".tasks-total")?.textContent).toBe(String(expectedOpen + expectedDone));
+  expect(tasksLine(el).querySelector(".board-count")?.textContent).toBe(String(expectedOpen + expectedDone));
 
   const doingBtn = el.querySelector<HTMLButtonElement>('.board-stage[data-stage="doing"] .board-stage-title')!;
   const todoBtn = el.querySelector<HTMLButtonElement>('.board-stage[data-stage="todo"] .board-stage-title')!;
@@ -300,16 +304,16 @@ it("starts Tasks grouped by counts, keeps all task actions reachable, and hides 
   expect(setStageOpenSpy).toHaveBeenCalledWith("doing", true);
 
   // Opening New task and Done dialog works cleanly
-  act(() => head.querySelector<HTMLButtonElement>("button.btn")!.click());
+  act(() => newTask(el)!.click());
   expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeTruthy();
-  act(() => el.querySelector<HTMLButtonElement>(".tasks-view .quiet-line")!.click());
+  act(() => el.querySelector<HTMLButtonElement>(".task-tab .quiet-line")!.click());
   expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe(String(expectedDone));
 
   // Closed thread hides New task while keeping task groups and Finished accessible
   store.state.groups = shop.read.groups.map((g) => (g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z" } : g));
   renderPanel(4);
   expect(el.querySelector(".tasks-view > .view-head button.btn")).toBeNull();
-  expect(el.querySelector(".tasks-view .quiet-line")).toBeTruthy();
+  expect(el.querySelector(".task-tab .quiet-line")).toBeTruthy();
 });
 
 it("keeps unlinked active members visible above the roster toggle without duplicating people on the map", () => {
@@ -344,6 +348,7 @@ const inThread = (cards: Card[]) => {
   store.state.cards = { ...shop.read.cards, 4: cards };
 };
 const view = (el: HTMLElement, v: PanelView) => el.querySelector<HTMLElement>(`.panel-view[data-view="${v}"]`);
+const tasksLine = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".tasks-line > .quiet-line")!;
 const newTask = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".tasks-view > .view-head button.btn");
 
 it("leaves the New task button of an empty thread to the map, and has it in one line when the map is off", () => {
@@ -367,8 +372,8 @@ it("keeps the dropped tasks in reach when nothing else is left, with one New tas
   inThread([{ ...card, children: [], parent: null, status: "done", dropped: "Not needed" }]);
   const el = renderPanel(4);
   expect(view(el, "tasks")?.style.display).not.toBe("none");
-  expect(el.querySelector(".tasks-view .quiet-line")?.textContent).toContain("Dropped");
-  expect(el.querySelector(".tasks-total")).toBeNull();
+  expect(el.querySelector(".task-tab .quiet-line")?.textContent).toContain("Dropped");
+  expect(tasksLine(el).textContent).toBe("Tasks");
   expect(newTask(el)).toBeNull();
 
   store.state.panelViews = { members: false, tasks: true, project: true };
@@ -386,15 +391,95 @@ it("counts the tasks of a thread as its map does: subtasks, not their parent, an
     { ...card, id: 905 },
   ]);
   const el = renderPanel(4);
-  expect(el.querySelector(".tasks-total")?.textContent).toBe("3");
+  expect(tasksLine(el).textContent).toBe("Tasks3");
   // all of them are finished: the heading has said how many
-  const finished = () => el.querySelector<HTMLButtonElement>('.tasks-view .quiet-line[aria-haspopup="dialog"]')!;
+  const finished = () => el.querySelector<HTMLButtonElement>('.task-tab .quiet-line[aria-haspopup="dialog"]')!;
   expect(finished().querySelector(".board-count")).toBeNull();
   act(() => finished().click());
   expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe("2");
 
   inThread([...(store.state.cards as Record<number, Card[]>)[4], { ...card, id: 906, status: "todo" }]);
   renderPanel(4);
-  expect(el.querySelector(".tasks-total")?.textContent).toBe("4");
+  expect(tasksLine(el).textContent).toBe("Tasks4");
   expect(finished().querySelector(".board-count")?.textContent).toBe("3");
+
+  // a finished subtask of an open task counts too, as over the map
+  inThread([
+    ...(store.state.cards as Record<number, Card[]>)[4],
+    { ...card, id: 907, status: "doing", children: [908, 909] },
+    { ...card, id: 908, parent: 907 },
+    { ...card, id: 909, parent: 907, status: "doing" },
+  ]);
+  renderPanel(4);
+  expect(tasksLine(el).textContent).toBe("Tasks6");
+  expect(finished().querySelector(".board-count")?.textContent).toBe("4");
+});
+
+it("starts the tasks under the map as one line that unfolds, with New task beside it", () => {
+  store.state.tasksOpenIn = null;
+  const el = renderPanel(4);
+  const splits = () =>
+    [...el.querySelectorAll<HTMLElement>(".panel-split")].map((s) => `${s.dataset.splitAbove}-${s.dataset.splitBelow}`);
+  expect(tasksLine(el).getAttribute("aria-expanded")).toBe("false");
+  expect(el.querySelector(".task-tab")).toBeNull();
+  expect(view(el, "tasks")?.dataset.folded).toBe("true");
+  expect(splits()).toEqual(["members-project"]);
+
+  // New task leaves it folded
+  act(() => newTask(el)!.click());
+  expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeTruthy();
+  renderPanel(4);
+  expect(el.querySelector(".task-tab")).toBeNull();
+
+  const line = tasksLine(el);
+  act(() => line.click());
+  renderPanel(4);
+  // (the same button: the focus stays on it)
+  expect(tasksLine(el)).toBe(line);
+  expect(line.getAttribute("aria-expanded")).toBe("true");
+  expect(el.querySelector(".task-tab .board-stage")).toBeTruthy();
+  expect(splits()).toEqual(["members-tasks", "tasks-project"]);
+
+  // another thread starts folded; with the map off, and in the overview, there is no line
+  renderPanel(5);
+  expect(tasksLine(el).getAttribute("aria-expanded")).toBe("false");
+  store.state.panelViews = { members: false, tasks: true, project: true };
+  renderPanel(5);
+  expect(tasksLine(el)).toBeNull();
+  expect(el.querySelector(".task-tab")).toBeTruthy();
+  store.state.panelViews = { members: true, tasks: true, project: true };
+  renderPanel(shop.project);
+  expect(tasksLine(el)).toBeNull();
+  expect(splits()).toEqual(["members-tasks", "tasks-project"]);
+});
+
+it("divides what the folded line leaves by the saved sizes, and gives the tasks theirs back unfolded", () => {
+  const custom = { members: 30, tasks: 45, project: 25 };
+  keep(custom, null);
+  store.state.tasksOpenIn = null;
+  const el = renderPanel(4);
+  const grow = () => (["members", "tasks", "project"] as const).map((v) => Number(view(el, v)!.style.flexGrow));
+  expect(grow()).toEqual([30, 0, 25]);
+
+  // the one divider moves height between map and project; the tasks' share stays as it was
+  setHeights(el.querySelector<HTMLElement>(".panel")!, { members: 440, tasks: 32, project: 360 });
+  const split = el.querySelector<HTMLElement>(".panel-split")!;
+  act(() => void split.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  expect(saved().members).toBeCloseTo((55 * 456) / 800, 5);
+  expect(saved().tasks).toBe(45);
+  expect(saved().members + saved().project).toBeCloseTo(55, 5);
+  expect(grow()[1]).toBe(0);
+
+  const kept = saved();
+  act(() => tasksLine(el).click());
+  renderPanel(4);
+  expect(grow()).toEqual([kept.members, 45, kept.project]);
+  act(() => tasksLine(el).click());
+  renderPanel(4);
+  expect(grow()).toEqual([kept.members, 0, kept.project]);
+  expect(saved()).toEqual(kept);
+
+  const again = el.querySelector<HTMLElement>(".panel-split")!;
+  act(() => void again.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+  expect(localStorage.getItem("quattro.panelShares")).toBeNull();
 });

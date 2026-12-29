@@ -3,7 +3,7 @@
 import { beforeEach, expect, it } from "vitest";
 
 import { type PanelView } from "../../lib/store";
-import { type AdaptiveInput, computeAdaptiveShares, DEFAULT, keep, syncShares } from "./shares";
+import { type AdaptiveInput, computeAdaptiveShares, currentShares, DEFAULT, keep, syncShares } from "./shares";
 
 const HEIGHT = 900;
 const all = { members: true, tasks: true, project: true };
@@ -133,4 +133,20 @@ it("shows all of an empty thread's view with the roster open in a low window", (
   const members = (586 * s.members) / (s.members + s.project);
   expect(members).toBeCloseTo(70 + 270 + 160 + 8, -1);
   expect(586 - members).toBeGreaterThanOrEqual(75);
+});
+
+it("takes only the line of folded tasks off the height, and saves a usable share for them", () => {
+  const { root, plan, px } = panel(2000);
+  const tasks = document.querySelector<HTMLElement>('[data-view="tasks"]')!;
+  tasks.dataset.folded = "true";
+  plan.dataset.mapContentHeight = "160";
+  syncShares(root);
+  expect(tasks.style.flexGrow).toBe("0");
+  const rest = HEIGHT - 32; // the line
+  expect((px("members") * rest) / HEIGHT).toBeCloseTo(80 + 32 + 160 + 40 + 8, -1);
+
+  // a divider dragged now starts from these sizes, and the tasks unfold to about their default
+  const now = currentShares(root);
+  expect(now.tasks).toBe(DEFAULT.tasks);
+  expect(now.members + now.tasks + now.project).toBeCloseTo(100, 0);
 });

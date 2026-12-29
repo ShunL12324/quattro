@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { actions, PANEL_VIEWS, useStore } from "../../lib/store";
+import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 
 const ICONS = { members: "people", tasks: "tasks", project: "folder" } as const;
@@ -54,13 +55,34 @@ export function MembersHead({ counts, onAdd }: { counts: ReactNode; onAdd: () =>
   );
 }
 
-/** `onNew` is missing where no task can be given (a closed thread). */
-export function TasksHead({ count, onNew }: { count?: number; onNew?: () => void }) {
+/** `onNew` is missing where no task can be given (a closed thread). With `onToggle` it is a line that unfolds the
+ *  tasks (`open`), under a thread's map. */
+export function TasksHead({
+  count,
+  open,
+  onToggle,
+  onNew,
+}: {
+  count: number;
+  open?: boolean;
+  onToggle?: () => void;
+  onNew?: () => void;
+}) {
   const { t } = useTranslation(["panel", "tasks"]);
   return (
     <div className="view-head">
-      <h3>{t("tabs.tasks")}</h3>
-      {count !== undefined && count > 0 && <span className="tasks-total">{count}</span>}
+      {onToggle ? (
+        <h3 className="tasks-line">
+          <QuietLine open={open} count={count || undefined} onClick={onToggle}>
+            {t("tabs.tasks")}
+          </QuietLine>
+        </h3>
+      ) : (
+        <>
+          <h3>{t("tabs.tasks")}</h3>
+          {count > 0 && <span className="tasks-total">{count}</span>}
+        </>
+      )}
       {onNew && (
         <button type="button" className="btn ghost mini" onClick={onNew}>
           <Icon name="plus" size={14} />

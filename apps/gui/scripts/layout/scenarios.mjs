@@ -100,7 +100,15 @@ const membersAlone = (run) => async (on) => {
 
 /** The tasks, or a tab of the project, in the side panel. */
 const tab = async (page, label) => {
-  if (label === "任务") return view(page, "tasks");
+  if (label === "任务") {
+    await view(page, "tasks");
+    // under a thread's map they are one line at first
+    const line = page.locator('.tasks-line > .quiet-line[aria-expanded="false"]:visible');
+    if (!(await line.count())) return;
+    await line.click();
+    await page.waitForTimeout(350);
+    return;
+  }
   await view(page, "project");
   await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
   await page.waitForTimeout(350);

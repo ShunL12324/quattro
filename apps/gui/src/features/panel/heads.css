@@ -45,6 +45,15 @@
   padding-block: var(--u1);
 }
 
+/* under a thread's map: a line that unfolds them, its plate as wide as those of the rows */
+.view-head > .tasks-line {
+  --row-pad: var(--panel-inset);
+
+  flex: 1;
+  min-width: 0;
+  margin-left: calc(-1 * var(--panel-inset));
+}
+
 /* a thread without tasks: one line in the heading's place */
 .tasks-empty-note {
   min-width: 0;
