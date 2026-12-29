@@ -429,12 +429,9 @@ pub async fn host(dir: &Path, run: i64, cwd: &Path, cmd: &[String]) -> Result<()
         }
     };
     let at = now();
-    for reader in [out, err] {
-        let abort = reader.abort_handle();
-        if tokio::time::timeout(LAST_WORDS, reader).await.is_err() {
-            abort.abort();
-        }
-    }
+    let readers = [out.abort_handle(), err.abort_handle()];
+    let _ = tokio::time::timeout(LAST_WORDS, async { tokio::join!(out, err) }).await;
+    readers.iter().for_each(tokio::task::AbortHandle::abort);
     let (code, from_outside) = code(status);
     if from_outside {
         tokio::time::sleep(GOING_DOWN).await;
