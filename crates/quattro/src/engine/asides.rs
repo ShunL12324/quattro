@@ -74,6 +74,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::app::Config;
     use crate::engine::TurnCtx;
+    use crate::model::MessageKind;
     use crate::store::{MemberConfig, Store};
 
     /// Runs `turn` as a member's turn on the engine reporting as the
@@ -128,7 +129,7 @@ pub(crate) mod tests {
             told.push(message.text);
         }
         let kept = app.db().messages_and_asides(member.group_id, 0, None, 100).unwrap();
-        assert_eq!(kept.into_iter().filter(|m| m.kind == "aside").map(|m| m.text).collect::<Vec<_>>(), told);
+        assert_eq!(kept.into_iter().filter(|m| m.kind == MessageKind::Aside).map(|m| m.text).collect::<Vec<_>>(), told);
         told
     }
 

@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 use super::{MessageExtra, Store};
-use crate::model::{Card, Group, Member, SYSTEM, SaidKind};
+use crate::model::{Card, Group, Member, MessageKind, SYSTEM, SaidKind, ThreadState};
 use crate::tasks::CardStatus;
 
 impl Store {
@@ -28,7 +28,7 @@ impl Store {
             .filter(|c| c.assignee.as_deref() == Some(&m.name) && c.status != CardStatus::Done && c.children.is_empty())
             .collect();
         let work = self.work(&g)?;
-        if work.as_ref().is_some_and(|w| matches!(w.state.as_str(), "asks" | "waits")) {
+        if work.as_ref().is_some_and(|w| matches!(w.state, ThreadState::Asks | ThreadState::Waits)) {
             return Ok(false);
         }
         let free = |c: &Card| c.flags.is_empty() && c.waiting_on.is_empty();
@@ -44,12 +44,12 @@ impl Store {
                 sent |= self.nudge(&g, m, c, &note, &piece)?;
             }
         }
-        if !sent && work.as_ref().is_some_and(|w| w.state != "working") {
+        if !sent && work.as_ref().is_some_and(|w| w.state != ThreadState::Working) {
             sent = self.remind_whom_steps_wait_for(&g, cards)?;
         }
         // Beside these a thread has a timed reminder. When that reminder was
         // read and the thread still stands untouched, tell the project lead once.
-        if m.is_lead && own.is_empty() && work.as_ref().is_some_and(|w| w.state == "stopped") {
+        if m.is_lead && own.is_empty() && work.as_ref().is_some_and(|w| w.state == ThreadState::Stopped) {
             let notice = self
                 .conn
                 .query_row(
@@ -149,7 +149,7 @@ impl Store {
             SYSTEM,
             text,
             std::slice::from_ref(&to.name),
-            "note",
+            MessageKind::Note,
             &MessageExtra::default(),
         )?;
         self.route(to.id, note.id)?;

@@ -185,6 +185,7 @@ fn engine_out(engine: &str, until: Option<&str>, members: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::MessageKind;
     use crate::store::{MemberConfig, Store};
 
     fn setup() -> (std::sync::Arc<App>, Member, Member) {
@@ -204,14 +205,15 @@ mod tests {
     }
 
     fn notes(app: &App, lead: &Member) -> Vec<String> {
-        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").map(|m| m.text).collect()
+        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == MessageKind::Note).map(|m| m.text).collect()
     }
 
     #[test]
     fn a_restart_wakes_only_the_owner_and_a_failed_resume_reports_prior_progress() {
         let (app, lead, kai) = setup();
         let db = app.db();
-        let msg = db.insert_message(kai.group_id, "boss", "finish", &[], "chat", &Default::default()).unwrap();
+        let msg =
+            db.insert_message(kai.group_id, "boss", "finish", &[], MessageKind::Chat, &Default::default()).unwrap();
         db.route(kai.id, msg.id).unwrap();
         let run = db.create_run(&kai, "").unwrap();
         db.claim(kai.id, run.id).unwrap();

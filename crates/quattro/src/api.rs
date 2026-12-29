@@ -300,13 +300,7 @@ async fn events(
         {
             return None;
         }
-        // a paired computer sees the groups, not this computer's IM and remote-control settings
-        if remote
-            && matches!(
-                e,
-                Event::Im { .. } | Event::RemoteHost { .. } | Event::RemoteHosts { .. } | Event::Relayed { .. } | Event::UsageSettings { .. }
-            )
-        {
+        if remote && !e.for_paired() {
             return None;
         }
         let project_id = match &e {

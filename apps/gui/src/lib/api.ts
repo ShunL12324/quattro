@@ -61,7 +61,7 @@ export * from "./api/daemon";
 export type * from "./api/events";
 export { draftKey, groupRef, isRemote, remoteEvent, remoteKey, sibling } from "./api/groupKeys";
 export type * from "./api/projectFiles";
-export type * from "./api/schedules";
+export * from "./api/schedules";
 export type * from "./api/tokenStats";
 
 export const inTauri = "__TAURI_INTERNALS__" in window;

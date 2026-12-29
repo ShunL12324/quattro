@@ -56,7 +56,7 @@ const BORDERS = [
     why: "engine implementations share the engine interface and do not call one another",
   })),
   {
-    in: ["store", "model.rs"],
+    in: ["store", "model.rs", "model/"],
     not: ["axum", "crate::api", "crate::app", "crate::scheduler"],
     why: "stored data does not know who asks for it or who runs next",
   },

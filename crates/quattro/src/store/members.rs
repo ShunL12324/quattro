@@ -335,6 +335,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::MemberConfig;
+    use crate::model::MessageKind;
     use crate::store::{MessageExtra, tests::setup};
 
     #[test]
@@ -376,7 +377,8 @@ mod tests {
         assert!(former[0].removed_at.is_some());
         assert_eq!(former[0].last_run_at.as_deref(), Some(run.started_at.as_str()));
 
-        let msg = s.insert_message(g.id, "boss", "meanwhile", &[], "chat", &MessageExtra::default()).unwrap();
+        let msg =
+            s.insert_message(g.id, "boss", "meanwhile", &[], MessageKind::Chat, &MessageExtra::default()).unwrap();
         let back = s.restore_member(g.id, kai.id).unwrap();
         assert_eq!(back.id, kai.id);
         assert_eq!(back.session_id.as_deref(), Some("thread-1"), "same conversation");

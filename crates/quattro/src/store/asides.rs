@@ -7,7 +7,7 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::Store;
-use crate::model::{Message, now};
+use crate::model::{Message, MessageKind, now};
 
 /// Kept of one turn: its newest.
 const PER_RUN: i64 = 200;
@@ -24,7 +24,7 @@ fn aside_row(r: &Row) -> rusqlite::Result<Message> {
         sender: r.get("member")?,
         text: r.get("text")?,
         mentions: vec![],
-        kind: "aside".into(),
+        kind: MessageKind::Aside,
         reply_to: None,
         attachments: vec![],
         meta: None,
@@ -102,7 +102,7 @@ mod tests {
     }
 
     fn say(s: &Store, g: i64, text: &str) -> i64 {
-        s.insert_message(g, "boss", text, &[], "chat", &Default::default()).unwrap().id
+        s.insert_message(g, "boss", text, &[], MessageKind::Chat, &Default::default()).unwrap().id
     }
 
     fn aside(s: &Store, g: i64, run: i64, text: &str) -> i64 {
@@ -143,12 +143,12 @@ mod tests {
         assert_eq!(older, ["a0", "m1", "a1"]);
         assert_eq!(page(first, None, 50).0, ["a2", "m3", "a3"]);
         // who does not ask does not meet one
-        assert!(s.messages(p, 0, None, 50).unwrap().iter().all(|m| m.kind == "chat"));
+        assert!(s.messages(p, 0, None, 50).unwrap().iter().all(|m| m.kind == MessageKind::Chat));
         assert_eq!(s.max_message_id(p).unwrap(), s.last_shown_message_id(p).unwrap());
         assert!(s.last_aside(p).unwrap().unwrap().id > s.max_message_id(p).unwrap());
         assert!(!s.unread_ids(p, 50).unwrap().contains(&s.last_aside(p).unwrap().unwrap().id));
         assert!(s.messages_matching(p, Some("a1"), None, None, 50).unwrap().is_empty());
-        assert!(s.unseen(p, 0, "lead", 50, usize::MAX).unwrap().iter().all(|m| m.kind == "chat"));
+        assert!(s.unseen(p, 0, "lead", 50, usize::MAX).unwrap().iter().all(|m| m.kind == MessageKind::Chat));
     }
 
     #[test]

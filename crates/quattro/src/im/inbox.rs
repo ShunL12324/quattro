@@ -631,6 +631,7 @@ mod tests {
     use crate::app::Config;
     use crate::im::channel;
     use crate::im::tests::Fake;
+    use crate::model::MessageKind;
     use crate::store::Store;
 
     /// "." counts what goes out, not a question answered meanwhile; with nothing else held, it says so.
@@ -643,7 +644,7 @@ mod tests {
         let hold = |g: i64, ask: bool| {
             let db = app.db();
             let extra = MessageExtra { ask, ..Default::default() };
-            let kind = if ask { "ask" } else { "chat" };
+            let kind = if ask { MessageKind::Ask } else { MessageKind::Chat };
             let m = db.insert_message(g, "lead", "held", &[], kind, &extra).unwrap();
             db.outbox_add("wechat", g, m.id).unwrap();
             m.id

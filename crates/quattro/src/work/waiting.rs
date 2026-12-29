@@ -115,8 +115,7 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
 
 /// (a schedule or a watch goes on beside its work: nobody is waiting for the end of it)
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
-    let w =
-        wakeups.iter().filter(|w| w.member_id == member.id && w.repeat.is_none() && !w.watch).max_by_key(|w| w.id)?;
+    let w = wakeups.iter().filter(|w| w.member_id == member.id && !w.kind().goes_on()).max_by_key(|w| w.id)?;
     Some(Waiting {
         kind: "wakeup".into(),
         what: w.note.clone(),
@@ -334,6 +333,7 @@ fn ended(watched: &[(i64, u32, u64)]) -> HashSet<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::MessageKind;
 
     fn member(id: i64, name: &str) -> Member {
         Member {
@@ -444,7 +444,7 @@ mod tests {
             sender: sender.into(),
             text: text.into(),
             mentions: crate::model::parse_mentions(text),
-            kind: kind.into(),
+            kind: kind.to_string().into(),
             reply_to: None,
             attachments: vec![],
             meta: None,
@@ -646,7 +646,8 @@ mod tests {
                     .unwrap();
                 }
                 "ask" => {
-                    db.insert_message(g.id, "omar", "Which title?", &[], "ask", &MessageExtra::default()).unwrap();
+                    db.insert_message(g.id, "omar", "Which title?", &[], MessageKind::Ask, &MessageExtra::default())
+                        .unwrap();
                 }
                 "review" => {
                     db.update_card(g.id, card.id, &CardPatch { status: Some(CardStatus::Doing), ..Default::default() })
@@ -656,7 +657,7 @@ mod tests {
                         "omar",
                         &format!("@lead please review #card-{}", card.id),
                         std::slice::from_ref(&lead.name),
-                        "chat",
+                        MessageKind::Chat,
                         &MessageExtra::default(),
                     )
                     .unwrap();
@@ -701,7 +702,7 @@ mod tests {
                 continue;
             }
             assert_eq!(pending.len(), 1);
-            assert_eq!(pending[0].kind, "note");
+            assert_eq!(pending[0].kind, MessageKind::Note);
             assert!(pending[0].text.contains(&format!("#card-{}", card.id)));
             for _ in 0..2 {
                 let next = {
@@ -715,9 +716,9 @@ mod tests {
                 assert!(app.db().pending(m.id).unwrap().is_empty());
                 let lead_notes = app.db().pending(lead.id).unwrap();
                 assert_eq!(lead_notes.len(), 1);
-                assert_eq!(lead_notes[0].kind, "note");
+                assert_eq!(lead_notes[0].kind, MessageKind::Note);
             }
-            assert!(app.db().messages(g.id, 0, None, 100).unwrap().iter().all(|m| m.kind != "note"));
+            assert!(app.db().messages(g.id, 0, None, 100).unwrap().iter().all(|m| m.kind != MessageKind::Note));
         }
     }
 

@@ -1,7 +1,12 @@
 //! Shared data types: what the daemon stores and what the API returns.
 
+mod event;
+
+pub use event::Event;
 use pulldown_cmark::{CodeBlockKind, Event as MdEvent, Parser, Tag};
 use serde::{Deserialize, Serialize};
+
+use crate::words::words;
 
 /// Reserved sender name of the human boss.
 pub const BOSS: &str = "boss";
@@ -75,6 +80,20 @@ impl Group {
     }
 }
 
+words! {
+    /// How a thread stands: the first of these that applies (`Store::work`).
+    pub enum ThreadState {
+        Done = "done",
+        /// It asks the boss something.
+        Asks = "asks",
+        Working = "working",
+        Waits = "waits",
+        /// It stands still, and its owner is down or was told so already.
+        Stopped = "stopped",
+        Idle = "idle",
+    }
+}
+
 /// What a thread is for and how it stands (store/work.rs).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ThreadWork {
@@ -85,8 +104,7 @@ pub struct ThreadWork {
     pub outcome: Option<String>,
     /// The member who answers for it: the thread's lead.
     pub owner: String,
-    /// done · asks (the boss) · working · waits · idle: the first that applies
-    pub state: String,
+    pub state: ThreadState,
     pub since: String,
     /// The last progress anybody noted.
     pub note: Option<Note>,
@@ -334,6 +352,20 @@ pub struct FormerMember {
     pub memory: bool,
 }
 
+words! {
+    pub enum MessageKind {
+        Chat = "chat",
+        /// A decision request to the boss.
+        Ask = "ask",
+        /// A notice of Quattro.
+        System = "system",
+        /// For the members it names only: the app does not show it.
+        Note = "note",
+        /// What a member said while it worked: not a message (store/asides.rs).
+        Aside = "aside",
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Message {
     pub id: i64,
@@ -341,9 +373,7 @@ pub struct Message {
     pub sender: String,
     pub text: String,
     pub mentions: Vec<String>,
-    /// chat | system | ask (a decision request to the boss) | aside (what a member said while it
-    /// worked: not a message, store/asides.rs)
-    pub kind: String,
+    pub kind: MessageKind,
     /// The message this one answers (quick action "reply"); its author is woken.
     pub reply_to: Option<i64>,
     /// Absolute paths of attached files (copied under `<cwd>/.quattro/attachments/`).
@@ -550,137 +580,6 @@ impl Usage {
 pub struct ContextUse {
     pub used: i64,
     pub size: Option<i64>,
-}
-
-/// Live update pushed to the GUI over server-sent events.
-#[derive(Serialize, Clone, Debug)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Event {
-    Group {
-        group: Group,
-    },
-    GroupRemoved {
-        group_id: i64,
-    },
-    /// A thread stands differently (store/work.rs).
-    Work {
-        group_id: i64,
-        work: ThreadWork,
-    },
-    WakeupsChanged {
-        group_id: i64,
-    },
-    /// Which chats of a project change the same files, whole (App::shares).
-    Shares {
-        group_id: i64,
-        shares: Vec<Shares>,
-    },
-    Message {
-        group_id: i64,
-        message: Message,
-    },
-    /// What a member said while it worked (kind `aside`): apart from messages, so that an app that
-    /// does not know them leaves them out.
-    Aside {
-        group_id: i64,
-        message: Message,
-    },
-    Member {
-        group_id: i64,
-        member: Member,
-    },
-    /// A member has another name; everything it said and did here is under the new one.
-    MemberRenamed {
-        group_id: i64,
-        from: String,
-        to: String,
-    },
-    MemberRemoved {
-        group_id: i64,
-        name: String,
-    },
-    Card {
-        group_id: i64,
-        card: Card,
-    },
-    /// A card's owner gave it to the lead: its work is handed in.
-    HandedBack {
-        group_id: i64,
-        card: i64,
-        member: String,
-    },
-    Run {
-        group_id: i64,
-        run: Run,
-    },
-    /// A document of the group's library was added, changed, removed or restored (crate::library).
-    Library {
-        group_id: i64,
-    },
-    /// The daemon is handing over to a newer version; `waits_for`: the members whose turns it waits
-    /// for (crate::daemon::handover).
-    Draining {
-        waits_for: Vec<String>,
-    },
-    /// What the boss paused, or who waits for its end, changed (crate::daemon::pause).
-    Pause {
-        pause: crate::daemon::pause::Paused,
-    },
-    /// The IM channels changed (login, window, pushes, groups on them): crate::im::Status, each.
-    Im {
-        channels: serde_json::Value,
-    },
-    /// This computer's remote control (crate::remote::host::status).
-    RemoteHost {
-        host: serde_json::Value,
-    },
-    /// The computers this one is paired with, and how each is (crate::remote::guest::list).
-    RemoteHosts {
-        hosts: serde_json::Value,
-    },
-    /// A message from a group here for a group on a paired guest computer (crate::relay); only
-    /// that computer's event stream carries it.
-    Relay {
-        device: i64,
-        id: i64,
-        item: serde_json::Value,
-    },
-    /// An engine's usage allowance changed (crate::engine::quota).
-    Quota {
-        snapshot: crate::engine::quota::Quota,
-    },
-    /// The settings file changed, or has a mistake now (crate::engine::usage::show).
-    UsageSettings {
-        settings: serde_json::Value,
-    },
-    /// An event of a paired computer, as it sent it.
-    #[serde(rename = "remote_event")]
-    Relayed {
-        host: i64,
-        event: serde_json::Value,
-    },
-}
-
-impl Event {
-    /// The group (a project or a thread) it is about.
-    pub fn group_id(&self) -> Option<i64> {
-        match self {
-            Self::Group { group } => Some(group.id),
-            Self::GroupRemoved { group_id }
-            | Self::Work { group_id, .. }
-            | Self::WakeupsChanged { group_id }
-            | Self::Shares { group_id, .. }
-            | Self::Message { group_id, .. }
-            | Self::Aside { group_id, .. }
-            | Self::Member { group_id, .. }
-            | Self::MemberRemoved { group_id, .. }
-            | Self::Card { group_id, .. }
-            | Self::HandedBack { group_id, .. }
-            | Self::Run { group_id, .. }
-            | Self::Library { group_id } => Some(*group_id),
-            _ => None,
-        }
-    }
 }
 
 impl Member {

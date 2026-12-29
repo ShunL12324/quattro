@@ -70,7 +70,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use crate::model::{BOSS, Said, SaidKind};
+    use crate::model::{BOSS, Said, SaidKind, ThreadState};
     use crate::store::{CardPatch, MessageExtra};
     use crate::tasks::CardStatus;
     use crate::work::To;
@@ -119,7 +119,7 @@ mod tests {
         assert_eq!((waits(first), result().as_deref()), (vec![], Some("The footer is right.")));
         assert_eq!(d.work().to_boss.map(|b| b.message), Some(done.id), "it is for the boss to read");
         assert!(d.app.db().group(d.thread).unwrap().closed_at.is_none());
-        assert_eq!((look().contains(&"kai".to_string()), d.work().state.as_str()), (false, "idle"));
+        assert_eq!((look().contains(&"kai".to_string()), d.work().state), (false, ThreadState::Idle));
         assert!(waits(next(vec![d.thread])).is_empty(), "opened later: it is there already");
 
         // more work comes: it can stand still again, and who has started goes on
@@ -138,9 +138,9 @@ mod tests {
         let late = next(vec![d.thread]);
         assert_eq!(waits(late), [d.thread]);
         assert!(look().contains(&"kai".to_string()));
-        assert_eq!(d.work().state, "stopped");
+        assert_eq!(d.work().state, ThreadState::Stopped);
         state("The header too.").unwrap();
-        assert_eq!((d.since(), d.work().state.as_str()), (vec!["mira".to_string()], "idle"), "only the late one");
+        assert_eq!((d.since(), d.work().state), (vec!["mira".to_string()], ThreadState::Idle), "only the late one");
 
         // a task opened again, or another goal
         let again = CardPatch { status: Some(CardStatus::Doing), ..CardPatch::default() };
@@ -172,7 +172,7 @@ mod tests {
             d.app.wake_owners(chrono::Utc::now() + chrono::Duration::minutes(1)).unwrap();
             (d.since().contains(&"kai".to_string()), d.work().state)
         };
-        let rests = || (false, "idle".to_string());
+        let rests = || (false, ThreadState::Idle);
         let reopen = || {
             d.app.close_thread(d.thread, BOSS, "", true).unwrap();
             d.app.reopen_thread(d.thread, BOSS).unwrap();
@@ -190,7 +190,7 @@ mod tests {
         // the owner failed over a word of the boss's: that shows
         let status = |s: &str| d.app.db().sql(&format!("UPDATE members SET status = '{s}' WHERE name = 'kai'"));
         status("error");
-        assert_eq!((result(), d.work().state.as_str()), (None, "stopped"));
+        assert_eq!((result(), d.work().state), (None, ThreadState::Stopped));
         status("idle");
         assert!(result().is_some());
 
@@ -202,7 +202,7 @@ mod tests {
         // closed and opened again without any result: it stands still
         d.app.db().set_goal(d.thread, "It is green.").unwrap();
         reopen();
-        assert_eq!((look(), result()), ((true, "stopped".to_string()), None));
+        assert_eq!((look(), result()), ((true, ThreadState::Stopped), None));
     }
 
     #[tokio::test]

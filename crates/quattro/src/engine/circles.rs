@@ -173,6 +173,7 @@ fn for_member(c: &Circle) -> String {
 mod tests {
     use super::*;
     use crate::app::Config;
+    use crate::model::MessageKind;
     use crate::store::{MemberConfig, Store};
 
     fn setup(dir: &Path) -> (Arc<App>, Member, Member, Run) {
@@ -191,7 +192,7 @@ mod tests {
     }
 
     fn notes(app: &App, lead: &Member) -> Vec<String> {
-        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == "note").map(|m| m.text).collect()
+        app.db().pending(lead.id).unwrap().into_iter().filter(|m| m.kind == MessageKind::Note).map(|m| m.text).collect()
     }
 
     fn circle(since: SystemTime) -> Circle {

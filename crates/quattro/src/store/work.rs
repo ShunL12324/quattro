@@ -8,8 +8,11 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
 use super::{Store, reaches};
-use crate::model::{BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadWork, ToBoss, now};
+use crate::model::{
+    BOSS, CardOpen, CardResult, ContextUse, Group, Message, Note, Steps, ThreadState, ThreadWork, ToBoss, now,
+};
 use crate::tasks::CardStatus;
+use crate::wakeups::Kind;
 use crate::work::desk::{Kept, Taken};
 
 /// A merged task's checkout, still to be removed.
@@ -202,6 +205,7 @@ impl Store {
             })
             .optional()?;
         let (goal, note, old, since, nudged) = kept.unwrap_or_default();
+        let old = ThreadState::from(old);
         let members = self.members(g.id)?;
         let after = self.after(g.id)?;
         let waiting_on: Vec<i64> = after.iter().filter(|(_, open)| *open).map(|(id, _)| *id).collect();
@@ -223,7 +227,7 @@ impl Store {
             m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
         // (what a watch here sees wakes somebody, however long it takes)
-        let watched = self.wakeups(g.id)?.iter().any(|w| w.watch);
+        let watched = self.wakeups(g.id)?.iter().any(|w| w.kind() == Kind::Watch);
         let owner = members.iter().find(|m| m.is_lead);
         let reached = if g.closed_at.is_none() { self.reached(g.id)? } else { None };
         // it has a goal and no result, and its owner went down or was told so already
@@ -234,22 +238,24 @@ impl Store {
                 && (down || nudged.map_or(Ok(false), |n| self.nothing_new(g.id, n))?))
         };
         let state = match () {
-            () if g.closed_at.is_some() => "done",
-            () if self.boss_waiting(g.id)? > 0 => "asks",
-            () if working => "working",
-            () if !waiting_on.is_empty() || watched || members.iter().any(awaited) => "waits",
-            () if stands()? => "stopped",
-            () => "idle",
+            () if g.closed_at.is_some() => ThreadState::Done,
+            () if self.boss_waiting(g.id)? > 0 => ThreadState::Asks,
+            () if working => ThreadState::Working,
+            () if !waiting_on.is_empty() || watched || members.iter().any(awaited) => ThreadState::Waits,
+            () if stands()? => ThreadState::Stopped,
+            () => ThreadState::Idle,
         };
-        let rests = matches!(state, "stopped" | "idle");
+        let rests = matches!(state, ThreadState::Stopped | ThreadState::Idle);
         let result = reached.as_ref().map(|r| r.message);
         let to_boss = if rests { self.unanswered(g.id, result)? } else { None };
         let blocked = if rests { self.blocked(g.id)? } else { None };
         let since = if old == state { since } else { now() };
         if old != state {
             self.begin_work(g.id)?;
-            self.conn
-                .execute("UPDATE thread_work SET state = ?, since = ? WHERE thread = ?", params![state, since, g.id])?;
+            self.conn.execute(
+                "UPDATE thread_work SET state = ?, since = ? WHERE thread = ?",
+                params![state.as_str(), since, g.id],
+            )?;
         }
         let steps = self.conn.query_row(
             "SELECT COALESCE(SUM(status = 'done'), 0), COUNT(*) FROM cards c WHERE group_id = ?
@@ -271,7 +277,7 @@ impl Store {
             outcome: crate::tasks::checkpoints::of_goal(&goal),
             goal,
             owner: owner.map(|m| m.name.clone()).unwrap_or_default(),
-            state: state.into(),
+            state,
             since,
             note: note.and_then(|n| serde_json::from_str(&n).ok()),
             steps,
@@ -327,7 +333,8 @@ impl Store {
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = 'idle' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+             WHERE w.state = '{}' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+            ThreadState::Idle,
             super::threads::ASLEEP
         ))?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -336,7 +343,7 @@ impl Store {
             let g = self.group(id)?;
             let Some(w) = self.work(&g)? else { continue };
             let since = chrono::DateTime::parse_from_rfc3339(&w.since);
-            if w.state == "idle" && w.reached.is_none() && since.is_ok_and(|s| s < than) {
+            if w.state == ThreadState::Idle && w.reached.is_none() && since.is_ok_and(|s| s < than) {
                 let owner = self.lead(id)?;
                 if owner.waiting.is_some()
                     || self

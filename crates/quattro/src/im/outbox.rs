@@ -14,7 +14,7 @@ use super::login::emit_status;
 use super::text::{self, Words};
 use super::{Target, auth_of, boss_device, from_device, key, label, ms, now_ms, remote, threads};
 use crate::app::App;
-use crate::model::{Event, Group, Message};
+use crate::model::{Event, Group, Message, MessageKind};
 use crate::store::{ChannelState, RemoteFocus, Who};
 
 /// Images (and files) sent with one push at most.
@@ -153,7 +153,7 @@ pub(super) fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, s
     // a decision's options are marked in the boss's language here (the stored text is English)
     let text = m.ask.as_ref().map_or_else(|| m.text.clone(), |a| crate::app::ask_text(a, &w.recommended()));
     let body = if ch.caps().plain_text { text::plain(&text, w) } else { text };
-    let head = if m.kind == "ask" {
+    let head = if m.kind == MessageKind::Ask {
         format!("❓ [{label} · {} · {} #{}]", m.sender, w.decision(), m.id)
     } else {
         format!("[{label} · {}]", m.sender)
@@ -167,12 +167,12 @@ pub(super) fn compose(app: &App, from: &Target, m: &Message, ch: &dyn Channel, s
     match focus.filter(|(k, _)| *k != key) {
         // (`/key text` or a plain one may be meant for another of the project's chats)
         other if several => {
-            if m.kind == "ask" || other.is_some() {
+            if m.kind == MessageKind::Ask || other.is_some() {
                 out.push_str(&format!("\n{}", w.quote_here()));
             }
         }
         Some((_, here)) => out.push_str(&format!("\n{}", w.elsewhere(&here, &key))),
-        None if m.kind == "ask" => out.push_str(&format!("\n{}", w.reply_here())),
+        None if m.kind == MessageKind::Ask => out.push_str(&format!("\n{}", w.reply_here())),
         None => {}
     }
     if let Some(b) = ch.caps().pushes_per_inbound
@@ -367,7 +367,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
             gone.push(entry);
             continue;
         };
-        if m.kind == "ask" && !app.db().open_asks(gid)?.iter().any(|a| a.id == m.id) {
+        if m.kind == MessageKind::Ask && !app.db().open_asks(gid)?.iter().any(|a| a.id == m.id) {
             gone.push(entry); // answered meanwhile
             continue;
         }
@@ -381,7 +381,7 @@ pub(super) async fn flush(app: &Arc<App>, ch: &dyn Channel) -> Result<usize> {
     let mut there: Vec<(RemoteFocus, Vec<(i64, Message)>)> = vec![];
     let mut gone = vec![];
     for (entry, f, m) in held_there {
-        if m.kind == "ask"
+        if m.kind == MessageKind::Ask
             && let Some(api) = remote::api(app, f.host)
             && let Ok(open) = api.get::<Vec<Message>>(&format!("/groups/{}/asks", f.group)).await
             && !open.iter().any(|a| a.id == m.id)
@@ -484,7 +484,7 @@ mod tests {
                     "lead",
                     &format!("news from {name}"),
                     &[],
-                    "chat",
+                    MessageKind::Chat,
                     &MessageExtra::default(),
                 );
                 db.outbox_add("wechat", g.id, m.unwrap().id).unwrap();
@@ -515,7 +515,8 @@ mod tests {
             std::fs::write(&path, "x").unwrap();
             let attachments = if file { vec![path.to_string_lossy().into_owned()] } else { vec![] };
             let extra = MessageExtra { attachments, ..Default::default() };
-            let m = db.insert_message(g.id, "lead", &format!("news from {name}"), &[], "chat", &extra).unwrap();
+            let m =
+                db.insert_message(g.id, "lead", &format!("news from {name}"), &[], MessageKind::Chat, &extra).unwrap();
             db.outbox_add("wechat", g.id, m.id).unwrap();
         };
         {

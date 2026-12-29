@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use super::at_hand::{AtHand, at_hand, only_one};
 use super::ending::nothing_open;
 use crate::app::App;
-use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, Note, Said, SaidKind};
+use crate::model::{BOSS, Card, CardOpen, CardResult, Group, Member, Message, MessageKind, Note, Said, SaidKind};
 use crate::store::{CardPatch, Store};
 use crate::tasks::CardStatus;
 use crate::text::cut;
@@ -204,7 +204,7 @@ impl App {
         let task = g.project_id.is_some() && g.closed_at.is_none();
         let step = m.meta.as_ref().is_some_and(|v| v["step"].is_object());
         task && !step
-            && m.kind == "chat"
+            && m.kind == MessageKind::Chat
             && m.mentions.iter().any(|n| n == BOSS)
             && self.db().lead(g.id).is_ok_and(|l| l.name == m.sender)
     }
@@ -213,6 +213,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ThreadState;
     use crate::store::MessageExtra;
     use crate::work::tests::{Demo, demo};
 
@@ -452,17 +453,17 @@ mod tests {
 
         // not while somebody is at work, and again when they stop without an answer
         d.app.db().sql("UPDATE members SET status = 'working' WHERE name = 'june'");
-        assert_eq!((d.work().state.as_str(), to_boss()), ("working", None));
+        assert_eq!((d.work().state, to_boss()), (ThreadState::Working, None));
         d.app.db().sql("UPDATE members SET status = 'idle' WHERE name = 'june'");
         assert_eq!(to_boss(), Some((own, "kai".into())));
 
         d.say(BOSS, "blue");
         d.quiet();
-        assert_eq!((d.work().state.as_str(), to_boss()), ("idle", None), "answered");
+        assert_eq!((d.work().state, to_boss()), (ThreadState::Idle, None), "answered");
 
         d.say("kai", "@boss it is in");
         d.app.close_thread(d.thread, "kai", "The button is blue", false).unwrap();
-        assert_eq!((d.work().state.as_str(), to_boss()), ("done", None));
+        assert_eq!((d.work().state, to_boss()), (ThreadState::Done, None));
     }
 
     #[test]
@@ -471,19 +472,19 @@ mod tests {
         let card = d.app.create_card(d.thread, "kai", "Links", "", Some("mira"), None, &[]).unwrap().id;
         let says = || (d.work().state, d.work().blocked);
         d.step("mira", "no access to the server", SaidKind::Problem, Some(card), None).unwrap();
-        assert_eq!(says(), ("working".into(), None), "its owner's turn is about to begin");
+        assert_eq!(says(), (ThreadState::Working, None), "its owner's turn is about to begin");
         d.quiet();
-        assert_eq!(says(), ("idle".into(), Some("no access to the server".into())));
+        assert_eq!(says(), (ThreadState::Idle, Some("no access to the server".into())));
         d.step("kai", "use the copy", SaidKind::SentBack, Some(card), None).unwrap();
         d.quiet();
-        assert_eq!(says(), ("idle".into(), None), "it can go on");
+        assert_eq!(says(), (ThreadState::Idle, None), "it can go on");
 
         let flags = CardPatch { flags: Some(vec!["blocked".into()]), ..Default::default() };
         d.app.update_card(d.thread, "kai", card, flags).unwrap();
         d.quiet();
-        assert_eq!(says(), ("idle".into(), Some("Links".into())), "without words, the task");
+        assert_eq!(says(), (ThreadState::Idle, Some("Links".into())), "without words, the task");
         d.app.db().sql(&format!("UPDATE cards SET status = 'done' WHERE id = {card}"));
-        assert_eq!(says(), ("idle".into(), None));
+        assert_eq!(says(), (ThreadState::Idle, None));
     }
 
     #[test]
@@ -498,7 +499,7 @@ mod tests {
         assert!(refused(d.main, "kai").contains("bring it to @lead"));
         ask(d.thread, "kai").unwrap();
         let w = d.work();
-        assert_eq!((w.state.as_str(), w.to_boss), ("asks", None), "a decision is counted as one");
+        assert_eq!((w.state, w.to_boss), (ThreadState::Asks, None), "a decision is counted as one");
 
         // the receipt of a plain message says so to the one who could have asked
         let could = |m: &Message| {
@@ -524,7 +525,7 @@ mod tests {
         // a plain sentence that asks for work: not at once …
         let asked = d.say("mira", "@june please fix the header as well").id;
         assert_eq!(d.woken(), Vec::<String>::new());
-        assert_eq!(d.work().state, "idle", "nobody is at work on it yet");
+        assert_eq!(d.work().state, ThreadState::Idle, "nobody is at work on it yet");
         // … but by itself when nothing else wakes her
         assert_eq!(pending("june"), [asked]);
         past();

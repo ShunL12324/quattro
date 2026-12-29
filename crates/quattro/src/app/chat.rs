@@ -6,7 +6,7 @@ use std::sync::PoisonError;
 
 use super::App;
 use crate::coded::coded;
-use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, SYSTEM, parse_mentions};
+use crate::model::{ALL, BOSS, Card, Event, Group, Member, Message, MessageKind, SYSTEM, parse_mentions};
 use crate::store::{MessageExtra, Store};
 
 /// Text one `quattro read` returns at most (the CLI reads an answer up to 64 MiB: room for JSON
@@ -448,15 +448,15 @@ struct PostOutcome {
     reached: bool,
 }
 
-fn message_kind(sender: &str, extra: &MessageExtra) -> &'static str {
+fn message_kind(sender: &str, extra: &MessageExtra) -> MessageKind {
     if extra.note {
-        "note"
+        MessageKind::Note
     } else if sender == SYSTEM {
-        "system"
+        MessageKind::System
     } else if extra.ask {
-        "ask"
+        MessageKind::Ask
     } else {
-        "chat"
+        MessageKind::Chat
     }
 }
 

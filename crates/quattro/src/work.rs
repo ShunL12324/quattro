@@ -162,7 +162,7 @@ mod tests {
 
     use super::*;
     use crate::app::Config;
-    use crate::model::{BOSS, Card, Message, Said, SaidKind};
+    use crate::model::{BOSS, Card, Message, MessageKind, Said, SaidKind, ThreadState};
     use crate::store::{CardPatch, MemberConfig, MessageExtra, Store};
     use crate::tasks::CardStatus;
 
@@ -272,7 +272,7 @@ mod tests {
             let db = d.app.db();
             let hq_notes = db.pending(hq.id).unwrap();
             assert_eq!(hq_notes.len(), 1);
-            assert_eq!(hq_notes[0].kind, "note");
+            assert_eq!(hq_notes[0].kind, MessageKind::Note);
             assert!(db.pending(who.id).unwrap().is_empty());
         }
     }
@@ -394,19 +394,19 @@ mod tests {
         look(-10);
         assert_eq!(d.woken(), Vec::<String>::new(), "at rest only a moment");
         look(1);
-        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "stopped"));
+        assert_eq!((d.since(), d.work().state), (vec!["kai".to_string()], ThreadState::Stopped));
         // what the owner says changes nothing, and nobody is woken for it again
         d.say("kai", "hm");
         look(1);
-        assert_eq!((d.woken(), d.work().state.as_str()), (vec![], "stopped"));
+        assert_eq!((d.woken(), d.work().state), (vec![], ThreadState::Stopped));
         // the boss speaks: a new start
         d.say(BOSS, "go on");
-        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "idle"));
+        assert_eq!((d.since(), d.work().state), (vec!["kai".to_string()], ThreadState::Idle));
         look(1);
-        assert_eq!((d.since(), d.work().state.as_str()), (vec!["kai".to_string()], "stopped"));
+        assert_eq!((d.since(), d.work().state), (vec!["kai".to_string()], ThreadState::Stopped));
         d.step("mira", "done", SaidKind::Finished, None, None).unwrap();
         d.quiet();
-        assert_eq!(d.work().state, "idle", "a step came back");
+        assert_eq!(d.work().state, ThreadState::Idle, "a step came back");
 
         // a program left running is nothing the thread waits for; a wake-up is
         let wait = |kind: &str| {
@@ -414,7 +414,7 @@ mod tests {
             d.app.db().sql(&format!("UPDATE members SET waiting = '{w}' WHERE name = 'kai'"));
             d.work().state
         };
-        assert_eq!((wait("process"), wait("wakeup")), ("idle".to_string(), "waits".to_string()));
+        assert_eq!((wait("process"), wait("wakeup")), (ThreadState::Idle, ThreadState::Waits));
         look(1);
         assert_eq!(d.woken(), Vec::<String>::new());
         d.app.db().sql("UPDATE members SET waiting = NULL");
@@ -422,7 +422,7 @@ mod tests {
         // its owner was stopped by the boss: shown, and left alone
         d.app.db().sql("UPDATE members SET status = 'stopped' WHERE name = 'kai'");
         look(1);
-        assert_eq!((d.woken(), d.work().state.as_str()), (vec![], "stopped"));
+        assert_eq!((d.woken(), d.work().state), (vec![], ThreadState::Stopped));
         d.app.db().sql("UPDATE members SET status = 'idle'");
 
         // without a goal (a talk), or done: never

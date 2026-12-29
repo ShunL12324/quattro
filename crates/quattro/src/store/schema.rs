@@ -639,6 +639,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::MessageKind;
     use crate::store::{MemberConfig, tests::setup};
 
     #[test]
@@ -813,7 +814,7 @@ mod tests {
                 let g = s.create_group(name, "/p").unwrap().id;
                 let m = s.create_member(g, "lead", true, &claude).unwrap();
                 s.set_session(m.id, Some(name)).unwrap();
-                s.insert_message(g, "boss", "hi", &[], "chat", &Default::default()).unwrap();
+                s.insert_message(g, "boss", "hi", &[], MessageKind::Chat, &Default::default()).unwrap();
             }
             s.conn.execute("UPDATE groups SET im_channel = 'wechat' WHERE id = 1", []).unwrap();
             let mut t = 0;
