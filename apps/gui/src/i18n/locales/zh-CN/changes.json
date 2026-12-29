@@ -5,6 +5,7 @@
   "linesLoading": "正在读取改动…",
   "linesFailed": "无法读取这些改动。",
   "allCommitted": "改动都已提交。",
+  "noneInProject": "这个项目还没有改动。",
   "waitingToMerge": "等待合并",
   "noChanges": "无改动",
   "noneInThread": "这个 thread 还没有改动。",

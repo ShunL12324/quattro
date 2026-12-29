@@ -42,10 +42,14 @@ export function MemberList({ project, active, onAdd }: { project: number; active
   const { unlinked, rosterBusy, rest, rosterWorking } = useMemo(() => {
     const projectTeam = members[project] ?? [];
     const seats = threads.flatMap((id) => members[id] ?? []);
+    // (before the project's own list is read: one row for each person, however many threads they sit in)
+    const byName = new Map<string, Member>();
+    for (const m of [...projectTeam, ...seats]) if (!byName.has(m.name)) byName.set(m.name, m);
+    const fullTeam = [...byName.values()];
     const isStuck = (m: Member) => personKey(m.group_id, m.name) in stuck;
     const { busy, rest: resting } = inThread
-      ? threadRows(projectTeam, seats, isStuck)
-      : projectRows(projectTeam, seats, isStuck);
+      ? threadRows(fullTeam, seats, isStuck)
+      : projectRows(fullTeam, seats, isStuck);
     const shown = shownInMapNames(model, active, project);
     const unlinkedNow: Member[] = [];
     const foldedBusy: Member[] = [];
@@ -56,6 +60,10 @@ export function MemberList({ project, active, onAdd }: { project: number; active
     const working = foldedBusy.filter((m) => m.status === "working").length;
     return { unlinked: unlinkedNow, rosterBusy: foldedBusy, rest: resting, rosterWorking: working };
   }, [members, project, threads, inThread, stuck, model, active]);
+  const ownerName = useMemo(
+    () => (inThread ? groups.find((g) => g.id === active)?.work?.owner : undefined),
+    [groups, active, inThread],
+  );
   const [openFor, setOpenFor] = useState<number | null>(null);
   const open = openFor === active;
   const rosterCount = rosterBusy.length + rest.length;
@@ -114,7 +122,7 @@ export function MemberList({ project, active, onAdd }: { project: number; active
               {rest.length > 0 && (
                 <div className="team-rest">
                   {rest.map((m) => (
-                    <RestingMember key={m.name} m={m} form={forms[m.name]} />
+                    <RestingMember key={m.name} m={m} form={forms[m.name]} isOwner={m.name === ownerName} />
                   ))}
                 </div>
               )}
@@ -148,7 +156,15 @@ const menuOf = (t: TFunction<["members", "common", "chat"]>, name: string, group
 ];
 
 /** Somebody at rest: the portrait and the name, in the line at the end. */
-const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form?: string }) {
+const RestingMember = memo(function RestingMember({
+  m,
+  form,
+  isOwner = false,
+}: {
+  m: Member;
+  form?: string;
+  isOwner?: boolean;
+}) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -159,9 +175,17 @@ const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form
         ref={button}
         type="button"
         className="resting"
+        data-owner={isOwner ? "true" : undefined}
         aria-current={open ? "true" : undefined}
         {...tip(
-          [nameAndTitle(m), roleLabel(m), m.status === "stopped" ? t("list.stopped") : ""].filter(Boolean).join(" · "),
+          [
+            nameAndTitle(m),
+            isOwner ? t("list.owner") : "",
+            roleLabel(m),
+            m.status === "stopped" ? t("list.stopped") : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
         )}
         onClick={() => actions.openMember(m.name)}
         onContextMenu={(e) => {
@@ -176,6 +200,7 @@ const RestingMember = memo(function RestingMember({ m, form }: { m: Member; form
       >
         <Avatar form={form} size="sm" />
         <span className="clip">{shownName(m.name)}</span>
+        {isOwner && <span className="resting-owner">{t("list.owner")}</span>}
       </button>
       {menu && (
         <ContextMenu

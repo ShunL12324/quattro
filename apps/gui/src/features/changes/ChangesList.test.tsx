@@ -71,3 +71,13 @@ it("a list read only in part stays, with the reason below it", async () => {
   expect(host.querySelector(".changes-list section")).not.toBeNull();
   expect(pane()?.dataset.state).toBe("failed");
 });
+
+it("says everything is committed only where there are commits", async () => {
+  const clean = { ...one, ahead: [] };
+  changes.mockResolvedValueOnce({ roots: [clean] });
+  await read();
+  expect(pane()?.textContent).toBe("noneInProject");
+  changes.mockResolvedValueOnce({ roots: [{ ...clean, recent: [{ sha: "b" }] }] });
+  await read();
+  expect(pane()?.textContent).toBe("allCommitted");
+});

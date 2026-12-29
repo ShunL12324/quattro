@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
+import type { Member } from "../../lib/api";
 import type { Read } from "../space/model";
 import { shop } from "../space/scenes";
 import { MemberList } from "./MemberList";
@@ -71,4 +72,28 @@ it("has the blocked right after who asks the boss, in the whole project too, and
     ["lead", "ask"],
     ["sam", "stuck"],
   ]);
+});
+
+it("lists somebody once who sits in two threads, before the project's own list is read", () => {
+  const read = { ...shop.read, members: { ...shop.read.members, [shop.project]: [] } };
+  const twice = { ...shop.read.members[4][0], group_id: 5 };
+  read.members[5] = [...(shop.read.members[5] ?? []).filter((m) => m.name !== twice.name), twice];
+  const names = listed(shop.project, read).map(([who]) => who);
+  expect(names).toContain(twice.name);
+  expect(new Set(names).size).toBe(names.length);
+});
+
+it("marks the resting owner of the open thread", () => {
+  const groups = shop.read.groups.map((g) => (g.id === 4 && g.work ? { ...g, work: { ...g.work, owner: "zoe" } } : g));
+  const zoe = { ...shop.read.members[4][0], id: 999, name: "zoe", status: "idle", waiting: null } as Member;
+  const read = { ...shop.read, groups, members: { ...shop.read.members, 4: [...shop.read.members[4], zoe] } };
+  store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MemberList project={shop.project} active={4} />));
+  act(() => host.querySelector<HTMLButtonElement>(".quiet-line")!.click());
+  const marked = [...host.querySelectorAll<HTMLElement>('.resting[data-owner="true"]')];
+  expect(marked.map((x) => x.textContent)).toEqual(["ZoeOwner"]);
+  act(() => root.unmount());
+  host.remove();
 });
