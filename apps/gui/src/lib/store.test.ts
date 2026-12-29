@@ -9,6 +9,7 @@ import {
   type Group,
   type Member,
   type Message,
+  type QuotaSnapshot,
   type RemoteHost,
   remoteKey,
   type Run,
@@ -317,6 +318,22 @@ it("clears only the deleted chat's waiting count and forgets the rest when its h
   expect(getState().asks[2]).toBeUndefined();
   emit({ kind: "remote_hosts", hosts: [] });
   expect(getState().attention).toEqual({});
+});
+
+it("keeps this computer's allowance when a paired computer tells its own", async () => {
+  const { getState, emit } = await start();
+  const allowance = (plan: string): QuotaSnapshot => ({
+    engine: "claude",
+    plan,
+    credits: null,
+    windows: [],
+    limited: false,
+    limited_until: null,
+    observed_at: "2026-12-29T00:00:00Z",
+  });
+  emit({ kind: "quota", snapshot: allowance("own") });
+  emit({ kind: "remote_event", host: host.id, event: { kind: "quota", snapshot: allowance("paired") } });
+  expect(getState().quota.claude?.plan).toBe("own");
 });
 
 const member: Member = {
