@@ -215,6 +215,12 @@ function Lines({ zone, zones, links, now, quiet }: OverviewThreadProps) {
       </span>,
     );
   else {
+    if (zone.standing === "quiet" && !quiet)
+      lines.push(
+        <span key="still" className="flat-ov-line">
+          {t("threads.stoppedLine")}
+        </span>,
+      );
     if (waitsOn.length)
       lines.push(
         <span key="waits" className="flat-ov-line">

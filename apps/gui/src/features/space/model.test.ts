@@ -325,6 +325,20 @@ test("many tasks dropped in a row are left out at once, and what came after wait
   ]);
 });
 
+test("a thread that only stands still asks nothing, and a word to the boss does", () => {
+  const still = (to_boss?: object) => {
+    const r = read("omar") as unknown as { groups: object[] };
+    const groups = r.groups.map((g) => ({ ...g, waiting: 0, work: { state: "stopped", owner: "lead", to_boss } }));
+    const all = { ...r, groups, members: { 2: [] }, cards: { 2: [card(1, "nina", "todo")] }, asks: {} };
+    return zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
+  };
+  expect(still()).toMatchObject({ standing: "quiet", held: null });
+  expect(headerCounts(still()).asks).toBe(0);
+  const told = still({ message: 4, who: "lead", text: "Which key?" });
+  expect(told.held).toMatchObject({ is: "ask", who: "lead", says: "Which key?" });
+  expect(headerCounts(told).asks).toBe(1);
+});
+
 test("a task with a stage of an older version is drawn as one at work", () => {
   expect(job(thread([card(1, "nina", "review")], {}), 1).state).toBe("run");
 });
