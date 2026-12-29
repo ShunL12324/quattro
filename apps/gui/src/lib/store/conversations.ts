@@ -7,7 +7,7 @@ import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
 import { groupChanges } from "./selectors";
 import { CACHED_VIEWS, fail, SEEN_KEY, set, STAGE_PAGE, state } from "./state";
-import { bumpAskVersion, currentAskVersion } from "./tasks";
+import { bumpAskVersion, currentAskVersion, readingCards, withChanges } from "./tasks";
 
 /** Whether the conversation is the one on the screen. */
 export const reading = (id: number) => state.active === id;
@@ -72,7 +72,7 @@ async function readGroup(api: Api, id: number) {
   const roster = group?.draft ? projectOf(group) : id;
   const before = state.members[roster];
   const askSeq = currentAskVersion(id);
-  const detail = await api.conversation(id, !!group?.conversation_snapshot);
+  const { read: detail, changes } = await readingCards(() => api.conversation(id, !!group?.conversation_snapshot));
   if (group?.draft) detail.cards = detail.messages = detail.asks = [];
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
@@ -89,7 +89,7 @@ async function readGroup(api: Api, id: number) {
     const lastId = merged[merged.length - 1]?.id ?? 0;
     return {
       members: { ...s.members, [roster]: readMembers(detail.members, before, s.members[roster]) },
-      cards: { ...s.cards, [id]: keepBodies(s.cards[id], detail.cards) },
+      cards: { ...s.cards, [id]: keepBodies(s.cards[id], withChanges(id, detail.cards, changes)) },
       messages: { ...s.messages, [id]: merged },
       ...(freshAsks && { asks: { ...s.asks, [id]: asks } }),
       loaded: { ...s.loaded, [id]: true },
