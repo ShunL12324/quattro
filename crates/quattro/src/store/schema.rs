@@ -534,6 +534,10 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
             ("wakeups", "last_run_at", "TEXT"),
             ("wakeups", "last_msg_id", "INTEGER"),
             ("wakeups", "last_skipped_at", "TEXT"),
+            ("wakeups", "watch", "INTEGER NOT NULL DEFAULT 0"),
+            ("wakeups", "until", "TEXT"),
+            ("wakeups", "state", "TEXT"),
+            ("wakeups", "seen_at", "TEXT"),
         ],
     )?;
     for (table, column, kind) in WORK_COLUMNS {
@@ -643,6 +647,10 @@ mod tests {
             "last_run_at",
             "last_msg_id",
             "last_skipped_at",
+            "watch",
+            "until",
+            "state",
+            "seen_at",
         ] {
             s.sql(&format!("ALTER TABLE wakeups DROP COLUMN {column}"));
         }
@@ -659,6 +667,7 @@ mod tests {
         assert_eq!(rows[0].due_at.as_deref(), Some("2027-01-02T03:04:00+00:00"));
         assert!(rows[0].repeat.is_none());
         assert_eq!(rows[0].runs, 0);
+        assert!(!rows[0].watch && rows[0].state == crate::wakeups::State::default());
     }
 
     #[test]

@@ -65,9 +65,16 @@ pub(crate) enum Cmd {
     },
     /// The groups a lead can write to with `quattro say --to` (here and on paired computers)
     Groups,
-    /// Be woken later, then end your turn: at a time (`--in 20m`, `--at 14:30`) or when a command
-    /// succeeds (`--when -- PROGRAM ARGS…`, checked every minute or `--every`). Without a note:
-    /// list wake-ups (yours; the lead sees everyone's)
+    /// Be woken later, then end your turn: at a time (`--in 20m`, `--at 14:30`), once when a command
+    /// succeeds (`--when -- PROGRAM ARGS…`, checked every minute or `--every`), or each time it has
+    /// something to say, for days (`--watch -- PROGRAM ARGS…`). Without a note: list wake-ups (yours;
+    /// the lead sees everyone's)
+    ///
+    /// How a check speaks: exit 0 wakes you. Exit 1 with nothing on stderr is "not yet". A line
+    /// `wake: TEXT` on stdout wakes you at once, while the check runs on. It may run for days, and goes
+    /// on when Quattro restarts. Anything else (exit 2 or more, exit 1 with text on stderr, a program
+    /// that does not start) is a fault: you hear of it after 3 checks or 10 minutes, again after 1 h,
+    /// 6 h and then daily, and when the check works again. No fault ends a wake-up.
     Wake {
         /// from now: 90s, 20m, 2h, 1h30m
         #[arg(long = "in")]
@@ -77,23 +84,32 @@ pub(crate) enum Cmd {
         at: Option<String>,
         /// Repeat at local HH:MM every day (daily), weekdays, weekends, mon,wed,fri or monthly:15
         /// (1..31, last day if shorter). Closing the thread ends the schedule.
-        #[arg(long, requires = "at", conflicts_with_all = ["after", "when"])]
+        #[arg(long, requires = "at", conflicts_with_all = ["after", "check"])]
         repeat: Option<String>,
         /// Schedule another member (thread owner, project lead or boss)
         #[arg(long = "for", value_name = "NAME")]
         target: Option<String>,
         /// when the command after `--` exits with 0 (it runs as given, no shell; ask for one:
         /// `bash -c "…"`), in this folder
-        #[arg(long)]
+        #[arg(long, group = "check")]
         when: bool,
-        /// how often the condition is checked (default 1m)
-        #[arg(long, requires = "when")]
+        /// like --when, and it goes on after it has fired: silent while the next checks exit 0 with
+        /// the same output, told again when that differs or after another exit code. It also tells the
+        /// times nothing could be checked (computer off or asleep, a pause). Ends with --cancel,
+        /// --until, its member or its thread
+        #[arg(long, group = "check")]
+        watch: bool,
+        /// how often the command is run (default 1m)
+        #[arg(long, requires = "check")]
         every: Option<String>,
+        /// the end of a watch, which you are told: 2027-01-05 (that whole day) or 2027-01-05T09:00
+        #[arg(long, requires = "watch", conflicts_with = "when")]
+        until: Option<String>,
         /// the card it is about (shown with it)
         #[arg(long)]
         card: Option<i64>,
         /// cancel a wake-up (yours, or anyone's as lead or thread owner)
-        #[arg(long, conflicts_with_all = ["note","after","at","repeat","target","when","cmd","card"])]
+        #[arg(long, conflicts_with_all = ["note","after","at","repeat","target","check","until","cmd","card"])]
         cancel: Option<i64>,
         /// what you read when woken
         note: Option<String>,

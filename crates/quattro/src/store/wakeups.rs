@@ -5,7 +5,7 @@ use rusqlite::params;
 
 use super::{Store, threads};
 use crate::model::{Member, Message, now};
-use crate::wakeups::Wakeup;
+use crate::wakeups::{Claim, State, Then, Wakeup};
 
 impl Store {
     /// Count short timers among the last `limit` relevant events. A post by this member or
@@ -17,7 +17,7 @@ impl Store {
                 FROM messages
                 WHERE group_id = ?1 AND julianday(created_at) >= max(julianday(?5), julianday(?6))
                   AND (sender IN (?2, ?4) OR (sender = ?3 AND json_extract(meta, '$.params.member') = ?2
-                       AND json_extract(meta, '$.code') IN ('wake_time', 'wake_condition', 'wake_failed')))
+                       AND json_extract(meta, '$.code') LIKE 'wake\\_%' ESCAPE '\\'))
                 ORDER BY id DESC LIMIT ?7
              ) WHERE short",
             params![
@@ -37,8 +37,8 @@ impl Store {
         self.check_open(w.group_id)?;
         self.active_member(w.member_id)?;
         self.conn.execute(
-            "INSERT INTO wakeups (group_id, member_id, member, note, due_at, cmd, cwd, every, card, created_at, repeat)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO wakeups (group_id, member_id, member, note, due_at, cmd, cwd, every, card, created_at, repeat, watch, until)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 w.group_id,
                 w.member_id,
@@ -50,7 +50,9 @@ impl Store {
                 w.every,
                 w.card,
                 now(),
-                w.repeat.as_ref().map(serde_json::to_string).transpose()?
+                w.repeat.as_ref().map(serde_json::to_string).transpose()?,
+                w.watch,
+                w.until,
             ],
         )?;
         self.wakeup(self.conn.last_insert_rowid())
@@ -69,7 +71,7 @@ impl Store {
              WHERE g.closed_at IS NULL AND p.closed_at IS NULL AND m.removed = 0 ORDER BY w.id",
         )?;
         let rows = st.query_map([], |r| {
-            let wakeup = Wakeup { last_out: None, cwd: None, ..crate::wakeups::row(r)? };
+            let wakeup = Wakeup { last_out: None, cwd: None, state: State::default(), ..crate::wakeups::row(r)? };
             Ok(crate::wakeups::Schedule {
                 project_id: r.get("project_id")?,
                 project_name: r.get("project_name")?,
@@ -95,18 +97,71 @@ impl Store {
         Ok(st.query_map([], crate::wakeups::row)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Claim the wake until its notice and deliveries commit. A posting error restores it.
-    pub(crate) fn begin_wakeup(&self, w: &Wakeup) -> Result<rusqlite::Transaction<'_>> {
-        let tx = self.conn.unchecked_transaction()?;
-        let current = self.wakeup(w.id)?;
-        anyhow::ensure!(current.member == w.member && current.due_at == w.due_at, "wake-up changed");
-        self.check_open(w.group_id)?;
-        self.active_member(w.member_id)?;
-        if w.due_at.is_some() {
-            anyhow::ensure!(self.paused_since(w.group_id)?.is_none(), "project paused");
+    /// Every wake-up there is, asleep or not.
+    pub fn wakeup_ids(&self) -> Result<std::collections::HashSet<i64>> {
+        let mut st = self.conn.prepare("SELECT id FROM wakeups")?;
+        Ok(st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The checks of the wake-ups that may fire can run now (written down twice a minute at most).
+    pub fn wakeups_seen(&self, now: chrono::DateTime<chrono::Local>) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "UPDATE wakeups SET seen_at = ?1 WHERE cmd IS NOT NULL AND group_id NOT IN ({})
+                 AND (seen_at IS NULL OR abs(julianday(?1) - julianday(seen_at)) * 86400 >= 30)",
+                threads::ASLEEP
+            ),
+            [now.to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
+    /// Writes down what came of its checks, unless it is gone or was changed since it was read.
+    pub fn keep_wakeup(&self, was: &Wakeup, next: &Wakeup) -> Result<bool> {
+        let same = "SELECT 1 FROM wakeups WHERE id = ?";
+        if !self.conn.prepare_cached(same)?.exists([was.id])? || self.wakeup(was.id)?.state != was.state {
+            return Ok(false);
         }
-        if w.repeat.is_none() {
-            self.delete_wakeup(w.id)?;
+        let seen = next.seen_at.as_ref().filter(|_| next.seen_at != was.seen_at);
+        self.conn.execute(
+            "UPDATE wakeups SET state = ?, checks = ?, last_at = ?, last_code = ?, last_out = ?,
+             seen_at = COALESCE(?, seen_at) WHERE id = ?",
+            params![
+                serde_json::to_string(&next.state)?,
+                next.checks,
+                next.last_at,
+                next.last_code,
+                next.last_out,
+                seen,
+                was.id
+            ],
+        )?;
+        Ok(true)
+    }
+
+    /// Claim the wake-ups until their notice and deliveries commit. A posting error restores them.
+    pub(crate) fn begin_wakeups(&self, claims: &[Claim]) -> Result<rusqlite::Transaction<'_>> {
+        let tx = self.conn.unchecked_transaction()?;
+        for Claim { was: w, then } in claims {
+            let current = self.wakeup(w.id)?;
+            anyhow::ensure!(
+                current.member == w.member && current.due_at == w.due_at && current.state == w.state,
+                "wake-up changed"
+            );
+            self.check_open(w.group_id)?;
+            self.active_member(w.member_id)?;
+            anyhow::ensure!(self.paused_since(w.group_id)?.is_none(), "project paused");
+            match then {
+                Then::Over if w.repeat.is_none() => {
+                    self.delete_wakeup(w.id)?;
+                }
+                Then::Over => {}
+                Then::Goes(next) => {
+                    // (a gap: resume and the regular loop can race to tell it)
+                    anyhow::ensure!(next.seen_at == w.seen_at || current.seen_at == w.seen_at, "gap told already");
+                    self.keep_wakeup(w, next)?;
+                }
+            }
         }
         Ok(tx)
     }
@@ -176,16 +231,6 @@ impl Store {
 
     pub fn delete_wakeups_of(&self, member_id: i64) -> Result<()> {
         self.conn.execute("DELETE FROM wakeups WHERE member_id = ?", [member_id])?;
-        Ok(())
-    }
-
-    /// A condition's check ended: when, its exit code (`None`: it did not run or was stopped), and
-    /// the tail of its output.
-    pub fn checked(&self, id: i64, code: Option<i32>, out: &str) -> Result<()> {
-        self.conn.execute(
-            "UPDATE wakeups SET checks = checks + 1, last_at = ?, last_code = ?, last_out = ? WHERE id = ?",
-            params![now(), code, out, id],
-        )?;
         Ok(())
     }
 }

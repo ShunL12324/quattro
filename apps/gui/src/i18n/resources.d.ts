@@ -1272,6 +1272,21 @@ export interface Resources {
     "wake_failing": "{{member}}'s wake-up check keeps failing";
     "wake_check_failing_one": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} time in a row (exit {{code}}), so it may never fire";
     "wake_check_failing_other": "{{member}}'s wake-up #{{id}} ({{note}}) is still waiting, but its check `{{cmd}}` failed the same way {{count}} times in a row (exit {{code}}), so it may never fire";
+    "wake_said": "{{member}} resumed: its check has something to say";
+    "wake_report": "{{member}} wake-up #{{id}}: {{note}} ({{lines}})";
+    "wake_fault_one": "{{member}} wake-up #{{id}}: {{note}}. Its check has failed since {{since}} ({{count}} check, last: {{what}}); it goes on";
+    "wake_fault_other": "{{member}} wake-up #{{id}}: {{note}}. Its check has failed since {{since}} ({{count}} checks in a row, last: {{what}}); it goes on";
+    "wake_again": "{{member}}'s wake-up check works again";
+    "wake_works": "{{member}} wake-up #{{id}}: {{note}}. Its check failed from {{from}} to {{to}}";
+    "wake_over": "{{member}}'s watch has reached its end date";
+    "wake_ended": "{{member}} wake-up #{{id}}: {{note}} (set until {{until}})";
+    "wake_gap": "{{member}} could not watch from {{from}} to {{to}}, and does again now";
+    "wake_gap_detail": "Not watched: {{notes}}";
+    "wake_gap_detail_stopped": "Quattro was not running, or the computer was off. Not watched: {{notes}}";
+    "wake_gap_detail_asleep": "The computer was asleep. Not watched: {{notes}}";
+    "wake_gap_detail_paused": "You had paused. Not watched: {{notes}}";
+    "watches_ended": "No longer watched: {{watches}}";
+    "watches_on_dismiss": "Since {{member}} left, nobody watches: {{watches}} (for the lead to handle)";
     "kind": {
       "relay_failed": "Message from another project not received";
       "member_joined": "Member joined";
@@ -1320,6 +1335,12 @@ export interface Resources {
       "wake_condition": "Condition wake-up";
       "wake_failed": "Wake-up failed";
       "wake_check_failing": "Wake-up check failing";
+      "wake_report": "Watch";
+      "wake_fault": "Wake-up check failing";
+      "wake_works": "Wake-up check works";
+      "wake_ended": "Watch ended";
+      "wake_gap": "Not watched";
+      "watches_on_dismiss": "Watch ended";
       "plain": "System notice";
     };
   };

@@ -15,7 +15,7 @@ export interface NoticeParams {
   member_joined: { by: string; member: string; engine: string; model?: string | null; role?: string };
   member_renamed: { by: string; from: string; to: string };
   member_left: { by: string; member: string };
-  thread_closed: { by: string; thread: number; title: string; result: string | null };
+  thread_closed: { by: string; thread: number; title: string; result: string | null; watches?: string[] };
   thread_started: { by: string; thread: number; title: string };
   thread_opened: { by: string; owner: string; goal: string };
   thread_owner: { by: string; member: string; before: string };
@@ -74,6 +74,18 @@ export interface NoticeParams {
     checks: number;
     output: string;
   };
+  wake_report: { member: string; id: number; note: string; lines: string[] };
+  wake_fault: { member: string; id: number; note: string; since: string; what: string; checks: number };
+  wake_works: { member: string; id: number; note: string; from: string; to: string };
+  wake_ended: { member: string; id: number; note: string; until: string };
+  wake_gap: {
+    member: string;
+    notes: string[];
+    from: string;
+    to: string;
+    cause: "stopped" | "asleep" | "paused" | null;
+  };
+  watches_on_dismiss: { member: string; watches: string[] };
 }
 type NoticeCode = keyof NoticeParams;
 export type Notice = { [C in NoticeCode]: { code: C; params: NoticeParams[C] } }[NoticeCode];
@@ -114,13 +126,16 @@ const NOTICES: {
   },
   thread_closed: {
     icon: "done",
-    text: ({ by, title, result }) =>
-      i18n.t("notices:thread_closed", {
+    text: ({ by, title, result, watches }) => {
+      const closed = i18n.t("notices:thread_closed", {
         by: who(by),
         title,
         result: result ?? undefined,
         context: result ? "result" : undefined,
-      }),
+      });
+      if (!watches?.length) return closed;
+      return `${closed}\n${i18n.t("notices:watches_ended", { watches: watches.join("; ") })}`;
+    },
   },
   thread_opened: { icon: "done", text: (p) => i18n.t("notices:thread_opened", p) },
   thread_started: { icon: "branch", text: (p) => i18n.t("notices:thread_started", p) },
@@ -304,6 +319,41 @@ const NOTICES: {
     text: ({ member }) => i18n.t("notices:wake_failing", { member }),
     detail: ({ member, id, note, cmd, code, checks }) =>
       i18n.t("notices:wake_check_failing", { member, id, note, cmd, code, count: checks }),
+  },
+  wake_report: {
+    icon: "clock",
+    text: ({ member }) => i18n.t("notices:wake_said", { member }),
+    detail: ({ member, id, note, lines }) =>
+      i18n.t("notices:wake_report", { member, id, note, lines: lines.join("; ") }),
+  },
+  wake_fault: {
+    icon: "warning",
+    tone: "warn",
+    text: ({ member }) => i18n.t("notices:wake_failing", { member }),
+    detail: ({ member, id, note, since, what, checks }) =>
+      i18n.t("notices:wake_fault", { member, id, note, since, what, count: checks }),
+  },
+  wake_works: {
+    icon: "clock",
+    text: ({ member }) => i18n.t("notices:wake_again", { member }),
+    detail: ({ member, id, note, from, to }) => i18n.t("notices:wake_works", { member, id, note, from, to }),
+  },
+  wake_ended: {
+    icon: "clock",
+    text: ({ member }) => i18n.t("notices:wake_over", { member }),
+    detail: ({ member, id, note, until }) => i18n.t("notices:wake_ended", { member, id, note, until }),
+  },
+  wake_gap: {
+    icon: "warning",
+    tone: "warn",
+    text: ({ member, from, to }) => i18n.t("notices:wake_gap", { member, from, to }),
+    detail: ({ notes, cause }) =>
+      i18n.t("notices:wake_gap_detail", { notes: notes.join("; "), context: cause ?? undefined }),
+  },
+  watches_on_dismiss: {
+    icon: "warning",
+    tone: "warn",
+    text: ({ member, watches }) => i18n.t("notices:watches_on_dismiss", { member, watches: watches.join("; ") }),
   },
   library_restored: {
     icon: "history",

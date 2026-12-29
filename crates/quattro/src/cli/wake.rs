@@ -13,7 +13,9 @@ pub(super) struct Wake {
     pub(super) repeat: Option<String>,
     pub(super) target: Option<String>,
     pub(super) when: bool,
+    pub(super) watch: bool,
     pub(super) every: Option<String>,
+    pub(super) until: Option<String>,
     pub(super) card: Option<i64>,
     pub(super) cancel: Option<i64>,
     pub(super) note: Option<String>,
@@ -21,7 +23,7 @@ pub(super) struct Wake {
 }
 
 pub(super) fn wake(ctx: &Ctx, w: Wake) -> Result<()> {
-    let Wake { after, at, repeat, target, when, every, card, cancel, note, cmd } = w;
+    let Wake { after, at, repeat, target, when, watch, every, until, card, cancel, note, cmd } = w;
     let c = &ctx.client;
     if let Some(id) = cancel {
         c.send("DELETE", &ctx.path(&format!("/wakeups/{id}?by={}", urlencode(&ctx.me))), None)?;
@@ -29,7 +31,7 @@ pub(super) fn wake(ctx: &Ctx, w: Wake) -> Result<()> {
         return Ok(());
     }
     let Some(note) = note else {
-        if after.is_some() || at.is_some() || when || target.is_some() || card.is_some() || !cmd.is_empty() {
+        if after.is_some() || at.is_some() || when || watch || target.is_some() || card.is_some() || !cmd.is_empty() {
             bail!("include a note describing what to do when woken");
         }
         let mine: Vec<Value> = c.json("GET", &ctx.path(&format!("/wakeups?by={}", urlencode(&ctx.me))), None)?;
@@ -41,12 +43,12 @@ pub(super) fn wake(ctx: &Ctx, w: Wake) -> Result<()> {
         }
         return Ok(());
     };
-    if !when && !cmd.is_empty() {
-        bail!("a command after -- needs --when");
+    if !when && !watch && !cmd.is_empty() {
+        bail!("a command after -- needs --when or --watch");
     }
     let member = target.as_deref().unwrap_or(&ctx.me).trim_start_matches('@');
     let mut body = json!({ "member": member, "by":ctx.me, "note": note, "card": card });
-    match (after, at, when) {
+    match (after, at, when || watch) {
         (Some(d), None, false) => {
             let secs = duration(&d)?;
             body["due_at"] = json!((chrono::Local::now() + chrono::Duration::seconds(secs)).to_rfc3339());
@@ -60,15 +62,19 @@ pub(super) fn wake(ctx: &Ctx, w: Wake) -> Result<()> {
         }
         (None, None, true) => {
             if cmd.is_empty() {
-                bail!("--when needs the command after `--`, e.g. --when -- bash -c \"…\"");
+                bail!("--when and --watch need the command after `--`, e.g. --when -- bash -c \"…\"");
             }
             body["cmd"] = json!(cmd);
             body["cwd"] = json!(std::env::current_dir()?.to_string_lossy());
             if let Some(e) = every {
                 body["every"] = json!(duration(&e)?);
             }
+            body["watch"] = json!(watch);
+            if let Some(t) = until {
+                body["until"] = json!(until_time(&t)?.to_rfc3339());
+            }
         }
-        _ => bail!("one of --in, --at or --when"),
+        _ => bail!("one of --in, --at, --when or --watch"),
     }
     let v: Value = c.json("POST", &ctx.path("/wakeups"), Some(body))?;
     println!("{}", wake_line(&v["wakeup"]));
@@ -78,7 +84,9 @@ pub(super) fn wake(ctx: &Ctx, w: Wake) -> Result<()> {
     if v["wakeup"]["cmd"].is_array() {
         println!("first check runs now. If already true or the command fails to start, {member} wakes immediately");
     }
-    if repeat.is_none() && member == ctx.me {
+    if watch {
+        println!("it goes on after it has fired, until `quattro wake --cancel {}`", v["wakeup"]["id"]);
+    } else if repeat.is_none() && member == ctx.me {
         println!("end your turn now; you are woken then");
     }
     Ok(())
@@ -168,12 +176,39 @@ pub(super) fn wake_line(w: &Value) -> String {
         },
         None => {
             let cmd: Vec<&str> = w["cmd"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
-            let last = w["last_code"].as_i64().map(|c| format!(", last exit {c}")).unwrap_or_default();
-            format!("when `{}` (every {}s, {} checks{last})", cmd.join(" "), w["every"], w["checks"])
+            let kind = if w["watch"] == true { "watches" } else { "when" };
+            format!("{kind} `{}` ({})", cmd.join(" "), checks_line(w))
         }
     };
     let card = w["card"].as_i64().map(|c| format!(" #card-{c}")).unwrap_or_default();
-    format!("#{} {} {when}{card}: {}", w["id"], s("member"), s("note"))
+    let mut line = format!("#{} {} {when}{card}: {}", w["id"], s("member"), s("note"));
+    // the last lines of the check that runs now
+    let out: Vec<&str> = w["running"]["out"].as_str().unwrap_or_default().lines().collect();
+    for l in &out[out.len().saturating_sub(5)..] {
+        line.push_str(&format!("\n    | {l}"));
+    }
+    line
+}
+
+/// `every 120s, since 2026-12-29 10:00, 3 checks, last 2026-12-29 10:06 exit 1, quiet`.
+fn checks_line(w: &Value) -> String {
+    let time = |v: &Value| v.as_str().map(short_time);
+    let mut parts = vec![format!("every {}s", w["every"])];
+    parts.extend(time(&w["created_at"]).map(|t| format!("since {t}")));
+    parts.extend(time(&w["until"]).map(|t| format!("until {t}")));
+    parts.push(format!("{} checks", w["checks"]));
+    parts.extend(time(&w["last_at"]).map(|t| {
+        let code = w["last_code"].as_i64().map(|c| format!(" exit {c}")).unwrap_or_default();
+        format!("last {t}{code}")
+    }));
+    parts.extend(time(&w["running"]["since"]).map(|t| format!("one runs since {t}")));
+    let (fault, told) = (&w["state"]["fault"], &w["state"]["told"]);
+    parts.push(match (time(&fault["since"]), time(&told["at"])) {
+        (Some(t), _) => format!("fault since {t}: {}", fault["what"].as_str().unwrap_or_default()),
+        (None, Some(t)) => format!("told {t}"),
+        (None, None) => "quiet".into(),
+    });
+    parts.join(", ")
 }
 
 /// `90s`, `20m`, `2h`, `1h30m` → seconds.
@@ -215,6 +250,14 @@ fn at_time(s: &str) -> Result<chrono::DateTime<chrono::Local>> {
     bail!("not a time: {s} (e.g. 14:30 or 2026-12-13T09:00)")
 }
 
+/// The end of a watch: a time as above, or a date, that whole day.
+fn until_time(s: &str) -> Result<chrono::DateTime<chrono::Local>> {
+    match chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d") {
+        Ok(_) => at_time(&format!("{}T23:59", s.trim())),
+        Err(_) => at_time(s),
+    }
+}
+
 /// `2026-12-08 21:05` from a stored timestamp.
 pub(super) fn short_time(t: &str) -> String {
     t.get(..16).unwrap_or(t).replace('T', " ")
@@ -235,6 +278,7 @@ mod tests {
             "--at 2026-12-30T09:00 check",
             "--cancel 12",
             "--in 20m task",
+            "--watch --every 2m --until 2027-01-05 check -- git status",
         ] {
             assert!(parse(args).is_ok(), "{args}");
         }
@@ -243,6 +287,9 @@ mod tests {
             "--repeat daily --at 09:00 --when check -- echo",
             "--every 5m --at 10:00 check",
             "--cancel 1 --at 10:00 check",
+            "--cancel 1 --watch check",
+            "--when --watch check -- echo",
+            "--when --until 2027-01-05 check -- echo",
         ] {
             assert!(parse(args).is_err(), "{args}");
         }
@@ -263,7 +310,9 @@ mod tests {
         }
         for t in ["2026-12-30 09:00", "2026-12-30T09:00"] {
             assert_eq!(at_time(t).unwrap().format("%F %R").to_string(), "2026-12-30 09:00");
+            assert_eq!(until_time(t).unwrap(), at_time(t).unwrap());
         }
+        assert_eq!(until_time("2027-01-05").unwrap().format("%F %R").to_string(), "2027-01-05 23:59");
     }
 
     #[test]

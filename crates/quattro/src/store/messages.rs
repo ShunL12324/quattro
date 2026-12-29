@@ -47,7 +47,7 @@ pub struct MessageExtra {
     pub meta: Option<serde_json::Value>,
     /// The scheduled wake this notice consumes along with its inbox delivery.
     #[serde(skip)]
-    pub wakeup: Option<Box<crate::wakeups::Wakeup>>,
+    pub wakeups: Vec<crate::wakeups::Claim>,
     /// A note for the members it names only (crate::work::alerts): kind `note`, never shown in the app.
     #[serde(skip)]
     pub note: bool,

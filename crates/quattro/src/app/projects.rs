@@ -278,7 +278,7 @@ impl App {
         if by != BOSS && result.is_none() {
             bail!("say in one line what came of it");
         }
-        let (g, withdrawn, asked, at_work, told) = {
+        let (g, withdrawn, asked, at_work, told, watches) = {
             let db = self.db();
             let g = db.group(id)?;
             let Some(project_id) = g.project_id else {
@@ -317,11 +317,12 @@ impl App {
                 ));
             }
             let asked = db.asked_cards(id)?;
+            let watches: Vec<_> = db.wakeups(id)?.into_iter().filter(|w| w.watch).collect();
             let (g, withdrawn) = db.close_thread(id, result)?;
             let asked = db.asked_since(id, &asked)?;
             // where it came from, if that chat still goes on; else main
             let from = g.origin.as_ref().map(|o| o.thread).filter(|t| db.check_open(*t).is_ok());
-            (g, withdrawn, asked, at_work, from.unwrap_or(project_id))
+            (g, withdrawn, asked, at_work, from.unwrap_or(project_id), watches)
         };
         for m in &at_work {
             self.stop(m.id);
@@ -335,7 +336,7 @@ impl App {
         self.emit(Event::Group { group: g.clone() });
         let title = g.title.as_deref().unwrap_or_default();
         self.emit(Event::WakeupsChanged { group_id: id });
-        let mut notice = crate::coded::Notice::thread_closed(by, id, title, g.result.as_deref());
+        let mut notice = crate::coded::Notice::thread_closed(by, id, title, g.result.as_deref(), &watches);
         if !left.is_empty() {
             notice.params["facts"] = json!(left);
         }

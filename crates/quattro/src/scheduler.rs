@@ -1115,7 +1115,11 @@ mod tests {
         app.post(g.id, "lead", "Release now?", &ask).unwrap();
         // notices the system writes, a note for the lead, another group's lead
         app.notify(g.id, crate::coded::Notice::reloaded("kai"), &["kai"]);
-        app.notify(g.id, crate::coded::Notice::wake_failed("kai", 3, "check build", "no such command"), &["kai"]);
+        app.notify(
+            g.id,
+            crate::coded::Notice::watches_on_dismiss("otto", "kai", &[crate::wakeups::Wakeup::default()]),
+            &["kai"],
+        );
         app.note_to_lead(g.id, "kai's turn failed: boom");
         let from = serde_json::json!({ "group": "other", "lead": "lead", "computer": "Mac" });
         app.relay_in(g.id, from, "hello from the other group", vec![], None).unwrap();

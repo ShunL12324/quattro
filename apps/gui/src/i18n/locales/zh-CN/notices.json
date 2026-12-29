@@ -69,6 +69,20 @@
   "wake_lost_card": "{{member}} 为 #card-{{card}} 设置的唤醒任务已失效",
   "wake_failing": "{{member}} 的唤醒检查持续失败",
   "wake_check_failing_other": "{{member}} 的唤醒任务 #{{id}}（{{note}}）仍在等待，但检查命令 `{{cmd}}` 已连续 {{count}} 次相同失败（退出码 {{code}}），可能无法触发",
+  "wake_said": "{{member}} 的检查有新情况，恢复工作",
+  "wake_report": "{{member}} 唤醒任务 #{{id}}：{{note}}（{{lines}}）",
+  "wake_fault_other": "{{member}} 唤醒任务 #{{id}}：{{note}}。检查自 {{since}} 起连续失败 {{count}} 次（最近一次：{{what}}），仍在继续",
+  "wake_again": "{{member}} 的唤醒检查已恢复正常",
+  "wake_works": "{{member}} 唤醒任务 #{{id}}：{{note}}。检查在 {{from}} 至 {{to}} 期间失败",
+  "wake_over": "{{member}} 的持续监视已到结束时间",
+  "wake_ended": "{{member}} 唤醒任务 #{{id}}：{{note}}（设定到 {{until}} 结束）",
+  "wake_gap": "{{member}} 在 {{from}} 至 {{to}} 期间无法监视，现已继续",
+  "wake_gap_detail": "未监视的内容：{{notes}}",
+  "wake_gap_detail_stopped": "当时 Quattro 未运行或电脑已关机。未监视的内容：{{notes}}",
+  "wake_gap_detail_asleep": "当时电脑处于睡眠状态。未监视的内容：{{notes}}",
+  "wake_gap_detail_paused": "当时已被你暂停。未监视的内容：{{notes}}",
+  "watches_ended": "不再监视：{{watches}}",
+  "watches_on_dismiss": "{{member}} 离开后，以下内容无人监视：{{watches}}，待负责人处理",
   "kind": {
     "relay_failed": "跨项目消息未送达",
     "member_joined": "成员加入",
@@ -117,6 +131,12 @@
     "wake_condition": "条件唤醒",
     "wake_failed": "唤醒失效",
     "wake_check_failing": "唤醒检查失败",
+    "wake_report": "持续监视",
+    "wake_fault": "唤醒检查失败",
+    "wake_works": "唤醒检查恢复",
+    "wake_ended": "监视结束",
+    "wake_gap": "监视中断",
+    "watches_on_dismiss": "监视结束",
     "plain": "系统提示"
   }
 }

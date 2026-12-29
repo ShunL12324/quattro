@@ -63,8 +63,12 @@ pub(super) fn thread(ctx: &Ctx, cmd: Option<ThreadCmd>) -> Result<()> {
         Some(ThreadCmd::Close { result, force }) => {
             let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
             let left = before_closing(ctx, None, "this thread", force)?;
+            let wakes: Vec<Value> = c.json("GET", &ctx.path("/wakeups"), None).unwrap_or_default();
             c.send("POST", &ctx.path("/closed"), Some(body))?;
             say_left(&left);
+            for w in wakes.iter().filter(|w| w["watch"] == true) {
+                println!("ended with it: {}", super::wake::wake_line(w));
+            }
             println!("closed; end your turn");
         }
     }

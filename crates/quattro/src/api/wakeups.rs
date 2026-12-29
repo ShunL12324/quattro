@@ -20,7 +20,8 @@ pub(super) async fn list_wakeups(State(app): AppState, Path(key): Path<String>, 
     {
         rows.retain(|w| w.member == by);
     }
-    ok(rows)
+    let seen: Vec<_> = rows.iter().map(|w| crate::wakeups::seen(&app, w)).collect();
+    ok(seen)
 }
 
 pub(super) async fn create_wakeup(

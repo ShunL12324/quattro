@@ -187,7 +187,8 @@ pub fn told(app: &App, g: &Group, m: &Member, shown: &[i64]) -> Result<Option<St
         s.push_str("\n### Wake-ups you have set\n");
         for w in wakes {
             let prefix = if w.repeat.is_some() { "repeating, next" } else { "at" };
-            let when = w.due_at.as_deref().map(|t| format!("{prefix} {t}: ")).unwrap_or_default();
+            let watch = if w.watch { "a watch that goes on: " } else { "" };
+            let when = w.due_at.as_deref().map_or_else(|| watch.to_string(), |t| format!("{prefix} {t}: "));
             s.push_str(&format!("- #{} {when}{}\n", w.id, w.note));
         }
     }
@@ -427,6 +428,8 @@ mod tests {
             cwd: None,
             every: 0,
             card: None,
+            watch: false,
+            until: None,
         };
         let wake = d.app.db().add_wakeup(&later).unwrap().id;
 

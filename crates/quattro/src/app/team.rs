@@ -91,6 +91,12 @@ impl App {
             let lead = self.db().lead(group_id)?.name;
             self.notify(group_id, crate::coded::Notice::leftovers_on_dismiss(&m.name, &lead, &left), &[&lead]);
         }
+        let watches: Vec<_> =
+            self.db().wakeups(group_id)?.into_iter().filter(|w| w.watch && w.member_id == m.id).collect();
+        if !watches.is_empty() {
+            let lead = self.db().lead(group_id)?.name;
+            self.notify(group_id, crate::coded::Notice::watches_on_dismiss(&m.name, &lead, &watches), &[&lead]);
+        }
         let _ = std::fs::remove_dir_all(crate::runtime::leftovers::temp_dir(&self.cfg.home, m.id));
         // a turn it is on ends without a word: not a failure, not its state (it may come back)
         if let Some(h) = self.running.lock().unwrap_or_else(PoisonError::into_inner).get(&m.id) {

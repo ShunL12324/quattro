@@ -213,7 +213,7 @@ if (isMain) {
   // ---------------------------------------------------------------- 3. codes shared with the daemon
   errors.push(...findMissingRustErrorCodes(repo, root, refCatalogs.errors));
   const codedRs = readFileSync(join(repo, "crates", "quattro", "src", "coded.rs"), "utf8");
-  const noticeCodes = new Set([...codedRs.matchAll(/code: "(\w+)"/g)].map((m) => m[1]));
+  const noticeCodes = new Set([...codedRs.matchAll(/code(?::| =) "(\w+)"/g)].map((m) => m[1]));
   for (const code of noticeCodes)
     if (!refCatalogs.notices.has(code)) errors.push(`coded.rs: notice "${code}" has no key in notices.json`);
   const noticeTs = readFileSync(join(src, "lib", "notice.ts"), "utf8");
@@ -221,7 +221,7 @@ if (isMain) {
   const known = new Set([...params.matchAll(/^\s+(\w+): \{/gm)].map((m) => m[1]));
   for (const code of noticeCodes) if (!known.has(code)) errors.push(`lib/notice.ts does not know the notice "${code}"`);
   // no longer written, but chats from before have them
-  const former = new Set(["chain_paused", "thread_started"]);
+  const former = new Set(["chain_paused", "thread_started", "wake_failed", "wake_check_failing"]);
   for (const code of known)
     if (!noticeCodes.has(code) && !former.has(code))
       errors.push(`lib/notice.ts knows "${code}", which the daemon never writes (coded.rs)`);

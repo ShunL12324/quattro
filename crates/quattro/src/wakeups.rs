@@ -1,20 +1,23 @@
 //! "Wake me later": a member sets a wake-up and ends its turn; the daemon keeps it and posts a
 //! notice that wakes that member, at a time or when a command it runs now and then succeeds.
 //!
-//! - No model runs while waiting: only the check command, one at a time per wake-up. A check may
-//!   take as long as it needs (a build, days of watching): the next one starts once it has ended.
-//!   Cancelling the wake-up stops it with its children, and whatever a check left running is ended
-//!   with it on Windows. One that fails the same way [`FAILING_TELL`] times in a row with
-//!   something to say (or exit 126/127: a program not found) is told to its member once, and stays.
+//! - No model runs while waiting: only the check command, one at a time per wake-up, in a process of
+//!   its own that outlives the daemon (crate::runtime::checks). A check may take as long as it needs
+//!   (a build, days of watching): the next one starts once it has ended. Cancelling the wake-up stops
+//!   it with everything it started.
+//! - `--when` fires once; `--watch` goes on until it is stopped or its end date. What is told of the
+//!   checks, and when: [`watch`].
 //! - On Windows a check's bare `bash` / `sh` is Git Bash: the one on PATH is often WSL's launcher,
 //!   where the `C:/…` paths a check names do not exist.
 //! - Kept in the database: a restart or a handover goes on with them; a time missed while no
 //!   daemon ran fires at start and says so.
 
 mod repeat;
+mod watch;
 pub use repeat::Repeat;
+pub use watch::{Cause, Gap, Say, State};
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,11 +28,11 @@ use chrono::{DateTime, Local};
 use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::io::AsyncReadExt;
 
 use crate::app::App;
 use crate::coded::Notice;
 use crate::model::{BOSS, Group};
+use crate::runtime::checks::{self, Look};
 
 /// Checks run at most this often unless asked otherwise.
 pub const EVERY: i64 = 60;
@@ -37,12 +40,6 @@ const SHORT_MINUTES: i64 = 5;
 /// From this short timer in a row on, whoever sets one hears that `--when` costs no turns.
 const STREAK: i64 = 3;
 const STREAK_WINDOW_MINUTES: i64 = 30;
-/// Checks failing the same way this many times in a row are told to the member (once).
-const FAILING_TELL: u32 = 3;
-/// Lines of a check's output kept (shown when it fires).
-const TAIL_LINES: usize = 20;
-/// Bytes of a check's output read back (the tail is cut from these).
-const TAIL_BYTES: usize = 64 * 1024;
 
 pub struct New {
     pub repeat: Option<Repeat>,
@@ -55,6 +52,8 @@ pub struct New {
     pub cwd: Option<String>,
     pub every: i64,
     pub card: Option<i64>,
+    pub watch: bool,
+    pub until: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -84,6 +83,12 @@ pub struct Wakeup {
     pub last_run_at: Option<String>,
     pub last_msg_id: Option<i64>,
     pub last_skipped_at: Option<String>,
+    /// a condition that goes on after it has fired (`--watch`), and its end, if it has one
+    pub watch: bool,
+    pub until: Option<String>,
+    /// a condition: where its checks stand, and when it was last sure that they can run
+    pub state: State,
+    pub seen_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -127,38 +132,31 @@ pub fn row(r: &Row) -> rusqlite::Result<Wakeup> {
         last_run_at: r.get("last_run_at")?,
         last_msg_id: r.get("last_msg_id")?,
         last_skipped_at: r.get("last_skipped_at")?,
+        watch: r.get("watch")?,
+        until: r.get("until")?,
+        // (one it cannot read begins anew: the wake-up itself goes on)
+        state: r.get::<_, Option<String>>("state")?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
+        seen_at: r.get("seen_at")?,
     })
 }
 
-/// Wake-ups whose check runs now.
-static RUNNING: Mutex<Option<HashSet<i64>>> = Mutex::new(None);
-
-fn running(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
-    let mut r = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
-    f(r.get_or_insert_with(HashSet::new))
-}
-
-/// A wake-up's last failure: exit code, output, in a row.
-type Failure = (i32, String, u32);
-
-/// The last failure per wake-up.
-static FAILING: Mutex<Option<HashMap<i64, Failure>>> = Mutex::new(None);
-
-/// Counts a failed check that says why (or could not find its program); clears the count for any
-/// other outcome (`None`). Returns how many in a row failed the same way.
-fn failing_in_a_row(id: i64, failed: Option<(i32, &str)>) -> u32 {
-    let mut f = FAILING.lock().unwrap_or_else(PoisonError::into_inner);
-    let f = f.get_or_insert_with(HashMap::new);
-    let Some((code, out)) = failed.filter(|(code, out)| matches!(code, 126 | 127) || !out.is_empty()) else {
-        f.remove(&id);
-        return 0;
-    };
-    let entry = f.entry(id).or_insert((code, out.to_string(), 0));
-    if entry.0 != code || entry.1 != out {
-        *entry = (code, out.to_string(), 0);
+impl Wakeup {
+    pub fn command(&self) -> String {
+        self.cmd.as_deref().unwrap_or_default().join(" ")
     }
-    entry.2 += 1;
-    entry.2
+
+    /// One that has ended, for whoever may set it again.
+    pub fn brief(&self) -> String {
+        let folder = self.cwd.as_deref().unwrap_or_default();
+        format!(
+            "#{} of {}: {} (`{}`, every {}s, in {folder})",
+            self.id,
+            self.member,
+            self.note,
+            self.command(),
+            self.every
+        )
+    }
 }
 
 fn parse(t: &str) -> Option<DateTime<Local>> {
@@ -170,43 +168,186 @@ fn short_timer(set: DateTime<Local>, due: DateTime<Local>) -> bool {
     due.timestamp_millis() - set.timestamp_millis() <= SHORT_MINUTES * 60_000
 }
 
+/// `14:30` today, `2027-01-05 14:30` on another day.
+pub(crate) fn clock(t: &str) -> String {
+    parse(t).map_or_else(
+        || t.to_string(),
+        |at| {
+            at.format(if at.date_naive() == Local::now().date_naive() { "%H:%M" } else { "%Y-%m-%d %H:%M" }).to_string()
+        },
+    )
+}
+
 fn hm(t: &str) -> String {
     parse(t).map_or_else(|| t.to_string(), |d| d.format("%H:%M").to_string())
 }
 
 // ---------------------------------------------------------------- the loop
 
+/// The loop's own time between two rounds is far below this: the computer was asleep.
+const ASLEEP_SECONDS: i64 = 60;
+
 pub async fn run(app: Arc<App>) {
+    // (the first round comes after a time without Quattro)
+    let (mut last, mut cause) = (None, Some(Cause::Stopped));
     loop {
         // about to leave: the next daemon goes on with them
-        if !app.leaving()
-            && let Err(e) = tick(&app)
-        {
-            eprintln!("quattro: wake-ups: {e:#}");
+        if !app.leaving() {
+            let now = Local::now();
+            if last.is_some_and(|t: DateTime<Local>| (now - t).num_seconds() > ASLEEP_SECONDS) {
+                cause = cause.or(Some(Cause::Asleep));
+            }
+            last = Some(now);
+            match tick(&app, cause) {
+                Ok(()) => cause = None,
+                Err(e) => eprintln!("quattro: wake-ups: {e:#}"),
+            }
         }
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
 }
 
-fn tick(app: &Arc<App>) -> Result<()> {
+/// One round. `cause`: why there was none for a while.
+fn tick(app: &Arc<App>, cause: Option<Cause>) -> Result<()> {
     let now = Local::now();
+    // (before the database: a folder is there only for a wake-up that was)
+    let kept = checks::ids(&app.cfg.home);
     // the list first: the database is locked again for each one that fires
     let all = app.db().live_wakeups()?;
-    for w in all {
-        if w.due_at.is_some() {
-            if let Err(e) = timed(app, &w, now, false) {
-                eprintln!("quattro: wake-up #{}: {e:#}", w.id);
-            }
-            continue;
+    for w in all.iter().filter(|w| w.due_at.is_some()) {
+        if let Err(e) = timed(app, w, now, false) {
+            eprintln!("quattro: wake-up #{}: {e:#}", w.id);
         }
-        let (Some(cmd), Some(cwd)) = (w.cmd.clone(), w.cwd.clone()) else { continue };
-        let due = w.last_at.as_deref().and_then(parse).is_none_or(|last| (now - last).num_seconds() >= w.every);
-        if !due || !running(|r| r.insert(w.id)) {
-            continue;
+    }
+    let changed = gaps(app, &all, now, cause)?;
+    for w in all.iter().filter(|w| w.cmd.is_some() && !changed.contains(&w.id)) {
+        if let Err(e) = step(app, w, now) {
+            eprintln!("quattro: wake-up #{}: {e:#}", w.id);
         }
-        start_check(app, w, cmd, cwd);
+    }
+    app.db().wakeups_seen(now)?;
+    // cancelled, dismissed, or its thread closed: its check ends with it
+    let there = app.db().wakeup_ids()?;
+    for id in kept.into_iter().filter(|id| !there.contains(id)) {
+        if busy(|b| b.insert(id)) {
+            let app = app.clone();
+            tokio::spawn(async move {
+                checks::stop(&app.cfg.home, id).await;
+                busy(|b| b.remove(&id));
+            });
+        }
     }
     Ok(())
+}
+
+/// Wake-ups whose check is being started or stopped at this moment.
+static BUSY: Mutex<Option<HashSet<i64>>> = Mutex::new(None);
+
+fn busy(f: impl FnOnce(&mut HashSet<i64>) -> bool) -> bool {
+    f(BUSY.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(HashSet::new))
+}
+
+/// One wake-up with a command: its check is begun, looked at, or settled.
+fn step(app: &Arc<App>, w: &Wakeup, now: DateTime<Local>) -> Result<()> {
+    if busy(|b| b.contains(&w.id)) {
+        return Ok(());
+    }
+    let ends = w.until.as_deref().and_then(parse).is_some_and(|t| t <= now);
+    if w.state.open {
+        let look = checks::look(&app.cfg.home, w.id, w.state.reports);
+        // (the daemon went between writing down the number of a check and starting it)
+        if look.run() != Some(w.state.run) && !ends {
+            launch(app, w);
+            return Ok(());
+        }
+        let (next, say) = watch::judge(w, &look, now);
+        return commit(app, w, next, Say { ended: ends, ..say });
+    }
+    if ends {
+        return commit(app, w, w.clone(), Say { ended: true, ..Say::default() });
+    }
+    if let Some((next, say)) = watch::remind(w, now) {
+        return commit(app, w, next, say);
+    }
+    let last = w.last_at.as_deref().and_then(parse);
+    if w.state.soon || last.is_none_or(|last| (now - last).num_seconds() >= w.every) {
+        let mut next = w.clone();
+        next.state.begin();
+        if app.db().keep_wakeup(w, &next)? {
+            launch(app, &next);
+        }
+    }
+    Ok(())
+}
+
+/// Starts the check `w.state.run` in the background; it runs on when the daemon ends (crate::runtime::checks).
+fn launch(app: &Arc<App>, w: &Wakeup) {
+    let (Some(cmd), Some(cwd)) = (w.cmd.clone(), w.cwd.clone()) else { return };
+    if !busy(|b| b.insert(w.id)) {
+        return;
+    }
+    let (app, w) = (app.clone(), w.clone());
+    tokio::spawn(async move {
+        if let Err(e) = checks::start(&app.cfg.home, w.id, w.state.run, &cmd, &cwd).await {
+            let now = Local::now();
+            let look = Look::CannotStart { run: w.state.run, at: now.to_rfc3339(), why: format!("{e:#}") };
+            let (next, say) = watch::judge(&w, &look, now);
+            if let Err(e) = commit(&app, &w, next, say) {
+                eprintln!("quattro: wake-up #{}: {e:#}", w.id);
+            }
+        }
+        busy(|b| b.remove(&w.id));
+    });
+}
+
+/// Writes down where a wake-up stands now, together with what its member is told of it. A `--when`
+/// that has fired and a watch at its end date are over.
+fn commit(app: &App, w: &Wakeup, next: Wakeup, say: Say) -> Result<()> {
+    if say.is_empty() {
+        if next.state == w.state && next.checks == w.checks {
+            return Ok(());
+        }
+        app.db().keep_wakeup(w, &next)?;
+    } else {
+        let over = say.ended || (say.met.is_some() && !w.watch);
+        let notice = Notice::wake_said(&next, &say);
+        let then = if over { Then::Over } else { Then::Goes(Box::new(next)) };
+        post(app, w, notice, vec![Claim { was: w.clone(), then }])?;
+        if over {
+            app.waiting_changed(w.group_id);
+        }
+    }
+    app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
+    Ok(())
+}
+
+/// The time no check could run: a watch tells its member, in one message for all of its watches; any
+/// other says it when it fires. Returns whose state changed.
+fn gaps(app: &App, all: &[Wakeup], now: DateTime<Local>, cause: Option<Cause>) -> Result<HashSet<i64>> {
+    let mut changed = HashSet::new();
+    let mut told: BTreeMap<(i64, i64), Vec<(Claim, Gap)>> = BTreeMap::new();
+    for w in all.iter().filter(|w| w.cmd.is_some()) {
+        let look = if w.state.open { checks::look(&app.cfg.home, w.id, w.state.reports) } else { Look::None };
+        let Some(gap) = watch::gap(w, &look, now, cause) else { continue };
+        changed.insert(w.id);
+        let mut next = Wakeup { seen_at: Some(now.to_rfc3339()), ..w.clone() };
+        next.state.cut = gap.cut;
+        let ends = w.until.as_deref().and_then(parse).is_some_and(|t| t <= now);
+        if w.watch && !ends {
+            let claim = Claim { was: w.clone(), then: Then::Goes(Box::new(next)) };
+            told.entry((w.group_id, w.member_id)).or_default().push((claim, gap));
+        } else {
+            next.state.gaps.push(gap);
+            app.db().keep_wakeup(w, &next)?;
+        }
+    }
+    for of_one in told.into_values() {
+        let said: Vec<(&Wakeup, &Gap)> = of_one.iter().map(|(c, g)| (&c.was, g)).collect();
+        let notice = Notice::wake_gap(&said);
+        let w = said[0].0.clone();
+        post(app, &w, notice, of_one.into_iter().map(|(c, _)| c).collect())?;
+    }
+    Ok(changed)
 }
 
 /// A pending notice and a turn already working on it are both one active occurrence.
@@ -259,85 +400,27 @@ fn fire_time(app: &App, w: &Wakeup, due: DateTime<Local>, now: DateTime<Local>, 
     fire(app, w, notice);
 }
 
-/// The boss goes on in these chats: wake-ups that came due while they were paused fire now.
+/// The boss goes on in these chats: wake-ups that came due while they were paused fire now,
+/// and what was not watched meanwhile is said.
 pub fn after_pause(app: &App, groups: &[i64]) -> Result<()> {
     let now = Local::now();
     let all = app.db().live_wakeups()?;
-    for w in all.iter().filter(|w| groups.contains(&w.group_id)) {
+    let all: Vec<Wakeup> = all.into_iter().filter(|w| groups.contains(&w.group_id)).collect();
+    for w in &all {
         timed(app, w, now, true)?;
+    }
+    match gaps(app, &all, now, Some(Cause::Paused)) {
+        Ok(_) => app.db().wakeups_seen(now)?,
+        // (the loop's next round tells it)
+        Err(e) => eprintln!("quattro: wake-ups: {e:#}"),
     }
     Ok(())
 }
 
-/// Runs a check in the background (marked running already), then settles it.
-fn start_check(app: &Arc<App>, w: Wakeup, cmd: Vec<String>, cwd: String) {
-    let app = app.clone();
-    tokio::spawn(async move {
-        let result = check(&cmd, &cwd, cancelled(&app, w.id)).await;
-        running(|r| r.remove(&w.id));
-        settle(&app, &w, &cmd, result);
-    });
-}
-
-/// Ends once the wake-up is gone: its check, which may run for days, is stopped then.
-async fn cancelled(app: &App, id: i64) {
-    loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        // (a database that cannot be read now says nothing about the wake-up)
-        let gone = app
-            .db()
-            .wakeup(id)
-            .is_err_and(|e| matches!(e.downcast_ref::<rusqlite::Error>(), Some(rusqlite::Error::QueryReturnedNoRows)));
-        if gone {
-            return;
-        }
-    }
-}
-
-/// What a check in the loop came to: fired (met, or it can no longer run), or recorded for the next one.
-fn settle(app: &App, w: &Wakeup, cmd: &[String], result: Result<(Option<i32>, String)>) {
-    // cancelled meanwhile
-    if app.db().wakeup(w.id).is_err() {
-        return;
-    }
-    let (code, out) = match result {
-        Ok(r) => r,
-        // the folder is gone, or the program: waiting would be forever
-        Err(e) => {
-            let text = format!("the check could not start: {e:#}");
-            fire(app, w, Notice::wake_failed(&w.member, w.id, &w.note, &text));
-            return;
-        }
-    };
-    if code == Some(0) {
-        let at = Local::now().format("%H:%M").to_string();
-        fire(app, w, Notice::wake_condition(&w.member, w.id, &w.note, &at, w.checks + 1, &cmd.join(" "), &out));
-        return;
-    }
-    let failing = failing_in_a_row(w.id, code.map(|c| (c, out.as_str())));
-    if failing == FAILING_TELL
-        && let Some(code) = code
-    {
-        let notice = Notice::wake_check_failing(&w.member, w.id, &w.note, &cmd.join(" "), code, failing, &out);
-        app.notify(w.group_id, notice, &[&w.member]);
-    }
-    if let Err(e) = app.db().checked(w.id, code, &out) {
-        eprintln!("quattro: wake-up #{}: {e:#}", w.id);
-    } else {
-        app.emit(crate::model::Event::WakeupsChanged { group_id: w.group_id });
-    }
-}
-
 /// Post the notice and advance or consume the wake-up in a single transaction.
 fn fire(app: &App, w: &Wakeup, notice: Notice) {
-    failing_in_a_row(w.id, None);
-    let extra = crate::store::MessageExtra {
-        meta: Some(notice.meta()),
-        wakeup: Some(Box::new(w.clone())),
-        ..Default::default()
-    };
-    match app.post_waking(w.group_id, crate::model::SYSTEM, &notice.text, &extra, &[&w.member], None) {
-        Ok(_) => {
+    match post(app, w, notice, vec![Claim { was: w.clone(), then: Then::Over }]) {
+        Ok(()) => {
             if w.repeat.is_none() {
                 app.waiting_changed(w.group_id);
             }
@@ -347,78 +430,28 @@ fn fire(app: &App, w: &Wakeup, notice: Notice) {
     }
 }
 
-// ---------------------------------------------------------------- one check
-
-/// Runs `cmd` in `cwd` (no shell in between), for as long as it takes; stopped with its children
-/// when `cancelled` ends. Returns its exit code (`None`: stopped) and the tail of its output; an error when it could not start.
-pub async fn check(cmd: &[String], cwd: &str, cancelled: impl Future<Output = ()>) -> Result<(Option<i32>, String)> {
-    let Some((program, args)) = cmd.split_first() else { bail!("no command") };
-    if !Path::new(cwd).is_dir() {
-        bail!("its folder {cwd} is gone");
-    }
-    let path = crate::runtime::user_path::get().await;
-    let mut c = crate::daemon::start::program(program_for(program, &path));
-    c.args(args)
-        .current_dir(cwd)
-        .env("PATH", &*path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(unix)]
-    c.process_group(0); // its children can be stopped with it
-    let mut child = c.spawn().map_err(|e| anyhow::anyhow!("{program}: {e}"))?;
-    let pid = child.id();
-    // Windows: everything the check starts is in one job, ended with it (Git Bash's own programs
-    // do not show up as its children, so stopping the tree would miss them)
-    #[cfg(windows)]
-    let _job = job_of(&child);
-    // what it printed, kept as it comes (a process it left behind may hold the pipe open: the
-    // reading is not waited on for long once the check itself has ended)
-    let kept: Arc<Mutex<Vec<u8>>> = Arc::default();
-    let read = |s: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>, kept: Arc<Mutex<Vec<u8>>>| async move {
-        let Some(mut s) = s else { return };
-        let mut buf = [0u8; 8192];
-        while let Ok(n) = s.read(&mut buf).await {
-            if n == 0 {
-                break;
-            }
-            let mut k = kept.lock().unwrap_or_else(PoisonError::into_inner);
-            k.extend_from_slice(&buf[..n]);
-            if k.len() > TAIL_BYTES {
-                let cut = k.len() - TAIL_BYTES;
-                k.drain(..cut);
-            }
-        }
-    };
-    let out = tokio::spawn(read(child.stdout.take().map(|s| Box::new(s) as _), kept.clone()));
-    let err = tokio::spawn(read(child.stderr.take().map(|s| Box::new(s) as _), kept.clone()));
-    let ended = tokio::select! {
-        status = child.wait() => Some(status),
-        () = cancelled => None,
-    };
-    let code = match ended {
-        Some(status) => status?.code(),
-        None => {
-            if let Some(pid) = pid {
-                kill_tree(pid).await;
-            }
-            let _ = child.kill().await;
-            None
-        }
-    };
-    for reader in [out, err] {
-        let abort = reader.abort_handle();
-        if tokio::time::timeout(Duration::from_secs(2), reader).await.is_err() {
-            abort.abort();
-        }
-    }
-    let bytes = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let text = crate::runtime::console::text(&bytes);
-    let lines: Vec<&str> = text.lines().collect();
-    let tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
-    Ok((code, tail.trim().to_string()))
+/// Wakes the member of `w` with a notice, and changes these wake-ups in the same transaction.
+fn post(app: &App, w: &Wakeup, notice: Notice, wakeups: Vec<Claim>) -> Result<()> {
+    let extra = crate::store::MessageExtra { meta: Some(notice.meta()), wakeups, ..Default::default() };
+    app.post_waking(w.group_id, crate::model::SYSTEM, &notice.text, &extra, &[&w.member], None)?;
+    Ok(())
 }
+
+/// A wake-up as it was read, and what becomes of it with a message.
+#[derive(Clone, Debug)]
+pub struct Claim {
+    pub was: Wakeup,
+    pub then: Then,
+}
+
+#[derive(Clone, Debug)]
+pub enum Then {
+    /// It has fired: gone, or set for its next time when it repeats.
+    Over,
+    Goes(Box<Wakeup>),
+}
+
+// ---------------------------------------------------------------- programs
 
 /// The program a check names: on Windows a bare `bash` or `sh` is Git Bash's (crate::runtime::user_path::git_bash).
 pub(crate) fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
@@ -487,11 +520,26 @@ pub struct Create {
     pub cwd: Option<String>,
     pub every: Option<i64>,
     pub card: Option<i64>,
+    /// a condition that goes on after it has fired, until this time (RFC 3339) if one is given
+    #[serde(default)]
+    pub watch: bool,
+    pub until: Option<String>,
+}
+
+/// A wake-up for the list, with the check that runs now: since when, and what it printed last.
+pub fn seen(app: &App, w: &Wakeup) -> Value {
+    let mut v = json!(w);
+    if w.state.open
+        && let Look::Running { since, out, .. } = checks::look(&app.cfg.home, w.id, w.state.reports)
+    {
+        v["running"] = json!({ "since": since, "out": out });
+    }
+    v
 }
 
 /// `POST /api/groups/{g}/wakeups`: a member or its lead sets a wake-up. A condition is checked
-/// right away, in the background: one already true wakes the member at once, and so does a
-/// program that does not start (with why).
+/// within seconds: one already true wakes the member at once, and so does a program that does not
+/// start (with why).
 pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
     let m = app.member(group.id, &b.member)?;
     let by = b.by.as_deref().unwrap_or(&b.member);
@@ -499,7 +547,18 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         bail!("only the thread owner, project lead or boss may schedule another member");
     }
     if b.every.is_some() && b.cmd.is_empty() {
-        bail!("--every is the check interval for --when, use --repeat for a schedule");
+        bail!("--every is the check interval for --when and --watch, use --repeat for a schedule");
+    }
+    if b.watch && b.cmd.is_empty() {
+        bail!("--watch needs the command that is run now and then");
+    }
+    if b.until.is_some() && !b.watch {
+        bail!("--until is the end of a --watch");
+    }
+    if let Some(until) = &b.until
+        && parse(until).is_none_or(|t| t <= Local::now())
+    {
+        bail!("--until {until} is not a time to come");
     }
     if b.note.trim().is_empty() {
         bail!("a note is needed: it is what you read when woken");
@@ -516,6 +575,8 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
         cwd,
         every,
         card: b.card,
+        watch: b.watch,
+        until: b.until.clone(),
     };
     if let Some(rule) = b.repeat {
         if b.due_at.is_some() || !b.cmd.is_empty() || b.cwd.is_some() {
@@ -550,17 +611,13 @@ pub fn create(app: &Arc<App>, group: &Group, b: Create) -> Result<Value> {
             if !Path::new(&cwd).is_dir() {
                 bail!("the folder {cwd} does not exist");
             }
-            let w = app.db().add_wakeup(&new(None, Some(b.cmd.clone()), Some(cwd.clone())))?;
+            let w = app.db().add_wakeup(&new(None, Some(b.cmd), Some(cwd)))?;
             app.waiting_changed(group.id);
             app.emit(crate::model::Event::WakeupsChanged { group_id: group.id });
-            // the first check right away, in the background: the caller does not wait on a slow
-            // one (met: the member is woken; a program that does not start: woken with why)
-            if running(|r| r.insert(w.id)) {
-                start_check(app, w.clone(), b.cmd, cwd);
-            }
+            // (the next round of the loop, within seconds, begins the first check)
             Ok(json!({ "wakeup": w }))
         }
-        _ => bail!("a time (--in / --at) or a condition (--when -- COMMAND), one of them"),
+        _ => bail!("a time (--in / --at) or a condition (--when or --watch -- COMMAND), one of them"),
     }
 }
 
@@ -593,6 +650,183 @@ pub fn cancel(app: &App, group: &Group, id: i64, by: &str) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// A project with a lead and otto, whose wake-ups run real checks: `sh -c SCRIPT` in its folder.
+    struct Checks {
+        app: Arc<App>,
+        g: Group,
+        otto: crate::model::Member,
+        home: tempfile::TempDir,
+    }
+
+    impl Checks {
+        fn new() -> Self {
+            let home = tempfile::tempdir().unwrap();
+            let app = Self::daemon(home.path());
+            let g = app.db().create_group("g", home.path().to_str().unwrap()).unwrap();
+            let config = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+            app.db().create_member(g.id, "lead", true, &config).unwrap();
+            let otto = app.db().create_member(g.id, "otto", false, &config).unwrap();
+            Self { app, g, otto, home }
+        }
+
+        fn daemon(home: &Path) -> Arc<App> {
+            let cfg = crate::app::Config {
+                home: home.into(),
+                port: 0,
+                max_running: 1,
+                bin: Default::default(),
+                token: String::new(),
+            };
+            App::new(cfg, crate::store::Store::open(&home.join("wake.db")).unwrap())
+        }
+
+        fn set(&self, group: &Group, watch: bool, script: &str) -> i64 {
+            let request = json!({
+                "member": "otto", "note": "the tunnel", "watch": watch, "every": 1,
+                "cmd": ["sh", "-c", script], "cwd": self.home.path(),
+            });
+            let v = create(&self.app, group, serde_json::from_value(request).unwrap()).unwrap();
+            v["wakeup"]["id"].as_i64().unwrap()
+        }
+
+        fn write(&self, file: &str, text: &str) {
+            std::fs::write(self.home.path().join(file), text).unwrap();
+        }
+
+        fn get(&self, id: i64) -> Wakeup {
+            self.app.db().wakeup(id).unwrap()
+        }
+
+        fn told(&self) -> Vec<String> {
+            self.app.db().pending(self.otto.id).unwrap().into_iter().map(|m| m.text).collect()
+        }
+
+        async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
+            let from = std::time::Instant::now();
+            while !done(self) {
+                assert!(from.elapsed() < Duration::from_secs(40), "{what}: {:?}", self.told());
+                tick(&self.app, None).unwrap();
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+
+        async fn checks(&self, id: i64, more: i64) {
+            let n = self.get(id).checks + more;
+            self.until("checks", |c| c.get(id).checks >= n).await;
+        }
+
+        /// As if nothing could be checked for this long.
+        fn unseen(&self, minutes: i64) {
+            let at = (Local::now() - chrono::Duration::minutes(minutes)).to_rfc3339();
+            self.app.db().sql(&format!("UPDATE wakeups SET seen_at = '{at}'"));
+        }
+
+        /// Ends every check, and so their hosts, before the folder goes.
+        async fn end(self) {
+            self.app.db().sql("DELETE FROM wakeups");
+            let left = |c: &Self| !checks::ids(&c.app.cfg.home).is_empty();
+            self.until("the checks end", |c| !left(c)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_watch_goes_on_through_a_restart_and_tells_each_thing_once() {
+        let mut c = Checks::new();
+        c.write("out", "up");
+        c.write("code", "0");
+        let id = c.set(&c.g, true, "cat out; exit $(cat code)");
+        c.until("it tells the first exit 0", |c| c.told().len() == 1).await;
+        assert!(c.told()[0].contains("the watch goes on") && c.told()[0].contains("up"), "{:?}", c.told());
+        c.checks(id, 2).await;
+        c.app = Checks::daemon(c.home.path());
+        c.checks(id, 2).await;
+        assert_eq!(c.told().len(), 1, "the same output is not told again, nor after a restart");
+        c.write("out", "down");
+        c.until("another output", |c| c.told().len() == 2).await;
+        c.write("code", "3");
+        c.until("a fault", |c| c.told().len() == 3).await;
+        assert!(c.told()[2].contains("exit 3") && c.get(id).state.fault.unwrap().count >= 3, "{:?}", c.told());
+        c.checks(id, 2).await;
+        assert_eq!(c.told().len(), 3, "told again only after an hour");
+        c.write("code", "1");
+        c.until("it works again", |c| c.told().len() == 4).await;
+        assert!(c.told()[3].contains("works again"), "{:?}", c.told());
+        c.end().await;
+    }
+
+    #[tokio::test]
+    async fn a_line_wakes_while_the_check_runs_and_a_when_fires_once() {
+        let c = Checks::new();
+        c.write("code", "1");
+        let id = c.set(&c.g, false, "echo 'wake: half way'; while [ ! -f go ]; do sleep 0.1; done");
+        c.until("the line", |c| c.told().len() == 1).await;
+        assert!(c.told()[0].contains("- half way"), "{:?}", c.told());
+        assert!(c.get(id).state.open && c.get(id).checks == 0, "the check still runs");
+        assert!(seen(&c.app, &c.get(id))["running"]["since"].is_string());
+        // a new daemon goes on with the same check
+        let c = Checks { app: Checks::daemon(c.home.path()), ..c };
+        tick(&c.app, Some(Cause::Stopped)).unwrap();
+        c.unseen(20);
+        tick(&c.app, Some(Cause::Stopped)).unwrap();
+        assert_eq!(c.told().len(), 1, "it ran on: there was no gap");
+        c.write("go", "");
+        c.until("it fires", |c| c.app.db().wakeup(id).is_err()).await;
+        assert_eq!(c.told().len(), 2);
+        assert!(c.told()[1].contains("condition met"), "{:?}", c.told());
+        c.end().await;
+    }
+
+    #[tokio::test]
+    async fn a_gap_is_told_in_one_message_and_a_when_says_it_as_it_fires() {
+        let c = Checks::new();
+        c.write("code", "1");
+        let watches = [true, true, false].map(|w| c.set(&c.g, w, "exit $(cat code)"));
+        c.until("each was checked", |c| watches.iter().all(|w| c.get(*w).checks > 0 && !c.get(*w).state.open)).await;
+        c.unseen(4);
+        tick(&c.app, Some(Cause::Asleep)).unwrap();
+        assert!(c.told().is_empty(), "less than five minutes");
+        c.app.db().sql("UPDATE wakeups SET state = json_set(state, '$.open', json('false'))");
+        c.unseen(60);
+        tick(&c.app, Some(Cause::Asleep)).unwrap();
+        tick(&c.app, None).unwrap();
+        let told = c.told();
+        assert!(told.len() == 1 && told[0].matches("the computer was asleep").count() == 2, "{told:?}");
+        c.write("code", "0");
+        c.until("the --when fires", |c| c.app.db().wakeup(watches[2]).is_err()).await;
+        let fired: Vec<_> = c.told().into_iter().filter(|t| t.contains("condition met")).collect();
+        assert!(fired.len() == 1 && fired[0].contains("no check could run from"), "{fired:?}");
+        c.end().await;
+    }
+
+    #[tokio::test]
+    async fn no_watch_ends_without_a_word() {
+        let c = Checks::new();
+        let id = c.set(&c.g, true, "exit 1");
+        let past = (Local::now() - chrono::Duration::seconds(5)).to_rfc3339();
+        c.app.db().sql(&format!("UPDATE wakeups SET until = '{past}'"));
+        c.until("its end date", |c| c.app.db().wakeup(id).is_err()).await;
+        assert!(c.told().len() == 1 && c.told()[0].contains("the watch has ended"), "{:?}", c.told());
+
+        let texts =
+            |g: i64| c.app.db().messages(g, 0, None, 50).unwrap().into_iter().map(|m| m.text).collect::<Vec<_>>();
+        let config = crate::store::MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        let thread = c.app.db().begin_thread(c.g.id, "days", true, None).unwrap();
+        if c.app.member(thread.id, "otto").is_err() {
+            c.app.db().create_member(thread.id, "otto", false, &config).unwrap();
+        }
+        c.set(&thread, true, "exit 1");
+        c.app.close_thread(thread.id, BOSS, "", true).unwrap();
+        assert!(c.app.db().wakeups(thread.id).unwrap().is_empty());
+        assert!(texts(c.g.id).iter().any(|t| t.contains("the tunnel (`sh -c exit 1`")), "{:?}", texts(c.g.id));
+
+        c.set(&c.g, true, "exit 7");
+        c.app.dismiss(c.g.id, "lead", "otto").unwrap();
+        let lead = c.app.db().lead(c.g.id).unwrap();
+        let told = c.app.db().pending(lead.id).unwrap();
+        assert!(told.iter().any(|m| m.text.contains("the watches of otto") && m.text.contains("exit 7")), "{told:?}");
+        c.end().await;
+    }
+
     #[tokio::test]
     async fn the_third_short_timer_in_a_row_is_set_and_says_what_costs_less() {
         use crate::app::Config;
@@ -616,13 +850,15 @@ mod tests {
             card: None,
             repeat: None,
             by: None,
+            watch: false,
+            until: None,
         };
 
         let hinted = |set: Value| set["hint"].as_str().is_some_and(|h| h.contains("quattro wake --when"));
         for reset_by in [member.name.as_str(), BOSS] {
             for _ in 0..STREAK - 1 {
                 assert!(!hinted(create(&app, &group, timer("otto", 0)).unwrap()));
-                tick(&app).unwrap();
+                tick(&app, None).unwrap();
             }
             app.post(group.id, "kai", "my build finished", &Default::default()).unwrap();
             for (req, hint) in [
@@ -642,7 +878,7 @@ mod tests {
         }
         for _ in 0..STREAK - 1 {
             create(&app, &group, timer("otto", 0)).unwrap();
-            tick(&app).unwrap();
+            tick(&app, None).unwrap();
         }
         let cond = Create {
             due_at: None,
@@ -652,7 +888,8 @@ mod tests {
         };
         let added = create(&app, &group, cond).unwrap();
         let w = app.db().wakeup(added["wakeup"]["id"].as_i64().unwrap()).unwrap();
-        settle(&app, &w, w.cmd.as_ref().unwrap(), Ok((Some(0), String::new())));
+        commit(&app, &w, w.clone(), Say { met: Some(String::new()), ..Say::default() }).unwrap();
+        assert!(app.db().wakeup(w.id).is_err(), "it has fired");
         assert!(!hinted(create(&app, &group, timer("otto", 1)).unwrap()));
     }
 
@@ -730,6 +967,8 @@ mod tests {
                 cwd: None,
                 every: 60,
                 card: None,
+                watch: false,
+                until: None,
             })
             .unwrap();
         db.pause(g.id).unwrap();
@@ -737,16 +976,16 @@ mod tests {
         let app = App::new(cfg, Store::open(&path).unwrap());
         let current = || app.db().wakeup(w.id).unwrap();
         let pending = || app.db().pending(m.id).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         assert!(pending().is_empty());
         app.db().unpause(g.id).unwrap();
         app.db().sql("CREATE TRIGGER broken BEFORE INSERT ON inbox BEGIN SELECT RAISE(ABORT, 'broken'); END;");
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         assert_eq!(current().runs, 0);
         app.db().sql("DROP TRIGGER broken");
         after_pause(&app, &[thread.id]).unwrap();
         timed(&app, &w, Local::now(), false).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         let first = current();
         assert_eq!(first.runs, 1);
         assert_eq!(first.last_run_status.as_deref(), Some("running"));
@@ -757,7 +996,7 @@ mod tests {
         assert_eq!(pending().len(), 1, "a read without a turn cannot complete recurring work");
         let again = || {
             app.db().sql(&format!("UPDATE wakeups SET due_at = '{past}'"));
-            tick(&app).unwrap();
+            tick(&app, None).unwrap();
         };
         again();
         assert!(current().last_skipped_at.is_some());
@@ -783,7 +1022,7 @@ mod tests {
         assert_eq!(current().last_run_status.as_deref(), Some("ok"));
         assert!(current().last_run_at.is_some());
         app.db().sql("UPDATE wakeups SET due_at = last_run_at, last_skipped_at = NULL");
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         assert!(current().last_skipped_at.is_some(), "the turn finished between due time and tick");
         assert!(pending().is_empty());
         again();
@@ -824,12 +1063,14 @@ mod tests {
             card: None,
             repeat: None,
             by: None,
+            watch: false,
+            until: None,
         };
         create(&app, &g, new).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         assert!(app.db().pending(otto.id).unwrap().is_empty());
         crate::daemon::pause::go_on(&app, None).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         let told = app.db().pending(otto.id).unwrap();
         assert!(told.len() == 1 && told[0].text.contains("the boss had paused"), "{told:?}");
     }
@@ -866,6 +1107,8 @@ mod tests {
             card: None,
             repeat: None,
             by: None,
+            watch: false,
+            until: None,
         };
         create(&app, &g, new("otto", at(-5))).unwrap();
         create(&app, &g, new("otto", at(3600))).unwrap();
@@ -880,12 +1123,12 @@ mod tests {
             )
             .unwrap();
         let before = app.db().max_message_id(g.id).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
         assert_eq!(app.db().max_message_id(g.id).unwrap(), before);
         assert_eq!(app.db().wakeups(g.id).unwrap().len(), 3);
         connection.execute_batch("DROP TRIGGER fail_delivery").unwrap();
-        tick(&app).unwrap();
-        tick(&app).unwrap();
+        tick(&app, None).unwrap();
+        tick(&app, None).unwrap();
         let got = app.db().pending(otto.id).unwrap();
         assert_eq!(got.len(), 1, "fired once");
         assert!(got[0].text.starts_with("@otto wake-up #1: check the CI"), "{}", got[0].text);
@@ -912,142 +1155,5 @@ mod tests {
         app.dismiss(g.id, "lead", "otto").unwrap();
         assert!(app.db().wakeups(g.id).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&home);
-    }
-
-    /// A check runs on until its wake-up is cancelled, and is ended then.
-    #[tokio::test]
-    async fn a_running_check_ends_when_its_wakeup_is_cancelled() {
-        use crate::app::Config;
-        use crate::store::{MemberConfig, Store};
-        let home = tempfile::tempdir().unwrap();
-        let dir = home.path().to_string_lossy().into_owned();
-        let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
-        let app = App::new(cfg, Store::memory());
-        let (g, otto) = {
-            let db = app.db();
-            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
-            let g = db.create_group("g", &dir).unwrap();
-            db.create_member(g.id, "lead", true, &claude).unwrap();
-            (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
-        };
-        #[cfg(windows)]
-        let cmd = ["ping", "-n", "60", "127.0.0.1"].map(String::from).to_vec();
-        #[cfg(unix)]
-        let cmd = ["sleep", "60"].map(String::from).to_vec();
-        let w = app
-            .db()
-            .add_wakeup(&New {
-                repeat: None,
-                group_id: g.id,
-                member_id: otto.id,
-                member: "otto".into(),
-                note: "days of watching".into(),
-                due_at: None,
-                cmd: Some(cmd.clone()),
-                cwd: Some(dir.clone()),
-                every: 60,
-                card: None,
-            })
-            .unwrap();
-        let started = std::time::Instant::now();
-        let running = check(&cmd, &dir, cancelled(&app, w.id));
-        tokio::pin!(running);
-        assert!(tokio::time::timeout(Duration::from_secs(3), &mut running).await.is_err(), "it goes on");
-        app.dismiss(g.id, "lead", "otto").unwrap();
-        assert_eq!(running.await.unwrap().0, None);
-        assert!(started.elapsed() < Duration::from_secs(30));
-        assert!(app.db().pending(otto.id).unwrap().is_empty());
-    }
-
-    /// A check that fails the same way, saying why, is told to its member once; the wake-up stays.
-    #[test]
-    fn a_check_failing_the_same_way_is_told_once() {
-        use crate::app::Config;
-        use crate::store::{MemberConfig, Store};
-        let home = std::env::temp_dir().join(format!("quattro-wake-failing-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        let cfg = Config { home: home.clone(), port: 0, max_running: 1, bin: Default::default(), token: String::new() };
-        let app = App::new(cfg, Store::memory());
-        let (g, otto) = {
-            let db = app.db();
-            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
-            let g = db.create_group("g", &home.to_string_lossy()).unwrap();
-            db.create_member(g.id, "lead", true, &claude).unwrap();
-            (g.clone(), db.create_member(g.id, "otto", false, &claude).unwrap())
-        };
-        let cmd = vec!["bash".to_string(), "-c".into(), "cd C:/x && make".into()];
-        let w = app
-            .db()
-            .add_wakeup(&New {
-                repeat: None,
-                group_id: g.id,
-                member_id: otto.id,
-                member: "otto".into(),
-                note: "the build".into(),
-                due_at: None,
-                cmd: Some(cmd.clone()),
-                cwd: Some(home.to_string_lossy().into_owned()),
-                every: 60,
-                card: None,
-            })
-            .unwrap();
-        let broken = || Ok((Some(1), "cd: C:/x: No such file or directory".to_string()));
-        // a quiet "not yet" is never told
-        for _ in 0..FAILING_TELL + 2 {
-            settle(&app, &w, &cmd, Ok((Some(1), String::new())));
-        }
-        // the same failure, broken once by another: counted from there
-        settle(&app, &w, &cmd, broken());
-        settle(&app, &w, &cmd, Ok((Some(2), "other".into())));
-        for _ in 1..FAILING_TELL {
-            settle(&app, &w, &cmd, broken());
-        }
-        assert!(app.db().pending(otto.id).unwrap().is_empty());
-        for _ in 0..FAILING_TELL + 2 {
-            settle(&app, &w, &cmd, broken());
-        }
-        let got = app.db().pending(otto.id).unwrap();
-        assert_eq!(got.len(), 1, "told once");
-        assert_eq!(got[0].meta.as_ref().unwrap()["code"], "wake_check_failing");
-        assert!(got[0].text.contains("No such file or directory"), "{}", got[0].text);
-        assert!(app.db().wakeup(w.id).is_ok(), "the wake-up stays");
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    /// On Windows a check's `bash` is Git Bash: Windows paths work in it (WSL's has no C:/).
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn bash_in_a_check_is_git_bash() {
-        let dir = std::env::temp_dir().to_string_lossy().into_owned();
-        let cmd = ["bash".to_string(), "-c".into(), "cd C:/Users && exit 0".into()];
-        let (code, out) = check(&cmd, &dir, std::future::pending()).await.unwrap();
-        assert_eq!(code, Some(0), "{out}");
-    }
-
-    #[tokio::test]
-    async fn a_check_reports_and_is_stopped_when_cancelled() {
-        let dir = std::env::temp_dir().to_string_lossy().into_owned();
-        #[cfg(windows)]
-        let (ok, fail, hang) = (
-            vec!["cmd".to_string(), "/C".into(), "echo ready".into()],
-            vec!["cmd".to_string(), "/C".into(), "exit 3".into()],
-            vec!["ping".to_string(), "-n".into(), "30".into(), "127.0.0.1".into()],
-        );
-        #[cfg(unix)]
-        let (ok, fail, hang) = (
-            vec!["sh".to_string(), "-c".into(), "echo ready".into()],
-            vec!["sh".to_string(), "-c".into(), "exit 3".into()],
-            vec!["sleep".to_string(), "30".into()],
-        );
-        let (code, out) = check(&ok, &dir, std::future::pending()).await.unwrap();
-        assert_eq!((code, out.as_str()), (Some(0), "ready"));
-        assert_eq!(check(&fail, &dir, std::future::pending()).await.unwrap().0, Some(3));
-        let started = std::time::Instant::now();
-        let (code, _) = check(&hang, &dir, tokio::time::sleep(Duration::from_secs(1))).await.unwrap();
-        assert_eq!(code, None);
-        assert!(started.elapsed() < Duration::from_secs(10));
-        assert!(check(&["no-such-program-quattro".to_string()], &dir, std::future::pending()).await.is_err());
-        assert!(check(&ok, "/no/such/folder/quattro", std::future::pending()).await.is_err());
     }
 }

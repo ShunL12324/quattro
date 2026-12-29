@@ -113,8 +113,10 @@ fn from_review(member: &Member, k: &Known, last_said: Option<&Message>) -> Optio
     Some(on_card("review", card, &said.created_at))
 }
 
+/// (a schedule or a watch goes on beside its work: nobody is waiting for the end of it)
 fn from_wakeups(member: &Member, wakeups: &[Wakeup]) -> Option<Waiting> {
-    let w = wakeups.iter().filter(|w| w.member_id == member.id && w.repeat.is_none()).max_by_key(|w| w.id)?;
+    let w =
+        wakeups.iter().filter(|w| w.member_id == member.id && w.repeat.is_none() && !w.watch).max_by_key(|w| w.id)?;
     Some(Waiting {
         kind: "wakeup".into(),
         what: w.note.clone(),
@@ -516,6 +518,8 @@ mod tests {
             ..wakeup(4, 7, "daily build", Some(NOW))
         };
         assert!(wait(&kai, &[repeat], &[], &[], None, NOW).is_none());
+        let watch = Wakeup { watch: true, ..wakeup(5, 7, "the tunnel", None) };
+        assert!(wait(&kai, &[watch], &[], &[], None, NOW).is_none());
         let ws = [
             wakeup(1, 7, "Release build", None),
             wakeup(2, 7, "check the deploy", Some("2026-12-12T21:30:00+08:00")),
@@ -636,6 +640,8 @@ mod tests {
                         cwd: None,
                         every: 60,
                         card: None,
+                        watch: false,
+                        until: None,
                     })
                     .unwrap();
                 }

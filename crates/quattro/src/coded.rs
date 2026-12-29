@@ -8,6 +8,32 @@ use std::fmt;
 use serde_json::{Value, json};
 
 use crate::model::Card;
+use crate::wakeups::{Cause, Gap, Say, Wakeup, clock};
+
+fn count(n: i64, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// Watches that have ended, for a member that may set them again, and as the boss reads them.
+fn briefs(watches: &[Wakeup]) -> String {
+    watches.iter().map(Wakeup::brief).collect::<Vec<_>>().join("\n- ")
+}
+
+fn notes(watches: &[Wakeup]) -> Vec<&str> {
+    watches.iter().map(|w| w.note.as_str()).collect()
+}
+
+/// `14:10 to 16:30 (the computer was asleep)`.
+fn gap_line(gap: &Gap) -> String {
+    let why = match gap.cause {
+        Some(Cause::Stopped) => " (Quattro was not running, or the computer was off)",
+        Some(Cause::Asleep) => " (the computer was asleep)",
+        Some(Cause::Paused) => " (the boss had paused)",
+        None => "",
+    };
+    let cut = if gap.cut { "; the check that ran was cut off and is started again" } else { "" };
+    format!("{} to {}{why}{cut}", clock(&gap.from), clock(&gap.to))
+}
 
 /// An error with a code the app can translate. Raised through anyhow; the API finds it in the chain.
 #[derive(Debug)]
@@ -150,43 +176,99 @@ impl Notice {
         self
     }
 
-    /// A member's wake-up whose condition holds now, with the tail of the check's output.
-    pub fn wake_condition(member: &str, id: i64, note: &str, at: &str, checks: i64, cmd: &str, out: &str) -> Self {
-        let mut text = format!("@{member} wake-up #{id}: {note} (condition met at {at} after {checks} checks: {cmd})");
+    /// What came of the checks of a member's wake-up (crate::wakeups::Say), in one message: `w` as it
+    /// stands after them.
+    pub fn wake_said(w: &Wakeup, say: &Say) -> Self {
+        let cmd = w.command();
+        let at = |t: Option<&str>| t.map(clock).unwrap_or_default();
+        let last = at(w.last_at.as_deref());
+        let over = say.ended || (say.met.is_some() && !w.watch);
+        let mut said = vec![];
+        let mut out = "";
+        let mut params = json!({ "member": w.member, "id": w.id, "note": w.note, "cmd": cmd });
+        let mut code = "wake_works";
+        if let Some((from, to)) = &say.recovered {
+            let (from, to) = (clock(from), clock(to));
+            said.push(format!("its check works again, it failed from {from} to {to}"));
+            (params["from"], params["to"]) = (json!(from), json!(to));
+        }
+        if !say.reports.is_empty() {
+            code = "wake_report";
+            said.push("its check reports the lines below".to_string());
+            params["lines"] = json!(say.reports);
+        }
+        if let Some(fault) = w.state.fault.as_ref().filter(|_| say.fault) {
+            code = "wake_fault";
+            let since = clock(&fault.since);
+            let hours = fault.again_hours();
+            out = w.last_out.as_deref().unwrap_or_default();
+            said.push(format!(
+                "its check fails since {since}, {} in a row, last: {}: `{cmd}`; the wake-up goes on, and you are told \
+                 when the check works, or in {hours}h that it still fails",
+                count(fault.count, "check"),
+                fault.what
+            ));
+            (params["since"], params["what"], params["checks"]) = (json!(since), json!(fault.what), json!(fault.count));
+        }
+        if let Some(met) = &say.met {
+            code = "wake_condition";
+            out = met;
+            said.push(if w.watch {
+                format!(
+                    "exit 0 at {last}: `{cmd}`; the watch goes on, silent while the next checks exit 0 with the same output"
+                )
+            } else {
+                format!("condition met at {last} after {}: {cmd}", count(w.checks, "check"))
+            });
+            (params["at"], params["checks"], params["output"]) = (json!(last), json!(w.checks), json!(met));
+        }
+        if say.ended {
+            code = "wake_ended";
+            let until = at(w.until.as_deref());
+            said.push(format!("the watch has ended: it was set until {until}: `{cmd}`"));
+            params["until"] = json!(until);
+        }
+        if over {
+            for gap in &w.state.gaps {
+                said.push(format!("no check could run from {}", gap_line(gap)));
+            }
+        }
+        let mut text = format!("@{} wake-up #{}: {} ({})", w.member, w.id, w.note, said.join("; "));
+        for line in &say.reports {
+            text.push_str(&format!("\n- {line}"));
+        }
         if !out.is_empty() {
             text.push_str(&format!("\n```\n{out}\n```"));
         }
+        Self { code, params, text }
+    }
+
+    /// The time none of these watches of one member could be checked.
+    pub fn wake_gap(of: &[(&Wakeup, &Gap)]) -> Self {
+        let (first, gap) = of[0];
+        let lines: Vec<String> =
+            of.iter().map(|(w, g)| format!("- #{} {}: from {}", w.id, w.note, gap_line(g))).collect();
+        let from = of.iter().map(|(_, g)| g.from.as_str()).min().unwrap_or_default();
         Self {
-            code: "wake_condition",
-            params: json!({ "member": member, "id": id, "note": note, "at": at, "checks": checks, "cmd": cmd, "output": out }),
-            text,
+            code: "wake_gap",
+            params: json!({
+                "member": first.member, "notes": of.iter().map(|(w, _)| format!("#{} {}", w.id, w.note)).collect::<Vec<_>>(),
+                "from": clock(from), "to": clock(&gap.to), "cause": gap.cause,
+            }),
+            text: format!(
+                "@{} your watches could not be checked for a while; they are now:\n{}",
+                first.member,
+                lines.join("\n")
+            ),
         }
     }
 
-    /// A member's wake-up still waiting, whose check fails the same way every time (a check that
-    /// cannot work as written: a wrong folder, a missing program): said once, the wake-up stays.
-    pub fn wake_check_failing(member: &str, id: i64, note: &str, cmd: &str, code: i32, checks: u32, out: &str) -> Self {
-        let mut text = format!(
-            "@{member} wake-up #{id} ({note}) is still waiting, but its check `{cmd}` failed the same way {checks} times \
-             in a row (exit {code}), so as written it may never fire. Unless that is the expected \"not yet\", cancel it \
-             (`quattro wake --cancel {id}`) and set a corrected one."
-        );
-        if !out.is_empty() {
-            text.push_str(&format!("\n```\n{out}\n```"));
-        }
+    /// A member was dismissed, and its watches ended with it: the lead sees to them.
+    pub fn watches_on_dismiss(member: &str, lead: &str, watches: &[Wakeup]) -> Self {
         Self {
-            code: "wake_check_failing",
-            params: json!({ "member": member, "id": id, "note": note, "cmd": cmd, "code": code, "checks": checks, "output": out }),
-            text,
-        }
-    }
-
-    /// A member's wake-up whose check can no longer run (its folder or program is gone).
-    pub fn wake_failed(member: &str, id: i64, note: &str, why: &str) -> Self {
-        Self {
-            code: "wake_failed",
-            params: json!({ "member": member, "id": id, "note": note, "why": why }),
-            text: format!("@{member} wake-up #{id}: {note}: {why}"),
+            code: "watches_on_dismiss",
+            params: json!({ "member": member, "watches": notes(watches) }),
+            text: format!("@{lead} the watches of {member} have ended with it:\n- {}", briefs(watches)),
         }
     }
 
@@ -427,11 +509,15 @@ impl Notice {
     }
 
     /// A thread is closed: said where it came from (the project's main chat, or another thread).
-    pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>) -> Self {
-        let what = result.map(|r| format!(": {r}")).unwrap_or_default();
+    /// `watches`: what ended with it.
+    pub fn thread_closed(by: &str, thread: i64, title: &str, result: Option<&str>, watches: &[Wakeup]) -> Self {
+        let mut what = result.map(|r| format!(": {r}")).unwrap_or_default();
+        if !watches.is_empty() {
+            what.push_str(&format!("\nIts watches ended with it:\n- {}", briefs(watches)));
+        }
         Self {
             code: "thread_closed",
-            params: json!({ "by": by, "thread": thread, "title": title, "result": result }),
+            params: json!({ "by": by, "thread": thread, "title": title, "result": result, "watches": notes(watches) }),
             text: format!("{by} closed the thread \"{title}\"{what}"),
         }
     }

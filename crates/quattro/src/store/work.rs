@@ -222,6 +222,8 @@ impl Store {
         let awaited = |m: &crate::model::Member| {
             m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
+        // (what a watch here sees wakes somebody, however long it takes)
+        let watched = self.wakeups(g.id)?.iter().any(|w| w.watch);
         let owner = members.iter().find(|m| m.is_lead);
         let reached = if g.closed_at.is_none() { self.reached(g.id)? } else { None };
         // it has a goal and no result, and its owner went down or was told so already
@@ -235,7 +237,7 @@ impl Store {
             () if g.closed_at.is_some() => "done",
             () if self.boss_waiting(g.id)? > 0 => "asks",
             () if working => "working",
-            () if !waiting_on.is_empty() || members.iter().any(awaited) => "waits",
+            () if !waiting_on.is_empty() || watched || members.iter().any(awaited) => "waits",
             () if stands()? => "stopped",
             () => "idle",
         };
