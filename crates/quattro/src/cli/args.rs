@@ -25,9 +25,8 @@ pub(crate) enum Cmd {
     Daemon {
         #[arg(long, env = "QUATTRO_PORT", default_value_t = DEFAULT_PORT)]
         port: u16,
-        /// The most turns at once, whatever memory is free (a safety net: free memory decides how
-        /// many run); 0 starts none
-        #[arg(long, default_value_t = 64)]
+        /// The most turns at once (no limit unless given); 0 starts none
+        #[arg(long, default_value_t = usize::MAX, hide_default_value = true)]
         max_running: usize,
     },
     /// Hold an engine for the daemon (crate::engine::holder)

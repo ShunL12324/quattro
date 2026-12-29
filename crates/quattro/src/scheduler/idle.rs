@@ -8,20 +8,17 @@ use std::time::Instant;
 use crate::app::App;
 use crate::engine;
 use crate::model::Member;
-use crate::runtime::places;
 
 /// A member not working whose engine still holds it in memory: since when, and on which engine
 /// (the one whose process it is, should the member's engine change meanwhile).
 pub struct Idle {
     pub engine: String,
     pub since: Instant,
-    /// Its engine has just worked, so it surely is in memory (unknown for one of a previous daemon).
-    pub live: bool,
 }
 
 impl Idle {
-    pub fn now(engine: &str, live: bool) -> Self {
-        Self { engine: engine.to_string(), since: Instant::now(), live }
+    pub fn now(engine: &str) -> Self {
+        Self { engine: engine.to_string(), since: Instant::now() }
     }
 }
 
@@ -36,23 +33,20 @@ pub(super) fn idle_from_start(app: &Arc<App>) {
     let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
     let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
     for m in members.into_iter().filter(|m| !running.contains_key(&m.id)) {
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, false));
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine));
     }
 }
 
 /// The idle members whose engine process is put away now: idle for their engine's
 /// [`engine::park_after`] (its conversation is kept; the next message brings it back). A shared
 /// process counts from its most recently idle member, so one member idle for long does not take
-/// it from another that just finished. While memory is `short` they all go sooner,
-/// `paused` members at once (a shared process once nobody else needs it).
+/// it from another that just finished. `paused` members go at once (a shared process once nobody else needs it).
 fn due_to_park(
     idle: &HashMap<i64, Idle>,
     running: impl Fn(i64) -> bool,
     paused: impl Fn(i64) -> bool,
     now: Instant,
-    short: bool,
 ) -> Vec<i64> {
-    let after = |engine: &str| if short { places::PARK_SHORT } else { engine::park_after(engine) };
     let mut latest: HashMap<&str, Instant> = HashMap::new();
     for (_, i) in idle.iter().filter(|(id, i)| engine::shared_process(&i.engine) && !paused(**id)) {
         let at = latest.entry(i.engine.as_str()).or_insert(i.since);
@@ -65,19 +59,18 @@ fn due_to_park(
                 return !running(**id);
             }
             let since = shared.unwrap_or(i.since);
-            now.saturating_duration_since(since) >= after(&i.engine)
+            now.saturating_duration_since(since) >= engine::park_after(&i.engine)
         })
         .map(|(id, _)| *id)
         .collect()
 }
 
 pub(super) fn park_idle(app: &Arc<App>) {
-    let short = places::short(app);
     let paused = app.db().paused_members().unwrap_or_default();
     let due: Vec<i64> = {
         let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
         let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
-        let due = due_to_park(&idle, |id| running.contains_key(&id), |id| paused.contains(&id), Instant::now(), short);
+        let due = due_to_park(&idle, |id| running.contains_key(&id), |id| paused.contains(&id), Instant::now());
         for id in &due {
             idle.remove(id);
         }
@@ -102,7 +95,7 @@ pub(super) fn still_there(app: &App, m: &Member) {
     let running = app.running.lock().unwrap_or_else(PoisonError::into_inner);
     if !running.contains_key(&m.id) {
         let mut idle = app.idle.lock().unwrap_or_else(PoisonError::into_inner);
-        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine, true));
+        idle.entry(m.id).or_insert_with(|| Idle::now(&m.engine));
     }
 }
 
@@ -118,7 +111,7 @@ mod tests {
     }
 
     fn idle_for(now: Instant, engine: &str, minutes: u64) -> Idle {
-        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap(), live: true }
+        Idle { engine: engine.into(), since: now.checked_sub(Duration::from_secs(minutes * 60)).unwrap() }
     }
 
     fn sorted(mut ids: Vec<i64>) -> Vec<i64> {
@@ -138,13 +131,9 @@ mod tests {
             (6, idle_for(now, "other", 10)),
         ]
         .into();
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![2, 4, 6]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now)), vec![2, 4, 6]);
         // a member working again is not put away
-        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, |_| false, now, false)), vec![2, 6]);
-        // while memory is short they go after seconds, whatever their engine
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, true)), vec![1, 2, 3, 4, 5, 6]);
-        let just = HashMap::from([(1, idle_for(now, "claude", 0))]);
-        assert!(due_to_park(&just, |_| false, |_| false, now, true).is_empty());
+        assert_eq!(sorted(due_to_park(&idle, |id| id == 4, |_| false, now)), vec![2, 6]);
     }
 
     #[test]
@@ -153,10 +142,10 @@ mod tests {
         // codex member 1 idle for long, member 2 finished a minute ago: the app-server stays
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "codex", 30)), (2, idle_for(now, "codex", 1)), (3, idle_for(now, "claude", 5))].into();
-        assert_eq!(due_to_park(&idle, |_| false, |_| false, now, false), vec![3]);
+        assert_eq!(due_to_park(&idle, |_| false, |_| false, now), vec![3]);
         // all of them idle long enough: put away together
         idle.insert(2, idle_for(now, "codex", 10));
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now, false)), vec![1, 2, 3]);
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |_| false, now)), vec![1, 2, 3]);
     }
 
     #[test]
@@ -165,9 +154,9 @@ mod tests {
         let mut idle: HashMap<i64, Idle> =
             [(1, idle_for(now, "claude", 0)), (2, idle_for(now, "codex", 0)), (3, idle_for(now, "codex", 0))].into();
         // codex member 3 of another project has just worked: the process they share stays
-        assert_eq!(due_to_park(&idle, |_| false, |id| id < 3, now, false), vec![1]);
+        assert_eq!(due_to_park(&idle, |_| false, |id| id < 3, now), vec![1]);
         idle.remove(&3);
-        assert_eq!(sorted(due_to_park(&idle, |_| false, |id| id < 3, now, false)), vec![1, 2]);
-        assert!(due_to_park(&idle, |_| true, |_| true, now, false).is_empty(), "a turn at work ends first");
+        assert_eq!(sorted(due_to_park(&idle, |_| false, |id| id < 3, now)), vec![1, 2]);
+        assert!(due_to_park(&idle, |_| true, |_| true, now).is_empty(), "a turn at work ends first");
     }
 }

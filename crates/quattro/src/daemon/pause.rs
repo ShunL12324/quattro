@@ -413,7 +413,6 @@ mod tests {
             run_id: run.id,
             group: d.group,
             project_id: d.group,
-            begun: None,
             input: None,
             hooks: None,
             read_upto: Arc::default(),

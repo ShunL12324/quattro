@@ -17,7 +17,6 @@ pub(crate) use projects::title_line;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
 use anyhow::Result;
 use serde_json::json;
@@ -44,9 +43,6 @@ pub struct RunHandle {
     pub group: i64,
     /// The project the group belongs to (a main chat: itself).
     pub project_id: i64,
-    /// When it began, for one whose engine started with it and still grows; `None` when the engine
-    /// was in memory before.
-    pub begun: Option<Instant>,
     /// Messages for the turn while it runs; `None` when its engine takes input only at the start.
     pub input: Option<mpsc::UnboundedSender<crate::engine::Mail>>,
     /// The engine's reports about the turn (engine::reports_turns), passed on to it.
@@ -237,7 +233,6 @@ mod tests {
             run_id,
             group: 1,
             project_id: 1,
-            begun: None,
             input,
             hooks: None,
             read_upto: Arc::default(),
@@ -405,7 +400,6 @@ mod tests {
             run_id: run.id,
             group: member.group_id,
             project_id: member.group_id,
-            begun: None,
             input: None,
             hooks: None,
             read_upto: Arc::default(),

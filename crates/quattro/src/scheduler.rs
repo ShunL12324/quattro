@@ -16,7 +16,7 @@ use std::sync::PoisonError;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::Result;
 use tokio::sync::{Notify, mpsc};
@@ -195,7 +195,7 @@ fn register(
         pausing: Arc::default(),
         dismissed: Arc::default(),
     };
-    let there = app.idle.lock().unwrap_or_else(PoisonError::into_inner).remove(&turn.member.id).is_some_and(|i| i.live);
+    app.idle.lock().unwrap_or_else(PoisonError::into_inner).remove(&turn.member.id);
     app.running.lock().unwrap_or_else(PoisonError::into_inner).insert(
         turn.member.id,
         RunHandle {
@@ -203,7 +203,6 @@ fn register(
             run_id: turn.run.id,
             group: turn.group.id,
             project_id: turn.group.project_id.unwrap_or(turn.group.id),
-            begun: (!there && turn.adopt.is_none()).then(Instant::now),
             input,
             hooks: hooks_tx,
             read_upto: Arc::new(read_upto.into()),
@@ -446,7 +445,7 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     }
     let gone = app.db().active_member(t.member.id).is_err();
     let dismissed = gone || t.dismissed.load(std::sync::atomic::Ordering::SeqCst);
-    app.idle.lock().unwrap_or_else(PoisonError::into_inner).insert(t.member.id, Idle::now(&t.member.engine, true));
+    app.idle.lock().unwrap_or_else(PoisonError::into_inner).insert(t.member.id, Idle::now(&t.member.engine));
     // the boss paused, or an update came: it goes on later, nothing has failed
     let paused = t.pausing.cut().filter(|_| !out.ok);
     if let Some((since, crate::daemon::pause::Cause::Update)) = &paused
@@ -1148,89 +1147,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// Turns begin by free memory: a few always, the boss's lead in a main chat too; the rest wait
-    /// and say so, the boss's messages and the project with the fewest at work first.
+    /// Everyone with messages begins at once, however many they are.
     #[tokio::test]
-    async fn turns_wait_for_a_place_and_say_so() {
+    async fn every_turn_begins_at_once() {
         let home = tempfile::tempdir().unwrap();
-        let cfg =
-            Config { home: home.path().into(), port: 0, max_running: 20, bin: PathBuf::new(), token: String::new() };
+        let cfg = Config {
+            home: home.path().into(),
+            port: 0,
+            max_running: usize::MAX,
+            bin: PathBuf::new(),
+            token: String::new(),
+        };
         let app = App::new(cfg, Store::memory());
-        let gb = |n: u64| n * crate::runtime::memory::GB;
-        let memory = |ram: u64| {
-            *app.places.free.lock().unwrap() =
-                Some(crate::runtime::memory::Free { ram, promised: gb(99), total: gb(32) });
-        };
+        let g = app.db().create_group("demo", &home.path().to_string_lossy()).unwrap().id;
         let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
-        let project = |name: &str, members: &[&str]| {
-            let db = app.db();
-            let g = db.create_group(name, &home.path().to_string_lossy()).unwrap().id;
-            db.create_member(g, "lead", true, &claude).unwrap();
-            for m in members {
-                db.create_member(g, m, false, &claude).unwrap();
-            }
-            g
-        };
-        let (one, two) = (project("one", &["a", "b", "c", "d", "e", "f"]), project("two", &["a", "b"]));
-        let say = |g: i64, from: &str, text: &str| drop(app.post(g, from, text, &MessageExtra::default()).unwrap());
-        // who is at work; the turns' own tasks have not run yet (nothing is awaited here)
-        let at_work = |g: i64| -> Vec<String> {
-            app.db().members(g).unwrap().into_iter().filter(|m| m.status == "working").map(|m| m.name).collect()
-        };
-        let member = |g: i64, name: &str| app.db().members(g).unwrap().into_iter().find(|m| m.name == name).unwrap();
-        let waits = |g: i64, name: &str| member(g, name).waiting.map(|w| w.kind);
-
-        // no memory: four begin, two of each project though project one asked first
-        memory(gb(1));
-        say(one, "lead", "@a @b @c @d @e go on");
-        say(two, "lead", "@a @b go on");
+        app.db().create_member(g, "lead", true, &claude).unwrap();
+        let names: Vec<String> = (0..70).map(|n| format!("m{n}")).collect();
+        for name in &names {
+            app.db().create_member(g, name, false, &claude).unwrap();
+        }
+        let to_all: Vec<String> = names.iter().map(|n| format!("@{n}")).collect();
+        app.post(g, "lead", &format!("{} go on", to_all.join(" ")), &MessageExtra::default()).unwrap();
         tick(&app).unwrap();
-        assert_eq!((at_work(one), at_work(two)), (vec!["a".into(), "b".into()], vec!["a".into(), "b".into()]));
-        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
-        assert_eq!(waits(one, "f"), None, "nobody wrote to it");
-        assert_eq!(app.db().waited_for(one).unwrap(), ["c", "d", "e"]);
-        let since = member(one, "c").waiting.unwrap().since;
-        let line = crate::work::waiting::describe(&member(one, "c").waiting.unwrap());
-        assert_eq!(line, "a free place: this computer is short of memory");
-
-        // what a member waits on is worked out again (a turn elsewhere ended): still the place
-        app.waiting_changed(one);
-        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
-
-        // a lead the boss wrote to never waits, in the main chat or in a thread; a member does
-        let hello = MessageExtra::default();
-        let thread = app.begin_thread(one, "", None, "one more matter", &hello).unwrap().0.id;
-        say(one, BOSS, "@lead @f both of you");
-        tick(&app).unwrap();
-        assert_eq!(at_work(one), ["lead", "a", "b"]);
-        assert_eq!(at_work(thread), ["lead"]);
-        assert_eq!(waits(one, "f").as_deref(), Some("memory"));
-        assert_eq!(member(one, "c").waiting.unwrap().since, since, "the same wait");
-
-        // room for one more (six just begun still grow): the one the boss wrote to, before who waits longer
-        memory(gb(4) + 7 * (150 << 20) + (50 << 20));
-        tick(&app).unwrap();
-        assert!(at_work(one).contains(&"f".to_string()));
-        assert_eq!(waits(one, "c").as_deref(), Some("memory"));
-
-        // plenty of memory: everyone begins, each once
-        memory(gb(30));
-        tick(&app).unwrap();
-        assert_eq!(at_work(one).len(), 7);
-        assert_eq!(app.running.lock().unwrap().len(), 10);
-        assert!(app.db().waited_for(one).unwrap().is_empty());
+        assert_eq!(app.running.lock().unwrap().len(), 70);
+        assert!(app.db().waited_for(g).unwrap().is_empty());
 
         // an engine that could not be put away is looked at again; not one whose member has a turn
-        let (busy, resting) = (member(one, "a"), member(two, "lead"));
+        let (busy, resting) = (app.member(g, "m0").unwrap(), app.member(g, "lead").unwrap());
         still_there(&app, &busy);
         still_there(&app, &resting);
         assert_eq!(app.idle.lock().unwrap().keys().copied().collect::<Vec<_>>(), [resting.id]);
     }
 
-    /// `--max-running` holds whatever memory is free, and 0 begins nothing.
+    /// With `--max-running` given, the rest wait and say so: those the boss wrote to begin first, then
+    /// the project with the fewest at work; a lead the boss wrote to never waits. 0 begins nothing.
     #[tokio::test]
-    async fn the_limit_holds_whatever_memory_is_free() {
-        for max in [0, 1] {
+    async fn a_given_limit_holds_and_who_waits_says_so() {
+        let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
+        for max in [0, 2] {
             let home = tempfile::tempdir().unwrap();
             let cfg = Config {
                 home: home.path().into(),
@@ -1240,20 +1194,40 @@ mod tests {
                 token: String::new(),
             };
             let app = App::new(cfg, Store::memory());
-            let g = app.db().create_group("demo", &home.path().to_string_lossy()).unwrap().id;
-            let claude = MemberConfig { engine: Some("claude".into()), ..Default::default() };
-            app.db().create_member(g, "lead", true, &claude).unwrap();
-            let kai = app.db().create_member(g, "kai", false, &claude).unwrap().id;
-            let ada = app.db().create_member(g, "ada", false, &claude).unwrap().id;
-            app.post(g, "lead", "@kai @ada go on", &MessageExtra::default()).unwrap();
+            let project = |name: &str| {
+                let db = app.db();
+                let g = db.create_group(name, &home.path().to_string_lossy()).unwrap().id;
+                db.create_member(g, "lead", true, &claude).unwrap();
+                for m in ["a", "b", "c"] {
+                    db.create_member(g, m, false, &claude).unwrap();
+                }
+                g
+            };
+            let (one, two) = (project("one"), project("two"));
+            let say = |g: i64, from: &str, text: &str| drop(app.post(g, from, text, &MessageExtra::default()).unwrap());
+            let at_work = |g: i64| -> Vec<String> {
+                app.db().members(g).unwrap().into_iter().filter(|m| m.status == "working").map(|m| m.name).collect()
+            };
+            let waits = |g: i64, name: &str| app.member(g, name).unwrap().waiting.map(|w| w.what);
+            say(one, "lead", "@a @b go on");
+            say(two, "lead", "@a go on");
+            say(one, BOSS, "@c you first");
             tick(&app).unwrap();
-            let member = |id: i64| app.db().member(id).unwrap();
-            assert_eq!(member(kai).status, ["idle", "working"][max]);
-            assert_eq!(member(ada).status, "idle");
-            assert_eq!(
-                member(ada).waiting.map(|w| w.what),
-                (max > 0).then(|| "a free place: 1 turns run already".into())
-            );
+            if max == 0 {
+                assert!(app.running.lock().unwrap().is_empty());
+                assert_eq!(waits(one, "a"), None);
+                continue;
+            }
+            assert_eq!((at_work(one), at_work(two)), (vec!["c".to_string()], vec!["a".to_string()]));
+            assert_eq!(waits(one, "a").as_deref(), Some("a free place: 2 turns run already"));
+            assert_eq!(app.db().waited_for(one).unwrap(), ["a", "b"]);
+            // what a member waits on is worked out again (a turn elsewhere ended): still the place
+            let since = app.member(one, "a").unwrap().waiting.unwrap().since;
+            app.waiting_changed(one);
+            say(one, BOSS, "@lead are you there?");
+            tick(&app).unwrap();
+            assert_eq!(at_work(one), ["lead", "c"]);
+            assert_eq!(app.member(one, "a").unwrap().waiting.unwrap().since, since, "the same wait");
         }
     }
 
