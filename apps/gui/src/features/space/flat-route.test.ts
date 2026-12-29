@@ -3,95 +3,73 @@ import { expect, test } from "vitest";
 import { flatRoute } from "./flat-route";
 import type { Job } from "./model";
 
-function task(id: number, state: Job["state"] = "", after: number[] = [], part?: string): Job {
+function task(id: number, after: number[] = [], state: Job["state"] = "", part?: string): Job {
   return { id, title: `Task ${id}`, who: "", state, after, says: "", part };
 }
 
 type Route = ReturnType<typeof flatRoute>;
-const keys = (route: Route) => route.rows.map((row) => row.key);
+const tasks = (route: Route) => route.rows.flatMap((r) => (r.kind === "task" ? [r.job.id] : []));
 const links = (route: Route) =>
   route.edges.map(({ from, to }) => `${route.rows[from].key}>${route.rows[to].key}`).sort();
 
-test("independent roots stay unconnected, a fork stays beside its root, and a join retains both inputs", () => {
-  const tasks = [task(4, "ask", [2]), task(3, "run", [1]), task(1), task(5, "", [3, 4]), task(2)];
-  const route = flatRoute(tasks);
-  expect(keys(route)).toEqual(["task:1", "task:3", "task:2", "task:4", "task:5"]);
-  expect(links(route)).toEqual(["task:1>task:3", "task:2>task:4", "task:3>task:5", "task:4>task:5"]);
-  expect(route).toEqual(flatRoute([...tasks].reverse()));
-});
-
-test("an expanded short plan contains every original link, including explicit transitive dependencies", () => {
-  const tasks = [
-    task(1, "run"),
-    task(2, "done", [1], "Checkout"),
-    task(3, "done", [2], "Checkout"),
-    task(4, "done", [2, 3], "Checkout"),
-    task(5, "run", [3, 4]),
-    task(6, "ask", [2, 4]),
-    task(7, "", [5, 6]),
+test("current work retains real direct finished predecessors, their links and earlier history indicators", () => {
+  const jobs = [
+    task(1, [], "done"),
+    task(2, [1, 99, 1], "done"),
+    task(3, [2], "done"),
+    task(4, [2, 3], "ask"),
+    task(5, [4]),
+    task(6, [], "done"),
+    task(-7.5, [], "ask"),
   ];
-  const open = flatRoute(tasks);
-  const key = "branch:2";
-  expect(open.rows[1]).toEqual({ kind: "branch", key, folded: false, title: "Checkout", ids: [2, 3, 4] });
-  const folded = flatRoute(tasks, new Map([[key, true]]));
-  expect(links(folded)).toEqual([
-    "branch:2>task:5",
-    "branch:2>task:6",
-    "task:1>branch:2",
-    "task:5>task:7",
-    "task:6>task:7",
-  ]);
-  expect(folded.rows).toHaveLength(open.rows.length - 3);
-  expect(links(open)).toHaveLength(10);
-  expect(links(open)).toContain("task:2>task:4");
-  expect(flatRoute(tasks, new Map([[key, false]]))).toEqual(open);
+  const route = flatRoute(jobs, new Map(), "current");
+  expect(tasks(route).sort((a, b) => a - b)).toEqual([-7.5, 2, 3, 4, 5]);
+  expect(links(route)).toEqual(["task:2>task:3", "task:2>task:4", "task:3>task:4", "task:4>task:5"]);
+  expect(route.rows.find((r) => r.key === "task:2")).toMatchObject({ earlierIds: [1] });
+  expect(route.rows.find((r) => r.key === "task:3")).not.toHaveProperty("earlierIds");
+  expect(route.areas.every((area) => area.headerIndex === null)).toBe(true);
 });
 
-test("a join with an outside prerequisite stays outside the fold, even if both branches are complete", () => {
-  const tasks = [task(1, "done"), task(2, "done", [1]), task(3, "done"), task(4, "done", [2, 3])];
-  const route = flatRoute(tasks, new Map([["branch:1", true]]));
-  expect(keys(route)).toEqual(["branch:1", "task:3", "task:4"]);
-  expect(links(route)).toEqual(["branch:1>task:4", "task:3>task:4"]);
-  expect(route.rows[0]).toMatchObject({ kind: "branch", title: "Task 1" });
-});
-
-test("long plans initially collapse only contiguous completed work and keep unfinished and off-card questions visible", () => {
-  const jobs = Array.from({ length: 73 }, (_, i) => task(i + 1, i < 60 ? "done" : "", i ? [i] : []));
-  const question = task(-12.5, "ask");
-  const route = flatRoute([...jobs, question]);
-  expect(route.rows).toHaveLength(15);
-  expect(keys(route)).toContain("task:-12.5");
-  expect(route.rows[1]).toMatchObject({ kind: "branch", folded: true });
-  expect(route.edges).toHaveLength(13);
-  const open = flatRoute([...jobs, question], new Map([["branch:1", false]]));
-  expect(open.edges).toHaveLength(72);
-  expect(open.rows).toHaveLength(75);
-});
-
-test("reopening a task makes it visible even with an old fold choice; unrelated finished roots stay separate", () => {
-  const jobs = [task(1, "done"), task(2, "run", [1]), task(3, "done", [2]), task(4, "done")];
-  const route = flatRoute(jobs, new Map([["branch:1", true]]));
-  expect(keys(route)).toEqual(["task:1", "task:2", "task:3", "task:4"]);
-  expect(links(route)).toEqual(["task:1>task:2", "task:2>task:3"]);
-});
-
-test("missing and duplicate references cannot create a link, cycles keep their actual endpoints", () => {
-  const jobs = [task(1, "done", [1, 2, 2, 99]), task(2, "done", [1]), task(3)];
+test("completed components and unlinked tasks open and fold independently; reopening restores all original links", () => {
+  const jobs = [
+    task(1, [], "done", "Payment"),
+    task(2, [1], "done", "Payment"),
+    task(3, [], "done"),
+    task(4, [3], "done"),
+    task(5, [], "done"),
+    task(6, [], "done"),
+  ];
   const route = flatRoute(jobs);
-  expect(keys(route)).toEqual(["task:3", "task:1", "task:2"]);
-  expect(links(route)).toEqual(["task:1>task:2", "task:2>task:1"]);
-  expect(flatRoute([])).toEqual({ rows: [], edges: [] });
+  expect(route.areas.map((a) => a.ids)).toEqual([
+    [1, 2],
+    [3, 4],
+    [5, 6],
+  ]);
+  expect(links(route)).toHaveLength(2);
+  expect(route.rows[0]).toMatchObject({ kind: "branch", title: "Payment", folded: false });
+  const fold = new Map([
+    ["branch:1", true],
+    ["standalone:done", true],
+  ]);
+  expect(tasks(flatRoute(jobs, fold))).toEqual([3, 4]);
+  expect(links(flatRoute(jobs, fold))).toEqual(["task:3>task:4"]);
+  expect(flatRoute([...jobs].reverse(), new Map(), "current")).toEqual(route);
+  expect(flatRoute(jobs, new Map([["branch:1", false]]))).toEqual(route);
+  const reopened = flatRoute([...jobs, task(7, [2], "run")], fold);
+  expect(tasks(reopened)).toEqual(expect.arrayContaining([1, 2, 7]));
 });
 
-test("a wide fork and join preserve every dependency link", () => {
-  const arms = Array.from({ length: 35 }, (_, i) => task(i + 2, "", [1]));
-  const join = task(
-    60,
-    "",
-    arms.map(({ id }) => id),
-  );
-  const fork = flatRoute([task(1), ...arms]);
-  expect(fork.edges).toHaveLength(35);
-  const both = flatRoute([task(1), ...arms, join]);
-  expect(both.edges).toHaveLength(70);
+test("duplicate, missing and self references cannot invent links; stored cycles keep both directions", () => {
+  const jobs = [task(1, [1, 2, 2, 99]), task(2, [1]), task(3)];
+  const route = flatRoute(jobs);
+  expect(links(route)).toEqual(["task:1>task:2", "task:2>task:1"]);
+  expect(route.areas.map((a) => a.kind)).toEqual(["linked", "standalone"]);
+  expect(flatRoute([])).toEqual({ rows: [], edges: [], areas: [] });
+});
+
+test("an independent new task after a completed plan has the canvas to itself", () => {
+  const jobs = Array.from({ length: 36 }, (_, i) => task(i + 1, i ? [i] : [], "done"));
+  const route = flatRoute([...jobs, task(37)], new Map(), "current");
+  expect(tasks(route)).toEqual([37]);
+  expect(links(route)).toEqual([]);
 });

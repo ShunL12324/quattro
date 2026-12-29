@@ -1,7 +1,7 @@
-import type { FlatEdge, flatRoute, FlatRow } from "./flat-route";
+import { canvasRanks, type Cell } from "./canvas-ranks";
+import type { FlatEdge, flatRoute, FlatRow, RouteArea } from "./flat-route";
 
 type Route = ReturnType<typeof flatRoute>;
-
 interface Box {
   x: number;
   y: number;
@@ -13,236 +13,211 @@ interface CanvasNode extends Box {
   row: FlatRow;
 }
 
-interface Block {
-  index: number;
-  members: number[];
-  header?: number;
-  parents: Set<Block>;
-  children: Set<Block>;
-  rank: number;
-  position: number;
+const GAP = 8,
+  PAD = 8,
+  HEADER = 32,
+  SLOT = 10;
+const MIN_CARD = 104,
+  MAX_CARD = 236;
+
+function textLines(text: string, width: number) {
+  // Size for a 12 px title at up to three lines, including full-width CJK.
+  let length = 0;
+  for (const char of text) length += char.codePointAt(0)! > 255 ? 13 : 7;
+  return Math.min(3, Math.max(1, Math.ceil(length / Math.max(24, width - 28))));
 }
 
-const GAP = 10;
-const PAD = 8;
-const HEADER = 28;
-const PORT = 6;
+function cardHeight(row: FlatRow, width: number) {
+  if (row.kind === "branch") return HEADER;
+  const { job } = row;
+  const title = 16 * textLines(job.title, width);
+  if (job.state === "done") return 30 + title;
+  const body = 72 + (width < 144 ? 16 : 0);
+  const question = job.state === "ask" && job.askId !== null ? 34 : 0;
+  const progress = job.state === "run" || job.checkpoints?.length ? 10 : 0;
+  // Activity and localized waiting text can arrive independently of the task title.
+  const note = job.says || job.outcome || job.state === "run" || (!job.state && job.after.length);
+  return body + title + question + progress + (note ? 34 : 0);
+}
 
-// Only a strictly sequential part of an open finished branch reads left to right.
-// A fork or a transitive link always gets its own space between ranks.
-function makeBlocks(route: Route, capacity: number) {
-  const blocks: Block[] = [];
-  const at: Block[] = [];
-  const incoming = route.rows.map(() => [] as number[]);
-  const outgoing = route.rows.map(() => 0);
-  for (const edge of route.edges) {
-    incoming[edge.to].push(edge.from);
-    outgoing[edge.from]++;
-  }
-  let header: number | undefined;
-  let remaining = 0;
-  for (const [i, row] of route.rows.entries()) {
-    if (row.kind === "branch" && !row.folded) {
-      header = i;
-      remaining = row.ids.length;
-      continue;
-    }
-    const prior = at[i - 1];
-    const consecutive = incoming[i].length === 1 && incoming[i][0] === i - 1 && outgoing[i - 1] === 1;
-    if (remaining > 0 && header === undefined && prior && consecutive && prior.members.length < capacity) {
-      prior.members.push(i);
-      at[i] = prior;
-    } else {
-      const block: Block = {
-        index: blocks.length,
-        members: [i],
-        header,
-        parents: new Set(),
-        children: new Set(),
-        rank: 0,
-        position: 0,
-      };
-      blocks.push(block);
-      at[i] = block;
-      if (header !== undefined) at[header] = block;
-      header = undefined;
-    }
-    remaining--;
-  }
-  for (const { from, to } of route.edges) {
-    const start = at[from],
-      end = at[to];
-    if (start !== end) {
-      start.children.add(end);
-      end.parents.add(start);
+function extent(row: Cell[], minWidth: number) {
+  return row.reduce((w, c) => w + (c.index === null ? SLOT : minWidth), Math.max(0, row.length - 1) * GAP);
+}
+
+function alignCenters(rows: Cell[][], width: number) {
+  for (const row of rows) {
+    const size = row.reduce((n, c) => n + c.width, (row.length - 1) * GAP);
+    let x = (width - size) / 2;
+    for (const c of row) {
+      c.cx = x + c.width / 2;
+      x += c.width + GAP;
     }
   }
-  return { blocks, at };
-}
-
-function align(rank: Block[], direction: "parents" | "children") {
-  const scores = new Map<Block, number>();
-  for (const block of rank) {
-    const others = [...block[direction]];
-    const total = others.reduce((sum, other) => sum + other.position, 0);
-    scores.set(block, others.length ? total / others.length : block.position);
-  }
-  rank.sort((a, b) => scores.get(a)! - scores.get(b)! || a.position - b.position);
-  rank.forEach((block, i) => {
-    block.position = (i + 0.5) / rank.length;
-  });
-}
-
-function ranksFor(blocks: Block[], columns: number) {
-  const ranks: Block[][] = [];
-  const isolated: Block[] = [];
-  for (const block of blocks) {
-    if (!block.parents.size && !block.children.size) {
-      isolated.push(block);
-      continue;
-    }
-    // flatRoute is topological for acyclic data. For a stored cycle, earlier ranks
-    // stay put and the backwards dependency passes around the outside of the map.
-    for (const p of block.parents) if (p.index < block.index) block.rank = Math.max(block.rank, p.rank + 1);
-    (ranks[block.rank] ??= []).push(block);
-  }
-  for (const rank of ranks) align(rank, "parents");
-  for (const rank of [...ranks].reverse()) align(rank, "children");
-  for (let i = 0; i < isolated.length; i += columns) {
-    const rank = isolated.slice(i, i + columns);
-    for (const block of rank) block.rank = ranks.length;
-    ranks.push(rank);
-  }
-  return ranks;
-}
-
-function taskSize(row: FlatRow, available: number, wide: boolean, compact: boolean) {
-  if (row.kind === "branch") return { width: Math.min(210, Math.max(108, available)), height: 34 };
-  if (compact) return { width: Math.min(110, Math.max(70, available)), height: 38 };
-  const active = row.job.who && (row.job.state === "ask" || row.job.state === "bad" || row.job.state === "run");
-  return {
-    width: Math.min(wide ? 212 : 186, Math.max(105, available)),
-    height: active ? (wide ? 132 : 118) : wide ? 54 : 50,
-  };
-}
-
-function measure(rank: Block[], rows: FlatRow[], available: number, wide: boolean) {
-  const count = rank.reduce((sum, b) => sum + b.members.length, 0);
-  const share = Math.floor((available - (count - 1) * GAP) / count);
-  const items = rank.map((block) => {
-    const sizes = block.members.map((i) => taskSize(rows[i], share, wide, block.members.length > 1));
-    const width = sizes.reduce((sum, s) => sum + s.width, 0) + (sizes.length - 1) * GAP;
-    return { block, sizes, width };
-  });
-  const width = items.reduce((sum, item) => sum + item.width, 0) + (items.length - 1) * GAP;
-  const header = rank.some((b) => b.header !== undefined) ? HEADER + 4 : 0;
-  const height = header + Math.max(...items.map((item) => Math.max(...item.sizes.map((s) => s.height))));
-  return { items, width, header, height };
-}
-
-function placeRanks(route: Route, ranks: Block[][], panelWidth: number, gaps: number[]) {
-  const bands = ranks.map((rank) => measure(rank, route.rows, panelWidth - 2 * PAD, panelWidth >= 460));
-  const width = Math.max(panelWidth, ...bands.map((b) => b.width + 2 * PAD));
-  let y = PAD + gaps[0];
-  const nodes: CanvasNode[] = [];
-  const tops: number[] = [],
-    bottoms: number[] = [];
-  for (const [rank, band] of bands.entries()) {
-    tops.push(y);
-    let x = (width - band.width) / 2;
-    for (const { block, sizes, width: groupWidth } of band.items) {
-      if (block.header !== undefined) {
-        const index = block.header;
-        nodes[index] = { row: route.rows[index], index, x, y, width: groupWidth, height: HEADER };
+  // Pull each row toward its neighbours with two bounds passes. Its order never changes.
+  for (let pass = 0; pass < 4; pass++) {
+    for (const row of pass % 2 ? [...rows].reverse() : rows) {
+      let left = 0;
+      for (const c of row) {
+        const near = [...c.above, ...c.below];
+        const target = near.length ? near.reduce((v, n) => v + n.cx, 0) / near.length : c.cx;
+        c.cx = Math.max(left + c.width / 2, target);
+        left = c.cx + c.width / 2 + GAP;
       }
-      for (const [k, index] of block.members.entries()) {
-        nodes[index] = { row: route.rows[index], index, x, y: y + band.header, ...sizes[k] };
-        x += sizes[k].width + GAP;
+      let right = width;
+      for (let i = row.length - 1; i >= 0; i--) {
+        const c = row[i];
+        c.cx = Math.min(right - c.width / 2, c.cx);
+        right = c.cx - c.width / 2 - GAP;
       }
     }
-    y += band.height;
-    bottoms.push(y);
-    y += gaps[rank + 1] + 18;
   }
-  return {
-    nodes,
-    tops,
-    bottoms,
-    width,
-    height: bands.length ? bottoms[bands.length - 1] + gaps[bands.length] + PAD : 2 * PAD,
-  };
 }
 
-type Placement = ReturnType<typeof placeRanks>;
-
-function gutters(route: Route, at: Block[], levels: number) {
-  const turns = Array<number>(levels + 1).fill(0);
-  const outside = new Map<FlatEdge, { exit: number; entry: number; lane: number }>();
-  for (const edge of route.edges) {
-    const from = at[edge.from],
-      to = at[edge.to];
-    if (from === to || to.rank === from.rank + 1) continue;
-    const exit = ++turns[from.rank + 1];
-    const entry = ++turns[to.rank];
-    outside.set(edge, { exit, entry, lane: outside.size });
-  }
-  return { outside, gaps: turns.map((n) => (n ? (n + 1) * 4 : 0)) };
-}
-
-function ports(edges: FlatEdge[], nodes: CanvasNode[], outgoing: boolean) {
-  const groups = nodes.map(() => [] as FlatEdge[]);
-  const key = outgoing ? "from" : "to",
-    opposite = outgoing ? "to" : "from";
-  for (const edge of edges) groups[edge[key]].push(edge);
-  const positions = new Map<FlatEdge, number>();
-  for (const [i, group] of groups.entries()) {
-    group.sort((a, b) => nodes[a[opposite]].x - nodes[b[opposite]].x || a[opposite] - b[opposite]);
-    const node = nodes[i];
-    const spacing = Math.min(12, (node.width - 2 * PORT) / Math.max(1, group.length));
-    group.forEach((edge, k) => positions.set(edge, node.x + node.width / 2 + (k - (group.length - 1) / 2) * spacing));
-  }
-  return positions;
-}
-
-function edgePaths(route: Route, at: Block[], place: Placement, tracks: ReturnType<typeof gutters>) {
-  const { nodes, bottoms, tops } = place;
-  const exits = ports(route.edges, nodes, true),
-    entries = ports(route.edges, nodes, false);
-  return route.edges.map((edge) => {
-    const a = nodes[edge.from],
-      b = nodes[edge.to];
-    const from = at[a.index],
-      to = at[b.index];
-    const midY = b.y + b.height / 2;
-    if (from === to) return { ...edge, path: `M${a.x + a.width} ${a.y + a.height / 2} H${b.x}` };
-    const sx = exits.get(edge)!;
-    const side = to.header !== undefined;
-    const tx = side ? b.x - PORT : entries.get(edge)!;
-    const dy = tops[to.rank] - 4;
-    let path = `M${sx} ${a.y + a.height} V${bottoms[from.rank] + 4}`;
-    const detour = tracks.outside.get(edge);
-    if (detour) {
-      const lane = place.width + detour.lane * 5;
-      const lower = bottoms[from.rank] + 4 + detour.exit * 4;
-      const upper = tops[to.rank] - 4 - detour.entry * 4;
-      path += ` V${lower} H${lane} V${upper} H${tx}`;
-    } else {
-      path += ` L${tx} ${dy}`;
+function measure(route: Route, area: RouteArea, edges: FlatEdge[], available: number) {
+  const columns = Math.max(1, Math.min(3, Math.floor((available - 2 * PAD + GAP) / (MIN_CARD + GAP))));
+  const { rows, wires, lanes } = canvasRanks(area.members, edges, columns);
+  const laneWidth = lanes ? lanes * 8 + PAD : 0;
+  const inner = rows.reduce(
+    (w, row) => Math.max(w, extent(row, MIN_CARD)),
+    Math.max(1, available - 2 * PAD - laneWidth),
+  );
+  for (const row of rows) {
+    const cards = row.filter((c) => c.index !== null).length;
+    const share = (inner - (row.length - cards) * SLOT - (row.length - 1) * GAP) / Math.max(1, cards);
+    for (const c of row) {
+      c.width = c.index === null ? SLOT : Math.min(MAX_CARD, Math.floor(share));
+      c.height = c.index === null ? 0 : cardHeight(route.rows[c.index], c.width);
     }
-    path += side ? ` V${midY} H${b.x}` : ` V${b.y}`;
-    return { ...edge, path };
-  });
+  }
+  alignCenters(rows, inner);
+  let y = area.headerIndex === null ? PAD : HEADER + GAP;
+  if (lanes) y += 20;
+  for (const row of rows) {
+    const h = row.reduce((n, c) => Math.max(n, c.height), 0);
+    for (const c of row) {
+      c.top = y;
+      c.floor = y + h;
+    }
+    y += h + (area.kind === "standalone" ? GAP : 32);
+  }
+  if (rows.length) y += PAD - (area.kind === "standalone" ? GAP : 32);
+  else y = HEADER;
+  return { rows, wires, inner, width: inner + laneWidth + PAD * 2, height: y + (lanes ? 20 : 0) };
 }
 
-/** World coordinates at scale 1. Row indexes are identical to flatRoute, including an open branch's fold control. */
+function curve(stops: Cell[], x: number, y: number, outerX: number | null) {
+  const a = stops[0],
+    b = stops[stops.length - 1];
+  const sx = x + a.cx,
+    tx = x + b.cx;
+  let path = `M${sx} ${y + a.top + a.height} V${y + a.floor}`;
+  if (outerX !== null) {
+    const exit = y + a.floor,
+      entry = y + b.top;
+    // Turn below the source tier and above the target, even for a backwards edge.
+    const outY = exit + 14,
+      inY = entry - 14;
+    const direction = Math.sign(inY - outY);
+    return (
+      path +
+      ` C${sx} ${outY} ${outerX} ${exit} ${outerX} ${outY}` +
+      ` V${inY - direction * 2} C${outerX} ${inY} ${tx} ${inY} ${tx} ${entry}`
+    );
+  }
+  for (let i = 1; i < stops.length; i++) {
+    const prev = stops[i - 1],
+      next = stops[i];
+    const mid = y + (prev.floor + next.top) / 2;
+    path += ` C${x + prev.cx} ${mid} ${x + next.cx} ${mid} ${x + next.cx} ${y + next.top}`;
+    if (next.index === null) path += ` V${y + next.floor}`;
+  }
+  return path;
+}
+
+function slim(area: RouteArea, edges: FlatEdge[]) {
+  if (area.kind !== "linked" || !area.members.length) return false;
+  const incoming = new Set<number>(),
+    outgoing = new Set<number>();
+  for (const { from, to } of edges) {
+    if (outgoing.has(from) || incoming.has(to)) return false;
+    outgoing.add(from);
+    incoming.add(to);
+  }
+  return true;
+}
+
+/** Positions, group bounds and curves all use the same unscaled canvas coordinates. */
 export function canvasLayout(route: Route, panelWidth: number) {
-  const width = Number.isFinite(panelWidth) ? Math.max(1, Math.floor(panelWidth)) : 1;
-  const columns = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (105 + GAP)));
-  const capacity = Math.max(2, Math.min(6, Math.floor((width - 2 * PAD + GAP) / (70 + GAP))));
-  const { blocks, at } = makeBlocks(route, capacity);
-  const ranks = ranksFor(blocks, columns);
-  const tracks = gutters(route, at, ranks.length);
-  const place = placeRanks(route, ranks, width, tracks.gaps);
-  const edges = edgePaths(route, at, place, tracks);
-  return { width: place.width + tracks.outside.size * 5, height: place.height, nodes: place.nodes, edges };
+  const panel = Math.max(MIN_CARD + 4 * PAD, Number.isFinite(panelWidth) ? Math.floor(panelWidth) : 0);
+  const room = panel - 2 * PAD;
+  const nodes: CanvasNode[] = [],
+    paths = new Map<FlatEdge, string>();
+  const areas: (RouteArea & Box)[] = [];
+  const incoming = new Map<number, FlatEdge[]>();
+  for (const e of route.edges) {
+    const list = incoming.get(e.to);
+    if (list) list.push(e);
+    else incoming.set(e.to, [e]);
+  }
+  const groups = route.areas.map((area) => {
+    const edges = area.members.flatMap((i) => incoming.get(i) ?? []);
+    return { area, edges, slim: slim(area, edges) };
+  });
+  let y = PAD,
+    width = panel;
+  for (let i = 0; i < groups.length; i++) {
+    const first = groups[i],
+      next = groups[i + 1];
+    const pair =
+      room >= 540 &&
+      next &&
+      first.slim !== next.slim &&
+      [first, next].every((g) => g.area.kind === "linked" && g.area.members.length);
+    const shelf = pair ? [first, groups[++i]] : [first];
+    let x = PAD,
+      height = 0;
+    for (const g of shelf) {
+      const narrow = Math.floor((room - GAP) / 3);
+      const available = !pair ? room : g.slim ? narrow : room - GAP - narrow;
+      const box = measure(route, g.area, g.edges, available);
+      const { headerIndex } = g.area;
+      if (headerIndex !== null) {
+        nodes[headerIndex] = {
+          row: route.rows[headerIndex],
+          index: headerIndex,
+          x,
+          y,
+          width: box.width,
+          height: HEADER,
+        };
+      }
+      for (const row of box.rows)
+        for (const c of row) {
+          if (c.index === null) continue;
+          nodes[c.index] = {
+            row: route.rows[c.index],
+            index: c.index,
+            x: x + PAD + c.cx - c.width / 2,
+            y: y + c.top,
+            width: c.width,
+            height: c.height,
+          };
+        }
+      for (const { edge, stops, lane } of box.wires) {
+        paths.set(edge, curve(stops, x + PAD, y, lane === null ? null : x + PAD + box.inner + PAD + lane * 8));
+      }
+      areas.push({ ...g.area, x, y, width: box.width, height: box.height });
+      height = Math.max(height, box.height);
+      x += box.width + GAP;
+    }
+    width = Math.max(width, x - GAP + PAD);
+    y += height + GAP;
+  }
+  return {
+    width,
+    height: Math.max(PAD * 2, y),
+    nodes,
+    areas,
+    edges: route.edges.map((edge) => ({ ...edge, path: paths.get(edge)! })),
+  };
 }

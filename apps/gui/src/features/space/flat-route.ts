@@ -4,6 +4,7 @@ interface TaskRow {
   kind: "task";
   key: string;
   job: Job;
+  earlierIds?: number[];
 }
 
 interface BranchRow {
@@ -17,7 +18,7 @@ interface BranchRow {
 export type FlatRow = TaskRow | BranchRow;
 
 export interface FlatEdge {
-  /** Endpoints are indexes in the visible rows, including branch headers. */
+  /** Indexes of the visible tasks at the ends of this dependency. */
   from: number;
   to: number;
   done: boolean;
@@ -25,107 +26,124 @@ export interface FlatEdge {
 
 interface TaskNode {
   job: Job;
-  before: number[];
-  next: number[];
+  parents: TaskNode[];
+  children: TaskNode[];
 }
 
-/** Put newly unblocked children beside their branch. Data refreshes keep the same order regardless of input order. */
-function orderedNodes(jobs: readonly Job[]) {
+export interface RouteArea {
+  key: string;
+  kind: "linked" | "standalone";
+  done: boolean;
+  ids: number[];
+  headerIndex: number | null;
+  members: number[];
+}
+
+function visibleGraph(jobs: readonly Job[], current: boolean) {
+  const open = jobs.filter((job) => job.state !== "done");
+  const included = current && open.length ? new Set(open.flatMap((job) => [job.id, ...job.after])) : null;
   const nodes = new Map<number, TaskNode>();
-  for (const job of [...jobs].sort((a, b) => a.id - b.id)) nodes.set(job.id, { job, before: [], next: [] });
-  const ready: TaskNode[] = [];
-  const pending = new Map<number, number>();
+  for (const job of [...jobs].sort((a, b) => a.id - b.id)) {
+    if (!included || included.has(job.id)) nodes.set(job.id, { job, parents: [], children: [] });
+  }
   for (const node of nodes.values()) {
-    node.before = [...new Set(node.job.after)].filter((id) => id !== node.job.id && nodes.has(id));
-    for (const id of node.before) nodes.get(id)!.next.push(node.job.id);
-    pending.set(node.job.id, node.before.length);
-    if (!node.before.length) ready.push(node);
-  }
-  ready.reverse();
-  const order: TaskNode[] = [];
-  while (ready.length) {
-    const node = ready.pop()!;
-    order.push(node);
-    pending.delete(node.job.id);
-    const children = node.next;
-    for (let i = children.length - 1; i >= 0; i--) {
-      const id = children[i];
-      const remaining = pending.get(id)! - 1;
-      pending.set(id, remaining);
-      if (!remaining) ready.push(nodes.get(id)!);
+    for (const id of new Set(node.job.after)) {
+      const parent = nodes.get(id);
+      if (!parent || parent === node) continue;
+      node.parents.push(parent);
+      parent.children.push(node);
     }
   }
-  // Legacy or expanded parent dependencies can contain a cycle. Keep its tasks and explicit links visible.
-  const sortable = order.length;
-  for (const id of pending.keys()) order.push(nodes.get(id)!);
-  return { order, sortable };
+  return nodes;
 }
 
-/** A fold has one entry. Every subsequent member follows only members inside it.
- *  This prevents a join from making a prerequisite of one independent branch look like a prerequisite of another. */
-function completedBranches(order: TaskNode[], sortable: number) {
-  const partSizes = new Map<string, number>();
-  for (const { job } of order) if (job.part) partSizes.set(job.part, (partSizes.get(job.part) ?? 0) + 1);
-  const groups = new Map<number, Pick<BranchRow, "ids" | "title">>();
-  let i = 0;
-  while (i < sortable) {
-    const first = order[i++].job;
-    if (first.id <= 0 || first.state !== "done") continue;
-    const ids = new Set([first.id]);
-    while (i < sortable) {
-      const { job, before } = order[i];
-      if (job.id <= 0 || job.state !== "done" || job.part !== first.part) break;
-      if (!before.length || !before.every((id) => ids.has(id))) break;
-      ids.add(job.id);
-      i++;
-    }
-    if (ids.size > 1) {
-      const title = first.part && partSizes.get(first.part) === ids.size ? first.part : first.title;
-      groups.set(first.id, { ids: [...ids], title });
+/** Preserve stable topological order. Legacy cycles keep all their members and their real edges. */
+function ordered(nodes: Map<number, TaskNode>) {
+  const waiting = new Map([...nodes.values()].map((n) => [n, n.parents.length]));
+  const ready = [...nodes.values()].filter((n) => !n.parents.length);
+  for (let i = 0; i < ready.length; i++) {
+    const node = ready[i];
+    waiting.delete(node);
+    for (const child of node.children) {
+      const remaining = waiting.get(child)! - 1;
+      waiting.set(child, remaining);
+      if (remaining === 0) ready.push(child);
     }
   }
-  return groups;
+  return ready.concat([...waiting.keys()]);
 }
 
-function visibleRows(order: TaskNode[], sortable: number, overrides: ReadonlyMap<string, boolean>) {
-  const branches = completedBranches(order, sortable);
-  const rows: FlatRow[] = [];
-  const position = new Map<number, number>();
-  const long = order.filter(({ job }) => job.id > 0).length > 8;
-  for (const { job } of order) {
-    if (position.has(job.id)) continue;
-    const branch = branches.get(job.id);
-    if (branch) {
-      const key = `branch:${job.id}`;
-      const folded = overrides.get(key) ?? long;
-      const index = rows.length;
-      rows.push({ kind: "branch", key, ...branch, folded });
-      if (folded) {
-        for (const id of branch.ids) position.set(id, index);
-        continue;
+function components(nodes: Map<number, TaskNode>) {
+  const seen = new Set<TaskNode>();
+  const index = new Map(ordered(nodes).map((n, i) => [n, i]));
+  const groups: TaskNode[][] = [];
+  const looseDone: TaskNode[] = [],
+    looseOpen: TaskNode[] = [];
+  for (const node of nodes.values()) {
+    if (!node.children.length && !node.parents.length) {
+      (node.job.state === "done" ? looseDone : looseOpen).push(node);
+      continue;
+    }
+    if (seen.has(node)) continue;
+    const group = [node];
+    seen.add(node);
+    for (let i = 0; i < group.length; i++) {
+      for (const other of [...group[i].parents, ...group[i].children]) {
+        if (seen.has(other)) continue;
+        seen.add(other);
+        group.push(other);
       }
     }
-    position.set(job.id, rows.length);
-    rows.push({ kind: "task", key: `task:${job.id}`, job });
+    groups.push(group.sort((a, b) => index.get(a)! - index.get(b)!));
   }
-  return { rows, position };
+  return [
+    ...groups.map((members) => ({ members, kind: "linked" as const })),
+    ...[looseDone, looseOpen].filter((g) => g.length).map((members) => ({ members, kind: "standalone" as const })),
+  ]
+    .map((g) => ({
+      ...g,
+      done: g.members.every((n) => n.job.state === "done"),
+      last: g.members.reduce((max, n) => Math.max(max, n.job.id), -Infinity),
+    }))
+    .sort((a, b) => Number(b.done) - Number(a.done) || a.kind.localeCompare(b.kind) || a.last - b.last);
 }
 
-function visibleEdges(order: TaskNode[], position: Map<number, number>) {
-  const edges = new Map<string, FlatEdge>();
-  for (const { job, next } of order) {
-    const from = position.get(job.id)!;
-    for (const id of next) {
-      const to = position.get(id)!;
-      if (from !== to) edges.set(`${from}:${to}`, { from, to, done: job.state === "done" });
+export function flatRoute(
+  jobs: readonly Job[],
+  overrides: ReadonlyMap<string, boolean> = new Map(),
+  view: "history" | "current" = "history",
+) {
+  const graph = visibleGraph(jobs, view === "current");
+  const known = new Set(jobs.map((j) => j.id));
+  const rows: FlatRow[] = [],
+    edges: FlatEdge[] = [],
+    areas: RouteArea[] = [];
+  const positions = new Map<TaskNode, number>();
+  for (const { members, kind, done } of components(graph)) {
+    const ids = members.map((n) => n.job.id);
+    const first = ids.reduce((a, b) => Math.min(a, b));
+    const key = kind === "linked" ? `branch:${first}` : `standalone:${done ? "done" : "open"}`;
+    const area: RouteArea = { key, kind, done, ids, headerIndex: null, members: [] };
+    areas.push(area);
+    if (done) {
+      area.headerIndex = rows.length;
+      const folded = overrides.get(key) ?? false;
+      const part = members[0].job.part;
+      const title = part && members.every((n) => n.job.part === part) ? part : members[0].job.title;
+      rows.push({ kind: "branch", key, title, ids, folded });
+      if (folded) continue;
+    }
+    for (const node of members) {
+      const { job } = node;
+      positions.set(node, rows.length);
+      area.members.push(rows.length);
+      const earlierIds = [...new Set(job.after)].filter((id) => known.has(id) && !graph.has(id));
+      rows.push({ kind: "task", key: `task:${job.id}`, job, ...(earlierIds.length ? { earlierIds } : {}) });
     }
   }
-  return [...edges.values()];
-}
-
-export function flatRoute(jobs: readonly Job[], overrides: ReadonlyMap<string, boolean> = new Map()) {
-  const { order, sortable } = orderedNodes(jobs);
-  const { rows, position } = visibleRows(order, sortable, overrides);
-  const edges = visibleEdges(order, position);
-  return { rows, edges };
+  for (const [node, to] of positions) {
+    for (const parent of node.parents)
+      edges.push({ from: positions.get(parent)!, to, done: parent.job.state === "done" });
+  }
+  return { rows, edges, areas };
 }
