@@ -173,7 +173,7 @@ describe("CanvasViewport", () => {
     expect(centerY).toBeCloseTo(150, 1);
   });
 
-  it("handles wheel x/y pan, Shift-wheel horizontal pan, Ctrl/Cmd wheel zoom at cursor, and Safari gesture pinch without leaking to sibling panes", async () => {
+  it("handles wheel zoom at the cursor with and without Ctrl, sideways and Shift-wheel horizontal pan, and Safari gesture pinch without leaking to sibling panes", async () => {
     const ref = createRef<CanvasViewportHandle>();
     const siblingWheel = vi.fn();
 
@@ -191,14 +191,14 @@ describe("CanvasViewport", () => {
     const vp = getViewport();
     const start = ref.current!.getTransform();
 
-    // Normal 2D wheel pan (prevents default to keep outer panel still).
-    const panEvt = wheelEvent({ deltaX: 40, deltaY: 60 });
+    // A wheel tilted sideways moves the map (prevents default to keep outer panel still).
+    const panEvt = wheelEvent({ deltaX: 40, deltaY: 0 });
     await act(async () => {
       vp.dispatchEvent(panEvt);
     });
     expect(panEvt.defaultPrevented).toBe(true);
     expect(ref.current!.getTransform().x).toBeCloseTo(start.x - 40, 1);
-    expect(ref.current!.getTransform().y).toBeCloseTo(start.y - 60, 1);
+    expect(ref.current!.getTransform().y).toBeCloseTo(start.y, 1);
 
     // Shift + vertical wheel pans horizontally.
     const beforeShift = ref.current!.getTransform();
@@ -209,14 +209,14 @@ describe("CanvasViewport", () => {
     expect(ref.current!.getTransform().x).toBeCloseTo(beforeShift.x - 50, 1);
     expect(ref.current!.getTransform().y).toBeCloseTo(beforeShift.y, 1);
 
-    // Ctrl + wheel zooms anchored at cursor client (220, 140) -> local (200, 100).
+    // The plain wheel zooms anchored at cursor client (220, 140) -> local (200, 100).
     const beforeZoom = ref.current!.getTransform();
     const localAnchorX = 220 - viewportBox.left;
     const localAnchorY = 140 - viewportBox.top;
     const worldX = (localAnchorX - beforeZoom.x) / beforeZoom.scale;
     const worldY = (localAnchorY - beforeZoom.y) / beforeZoom.scale;
 
-    const zoomEvt = wheelEvent({ deltaY: -120, ctrlKey: true, clientX: 220, clientY: 140 });
+    const zoomEvt = wheelEvent({ deltaY: -120, clientX: 220, clientY: 140 });
     await act(async () => {
       vp.dispatchEvent(zoomEvt);
     });
@@ -225,6 +225,16 @@ describe("CanvasViewport", () => {
     expect(afterZoom.scale).toBeGreaterThan(beforeZoom.scale);
     expect((localAnchorX - afterZoom.x) / afterZoom.scale).toBeCloseTo(worldX, 1);
     expect((localAnchorY - afterZoom.y) / afterZoom.scale).toBeCloseTo(worldY, 1);
+
+    // Scrolling back zooms out again, and with Ctrl (a trackpad pinch) it is the same.
+    await act(async () => {
+      vp.dispatchEvent(wheelEvent({ deltaY: 120, clientX: 220, clientY: 140 }));
+    });
+    expect(ref.current!.getTransform().scale).toBeCloseTo(beforeZoom.scale, 3);
+    await act(async () => {
+      vp.dispatchEvent(wheelEvent({ deltaY: -120, ctrlKey: true, clientX: 220, clientY: 140 }));
+    });
+    expect(ref.current!.getTransform().scale).toBeCloseTo(afterZoom.scale, 3);
 
     // Safari/WKWebView gesture pinch zooms at pointer and cancels native page zoom.
     const gStart = Object.assign(new Event("gesturestart", { bubbles: true, cancelable: true }), {
@@ -516,9 +526,7 @@ describe("CanvasViewport", () => {
     // User zooms in and pans to a specific area.
     await act(async () => {
       ref.current!.zoomIn();
-      getViewport().dispatchEvent(
-        new WheelEvent("wheel", { deltaX: 140, deltaY: 120, bubbles: true, cancelable: true }),
-      );
+      getViewport().dispatchEvent(new WheelEvent("wheel", { deltaX: 140, bubbles: true, cancelable: true }));
     });
     const userPos = ref.current!.getTransform();
     expect(userPos.scale).toBeGreaterThan(0.9);
