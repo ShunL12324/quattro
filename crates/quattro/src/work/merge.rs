@@ -317,12 +317,6 @@ mod tests {
         assert_eq!(d.app.post(into, "kai", "blue", &extra).unwrap().group_id, into);
         assert!(d.app.db().card(into, doing).unwrap().open.is_none());
         assert_eq!(d.since(), ["mira"]);
-        let err = d.app.post(d.thread, "kai", "hm", &MessageExtra::default()).unwrap_err();
-        assert!(err.to_string().contains(&format!("goes on in thread #{into}")), "{err}");
-        // and what waits for the thread that is gone waits for the one that goes on
-        let db = d.app.db();
-        db.set_work(waits, None, Some(&[d.thread]), None).unwrap();
-        assert_eq!(db.work(&db.group(waits).unwrap()).unwrap().unwrap().waiting_on, [into]);
     }
 
     #[tokio::test]
@@ -360,6 +354,12 @@ mod tests {
         assert_eq!((work(into).waiting_on, work(into).owner), (vec![], "june".to_string()));
         assert_eq!(work(third).waiting_on, [into]);
         assert!(db.group(d.thread).unwrap().merged_into == Some(into));
+        // what waits for the thread that is gone waits for the one that goes on
+        db.set_work(third, None, Some(&[a]), None).unwrap();
+        assert_eq!(work(third).waiting_on, [into]);
+        drop(db);
+        let err = d.app.post(a, "kai", "hm", &MessageExtra::default()).unwrap_err();
+        assert!(err.to_string().contains(&format!("goes on in thread #{into}")), "{err}");
     }
 
     /// What is asked for is kept with the rest: another daemon on the same data goes on with it.
