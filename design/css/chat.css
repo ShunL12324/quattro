@@ -573,8 +573,13 @@
   flex-direction: column;
   align-items: center;
 }
+/* the box <details> puts around its content: as wide as the chat, not as its longest line */
+.event-group::details-content {
+  width: 100%;
+}
 .event-lines {
   width: min(100%, 560px);
+  margin-inline: auto;
   padding: var(--u2) 0;
   gap: var(--u1);
 }
