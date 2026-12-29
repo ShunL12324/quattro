@@ -16,11 +16,6 @@ impl Free {
     pub fn reserve(&self) -> u64 {
         (4 * GB).min(self.total / 8)
     }
-
-    /// Whether `more` can be taken with the reserve left.
-    pub fn holds(&self, more: u64) -> bool {
-        self.ram.min(self.promised) >= self.reserve() + more
-    }
 }
 
 #[cfg(windows)]
@@ -56,12 +51,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_reserve_stays_free_in_both() {
-        let f = |ram, promised, total| Free { ram: ram * GB, promised: promised * GB, total: total * GB };
-        assert!(f(6, 6, 32).holds(2 * GB));
-        assert!(!f(5, 60, 32).holds(2 * GB) && !f(60, 5, 32).holds(2 * GB));
-        assert!(f(3, 9, 8).holds(2 * GB), "1 GB is enough on a small computer");
-        assert!(unknown().holds(100 * GB));
+    fn the_reserve_is_smaller_on_a_small_computer() {
+        let reserve = |total| Free { total: total * GB, ..unknown() }.reserve();
+        assert_eq!((reserve(32), reserve(8), unknown().reserve()), (4 * GB, GB, 0));
         let now = free();
         assert!(now.total > 0 && now.ram <= now.total, "{now:?}");
     }

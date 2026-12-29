@@ -340,7 +340,7 @@ pub fn changed(app: &App) -> Result<()> {
     Ok(())
 }
 
-/// The paused chats, as the queue of heavy commands names them.
+/// The paused chats, as the tickets of heavy commands name them.
 pub fn paused_in(home: &Path) -> Vec<String> {
     let groups: Vec<i64> =
         std::fs::read_to_string(file(home)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();

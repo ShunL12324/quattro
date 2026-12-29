@@ -1,4 +1,4 @@
-// The queue of heavy commands (`quattro heavy`) with the real CLI: order, two at once, exit code, a
+// Heavy commands (`quattro heavy`) with the real CLI: all at once, exit code, a
 // killed run, a command inside a command. Its own home; no daemon.
 //
 //   cargo build -p quattro && node scripts/heavy.mjs [PATH-TO-QUATTRO]
@@ -89,34 +89,20 @@ say("+"); console.log("output of " + name); setTimeout(() => { say("-"); process
       (n, x) => ((most = Math.max(most, n + (x.endsWith("+") ? 1 : -1))), n + (x.endsWith("+") ? 1 : -1)),
       0,
     );
-    check("in the order they came, two at most", starts.join() === "a+,b+,c+,d+" && most <= 2, seen());
+    check("none waits for another", starts.length === 4 && most === 4, seen());
     check(
       "each has its own exit code and output",
       codes.join() === "7,0,0,0" && runs.every((r, i) => r.out.trim() === `output of ${"abcd"[i]}`),
       [codes, runs.map((r) => r.out)],
     );
-    check(
-      "who waits is told who is ahead",
-      /waiting for a place/.test(runs[3].err) && /c: node job\.mjs/.test(runs[3].err) && /your turn/.test(runs[3].err),
-      runs[3].err,
-    );
-    check("the queue is listed", /a: node job\.mjs a .*running/.test(listed) && /d: .*waiting/.test(listed), listed);
-    console.log(`      (${most} at once here: one means memory was short)`);
+    check("what runs is listed", /a: node job\.mjs a .*running/.test(listed) && /d: .*running/.test(listed), listed);
 
     fs.rmSync(log);
-    const [e, f] = [node("e", 60_000), node("f", 60_000)];
-    await until(() => seen().length >= 1 && /waiting|running/.test(queue()), "the first");
-    const [g, h] = [node("g", 100), node("h", 100)];
-    await sleep(1500);
-    g.c.kill("SIGKILL"); // one that waits
-    e.c.kill("SIGKILL"); // one that runs, with its command
-    f.c.kill("SIGKILL");
+    const e = node("e", 60_000);
+    await until(() => seen().includes("e+"), "the first");
+    e.c.kill("SIGKILL"); // with its command
     if (process.platform !== "win32") spawnSync("pkill", ["-f", job]);
-    check(
-      "a killed one, running or waiting, holds nobody up",
-      (await Promise.race([h.done, sleep(8000)])) === 0 && !seen().includes("g+") && !seen().includes("e-"),
-      seen(),
-    );
+    await sleep(500);
     check("nothing is left of it", queue().startsWith("no heavy command"), queue());
 
     const inside = heavy("i", bin, "heavy", "--", bin, "heavy", "--", "node", job, "i", "10", "3");

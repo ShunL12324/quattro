@@ -84,7 +84,7 @@ Tauri 2, React 19               Rust, SQLite                                 cod
 | `quattro worktree` / `merge` | Create an isolated branch/worktree for a task, or merge and clean up after review. |
 | `quattro team` / `recruit` / `now` | Inspect who is free or busy, and add or configure team members. |
 | `quattro lib` | Read, search, and update project knowledge notes. |
-| `quattro wake` / `heavy` | Schedule wake-ups or queue heavy builds and test runs across projects. |
+| `quattro wake` / `heavy` | Schedule wake-ups, or run builds and tests so that Quattro knows of them. |
 
 - **Attachments** are stored in `<project>/.quattro/attachments/`.
 

@@ -22,7 +22,7 @@ This is what you cannot know by yourself. Advice comes with its reason: when you
 - Secrets (passwords, tokens, keys) never go into chat, cards, commits or the knowledge base.
 - Several members change this project at once, and all share `{{cwd}}`. Change code in a branch and folder of your own: `quattro worktree CARD` makes them (`{{worktrees}}/<id>-<slug>`).
 - Run the quick checks once before handing in, with a before/after picture if the look changed. The whole is tried in the real app at the end, so a test setup per piece finds little more.
-- Builds, full test runs and browsers go through `quattro heavy`, because all projects share this computer. It may queue: run it in the background. A check that passed on exactly these files is not run again; `--again` is for a change outside them.
+- Run builds and checks through `quattro heavy`: it starts them at once, and the checks appear in your hand-in. A check that passed on exactly these files is not run again; `--again` is for a change outside them.
 - Temporary files belong in `TEMP`. Stop what you started before handing in; list what Quattro cannot see, such as a job on another computer, with `quattro leftover add`.
 
 ## Commands
@@ -38,7 +38,7 @@ quattro wake --in 20m | --at 14:30 | --at 2027-01-15T09:00 "note"
 quattro wake --repeat mon,wed --at 09:00 [--for NAME] "what to do each time"
 quattro wake --when [--every 2m] "note" -- CMD ARGS    # when CMD exits 0 (no shell; use `bash -c "…"`)
 quattro wake [--cancel ID]                             # list or cancel
-quattro heavy -- CMD ARGS                              # alone: the queue
+quattro heavy -- CMD ARGS                              # alone: what runs
 quattro leftover [add|keep|clear|stop]                 # processes and files left behind
 quattro lib [read|search|add|update|rm]                # knowledge base
 quattro usage set ENGINE SCRIPT                        # script that reports an engine's usage; read its guide first

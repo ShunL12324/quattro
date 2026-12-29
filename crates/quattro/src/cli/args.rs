@@ -92,9 +92,9 @@ pub(crate) enum Cmd {
         #[arg(last = true)]
         cmd: Vec<String>,
     },
-    /// Run a heavy command (a build, a full test run, a browser) when it is its turn on this computer:
-    /// two at a time over all projects, one while memory is short. Its output and exit code are the
-    /// command's own. Without a command: who is running and waiting. A check (tests, lint, types) that
+    /// Run a heavy command (a build, a full test run, a browser) so that Quattro knows of it. It starts
+    /// at once, however many others run, and ends with its member. Its output and exit code are the
+    /// command's own. Without a command: who is running what. A check (tests, lint, types) that
     /// passed on exactly these files, uncommitted ones included, only says so and is not run again
     Heavy {
         /// Run it even if it passed on these files before

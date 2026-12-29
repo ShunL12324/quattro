@@ -1,12 +1,13 @@
-//! `quattro heavy -- COMMAND …`: builds, full test runs and browsers take turns on this computer, over
-//! all projects, instead of filling it together. In the order they came, [`PLACES`] at once, one while
-//! memory is short. The command's output and exit code are its own. A check that passed on exactly these
-//! files is not run again (crate::checks::passed).
+//! `quattro heavy -- COMMAND …`: a build, a test run or a browser that Quattro knows of. It starts at
+//! once, however many others run; only a paused project's waits until the boss goes on. The command's
+//! output and exit code are its own. A check that passed on exactly these files is not run again
+//! (crate::checks::passed), and what a stopped member runs ends with it.
 //!
-//! No daemon is asked: each run has a ticket, a file in `<home>/heavy/` that names its processes (the
-//! waiting `quattro`, then its command too). A ticket whose processes are gone is nobody's, and whoever
-//! looks at the queue next removes it.
+//! No daemon is asked: each run has a ticket, a file in `<home>/heavy/` that names its processes (this
+//! `quattro`, then its command too). A ticket whose processes are gone is nobody's, and whoever looks
+//! next removes it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -16,19 +17,14 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use crate::checks::passed::{Check, Pass};
 use crate::model::unix_now as now;
-use crate::runtime::memory::{Free, GB};
 
-const PLACES: usize = 2;
-/// What one takes, and how long it takes to have it: until then it does not show in what is free.
-const TAKES: u64 = 2 * GB;
-const GROWS: u64 = 60;
 const LOOK_EVERY: Duration = Duration::from_secs(1);
-/// Set for the command: one inside it has its place already.
+/// Set for the command: one inside it is part of it.
 const INSIDE: &str = "QUATTRO_HEAVY";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Ticket {
-    /// Its place in the order.
+    /// Its number, in the order they came.
     n: u64,
     group: String,
     member: String,
@@ -42,7 +38,8 @@ struct Ticket {
 
 /// Those of `pids` that run, with their start.
 fn alive(pids: &[u32]) -> Vec<(u32, u64)> {
-    let pids: Vec<Pid> = pids.iter().map(|p| Pid::from_u32(*p)).collect();
+    // sysinfo finds nothing when a pid is given twice.
+    let pids: Vec<Pid> = pids.iter().collect::<BTreeSet<_>>().into_iter().map(|p| Pid::from_u32(*p)).collect();
     let mut sys = System::new();
     sys.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, ProcessRefreshKind::nothing());
     pids.iter().filter_map(|p| Some((p.as_u32(), sys.process(*p)?.start_time()))).collect()
@@ -65,7 +62,7 @@ fn tickets(home: &Path) -> Result<Vec<Ticket>> {
         .collect())
 }
 
-/// The queue as it is now, in order, held for `f`: nobody else reads or changes it meanwhile.
+/// The tickets as they are now, in order, held for `f`: nobody else reads or changes it meanwhile.
 fn queue<T>(home: &Path, f: impl FnOnce(Vec<Ticket>) -> Result<T>) -> Result<T> {
     let dir = home.join("heavy");
     std::fs::create_dir_all(&dir)?;
@@ -85,21 +82,6 @@ fn queue<T>(home: &Path, f: impl FnOnce(Vec<Ticket>) -> Result<T>) -> Result<T> 
     f(all)
 }
 
-/// Whether it is this ticket's turn.
-fn may_start(all: &[Ticket], n: u64, free: Free, now: u64) -> bool {
-    let running: Vec<u64> = all.iter().filter_map(|t| t.running).collect();
-    let first = all.iter().find(|t| t.running.is_none()).is_some_and(|t| t.n == n);
-    let growing = running.iter().filter(|since| now.saturating_sub(**since) < GROWS).count() as u64;
-    first && (running.is_empty() || (running.len() < PLACES && free.holds(TAKES * (1 + growing))))
-}
-
-/// Those that take turns now: a paused project's wait aside and hold up nobody.
-fn awake(home: &Path, mut all: Vec<Ticket>) -> Vec<Ticket> {
-    let paused = crate::daemon::pause::paused_in(home);
-    all.retain(|t| t.running.is_some() || !paused.contains(&t.group));
-    all
-}
-
 fn line(t: &Ticket, now: u64) -> String {
     let who = if t.member.is_empty() { "someone" } else { &t.member };
     match t.running {
@@ -108,18 +90,9 @@ fn line(t: &Ticket, now: u64) -> String {
     }
 }
 
-/// What the one with ticket `n` waits for.
-fn ahead(all: &[Ticket], n: u64, now: u64) -> String {
-    let before: Vec<&Ticket> = all.iter().filter(|t| t.running.is_some() || t.n < n).collect();
-    let short = before.iter().all(|t| t.running.is_some()) && before.len() < PLACES;
-    let why = if short { "memory is short, so one heavy command runs at a time" } else { "others are ahead" };
-    let lines: Vec<String> = before.iter().map(|t| format!("\n  {}", line(t, now))).collect();
-    format!("quattro: waiting for a place; {why}:{}", lines.concat())
-}
-
 const PAUSED: &str = "the boss has paused: commands of paused projects wait until the boss goes on";
 
-/// The queue, for `quattro heavy` without a command.
+/// What runs, and what waits for its project; for `quattro heavy` without a command.
 pub fn show(home: &Path) -> Result<String> {
     let mut lines: Vec<String> = queue(home, |all| Ok(all.iter().map(|t| line(t, now())).collect()))?;
     if !crate::daemon::pause::paused_in(home).is_empty() {
@@ -141,7 +114,7 @@ fn passed_before(p: &Pass) -> String {
     )
 }
 
-/// Waits for a place, runs the command with this process's input, output and folder, and returns
+/// Runs the command with this process's input, output and folder, and returns
 /// its exit code. A check that passed on the same files before only says so, unless `again`.
 pub fn run(home: &Path, group: &str, member: &str, cmd: &[String], again: bool) -> Result<i32> {
     if std::env::var_os(INSIDE).is_some() {
@@ -174,39 +147,31 @@ fn run_in(dir: &Path, home: &Path, group: &str, member: &str, cmd: &[String], ag
     })?;
     // (removed on every way out; one that is killed leaves it to the next who looks)
     let _leave = Leave(file(home, ticket.n));
-    let mut told = vec![];
+    let mut waited = false;
     loop {
-        let waits = queue(home, |all| {
-            let now = now();
-            let all = awake(home, all);
-            if !all.iter().any(|t| t.n == ticket.n) {
-                return Ok(Some((vec![(0, true)], format!("quattro: {PAUSED}"))));
-            }
-            if may_start(&all, ticket.n, crate::runtime::memory::free(), now) {
-                ticket.running = Some(now);
+        let paused = queue(home, |_| {
+            let paused = crate::daemon::pause::paused_in(home).iter().any(|g| g == group);
+            if !paused {
+                ticket.running = Some(now());
                 save(home, &ticket)?;
-                return Ok(None);
             }
-            let before: Vec<(u64, bool)> =
-                all.iter().filter(|t| t.n != ticket.n).map(|t| (t.n, t.running.is_some())).collect();
-            Ok(Some((before, ahead(&all, ticket.n, now))))
+            Ok(paused)
         })?;
-        let Some((before, text)) = waits else { break };
-        // said again only when who is ahead has changed
-        let before: Vec<_> = before.into_iter().filter(|(n, running)| *running || *n < ticket.n).collect();
-        if told != before {
-            eprintln!("{text}");
-            told = before;
+        if !paused {
+            break;
+        }
+        if !waited {
+            eprintln!("quattro: {PAUSED}");
+            waited = true;
         }
         std::thread::sleep(LOOK_EVERY);
     }
-    if !told.is_empty() {
+    if waited {
         // (somebody else may have run it meanwhile)
         if let Some(p) = before() {
             println!("{}", passed_before(&p));
             return Ok(0);
         }
-        eprintln!("quattro: it is your turn");
     }
     let check = Check::of(home, dir, cmd);
     let since = now();
@@ -327,25 +292,6 @@ mod tests {
         Ticket { n, group: "1".into(), member: "kai".into(), what, running, processes: vec![] }
     }
 
-    #[test]
-    fn two_at_once_in_order_and_one_while_memory_is_short() {
-        let free = |gb: u64| Free { ram: gb * GB, promised: 64 * GB, total: 32 * GB };
-        let long_ago = Some(100);
-        let one = [ticket(1, long_ago), ticket(2, None), ticket(3, None)];
-        assert!(may_start(&one, 2, free(6), 1000));
-        assert!(!may_start(&one, 3, free(20), 1000), "the second is first");
-        assert!(!may_start(&one, 2, free(5), 1000), "memory is short");
-        assert!(may_start(&[ticket(2, None)], 2, free(0), 1000), "one always may");
-        // one that has just started has not taken its memory yet
-        let new = [ticket(1, Some(990)), ticket(2, None)];
-        assert!(!may_start(&new, 2, free(6), 1000) && may_start(&new, 2, free(8), 1000));
-        let full = [ticket(1, long_ago), ticket(3, long_ago), ticket(4, None)];
-        assert!(!may_start(&full, 4, free(20), 1000));
-        let said = ahead(&full, 4, 1000);
-        assert!(said.contains("others are ahead") && said.contains("kai: cargo build (running 15 min)"), "{said}");
-        assert!(ahead(&one, 2, 1000).contains("memory is short"));
-    }
-
     fn sh(script: &str) -> Vec<String> {
         let shell = if cfg!(windows) { ["cmd", "/c"] } else { ["sh", "-c"] };
         shell.iter().chain([&script]).map(ToString::to_string).collect()
@@ -405,16 +351,20 @@ mod tests {
         assert_eq!(go(false), (0, 4));
     }
 
-    /// A paused project's commands do not start and hold up nobody.
+    /// However many run, the next one starts; a paused project's hold up nobody.
     #[test]
-    fn a_paused_project_waits_aside() {
+    fn none_waits_for_another() {
         let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join("heavy")).unwrap();
         std::fs::write(home.path().join("paused.json"), "[1]").unwrap();
-        let other = Ticket { group: "2".into(), ..ticket(2, None) };
-        let left = awake(home.path(), vec![ticket(1, None), other]);
-        assert_eq!(left.iter().map(|t| t.n).collect::<Vec<_>>(), [2]);
+        let me = alive(&[std::process::id()]);
+        for n in 1..=20 {
+            let running = (n > 1).then_some(1);
+            save(home.path(), &Ticket { processes: me.clone(), ..ticket(n, running) }).unwrap();
+        }
         assert_eq!(run(home.path(), "2", "kai", &sh("exit 3"), false).unwrap(), 3);
-        assert!(show(home.path()).unwrap().starts_with(PAUSED));
+        let shown = show(home.path()).unwrap();
+        assert!(shown.starts_with(PAUSED) && shown.lines().count() == 21, "{shown}");
     }
 
     /// A stopped member's command ends, another's goes on.
