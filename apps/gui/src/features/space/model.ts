@@ -437,6 +437,24 @@ function looseSteps(thread: number, asked: Asked[], people: Zone["people"]): Job
     });
 }
 
+/** How many things wait for the boss: every open question, and every waiting task that names none. A task of
+ *  somebody who also has questions no task names may be one of those, so it adds nothing while there are enough. */
+function askCount(d: ZoneData, people: Zone["people"]): number {
+  const waiting = d.open.filter(isAsking);
+  const ids = new Set([...d.asks.map((a) => a.id), ...waiting.flatMap((c) => c.asks ?? [])]);
+  const unnamed = new Map<string, number>();
+  for (const c of waiting) {
+    if (typeof c.asks === "number") continue;
+    const who = personAt(people, c, "ask")?.name ?? c.assignee ?? "";
+    unnamed.set(who, (unnamed.get(who) ?? 0) + 1);
+  }
+  // (who asks at no task, and the question was not read yet)
+  for (const { one, at } of people)
+    if (one.does === "ask" && at === null && !unnamed.has(one.name) && !d.asks.some((a) => a.sender === one.name))
+      unnamed.set(one.name, 1);
+  return [...unnamed].reduce((sum, [who, n]) => sum + Math.max(0, n - looseAsksBy(d, who).length), ids.size);
+}
+
 function zoneHeld(
   d: ZoneData,
   people: Zone["people"],
@@ -446,7 +464,7 @@ function zoneHeld(
 ): Held | null {
   const askedNow = pickHeld("ask", asked);
   // (several questions of one person at a task that names none of them stand there as one: all are counted)
-  if (askedNow) return { ...askedNow, more: Math.max(asked.length, d.asks.length) - 1 };
+  if (askedNow) return { ...askedNow, more: Math.max(asked.length, askCount(d, people)) - 1 };
 
   const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
   const failed = failedOf(d.g) ?? "";
