@@ -6,11 +6,10 @@ import {
   activeHeadsOf,
   isRestingZone,
   mainTargetCard,
-  overviewLinkPairs,
   shownInMapNames,
   splitOverviewZones,
-  zoneGlyph,
   zoneRelations,
+  zoneStateOf,
 } from "./overview";
 
 const one = (name: string, does: One["does"]): One => ({ name, figure: name, does, since: "" });
@@ -69,7 +68,7 @@ describe("overview data shaping", () => {
 
     const { active, resting } = splitOverviewZones([main, asking, waiting, finished, idle]);
     expect(active.map((z) => z.id)).toEqual([1, 2, 3]);
-    expect(resting.map((z) => z.id)).toEqual([4, 5]);
+    expect(resting.map((z) => z.id)).toEqual([5, 4]);
   });
 
   it("orders active 3D heads as ask > bad > run, caps at 3, and ignores free/waiting people", () => {
@@ -93,20 +92,45 @@ describe("overview data shaping", () => {
     expect(more).toBe(2);
   });
 
-  it("selects done, wait, and rest glyphs accurately for quiet rows", () => {
-    expect(zoneGlyph(makeZone({ done: 4, total: 4, standing: "done" }))).toBe("done");
-    expect(
-      zoneGlyph(
-        makeZone({ standing: "waits", held: { is: "waits", says: "A", who: "", at: null, since: "", more: 0 } }),
-      ),
-    ).toBe("wait");
-    expect(zoneGlyph(makeZone({ standing: "idle", done: 1, total: 3 }))).toBe("rest");
+  it("leaves out who sits on the small map already", () => {
+    const z = makeZone({
+      people: [
+        { one: one("hao", "work"), at: 1 },
+        { one: one("mei", "work"), at: null },
+      ],
+    });
+    expect(activeHeadsOf(z, ["hao"]).heads.map((h) => h.one.name)).toEqual(["mei"]);
   });
 
-  it("directs waiting links from prerequisite to dependent and resolves shared file counts", () => {
+  it("says in one word how a thread stands", () => {
+    const held = (is: "ask" | "bad" | "waits" | "failed", over = false) =>
+      makeZone({
+        held: { is, says: "", who: "", at: null, since: "", more: 0, over },
+        people: [{ one: one("hao", "work"), at: 1 }],
+      });
+    expect(zoneStateOf(held("ask"))).toBe("ask");
+    expect(zoneStateOf(held("bad"))).toBe("bad");
+    expect(zoneStateOf(held("waits"))).toBeNull();
+    expect(zoneStateOf(held("failed", true))).toBe("run");
+    expect(zoneStateOf(makeZone())).toBeNull();
+  });
+
+  it("rests a finished thread whose last turn broke off, and puts threads with work left first", () => {
+    const over = makeZone({
+      id: 6,
+      standing: "failed",
+      done: 2,
+      total: 2,
+      held: { is: "failed", says: "Lost", who: "tao", at: null, since: "", more: 0, over: true },
+      people: [{ one: one("tao", "stuck"), at: null }],
+    });
+    const left = makeZone({ id: 7, standing: "idle", done: 1, total: 2 });
+    expect(splitOverviewZones([over, left]).resting.map((z) => z.id)).toEqual([7, 6]);
+  });
+
+  it("names the threads one waits for, and resolves shared file counts", () => {
     const zones = [makeZone({ id: 10, name: "Returns" }), makeZone({ id: 20, name: "Warehouse sync" })];
     const links: Link[] = [{ a: 10, b: 20, files: 2, waits: 20 }];
-    expect(overviewLinkPairs(links)).toEqual([{ from: 10, to: 20, kind: "waits" }]);
     expect(zoneRelations(zones[1], links, zones)).toEqual({
       waitsOn: ["Returns"],
       shares: [{ thread: "Returns", count: 2 }],
