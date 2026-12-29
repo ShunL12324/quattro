@@ -119,7 +119,7 @@ function detectTransitions(prev: FocusState, jobs: readonly Job[]) {
 
     if (open && (wasOpen === undefined || wasOpen === false)) {
       newOpenIds.push(job.id);
-    } else if (open && prevSt === "" && (job.state === "run" || job.state === "ask" || job.state === "bad")) {
+    } else if (open && prevSt === "" && ["run", "ask", "bad", "question"].includes(job.state)) {
       newlyActiveIds.push(job.id);
     }
   }

@@ -82,6 +82,7 @@ function Person({
   const share = total === 0 ? 0 : step < 0 ? 1 : (step + 0.5) / total;
   const middle = Math.max(SEAT_HALF * size, Math.min(width - SEAT_HALF * size, width * share));
   const open = () => actions.openMember(job.who, zone.id);
+  const mark = job.member === "broke" ? "bad" : !job.member && (kind === "ask" || kind === "bad") ? kind : null;
 
   return (
     <button
@@ -102,9 +103,9 @@ function Person({
         observerRoot={observerRoot}
         seed={`${project}:${job.who}`}
       />
-      {!webglAvailable && (kind === "ask" || kind === "bad") && (
-        <span className={`fp-head-mark is-${kind}`} aria-hidden="true" data-layout-ignore="">
-          {kind === "ask" ? "?" : "!"}
+      {!webglAvailable && mark && (
+        <span className={`fp-head-mark is-${mark}`} aria-hidden="true" data-layout-ignore="">
+          {mark === "ask" ? "?" : "!"}
         </span>
       )}
     </button>

@@ -67,7 +67,9 @@ export function framingForAct(act: Act, sits = false): ActorFraming {
 }
 
 /** Derive the 3D rig Act for a task card from its actual Job state and live activity. */
-export function actorActForJob(job: Pick<Job, "state" | "idle">, now?: Now): Act {
+export function actorActForJob(job: Pick<Job, "state" | "idle" | "member">, now?: Now): Act {
+  if (job.member === "broke") return "stuck";
+  if (job.member === "works") return workAct(now?.kind);
   if (job.state === "ask") return "ask";
   if (job.state === "bad") return "stuck";
   if (job.state === "run") return job.idle ? "wait" : workAct(now?.kind);
@@ -77,8 +79,8 @@ export function actorActForJob(job: Pick<Job, "state" | "idle">, now?: Now): Act
 }
 
 /** Whether a task card's 3D actor should continuously animate while visible (false for idle/quiet cards). */
-export function isJobActorAnimated(job: Pick<Job, "state" | "idle">): boolean {
-  if (job.state === "ask" || job.state === "bad") return true;
+export function isJobActorAnimated(job: Pick<Job, "state" | "idle" | "member">): boolean {
+  if (job.member || job.state === "ask" || job.state === "bad") return true;
   return job.state === "run" && !job.idle;
 }
 

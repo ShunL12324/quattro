@@ -1,12 +1,11 @@
 import type { Card } from "../../lib/api";
+import { cardStanding } from "../../lib/cards";
 import type { RingTone } from "./TaskRing";
 
 /** The colour of a task's ring. */
-export const toneOf = (card: Card): RingTone =>
-  card.flags.includes("blocked") || (card.status !== "done" && card.open?.kind === "problem")
-    ? "bad"
-    : card.flags.includes("needs") || (card.status !== "done" && card.open?.kind === "question")
-      ? "warn"
-      : card.status === "doing"
-        ? "accent"
-        : "muted";
+export function toneOf(card: Card): RingTone {
+  const how = cardStanding(card);
+  if (how === "boss" || how === "question") return "warn";
+  if (how === "stuck") return "bad";
+  return card.status === "doing" ? "accent" : "muted";
+}

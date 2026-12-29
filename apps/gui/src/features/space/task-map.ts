@@ -82,7 +82,7 @@ const UNWISHED = 1e4;
 const TOP = 10;
 const TOP_WITH_LABEL = 38;
 const SWAY = [0, 1, 0.3, 0.8];
-const LIVE_ORDER: readonly Job["state"][] = ["ask", "bad", "run", "handed"];
+const LIVE_ORDER: readonly Job["state"][] = ["ask", "bad", "question", "run", "handed"];
 /** Finished tasks without links share at most this many columns. */
 const LOOSE_COLUMNS = 8;
 const LOOSE_PER_COLUMN = 5;
@@ -397,7 +397,7 @@ function makeNodes(columns: readonly Column[], figure: number, options: TaskMapO
   for (const { jobs, x, width, zone } of columns) {
     for (const job of jobs) {
       const live = isLive(job);
-      const seated = live && job.state !== "handed" && Boolean(job.who) ? figure : 0;
+      const seated = live && (job.state !== "handed" || job.member) && Boolean(job.who) ? figure : 0;
       const height = seated * SEAT_RISE + TRACK_HEIGHT + options.textHeight(job, live, width);
       nodes.set(job.id, { job, zone, live, figure: seated, x, y: 0, width, height, line: 0 });
     }
