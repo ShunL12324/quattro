@@ -1,6 +1,6 @@
-import { errorText } from "../api";
+import { type Card, errorText, groupRef } from "../api";
 import { pruneDecisionDrafts } from "../decisionDrafts";
-import { keepBodies } from "./merge";
+import { keepBodies, upsert } from "./merge";
 import { fail, set, state } from "./state";
 
 const askVersion = new Map<number, number>();
@@ -32,20 +32,52 @@ export async function refreshAsks(id: number) {
   }));
 }
 
+interface Change {
+  chat: number;
+  card: Card;
+}
+/** The changes to tasks that came in since each read under way began: a list it brings may be from before them. */
+const underWay = new Set<Change[]>();
+
+/** A task changed, or moved into `chat`. */
+export function cardChanged(chat: number, card: Card) {
+  for (const changes of underWay) changes.push({ chat, card });
+}
+
+/** Runs a read of tasks. `changes` are the ones since it began; give them to `withChanges` with each list. */
+export async function readingCards<T>(read: () => Promise<T>): Promise<{ read: T; changes: Change[] }> {
+  const changes: Change[] = [];
+  underWay.add(changes);
+  try {
+    return { read: await read(), changes };
+  } finally {
+    underWay.delete(changes);
+  }
+}
+
+/** A chat's tasks as read, with what changed meanwhile. A task moved away is not in them any more. */
+export function withChanges(chat: number, read: Card[], changes: Change[]): Card[] {
+  const { host } = groupRef(chat);
+  return changes
+    .filter((c) => groupRef(c.chat).host === host)
+    .reduce((list, c) => (c.chat === chat ? upsert(list, c.card) : list.filter((card) => card.id !== c.card.id)), read);
+}
+
 async function loadCards(ids: number[]) {
   const { api, cards: before } = state;
   if (!api || !ids.length) return;
   try {
-    const read = await Promise.all(ids.map(api.cards));
+    const { read, changes } = await readingCards(() => Promise.all(ids.map(api.cards)));
     if (state.api !== api) return;
-    set((s) => ({
-      cards: {
-        ...s.cards,
-        ...Object.fromEntries(
-          ids.map((id, i) => [id, s.cards[id] === before[id] ? keepBodies(s.cards[id], read[i]) : s.cards[id]]),
-        ),
-      },
-    }));
+    set((s) => {
+      const cards = { ...s.cards };
+      ids.forEach((id, i) => {
+        // (a chat removed meanwhile stays removed; a list another read brought meanwhile is newer)
+        if (!s.groups.some((g) => g.id === id) || (s.cards[id] !== before[id] && !changes.length)) return;
+        cards[id] = keepBodies(s.cards[id], withChanges(id, read[i], changes));
+      });
+      return { cards };
+    });
   } catch (e) {
     fail(errorText(e));
   }

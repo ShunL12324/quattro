@@ -32,7 +32,8 @@ export function cardStanding(c: Card): CardStanding {
   if (c.flags.includes("blocked") || c.open?.kind === "problem") return "stuck";
   if (c.open?.kind === "question") return "question";
   if (c.open?.kind === "finished") return "handed";
-  return stage;
+  // (an old database may still hold a word of an older version, such as "review")
+  return stage === "todo" ? "todo" : "doing";
 }
 
 /** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none dropped. */

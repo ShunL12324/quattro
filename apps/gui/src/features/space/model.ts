@@ -192,12 +192,16 @@ function saidByMember(d: ZoneData, name?: string) {
   return d.told && d.told.who === name ? asked(d.told.text) : "";
 }
 
-function uniqueAskBy(d: ZoneData, who: string | undefined, excludeCard?: number): number | undefined {
-  if (!who) return undefined;
+/** The questions of a member that no (other) task names. */
+function looseAsksBy(d: ZoneData, who: string, excludeCard?: number) {
   const claimed = new Set(
     d.cards.filter((x) => x.id !== excludeCard && typeof x.asks === "number").map((x) => x.asks!),
   );
-  const matches = d.asks.filter((a) => a.sender === who && !claimed.has(a.id));
+  return d.asks.filter((a) => a.sender === who && !claimed.has(a.id));
+}
+
+function uniqueAskBy(d: ZoneData, who: string | undefined, excludeCard?: number): number | undefined {
+  const matches = who ? looseAsksBy(d, who, excludeCard) : [];
   return matches.length === 1 ? matches[0].id : undefined;
 }
 
@@ -384,9 +388,12 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
     .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
   const byPeople = people
     .filter((p) => p.one.does === "ask")
-    .map(({ one, at }) => {
+    .flatMap(({ one, at }) => {
       const c = d.open.find((x) => (at !== null ? x.id === at : personAt(people, x, "ask")?.name === one.name));
-      const aid = c ? askIdForCard(d, people, c) : uniqueAskBy(d, one.name);
+      const loose = c ? [] : looseAsksBy(d, one.name);
+      if (loose.length)
+        return loose.map((a) => ({ says: questionOf(a), who: one.name, at, askId: a.id, since: a.created_at }));
+      const aid = c && askIdForCard(d, people, c);
       const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
       const says = by ? questionOf(by) : c ? questionText(d, people, c) : saidByMember(d, one.name);
       return { says, who: one.name, at, askId: aid ?? null, since: one.since };

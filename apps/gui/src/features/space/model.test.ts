@@ -279,6 +279,20 @@ test("questions to the boss that name no task have places of their own, count an
   expect(headerCounts(z).asks).toBe(3);
 });
 
+test("two questions of one member that name no task can both be answered", () => {
+  const ask = (id: number) => ({ id, sender: "lead", text: `Question ${id}?`, created_at: "2026-01-02" });
+  const z = thread([card(1, "nina", "doing")], {}, [ask(7), ask(8)]);
+  expect(z.steps.filter((s) => s.id < 0).map((s) => [s.title, s.askId])).toEqual([
+    ["Question 7?", 7],
+    ["Question 8?", 8],
+  ]);
+  expect(headerCounts(z).asks).toBe(2);
+});
+
+test("a task with a stage of an older version is drawn as one at work", () => {
+  expect(job(thread([card(1, "nina", "review" as Card["status"])], {}), 1).state).toBe("run");
+});
+
 test("with all threads in view who only waits is not seen, unless nobody does anything", () => {
   const seen = (z: Zone) => z.front.map((p) => p.one.name);
   const waits = { kind: "card", card: 1 };
