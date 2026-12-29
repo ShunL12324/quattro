@@ -319,7 +319,7 @@ export interface Resources {
       "emptySub": "Add a task or write in chat to get started.";
       "restingOwner": "{{name}} is resting";
       "countAsk_one": "{{count}} needs you";
-      "countAsk_other": "{{count}} needs you";
+      "countAsk_other": "{{count}} need you";
       "countBad_one": "{{count}} blocked";
       "countBad_other": "{{count}} blocked";
       "countRun_one": "{{count}} working";
