@@ -64,6 +64,8 @@ export const WORDS_BESIDE = 18;
 export const WORDS_BESIDE_SEAT = 8;
 const PERSON = { alone: 60, several: 48 };
 const SIGN = 12;
+/** Words keep this far from the person at the next task. */
+const BEFORE_SEAT = 8;
 const REST_BELOW = 6;
 const REST_HEIGHT = 124;
 const REST_MARGIN = 20;
@@ -71,7 +73,7 @@ const STOP = { least: 18, middle: 9 };
 const SEAT_MIDDLE = 0.55;
 /** From where on, below a task, the line shows how much of it is done. */
 const PART = { share: 0.1, below: 26 };
-const ROAD = { top: 6, straight: 12, turn: 24, track: 9, corner: 14 };
+const ROAD = { top: 6, straight: 12, turn: 24, track: 16, corner: 14 };
 const BOTTOM = 12;
 const HOME_SCALE = 0.88;
 /** Fewer finished tasks are never put into one stop. */
@@ -102,7 +104,7 @@ function mapOf(roads: ReturnType<typeof taskRoads>, finished: Finished, words: M
   const byId = new Map(jobs.map((job) => [job.id, job]));
   const person = jobs.filter(isLive).length === 1 ? PERSON.alone : PERSON.several;
   const figure = (stop: Stop) => (typeof stop === "number" && isSeated(byId.get(stop)!) ? person : 0);
-  // (who asks holds a sign out to the left: the words beside it end sooner)
+  // (words end before the next person, and sooner before one who asks: that one holds a sign out to the left)
   const asks = (stop?: Stop) =>
     typeof stop === "number" && figure(stop) > 0 && ["ask", "question"].includes(byId.get(stop)!.state);
   const nextTo = (stop: Stop) => {
@@ -110,7 +112,13 @@ function mapOf(roads: ReturnType<typeof taskRoads>, finished: Finished, words: M
     const right = row.filter((other) => road.x.get(other)! > road.x.get(stop)!);
     return right.sort((a, b) => road.x.get(a)! - road.x.get(b)!)[0];
   };
-  const room = (stop: Stop) => road.room.get(stop)! - (asks(nextTo(stop)) ? SIGN : 0);
+  const room = (stop: Stop) => {
+    const next = nextTo(stop);
+    const seat = next === undefined ? 0 : figure(next);
+    if (!seat) return road.room.get(stop)!;
+    const free = road.x.get(next)! - road.x.get(stop)! - seat / 2 - (asks(next) ? SIGN : 0) - BEFORE_SEAT;
+    return Math.min(road.room.get(stop)!, free);
+  };
   const height = (stop: Stop) => {
     if (typeof stop !== "number") return Math.max(STOP.least, words[stop]);
     const job = byId.get(stop)!;
@@ -178,7 +186,7 @@ export function buildTaskMap(roads: ReturnType<typeof taskRoads>, options: TaskM
   const { viewportHeight, history, words } = options;
   const whole = mapOf(roads, "all", words);
   if (jobs.filter((job) => job.state === "done").length < FOLD_FROM) return whole;
-  if (whole.height <= viewportHeight / HOME_SCALE) return whole;
+  if (whole.height <= viewportHeight) return whole;
   return mapOf(roads, history ? "opened" : "folded", words);
 }
 

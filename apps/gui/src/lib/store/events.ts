@@ -184,7 +184,7 @@ function applyCard(groupId: number, event: Card) {
         const chat = Number(id);
         return chat !== groupId && groupRef(chat).host === host && list.some((c) => c.id === card.id);
       })
-      .map(([id, list]) => [id, list.filter((c) => c.id !== card.id)]);
+      .map(([id, list]) => [id, list.filter((c) => c.id !== card.id)] as const);
     return {
       cards: {
         ...s.cards,
