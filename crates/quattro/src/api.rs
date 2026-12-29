@@ -166,6 +166,7 @@ pub fn routes(app: &Arc<App>) -> Router<Arc<App>> {
         .route(&format!("{g}/messages/{{id}}/where"), post(ask_where).delete(stay_here))
         .route(&format!("{g}/office"), get(office))
         .route(&format!("{g}/closed"), post(close_thread))
+        .route(&format!("{g}/merge"), post(merge_thread))
         .route(
             &format!("{g}/messages"),
             get(list_messages).post(post_message).layer(axum::middleware::map_response(message_limit_response)),

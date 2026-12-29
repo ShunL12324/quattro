@@ -1,4 +1,4 @@
-//! Thread commands (`thread`, `title`, `open`, `pass`, `which`, `goal`, `owner`, `after`, `close`).
+//! Thread commands (`thread`, `title`, `open`, `pass`, `which`, `goal`, `owner`, `after`, `merge`, `close`).
 
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -60,6 +60,32 @@ pub(super) fn thread(ctx: &Ctx, cmd: Option<ThreadCmd>) -> Result<()> {
             thread_work(ctx, thread, json!({ "owner": name.trim_start_matches('@') }))?;
         }
         Some(ThreadCmd::After { after, thread }) => thread_work(ctx, thread, json!({ "after": after }))?,
+        Some(ThreadCmd::Merge { thread, into, goal, summary, file }) => {
+            let path = format!("/api/groups/{thread}/merge");
+            let Some(goal) = goal else {
+                let v: Value = c.json("POST", &path, Some(json!({ "by": ctx.me, "into": into })))?;
+                println!(
+                    "{} first write down what they know in #{thread}; then the owner of #{into} is woken by itself, reads it \
+                     and brings the two together. Nothing more to do",
+                    listed(&v["asked"])
+                );
+                return Ok(());
+            };
+            let summary = super::input::text_arg(file, summary)?;
+            let body = json!({ "by": ctx.me, "into": into, "goal": goal, "summary": summary });
+            let v: Value = c.json("POST", &path, Some(body))?;
+            let busy = listed(&v["waits_for"]);
+            if busy.is_empty() {
+                println!(
+                    "merged: thread #{thread} is closed, and all of it is in #{into} now: make one plan of the tasks"
+                );
+            } else {
+                println!(
+                    "thread #{thread} goes into #{into} by itself as soon as the turn of {busy} ends; no new turn begins \
+                     there until then. Its owner is woken then: end your turn"
+                );
+            }
+        }
         Some(ThreadCmd::Close { result, force }) => {
             let body = json!({ "by": ctx.me, "closed": true, "result": result.join(" "), "force": force });
             let left = before_closing(ctx, None, "this thread", force)?;
@@ -89,15 +115,22 @@ fn thread_work(ctx: &Ctx, thread: Option<i64>, mut body: Value) -> Result<()> {
     Ok(())
 }
 
+fn listed(names: &Value) -> String {
+    names.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+}
+
 /// A thread in one line: its number, title and where it stands.
 fn format_thread(t: &Value) -> String {
     let names = |k: &str| -> Vec<&str> { t[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
-    let state = if t["closed_at"].is_string() {
+    let state = if let Some(into) = t["merged_into"].as_i64() {
+        format!("merged into #{into}")
+    } else if t["closed_at"].is_string() {
         format!("closed{}", t["result"].as_str().map(|r| format!(": {r}")).unwrap_or_default())
     } else {
         let mut parts = vec![];
         parts.extend(t["work"]["owner"].as_str().map(|o| format!("owner {o}")));
         parts.extend(t["work"]["state"].as_str().map(str::to_string));
+        parts.extend(t["merging_into"].as_i64().map(|into| format!("is to go on in #{into}")));
         parts.extend((!names("at_work").is_empty()).then(|| format!("at work: {}", names("at_work").join(", "))));
         parts.extend((!names("waited_for").is_empty()).then(|| format!("waiting: {}", names("waited_for").join(", "))));
         parts.extend(t["waiting"].as_i64().filter(|n| *n > 0).map(|n| format!("{n} open questions to the boss")));

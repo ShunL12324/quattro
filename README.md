@@ -77,7 +77,7 @@ Tauri 2, React 19               Rust, SQLite                                 cod
 | Command | What it does |
 | --- | --- |
 | `quattro say` / `ask` | Post a message (`@name` wakes a member, `--attach` adds files) or request a decision from the user. |
-| `quattro thread` | Open, inspect, update, or close threads within a project. |
+| `quattro thread` | Open, inspect, update, merge, or close threads within a project. |
 | `quattro plan` | Write or update a thread's linked steps and checkpoints. |
 | `quattro board` / `card` | View the task board or create, assign, and move cards. |
 | `quattro done` / `tick` | Hand in finished work or tick completed checkpoints. |

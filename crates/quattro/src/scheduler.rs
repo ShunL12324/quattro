@@ -113,6 +113,7 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
         return Ok(());
     }
     park_idle(app);
+    app.merge_waiting();
     let mut candidates = app.db().members_to_wake()?;
     // one that was dismissed and came back while its turn still stops waits for the end of that
     candidates.retain(|m| !app.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id));

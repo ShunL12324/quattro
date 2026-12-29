@@ -522,6 +522,26 @@ pub(crate) enum ThreadCmd {
         #[arg(long, value_parser = message_id)]
         thread: Option<i64>,
     },
+    /// Merge THREAD into INTO, when the boss says so. Without --goal (project lead): whoever works in THREAD
+    /// writes down what they know, then the owner of INTO reads it. With --goal and a summary (that
+    /// owner): all of THREAD goes on in INTO, and THREAD closes; it waits for the turns that run there
+    Merge {
+        /// The thread that closes
+        #[arg(value_parser = message_id)]
+        thread: i64,
+        /// The thread that goes on
+        #[arg(value_parser = message_id)]
+        into: i64,
+        /// What is true when both are done: the goal of INTO from then on
+        #[arg(long)]
+        goal: Option<String>,
+        /// What came of THREAD and matters in INTO, its first line one plain sentence for the boss
+        #[arg(requires = "goal")]
+        summary: Vec<String>,
+        /// Read the summary from this file
+        #[arg(long, requires = "goal", conflicts_with = "summary")]
+        file: Option<PathBuf>,
+    },
     /// Close the thread you are in with what came of it, in one line (lead only), when the boss says so:
     /// nothing goes on in it until the boss reopens it. A result alone: `quattro done`. Refused while the boss has an open question there
     Close {

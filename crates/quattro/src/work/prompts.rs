@@ -134,6 +134,9 @@ fn about_work(m: &Message) -> String {
         let card = step.card.map(|c| format!(", #card-{c}")).unwrap_or_default();
         s.push_str(&format!("[{what}{card}] "));
     }
+    if let Some(t) = meta["said_in"].as_i64() {
+        s.push_str(&format!("[said in thread #{t}, which goes on here] "));
+    }
     if let Some(t) = meta["moved_to"]["thread"].as_i64() {
         s.push_str(&format!("[went to thread #{t}, which answers for it] "));
     }
@@ -690,6 +693,8 @@ mod tests {
             closed_at: None,
             result: None,
             origin: None,
+            merged_into: None,
+            merging_into: None,
         }
     }
 

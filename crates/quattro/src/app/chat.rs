@@ -111,7 +111,9 @@ impl App {
         }
         let sender = format!("lead@{}", from["group"].as_str().unwrap_or("?"));
         let extra = MessageExtra { attachments, meta: Some(json!({ "from": from })), ..MessageExtra::default() };
-        // (a thread where nobody works any more: its project's main chat takes it, so it is not lost)
+        // (merged into another: that one takes it; a thread where nobody works any more: its project's
+        // main chat, so it is not lost)
+        let group_id = self.db().goes_on_in(group_id)?;
         let group_id = match self.parent_project_id(group_id) {
             Some(project_id) if self.db().check_open(group_id).is_err() => project_id,
             _ => group_id,

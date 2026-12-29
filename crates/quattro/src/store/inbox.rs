@@ -44,9 +44,10 @@ impl Store {
             "SELECT {MEMBER_COLS} FROM members m WHERE removed = 0 AND status = 'idle' AND EXISTS
              (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL
               AND COALESCE(i.not_before, 0) <= {})
-             AND m.group_id NOT IN ({}) ORDER BY id",
+             AND m.group_id NOT IN ({} UNION {}) ORDER BY id",
             chrono::Utc::now().timestamp_millis(),
-            threads::ASLEEP
+            threads::ASLEEP,
+            threads::LEAVING
         );
         let mut st = self.conn.prepare(&sql)?;
         Ok(st.query_map([], member_row)?.collect::<rusqlite::Result<_>>()?)
@@ -68,7 +69,13 @@ impl Store {
             "SELECT m.* FROM inbox i JOIN messages m ON m.id = i.message_id
              WHERE i.member_id = ? AND i.acked = 0 AND i.run_id IS NULL ORDER BY m.id",
         )?;
-        Ok(st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?)
+        let mut all: Vec<Message> = st.query_map([member_id], message_row)?.collect::<rusqlite::Result<_>>()?;
+        // (one from a thread merged into this one stays in that chat)
+        let here = self.member(member_id)?.group_id;
+        for m in all.iter_mut().filter(|m| m.group_id != here) {
+            m.meta.get_or_insert_with(|| json!({}))["said_in"] = json!(m.group_id);
+        }
+        Ok(all)
     }
 
     /// Gives every pending routed message of the member to a run.

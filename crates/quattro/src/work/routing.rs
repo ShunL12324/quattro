@@ -109,7 +109,7 @@ pub fn plan(
             let on = db.cards_light(group.id)?.into_iter().find(|c| c.open.as_ref().is_some_and(|o| o.message == id));
             let asker = match on.as_ref().and_then(|c| c.open.as_ref()).filter(|o| o.kind == SaidKind::Question) {
                 Some(o) => db.member_by_name(group.id, &o.by)?.name,
-                None => db.message(group.id, id)?.sender,
+                None => db.said_to(group.id, id)?.sender,
             };
             if asker == sender || !members.iter().any(|m| m.name == asker) {
                 bail!("#{id} is not a member's question");

@@ -123,7 +123,9 @@ impl Store {
         let mut st = self.conn.prepare("SELECT thread, after_id FROM thread_deps WHERE thread != ?")?;
         let edges: Vec<(i64, i64)> =
             st.query_map([thread], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-        for &a in after {
+        // (one that was merged is done when the one it goes on in is)
+        let after = after.iter().map(|a| self.goes_on_in(*a)).collect::<Result<Vec<_>>>()?;
+        for &a in &after {
             let other = self.group(a)?;
             if other.project_id.is_none() || other.project_id != project_id {
                 bail!("{} is not a thread of this project", other.name);
@@ -135,7 +137,7 @@ impl Store {
         let mut st = self.conn.prepare("SELECT after_id FROM thread_deps WHERE thread = ? AND met")?;
         let met: Vec<i64> = st.query_map([thread], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         self.conn.execute("DELETE FROM thread_deps WHERE thread = ?", [thread])?;
-        for a in after {
+        for a in &after {
             let met = met.contains(a) || self.reached(*a)?.is_some();
             self.conn.execute(
                 "INSERT OR IGNORE INTO thread_deps (thread, after_id, met) VALUES (?, ?, ?)",
@@ -179,7 +181,7 @@ impl Store {
     }
 
     /// Makes one of a thread's members the one who answers for it.
-    fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
+    pub(super) fn set_owner(&self, thread: i64, member: i64) -> Result<()> {
         self.conn.execute("UPDATE members SET is_lead = 0 WHERE group_id = ?", [thread])?;
         let set = self.conn.execute(
             "UPDATE members SET is_lead = 1 WHERE group_id = ? AND id = ? AND removed = 0",
@@ -333,9 +335,10 @@ impl Store {
     pub fn at_rest(&self, than: chrono::DateTime<chrono::Utc>) -> Result<Vec<(Group, ThreadWork)>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT w.thread FROM thread_work w JOIN groups g ON g.id = w.thread
-             WHERE w.state = '{}' AND w.goal != '' AND g.id NOT IN ({}) ORDER BY w.thread",
+             WHERE w.state = '{}' AND w.goal != '' AND g.id NOT IN ({} UNION {}) ORDER BY w.thread",
             ThreadState::Idle,
-            super::threads::ASLEEP
+            super::threads::ASLEEP,
+            super::threads::LEAVING
         ))?;
         let ids: Vec<i64> = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let mut out = vec![];
@@ -631,7 +634,7 @@ impl Store {
         Ok(!self.conn.prepare(taken)?.exists([member_id, message_id])?)
     }
 
-    /// What one member has not read yet goes to another, in the same chat.
+    /// What one member has not read yet goes to another.
     pub fn hand_on_messages(&self, from: i64, to: i64) -> Result<()> {
         self.conn.execute(
             "UPDATE OR IGNORE inbox SET member_id = ?, run_id = NULL WHERE member_id = ? AND acked = 0",

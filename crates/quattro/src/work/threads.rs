@@ -304,12 +304,13 @@ impl App {
         if let Some((there, withdrawn, empty)) = destination {
             let copy = withdrawn.id;
             self.emit(Event::Message { group_id: there.id, message: withdrawn });
-            if there.closed_at.is_some() {
-            } else if empty {
+            let on = self.db().goes_on_in(there.id)?;
+            if there.closed_at.is_some() && on == there.id {
+            } else if empty && on == there.id {
                 self.close_thread(there.id, BOSS, "", true)?;
             } else {
-                let owner = self.db().lead(there.id)?.name;
-                self.notify(there.id, Notice::message_taken_back(&owner, copy), &[&owner]);
+                let owner = self.db().lead(on)?.name;
+                self.notify(on, Notice::message_taken_back(&owner, copy), &[&owner]);
             }
         }
         self.emit(Event::Message { group_id: from, message: back.clone() });

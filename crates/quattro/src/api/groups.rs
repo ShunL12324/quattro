@@ -9,7 +9,7 @@ use super::chat::NewMessage;
 use super::{ApiResult, AppState, group, ok, yes};
 use crate::app::App;
 use crate::model::{BOSS, Group, Member};
-use crate::store::MemberConfig;
+use crate::store::{MemberConfig, Ready};
 
 #[derive(Default, Deserialize)]
 pub(super) struct GroupListQuery {
@@ -314,6 +314,27 @@ pub(super) async fn close_thread(State(app): AppState, Path(key): Path<String>, 
     }
     let close = move || crate::checks::facts::close_thread(&app, &g, &by, &b.result, b.force);
     ok(tokio::task::spawn_blocking(close).await??)
+}
+
+#[derive(Deserialize)]
+pub(super) struct MergeInto {
+    by: Option<String>,
+    into: i64,
+    /// With both: the owner of `into` has read this thread, and it goes on there.
+    goal: Option<String>,
+    summary: Option<String>,
+}
+
+/// One thread goes on in another (crate::work::merge).
+pub(super) async fn merge_thread(State(app): AppState, Path(key): Path<String>, Json(b): Json<MergeInto>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = b.by.unwrap_or(BOSS.into());
+    if b.goal.is_none() && b.summary.is_none() {
+        return ok(json!({ "asked": app.begin_merge(g.id, b.into, &by)? }));
+    }
+    let ready = Ready { goal: b.goal.unwrap_or_default(), summary: b.summary.unwrap_or_default() };
+    let (group, waits_for) = app.finish_merge(g.id, b.into, &by, ready)?;
+    ok(json!({ "group": group, "waits_for": waits_for }))
 }
 
 pub(super) async fn delete_group(State(app): AppState, Path(key): Path<String>) -> ApiResult {

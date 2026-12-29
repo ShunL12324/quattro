@@ -8,7 +8,8 @@ use crate::model::{Group, now};
 
 /// Every group and thread, for [`group_row`].
 pub(super) const GROUPS: &str = "SELECT *, EXISTS (SELECT 1 FROM groups t WHERE t.project = groups.id) AS split,
-    COALESCE((SELECT p.thread_tasks FROM groups p WHERE p.id = groups.project), thread_tasks) AS tasks FROM groups";
+    COALESCE((SELECT p.thread_tasks FROM groups p WHERE p.id = groups.project), thread_tasks) AS tasks,
+    (SELECT into_id FROM merges WHERE thread = groups.id) AS merging FROM groups";
 
 pub(super) fn group_row(r: &Row) -> rusqlite::Result<Group> {
     Ok(Group {
@@ -28,6 +29,8 @@ pub(super) fn group_row(r: &Row) -> rusqlite::Result<Group> {
         closed_at: r.get("closed_at")?,
         result: r.get("result")?,
         origin: r.get::<_, Option<String>>("origin")?.and_then(|o| serde_json::from_str(&o).ok()),
+        merged_into: r.get("merged_into")?,
+        merging_into: r.get("merging")?,
     })
 }
 
@@ -103,6 +106,7 @@ impl Store {
     pub fn delete_group(&self, id: i64) -> Result<()> {
         self.atomic(|| {
             self.conn.execute("DELETE FROM groups WHERE id = ?", [id])?;
+            self.conn.execute("UPDATE groups SET merged_into = NULL WHERE merged_into = ?", [id])?;
             self.unpause(id)
         })
     }
