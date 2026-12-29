@@ -118,6 +118,8 @@ pub(crate) fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Cmd::Models { .. } | Cmd::Usage { .. } => unreachable!("handled before group resolution"),
-        Cmd::Daemon { .. } | Cmd::Hold { .. } | Cmd::Group(_) | Cmd::Heavy { .. } => unreachable!(),
+        Cmd::Daemon { .. } | Cmd::Hold { .. } | Cmd::CheckHost { .. } | Cmd::Group(_) | Cmd::Heavy { .. } => {
+            unreachable!()
+        }
     }
 }

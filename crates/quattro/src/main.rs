@@ -35,6 +35,7 @@ fn main() {
     let result = match cli.cmd {
         Cmd::Daemon { port, max_running } => daemon(port, max_running),
         Cmd::Hold { file, engine } => hold(&file, &engine),
+        Cmd::CheckHost { dir, run, cwd, check } => check_host(&dir, run, &cwd, &check),
         _ => cli::run(cli),
     };
     if let Err(e) = result {
@@ -54,6 +55,13 @@ pub(crate) fn home() -> Result<PathBuf> {
 #[tokio::main(flavor = "current_thread")]
 async fn hold(file: &std::path::Path, engine: &[std::ffi::OsString]) -> Result<()> {
     engine::holder::run(file, engine).await
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn check_host(dir: &std::path::Path, run: i64, cwd: &std::path::Path, check: &[String]) -> Result<()> {
+    runtime::checks::host(dir, run, cwd, check).await?;
+    // at once: a program the check left behind may hold its output open, and the reading of it would wait
+    std::process::exit(0)
 }
 
 #[tokio::main]

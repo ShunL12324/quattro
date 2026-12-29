@@ -36,6 +36,15 @@ pub(crate) enum Cmd {
         #[arg(last = true)]
         engine: Vec<std::ffi::OsString>,
     },
+    /// Run a check for the daemon (crate::runtime::checks)
+    #[command(hide = true)]
+    CheckHost {
+        dir: PathBuf,
+        run: i64,
+        cwd: PathBuf,
+        #[arg(last = true)]
+        check: Vec<String>,
+    },
     /// Post a message; `@name` inside the quotes wakes that member. The text: `--file PATH` (UTF-8), else the words given,
     /// else (none or `-`) stdin.
     Say {

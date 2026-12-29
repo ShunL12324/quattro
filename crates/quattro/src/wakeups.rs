@@ -421,7 +421,7 @@ pub async fn check(cmd: &[String], cwd: &str, cancelled: impl Future<Output = ()
 }
 
 /// The program a check names: on Windows a bare `bash` or `sh` is Git Bash's (crate::runtime::user_path::git_bash).
-fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
+pub(crate) fn program_for(name: &str, path: &std::ffi::OsStr) -> std::path::PathBuf {
     #[cfg(windows)]
     if matches!(name.to_ascii_lowercase().as_str(), "bash" | "bash.exe" | "sh" | "sh.exe")
         && let Some(bash) = crate::runtime::user_path::git_bash(path)
