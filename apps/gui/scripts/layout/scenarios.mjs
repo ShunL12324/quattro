@@ -263,7 +263,7 @@ const spaceNames = async ({ page, snap }) => {
   // A long road with few branches: its end is there, and the top says how much of it is left.
   const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
   if (await long.count()) {
-    await long.click();
+    await openThread(long);
     await plan.waitFor();
     await page.waitForTimeout(300);
     const sum = await plan.locator("[data-flat-sum]").innerText();

@@ -137,7 +137,7 @@ describe("FlatOverview", () => {
     );
     const shown = [...host.querySelectorAll("[data-ov-row]")].filter((row) => row.querySelector("[data-flat-ask]"));
     const questions = shown.map((row) => {
-      const word = row.querySelector(".flat-ov-standing b")!.textContent!;
+      const word = row.querySelector(".flat-ov-standing b")!.textContent;
       return word === "flatPlan.status.ask" ? 1 : Number(/"count":(\d+)/.exec(word)![1]);
     });
     const top = host.querySelector(".flat-ov-sum .is-ask, .flat-ov-counts .is-ask")?.textContent;
