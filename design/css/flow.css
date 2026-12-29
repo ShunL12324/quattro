@@ -43,28 +43,6 @@
   inset: 0;
   z-index: 2;
 }
-.canvas.inspecting .panel,
-.canvas.inspecting .panel-toggle {
-  opacity: 0;
-  pointer-events: none;
-}
-.canvas.inspecting .main-card {
-  grid-area: 1/1/2/-1;
-}
-.canvas.inspecting .heading-in {
-  position: relative;
-  z-index: 1;
-}
-.canvas.inspecting .conversation {
-  opacity: 0;
-  transition: opacity var(--fade);
-}
-@container viewport (min-width: 761px) {
-  .canvas.inspecting .conversation {
-    /* Preserve line wrapping and scroll position while the card spans both columns. */
-    margin-right: var(--panel-w);
-  }
-}
 .work-list {
   overflow: clip;
 }

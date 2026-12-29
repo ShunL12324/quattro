@@ -636,8 +636,7 @@
   gap: var(--u7);
 }
 
-.wx-panel,
-.aset-im {
+.wx-panel {
   display: grid;
   gap: var(--u4);
 }

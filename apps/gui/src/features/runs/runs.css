@@ -79,7 +79,7 @@
 }
 
 /* the open member card's usage keeps the kit's quieter figures (design/css/tasks.css .member-body) */
-.usage b:not(.member-body *) {
+.usage b {
   font-weight: var(--weight-medium);
   color: var(--text-1);
 }
@@ -106,7 +106,7 @@
   white-space: nowrap;
 }
 
-.parts b:not(.member-body *) {
+.parts b {
   font-size: var(--text-sm);
   line-height: var(--line-item);
 }

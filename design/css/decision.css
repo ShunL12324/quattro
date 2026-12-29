@@ -475,10 +475,3 @@
   font: var(--label);
   color: var(--dim);
 }
-
-.inbox-loading {
-  padding: var(--u7) 0;
-  text-align: center;
-  font: var(--label);
-  color: var(--dim);
-}
