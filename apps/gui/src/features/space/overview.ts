@@ -118,7 +118,7 @@ export function shownInMapNames(model: Model, active: number, project: number): 
   if (!zone) return shown;
   const stepIds = new Set(zone.steps.map((s) => s.id));
   const activeStepIds = new Set(
-    zone.steps.filter((s) => s.state === "ask" || s.state === "bad" || s.state === "run").map((s) => s.id),
+    zone.steps.filter((s) => ["ask", "bad", "question", "run"].includes(s.state)).map((s) => s.id),
   );
   const restingThread = zone.steps.length === 0 || (zone.total > 0 && zone.done === zone.total);
   for (const p of zone.people) {

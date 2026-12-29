@@ -19,6 +19,22 @@ export function subtasks(card: Card, cards: Card[]): Card[] {
 export type Stage = CardStatus | "dropped";
 export const stageOf = (c: Card): Stage => (c.status === "done" && c.dropped != null ? "dropped" : c.status);
 
+/** How a task stands, the first that is true: closed, it waits for the boss, it is stuck, it has an open question,
+ *  it is handed in, it is at work, it has not begun. */
+export type CardStanding = "done" | "dropped" | "boss" | "stuck" | "question" | "handed" | "doing" | "todo";
+
+/** The one answer to how a task stands, for the list, its page and the map. It says nothing of what a member does
+ *  right now. */
+export function cardStanding(c: Card): CardStanding {
+  const stage = stageOf(c);
+  if (stage === "done" || stage === "dropped") return stage;
+  if (c.asks != null || c.flags.includes("needs")) return "boss";
+  if (c.flags.includes("blocked") || c.open?.kind === "problem") return "stuck";
+  if (c.open?.kind === "question") return "question";
+  if (c.open?.kind === "finished") return "handed";
+  return stage;
+}
+
 /** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none dropped. */
 export const leafCards = (cards: Card[]): Card[] => cards.filter((c) => !c.dropped && !c.children?.length);
 

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
-import { stageOf, subtasks } from "../../lib/cards";
+import { cardStanding, stageOf, subtasks } from "../../lib/cards";
 import { focusComposer, goTo } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
@@ -245,7 +245,7 @@ function TaskRowBody({
             percent={ringPercent}
             size={16}
             tone={toneOf(card)}
-            waiting={card.flags.includes("needs")}
+            waiting={cardStanding(card) === "boss"}
             running={isRunning}
           />
         )}
@@ -327,7 +327,7 @@ function ChildTaskRow({ kid, parentGroupId, cards, forms, busy, currentId, onOpe
               size={16}
               percent={kid.status === "doing" ? 50 : 0}
               tone={toneOf(kid)}
-              waiting={kid.flags.includes("needs")}
+              waiting={cardStanding(kid) === "boss"}
               running={kRunning}
             />
           )}
@@ -560,16 +560,17 @@ export function TaskRow({
 export function TaskFlags({ card, waiting, cards }: { card: Card; waiting: number[]; cards?: Card[] }) {
   const { t } = useTranslation(["tasks", "common"]);
   const sep = t("common:listSeparator");
-  const blocked = card.flags.includes("blocked");
+  const done = card.status === "done";
+  const blocked = !done && card.flags.includes("blocked");
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
   };
   return (
     <>
+      {cardStanding(card) === "boss" && <small className="task-flag warn">{t("common:flag.needs")}</small>}
       {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
-      {card.flags.includes("needs") && <small className="task-flag warn">{t("common:flag.needs")}</small>}
-      {card.open && card.status !== "done" && !(blocked && card.open.kind === "problem") && (
+      {card.open && !done && !(blocked && card.open.kind === "problem") && (
         <small
           className={`task-flag ${card.open.kind === "problem" ? "bad" : card.open.kind === "question" ? "warn" : "dim"}`}
         >

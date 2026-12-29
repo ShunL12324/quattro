@@ -303,7 +303,7 @@
   --st: var(--working);
 }
 
-.fp-task.is-ask {
+.fp-task:is(.is-ask, .is-question) {
   --st: var(--warn);
 }
 
@@ -435,7 +435,7 @@
   -webkit-line-clamp: 1;
 }
 
-.fp-task:is(.is-ask, .is-bad) .fp-task-step {
+.fp-task:is(.is-ask, .is-bad, .is-question) .fp-task-step {
   color: var(--ink);
 }
 
@@ -758,7 +758,7 @@ button.fp-done:active {
   font-weight: var(--weight-medium);
 }
 
-.fp-detail-status.is-ask {
+.fp-detail-status:is(.is-ask, .is-question) {
   color: var(--warn);
 }
 

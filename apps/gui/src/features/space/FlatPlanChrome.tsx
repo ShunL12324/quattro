@@ -29,7 +29,8 @@ export function ThreadNotice({
 }) {
   const { t } = useTranslation("app");
   const { held } = zone;
-  if (!held || held.at !== null) return null;
+  // (a task says itself what holds it up; that somebody's turn broke off is no state of their task)
+  if (!held || (held.at !== null && held.is !== "failed")) return null;
   if (held.is === "ask" && zone.steps.some((s) => s.state === "ask")) return null;
   if (held.is === "handed") return null;
   const tone = held.is === "ask" ? "ask" : held.is === "failed" || held.is === "bad" ? "bad" : "wait";

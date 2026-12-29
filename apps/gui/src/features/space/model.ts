@@ -2,6 +2,7 @@
 // waits for the boss, and which threads have to do with each other. Only what the daemon really knows: where a fact is
 // missing its text is "". Where it all stands is layout.ts, how it looks space.ts.
 import type { Action, Card, Group, Member, Message, Run, Waiting } from "../../lib/api";
+import { type CardStanding, cardStanding } from "../../lib/cards";
 import { plain } from "../../lib/format";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
@@ -15,10 +16,12 @@ export interface Job {
   /** Who has it, or of a question who asks it; "" when nobody does. */
   who: string;
   /** "" when it has not begun: whether it can start then says what comes before it. */
-  state: "" | "done" | "run" | "handed" | "bad" | "ask";
+  state: "" | "done" | "run" | "handed" | "question" | "bad" | "ask";
   /** It is in progress, but nobody is at it now. */
   idle?: boolean;
-  /** Why it is stuck, or what it asks, in one line. */
+  /** What the member at it does, whatever the state of the task: they work, or their turn broke off. */
+  member?: "works" | "broke";
+  /** Why it or the member at it is stuck, or what it asks, in one line. */
   says: string;
   /** Exact pending decision message ID when uniquely known; `null` when no unambiguous pending decision matches. */
   askId?: number | null;
@@ -91,8 +94,10 @@ export interface Model {
   links: Link[];
 }
 
-/** The step for a question that belongs to no task: the thread's number, negative. */
+/** The step for a question that belongs to no task: the thread's number, negative. With several of them each further
+ *  one has the number of its question. */
 const askOf = (thread: number) => -Math.abs(thread) - 0.5;
+const nextAskOf = (ask: number) => -Math.abs(ask) - 0.25;
 
 export interface Read {
   groups: Group[];
@@ -177,10 +182,8 @@ interface ZoneData {
 
 const personAt = (people: Zone["people"], c: Card, does: One["does"]) =>
   people.find((p) => p.at === c.id && p.one.does === does)?.one;
-const isAsking = (people: Zone["people"], c: Card) =>
-  !!c.asks || c.flags.includes("needs") || !!personAt(people, c, "ask");
-const isProblem = (people: Zone["people"], c: Card) =>
-  !isAsking(people, c) && !personAt(people, c, "work") && (c.open?.kind === "problem" || c.flags.includes("blocked"));
+const isAsking = (c: Card) => cardStanding(c) === "boss";
+const isProblem = (c: Card) => cardStanding(c) === "stuck";
 
 function saidByMember(d: ZoneData, name?: string) {
   // (without a card `what` is the question itself, else only the card's title)
@@ -209,7 +212,7 @@ function askIdForCard(d: ZoneData, people: Zone["people"], c: Card): number | un
     (x) =>
       x.id !== c.id &&
       typeof x.asks !== "number" &&
-      isAsking(people, x) &&
+      isAsking(x) &&
       (personAt(people, x, "ask")?.name === who || x.assignee === who),
   );
   return competes ? undefined : id;
@@ -262,12 +265,17 @@ function idleOwnEntry(m: Member, d: ZoneData, own: Card[]): Zone["people"][numbe
 
 function askingMemberEntry(m: Member, d: ZoneData, own: Card[], ask: Message | undefined): Zone["people"][number] {
   const run = d.s.liveRuns[liveKey(d.g.id, m.name)];
-  const at =
-    d.leaves.find((c) => ask && c.asks === ask.id)?.id ??
-    openLeafId(d, m.waiting?.card) ??
-    openLeafId(d, run?.card_id) ??
-    own[0]?.id;
-  return makePerson(m, d, "ask", at, ask?.created_at ?? m.waiting?.since);
+  // (only at a task that waits for the boss itself: a question that names none has a place of its own)
+  const fits = (c: Card | undefined) => c && isAsking(c) && (!ask || c.asks == null || c.asks === ask.id);
+  const leaf = (id: number | null | undefined) => d.leaves.find((c) => c.id === id);
+  const at = [
+    d.leaves.find((c) => ask && c.asks === ask.id),
+    leaf(m.waiting?.card),
+    leaf(run?.card_id),
+    ...own,
+    ...d.leaves.filter((c) => c.assignee === m.name),
+  ].find(fits);
+  return makePerson(m, d, "ask", at?.id, ask?.created_at ?? m.waiting?.since);
 }
 
 function workingMemberEntry(m: Member, d: ZoneData, own: Card[]): Zone["people"][number] {
@@ -287,7 +295,7 @@ function memberEntry(m: Member, d: ZoneData): Zone["people"][number] | null {
   if (ask || now === "ask") return askingMemberEntry(m, d, own, ask);
   if (now === "work") return workingMemberEntry(m, d, own);
   if (now === "stuck") return makePerson(m, d, "stuck", own[0]?.id, m.last_turn_at);
-  if (d.told?.who === m.name) return makePerson(m, d, "ask", own[0]?.id);
+  if (d.told?.who === m.name) return makePerson(m, d, "ask", own.find(isAsking)?.id);
   if (m.waiting?.kind === "review")
     return makePerson(m, d, "wait", openLeafId(d, m.waiting.card) ?? own[0]?.id, m.waiting.since);
   if (now === "wait") return waitingMemberEntry(m, d, own);
@@ -304,19 +312,15 @@ function zonePeople(d: ZoneData) {
   const broke = new Set(people.filter(({ one }) => one.does === "stuck").map(({ one }) => one.name));
   for (const p of people) {
     const c = strength(p.one) < 2 && d.leaves.find((c) => c.id === p.at);
-    if (c && isProblem(people, c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
+    if (c && isProblem(c)) p.one = { ...p.one, does: "stuck", since: c.open?.at ?? p.one.since };
   }
   return { people, broke };
 }
 
-function stepState(c: Card, people: Zone["people"]): Job["state"] {
-  if (c.status === "done") return "done";
-  if (isAsking(people, c)) return "ask";
-  if (personAt(people, c, "work")) return "run";
-  if (personAt(people, c, "stuck") || isProblem(people, c)) return "bad";
-  if (isHanded(c)) return "handed";
-  return c.status === "doing" ? "run" : "";
-}
+const STATES: Record<CardStanding, Job["state"]> = {
+  ...{ done: "done", dropped: "done", boss: "ask", stuck: "bad" },
+  ...{ question: "question", handed: "handed", doing: "run", todo: "" },
+};
 
 function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Job[] {
   const parts = new Map(d.cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
@@ -333,22 +337,21 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
     .filter((c) => !d.home || c.status === "doing")
     .sort((a, b) => a.id - b.id)
     .map((c): Job => {
-      const failed = personAt(people, c, "stuck");
+      const failed = people.find((p) => p.at === c.id && broke.has(p.one.name))?.one;
       const works = !!personAt(people, c, "work");
-      const state = stepState(c, people);
+      const state = STATES[cardStanding(c)];
       const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
       const says =
         state === "ask"
           ? questionText(d, people, c)
-          : state === "bad"
-            ? (failed && broke.has(failed.name) && error(failed.name)) || line(c.open?.text ?? "")
-            : "";
+          : (failed && error(failed.name)) || (state === "bad" || state === "question" ? line(c.open?.text ?? "") : "");
       const part = parts.get(c.parent ?? NaN)?.title;
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
         ...{ state, says, after: comes(c) },
         ...(state === "ask" && { askId: askId ?? null }),
         ...(state === "run" && !works && { idle: true }),
+        ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),
         ...(part && { part }),
         ...toldOf(c),
       };
@@ -358,14 +361,17 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
 const pickHeld = (is: Held["is"], list: Omit<Held, "is" | "more">[]): Held | null =>
   list.length ? { is, ...list[0], more: list.length - 1 } : null;
 
-function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): Held | null {
+type Asked = Omit<Held, "is" | "more">;
+
+/** All that waits for the boss here. */
+function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked[] {
   const card = (c: Card, says: string, who: string) => ({
     ...{ says, who, at: known.has(c.id) ? c.id : null },
     since: c.open?.at ?? "",
   });
   // (a question somebody asked, and those that only stand on a card)
   const byCard = d.open
-    .filter((c) => isAsking(people, c) && !personAt(people, c, "ask"))
+    .filter((c) => isAsking(c) && !personAt(people, c, "ask"))
     .map((c) => {
       const aid = askIdForCard(d, people, c);
       const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
@@ -389,20 +395,36 @@ function askingHeld(d: ZoneData, people: Zone["people"], known: Set<number>): He
     ...h,
     says: h.says || (d.open.find((c) => c.id === h.at)?.title ?? ""),
   }));
-  const found = pickHeld("ask", list);
-  if (found) return found;
+  if (list.length) return list;
   // (the thread says that something waits, and what it is was not read yet)
-  if (d.standing !== "asks" && d.standing !== "quiet") return null;
+  if (d.standing !== "asks" && d.standing !== "quiet") return [];
   const onlyAsk = d.asks.length === 1 ? d.asks[0] : undefined;
   const says = d.told ? asked(d.told.text) : d.asks[0] ? questionOf(d.asks[0]) : "";
-  return pickHeld("ask", [
-    { says, who: d.told?.who ?? d.asks[0]?.sender ?? "", at: null, askId: onlyAsk ? onlyAsk.id : null, since: "" },
-  ]);
+  const who = d.told?.who ?? d.asks[0]?.sender ?? "";
+  return [{ says, who, at: null, askId: onlyAsk ? onlyAsk.id : null, since: "" }];
 }
 
-function zoneHeld(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Held | null {
-  if (d.standing === "done") return null;
-  const askedNow = askingHeld(d, people, known);
+/** A question that belongs to no task has a place of its own on the map, and whoever asks stands there. */
+function looseSteps(thread: number, asked: Asked[], people: Zone["people"]): Job[] {
+  return asked
+    .filter((h) => h.at === null)
+    .flatMap(({ says, who, askId }, i): Job[] => {
+      if (i > 0 && askId == null) return [];
+      const id = i === 0 ? askOf(thread) : nextAskOf(askId!);
+      const by = people.find((p) => p.one.name === who);
+      if (by && by.at === null) by.at = id;
+      return [{ id, title: says, who, state: "ask", says: "", askId: askId ?? null, after: [] }];
+    });
+}
+
+function zoneHeld(
+  d: ZoneData,
+  people: Zone["people"],
+  broke: Set<string>,
+  known: Set<number>,
+  asked: Asked[],
+): Held | null {
+  const askedNow = pickHeld("ask", asked);
   if (askedNow) return askedNow;
 
   const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
@@ -419,7 +441,7 @@ function zoneHeld(d: ZoneData, people: Zone["people"], broke: Set<string>, known
     since: c.open?.at ?? "",
   });
   const bad = d.open
-    .filter((c) => isProblem(people, c))
+    .filter(isProblem)
     .map((c) => card(c, line(c.open?.kind === "problem" ? (c.open.text ?? "") : ""), c.open?.by ?? c.assignee ?? ""));
   const badHeld = pickHeld("bad", bad);
   if (badHeld) return badHeld;
@@ -458,22 +480,10 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const { people, broke } = zonePeople(d);
   const known = new Set(d.leaves.map((c) => c.id));
   const steps = zoneSteps(d, people, broke, known);
-  const held = zoneHeld(d, people, broke, known);
-  // a question that belongs to no task has a place of its own on the map
-  if (held?.is === "ask" && held.at === null && !home && !steps.some((x) => x.state === "ask")) {
-    const id = askOf(g.id);
-    steps.push({
-      id,
-      title: held.says,
-      who: held.who,
-      state: "ask",
-      says: "",
-      askId: held.askId ?? null,
-      after: [],
-    });
-    const by = people.find((p) => p.one.name === held.who);
-    if (by && by.at === null) by.at = id;
-  }
+  const over = standing === "done";
+  const asked = over ? [] : askedOf(d, people, known);
+  const held = over ? null : zoneHeld(d, people, broke, known, asked);
+  if (!home) steps.push(...looseSteps(g.id, asked, people));
   const work = steps.filter((x) => x.id > 0);
   return {
     ...{ id: g.id, name: threadTitle(g), standing, steps, people, front: people, held },

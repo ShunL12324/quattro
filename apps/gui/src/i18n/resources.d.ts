@@ -344,6 +344,7 @@ export interface Resources {
       "status": {
         "ask": "Needs you";
         "bad": "Blocked";
+        "question": "Question";
         "run": "Working";
         "idle": "In progress";
         "handed": "Handed in";

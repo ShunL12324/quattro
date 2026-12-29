@@ -1,6 +1,6 @@
 // Pure presentation decisions for a task page: hold precedence, structured facts, and status tone.
 import { type Card, type Message } from "../../lib/api";
-import { stageOf } from "../../lib/cards";
+import { type CardStanding, cardStanding, stageOf } from "../../lib/cards";
 import { runError } from "../../lib/format";
 import { SHOW_TASK_FACTS, type TaskCheckpoint, type TaskResultFact } from "./facts";
 import { relatedText } from "./stage";
@@ -76,24 +76,15 @@ function findOpenHold(
   return { ...card.open, text };
 }
 
-function taskFlag(card: Card, done: boolean): "blocked" | "needs" | undefined {
-  if (done) return undefined;
-  if (card.flags.includes("blocked")) return "blocked";
-  return card.flags.includes("needs") ? "needs" : undefined;
+function taskFlag(card: Card, how: CardStanding): TaskPresentation["flag"] {
+  if (how === "boss") return "needs";
+  return how === "stuck" && card.flags.includes("blocked") ? "blocked" : undefined;
 }
 
-function taskTone(
-  card: Card,
-  done: boolean,
-  dropped: boolean,
-  flag: "blocked" | "needs" | undefined,
-  openKind: NonNullable<Card["open"]>["kind"] | undefined,
-): TaskPresentation["tone"] {
-  if (flag === "blocked" || openKind === "problem") return "bad";
-  if (flag === "needs" || openKind === "question") return "warn";
-  if (done && !dropped) return "good";
-  return !openKind && card.status === "doing" ? "doing" : "";
-}
+const TONES: Record<CardStanding, TaskPresentation["tone"]> = {
+  ...{ done: "good", dropped: "", boss: "warn", stuck: "bad" },
+  ...{ question: "warn", handed: "", doing: "doing", todo: "" },
+};
 
 export function taskPresentation(card: Card, messages: Message[], asks: Message[]): TaskPresentation {
   const done = card.status === "done";
@@ -115,9 +106,11 @@ export function taskPresentation(card: Card, messages: Message[], asks: Message[
   const hasHolds = !!(askHold || openHold || failedTurn || waiting.length > 0);
 
   // one word for how it stands, matching the board row
-  const flag = taskFlag(card, done);
+  const how = cardStanding(card);
+  const flag = taskFlag(card, how);
   const openKind = !done && !flag ? card.open?.kind : undefined;
-  const tone = taskTone(card, done, dropped, flag, openKind);
+  // ("Sent back" is said without a colour)
+  const tone = openKind === "sent_back" ? "" : TONES[how];
 
   return {
     done,

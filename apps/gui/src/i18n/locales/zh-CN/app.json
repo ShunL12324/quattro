@@ -308,6 +308,7 @@
     "status": {
       "ask": "等你",
       "bad": "受阻",
+      "question": "有问题要问",
       "run": "在做",
       "idle": "进行中",
       "handed": "已交付",

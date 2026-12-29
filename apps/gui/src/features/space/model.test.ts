@@ -2,6 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
+import { actorActForJob } from "./actor-poses";
+import { headerCounts } from "./flat-plan-helpers";
 import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
 import { branches, many, quiet, type Scene, SCENES, shop, small } from "./scenes";
 
@@ -233,6 +235,48 @@ test("what waits for the boss is the question; the name of the task only where t
   const ask = { id: 7, sender: "nina", text: "May we delete the old photos?", created_at: "2026-01-02" };
   expect(thread([flagged], boss, [ask]).held).toMatchObject({ is: "ask", at: 1, says: ask.text });
   expect(thread([flagged], boss).held).toMatchObject({ is: "ask", at: 1, says: "Step 1" });
+});
+
+test("whoever works at a stuck task works there, and the task stays red", () => {
+  const z = thread([stuck], {}, [], ["nina"]);
+  expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "work" } });
+  expect(job(z, 1)).toMatchObject({ state: "bad", member: "works", says: "No photos" });
+});
+
+test("a question to a colleague is said at its task, and does not wait for the boss", () => {
+  const open = { kind: "question", by: "nina", text: "Which photos?", at: "2026-01-02" };
+  const z = thread([card(1, "nina", "doing", { open })], {});
+  expect(job(z, 1)).toMatchObject({ state: "question", says: "Which photos?" });
+  expect(z.held?.is).not.toBe("ask");
+  expect(headerCounts(z).asks).toBe(0);
+});
+
+test("a turn that broke off is seen at the member and not in the state of the task", () => {
+  const r = read("omar") as unknown as { members: Record<number, Member[]> };
+  const members = r.members[2].map((m) =>
+    m.name === "nina" ? { ...m, status: "error", activity: "429 quota exceeded", waiting: null } : m,
+  );
+  const all = { ...r, members: { ...r.members, 2: members }, cards: { 2: [card(1, "nina", "doing")] } };
+  const z = zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
+  expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "stuck" } });
+  expect(job(z, 1)).toMatchObject({ state: "run", member: "broke", says: "429 quota exceeded" });
+  expect(actorActForJob(job(z, 1))).toBe("stuck");
+  expect(z.held).toMatchObject({ is: "failed", who: "nina", says: "429 quota exceeded" });
+});
+
+test("questions to the boss that name no task have places of their own, count and can be answered", () => {
+  const ask = (id: number, sender: string) => ({ id, sender, text: `Question ${id}?`, created_at: "2026-01-02" });
+  const mine = [card(1, "nina", "doing"), card(2, "omar", "doing"), card(3, "lead", "doing", { asks: 9 })];
+  const z = thread(mine, {}, [ask(7, "nina"), ask(8, "omar"), ask(9, "lead")]);
+  expect([1, 2, 3].map((id) => job(z, id).state)).toEqual(["run", "run", "ask"]);
+  const loose = z.steps.filter((s) => s.id < 0);
+  expect(loose.map((s) => [s.title, s.who, s.state, s.askId])).toEqual([
+    ["Question 7?", "nina", "ask", 7],
+    ["Question 8?", "omar", "ask", 8],
+  ]);
+  expect(new Set(loose.map((s) => s.id)).size).toBe(2);
+  expect(loose.map((s) => at(z, s.who)?.at)).toEqual(loose.map((s) => s.id));
+  expect(headerCounts(z).asks).toBe(3);
 });
 
 test("with all threads in view who only waits is not seen, unless nobody does anything", () => {

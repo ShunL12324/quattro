@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
-import { stageOf } from "../../lib/cards";
+import { cardStanding, stageOf } from "../../lib/cards";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
@@ -90,7 +90,7 @@ export function CardLink({
             size={16}
             percent={card.status === "doing" ? 50 : 0}
             tone={toneOf(card)}
-            waiting={card.flags.includes("needs")}
+            waiting={cardStanding(card) === "boss"}
             running={running}
           />
         ))}

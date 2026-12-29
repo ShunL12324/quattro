@@ -2,15 +2,11 @@ import { figureFor } from "../../design/figures";
 import type { Group } from "../../lib/api";
 import { type Job, type Now, personKey, type Zone } from "./model";
 
-export type JobKind = "ask" | "bad" | "run" | "handed" | "ready" | "wait" | "done";
+export type JobKind = "ask" | "bad" | "question" | "run" | "handed" | "ready" | "wait" | "done";
 
 /** Semantic visual state of a task on the flat plan. */
 export function jobKind(job: Job, byId: ReadonlyMap<number, Job>): JobKind {
-  if (job.state === "done") return "done";
-  if (job.state === "ask") return "ask";
-  if (job.state === "bad") return "bad";
-  if (job.state === "run") return "run";
-  if (job.state === "handed") return "handed";
+  if (job.state !== "") return job.state;
   const hasOpenDep = job.after.some((id) => {
     const dep = byId.get(id);
     return dep !== undefined && dep.state !== "done";
@@ -74,7 +70,8 @@ export function currentStep(job: Job): number {
 
 /** What the map says below a task's state: why it stands still, or the step it is at. */
 export function stepText(job: Job, title: string): string {
-  if (job.state === "ask" || job.state === "bad") return job.says === title ? "" : job.says;
+  if (job.member === "broke" || job.state === "ask" || job.state === "bad" || job.state === "question")
+    return job.says === title ? "" : job.says;
   if (job.state !== "run") return "";
   return job.checkpoints?.[currentStep(job)]?.text ?? "";
 }
