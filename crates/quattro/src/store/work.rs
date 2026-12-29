@@ -543,11 +543,11 @@ impl Store {
         Ok(mentions.map(|s| serde_json::from_str(&s)).transpose()?.unwrap_or_default())
     }
 
-    /// What is open on a card from now on; `None`: nothing.
+    /// What is open on a card from now on; `None`: nothing. (On a finished one nothing is.)
     pub fn set_card_open(&self, group_id: i64, card: i64, open: Option<&CardOpen>) -> Result<()> {
         let open = open.map(serde_json::to_string).transpose()?;
         self.conn.execute(
-            "UPDATE cards SET open = ?, updated_at = ? WHERE id = ? AND group_id = ?",
+            "UPDATE cards SET open = CASE WHEN status != 'done' THEN ? END, updated_at = ? WHERE id = ? AND group_id = ?",
             params![open, now(), card, group_id],
         )?;
         Ok(())

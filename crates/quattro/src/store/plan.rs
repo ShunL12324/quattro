@@ -216,13 +216,7 @@ impl Store {
         }
         for c in cards.iter().filter(|c| c.status != CardStatus::Done) {
             if c.id == id || c.parent == Some(id) {
-                self.conn.execute(
-                    "UPDATE cards SET status = 'done', dropped = ?1, flags = '', open = NULL, result = NULL, updated_at = ?2,
-                            since = ?2
-                     WHERE id = ?3",
-                    params![reason, now(), c.id],
-                )?;
-                self.hand_on_waits(c.id)?;
+                self.set_stage(c, &CardStatus::Done, Some(reason))?;
             }
         }
         Ok(())

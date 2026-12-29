@@ -580,6 +580,11 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
          WHERE ',' || flags || ',' LIKE '%,review,%'",
         [],
     )?;
+    // a parent finished by its subtasks once kept what was open on it
+    conn.execute(
+        "UPDATE cards SET open = NULL, flags = '' WHERE status = 'done' AND (open IS NOT NULL OR flags != '')",
+        [],
+    )?;
     // What every window asks for again and again, and what a posted message waits on meanwhile (one
     // connection serves all): sums over a member's or a card's turns read from the index alone, and
     // the few questions and boss's messages found without reading all that was said. (Here, not in
@@ -683,6 +688,20 @@ mod tests {
         s.sql("ALTER TABLE cards DROP COLUMN flags");
         migrate(&s.conn).unwrap();
         assert_eq!(state().as_str(), "doing");
+    }
+
+    #[test]
+    fn what_was_left_open_on_a_finished_card_goes() {
+        let (s, g, _) = setup();
+        let [done, doing] =
+            ["done", "doing"].map(|title| s.create_card(g.id, title, "", None, "lead", None, &[]).unwrap().0.id);
+        s.sql(
+            r#"UPDATE cards SET status = title, flags = 'needs',
+               open = '{"kind":"question","by":"ada","message":1,"text":"which?","at":"then"}'"#,
+        );
+        migrate(&s.conn).unwrap();
+        let left = |id| s.card(g.id, id).map(|c| (c.open.is_some(), c.flags.len())).unwrap();
+        assert_eq!((left(done), left(doing)), ((false, 0), (true, 1)));
     }
 
     /// The light list leaves out only the bodies of done cards; the sums and searches every window
