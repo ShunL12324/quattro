@@ -428,6 +428,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_moved_task_says_in_which_chat_its_messages_stand() {
+        let d = demo("moved-messages");
+        let begun = |title: &str| d.app.create_card(d.thread, "kai", title, "", Some("mira"), None, &[]).unwrap().id;
+        let (asked, handed_in) = (begun("Paint"), begun("Draw"));
+        d.step("mira", "@june which colour?", SaidKind::Question, Some(asked), None).unwrap();
+        d.step("mira", "the drawing is there", SaidKind::Finished, Some(handed_in), None).unwrap();
+        d.quiet();
+        let chats = |thread: i64| {
+            let db = d.app.db();
+            let open = db.card(thread, asked).unwrap().open.unwrap().group_id;
+            (open, db.card(thread, handed_in).unwrap().result.unwrap().group_id)
+        };
+        assert_eq!(chats(d.thread), (None, None), "in the task's own chat");
+        let to = To { title: "Paint".into(), goal: "Done".into(), cards: vec![asked, handed_in], ..To::default() };
+        let new = d.app.open_thread(d.thread, "kai", &to).unwrap().id;
+        assert_eq!(chats(new), (Some(d.thread), Some(d.thread)));
+    }
+
+    #[tokio::test]
     async fn competing_moves_route_only_the_winning_copy() {
         let d = demo("competing-moves");
         let extra = MessageExtra::default();

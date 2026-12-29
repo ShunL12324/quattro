@@ -160,6 +160,7 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
         message: message.id,
         by: message.sender.clone(),
         at: message.created_at.clone(),
+        group_id: None,
     };
     if plan.reached {
         db.set_reached(message.group_id, Some(&result()))?;
@@ -181,6 +182,7 @@ pub fn carry_out(db: &Store, plan: &Plan, message: &Message) -> Result<Option<Ca
         message: message.id,
         text: opening(&message.text, OPENING),
         at: message.created_at.clone(),
+        group_id: None,
     });
     db.set_card_open(message.group_id, id, open.as_ref())?;
     Ok(Some(db.card(message.group_id, id)?))
@@ -239,7 +241,7 @@ mod tests {
         let line = format!("The links work{}.", ", also the long ones".repeat(9));
         assert!(line.len() > OPENING);
         let done = d.step("mira", &format!("**@kai {line}**\n\nmore"), SaidKind::Finished, None, None).unwrap();
-        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at };
+        let is = CardResult { text: line, message: done.id, by: "mira".into(), at: done.created_at, group_id: None };
         assert_eq!(result(), Some(is.clone()));
         moved("done");
         assert_eq!(result(), Some(is), "closing it takes nothing away");

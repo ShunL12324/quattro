@@ -14,7 +14,7 @@ export function TaskResult({
   onOpenMessage,
 }: {
   result: TaskResultFact | null | undefined;
-  onOpenMessage: (messageId: number) => void;
+  onOpenMessage: (messageId: number, chat?: number) => void;
 }) {
   const { t } = useTranslation("tasks");
   const text = result?.text?.trim();
@@ -32,7 +32,7 @@ export function TaskResult({
             {shortWhen(result.at)}
           </time>
         </span>
-        <button type="button" className="btn mini" onClick={() => onOpenMessage(result.message)}>
+        <button type="button" className="btn mini" onClick={() => onOpenMessage(result.message, result.group_id)}>
           {t("openInChat")}
         </button>
       </div>

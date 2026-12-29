@@ -439,6 +439,7 @@ mod tests {
             message: 1,
             text: String::new(),
             at: crate::model::now(),
+            group_id: None,
         };
         app.db().set_card_open(g.id, next, Some(&open)).unwrap();
         let before = app.db().pending(kai.id).unwrap().len();

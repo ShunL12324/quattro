@@ -83,7 +83,7 @@ impl Store {
         let last = "SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?";
         let message = self.conn.query_row(last, [g.id], |r| r.get(0))?;
         let by = self.lead(g.id)?.name;
-        self.set_reached(g.id, Some(&CardResult { text: text.clone(), message, by, at: at.clone() }))
+        self.set_reached(g.id, Some(&CardResult { text: text.clone(), message, by, at: at.clone(), group_id: None }))
     }
 
     pub fn set_note(&self, thread: i64, note: &Note) -> Result<()> {

@@ -176,6 +176,10 @@ pub struct CardOpen {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
     pub at: String,
+    /// The chat that message stands in, when it is not the task's own (the task was moved since). Not kept:
+    /// worked out whenever tasks are read (`Store::cards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<i64>,
 }
 
 /// Where a thread came from.
@@ -376,6 +380,10 @@ pub struct CardResult {
     pub message: i64,
     pub by: String,
     pub at: String,
+    /// The chat that message stands in, when it is not the task's own (the task was moved since). Not kept:
+    /// worked out whenever tasks are read (`Store::cards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

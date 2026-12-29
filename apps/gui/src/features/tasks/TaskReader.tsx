@@ -49,7 +49,7 @@ export function TaskReader({
   retryBody: () => void;
   hasOtherContent: boolean;
   editing: boolean;
-  onJumpToMessage: (messageId: number) => void;
+  onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts, hasHolds } = presentation;
@@ -117,7 +117,7 @@ function TaskHolds({
   cards: Card[];
   presentation: TaskPresentation;
   state: string;
-  onJumpToMessage: (messageId: number) => void;
+  onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const { waiting, askHold, openHold, failedTurn } = presentation;
@@ -160,7 +160,11 @@ function TaskHolds({
                 {shortWhen(openHold.at)}
               </time>
             </span>
-            <button type="button" className="btn mini" onClick={() => onJumpToMessage(openHold.message)}>
+            <button
+              type="button"
+              className="btn mini"
+              onClick={() => onJumpToMessage(openHold.message, openHold.group_id)}
+            >
               {t("openInChat")}
             </button>
           </div>

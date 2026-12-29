@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::{MessageExtra, Store};
 use crate::coded::coded;
-use crate::model::{Card, CardUsage, Member, Message, Usage, now};
+use crate::model::{Card, CardOpen, CardResult, CardUsage, Member, Message, Usage, now};
 use crate::tasks::CardStatus;
 
 /// A committed handoff to broadcast and, when the assignee is running, deliver live.
@@ -23,17 +23,20 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
     let ticks: Option<String> = r.get("ticks")?;
     let ticks = ticks.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let status = CardStatus::from(r.get::<_, String>("status")?);
+    let open = r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str::<CardOpen>(&o).ok());
+    let result = r.get::<_, Option<String>>("result")?.and_then(|o| serde_json::from_str::<CardResult>(&o).ok());
+    let (open_chat, result_chat) = (r.get("open_chat")?, r.get("result_chat")?);
     Ok(Card {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
         title: r.get("title")?,
         outcome: crate::tasks::checkpoints::outcome(&body),
         checkpoints: crate::tasks::checkpoints::checkpoints(&body, &ticks),
-        result: r.get::<_, Option<String>>("result")?.and_then(|o| serde_json::from_str(&o).ok()),
+        result: result.map(|x| CardResult { group_id: result_chat, ..x }),
         body,
         body_left_out: false,
         flags: r.get::<_, String>("flags")?.split(',').filter(|f| !f.is_empty()).map(String::from).collect(),
-        open: r.get::<_, Option<String>>("open")?.and_then(|o| serde_json::from_str(&o).ok()),
+        open: open.map(|x| CardOpen { group_id: open_chat, ..x }),
         // (an earlier version of Quattro takes a card up again without clearing it)
         dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| status == CardStatus::Done),
         status,
@@ -106,11 +109,20 @@ impl Store {
     }
 
     fn list_cards(&self, group_id: i64, light: bool) -> Result<Vec<Card>> {
-        let mut st = self.conn.prepare(
+        // (a message stays where it was said when its card is moved; its time: a removed one's number may be used again)
+        let elsewhere = |said: &str| {
+            format!(
+                "(SELECT m.group_id FROM messages m WHERE m.id = json_extract(c.{said}, '$.message')
+                  AND m.created_at = json_extract(c.{said}, '$.at') AND m.group_id != c.group_id)"
+            )
+        };
+        let mut st = self.conn.prepare(&format!(
             "SELECT id, group_id, title, body, status, flags, open, dropped, ticks, result, assignee, created_by, created_at, updated_at,
-                    since, parent
-             FROM cards WHERE group_id = ? ORDER BY id",
-        )?;
+                    since, parent, {} AS open_chat, {} AS result_chat
+             FROM cards c WHERE group_id = ? ORDER BY id",
+            elsewhere("open"),
+            elsewhere("result"),
+        ))?;
         let mut cards: Vec<Card> = st.query_map([group_id], card_row)?.collect::<rusqlite::Result<_>>()?;
         for c in cards.iter_mut().filter(|c| light && c.status == CardStatus::Done) {
             c.body.clear();

@@ -265,7 +265,7 @@ export interface Card {
   checkpoints?: { text: string; done: boolean; at: string | null }[];
   /** What came of it: the first line of the message that handed it in, plain. Null until then, and once it is
    *  sent back, taken up again or dropped. */
-  result?: { text: string; message: number; by: string; at: string } | null;
+  result?: { text: string; message: number; by: string; at: string; group_id?: number } | null;
   status: CardStatus;
   flags: CardFlag[];
   assignee: string | null;
@@ -281,6 +281,9 @@ export interface Card {
     at: string;
     /** The first line of that message, plain and cut short; absent on older entries. */
     text?: string;
+    /** The chat that message stands in when it is not the task's own (it was moved since; `result` too);
+     *  absent otherwise, and from an older daemon. */
+    group_id?: number;
   } | null;
   /** The message of the boss's open question that belongs to this step; null when none is open. */
   asks?: number | null;
