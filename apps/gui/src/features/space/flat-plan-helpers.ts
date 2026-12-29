@@ -103,7 +103,8 @@ export function headerCounts(zone: Zone): {
       if (firstRunId === null) firstRunId = step.id;
     }
   }
-  if (asks === 0 && zone.held?.is === "ask") asks = 1;
+  // (not every question has a place on the map: those of the Main thread that name no task have none)
+  if (zone.held?.is === "ask") asks = Math.max(asks, zone.held.more + 1);
   return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
 }
 

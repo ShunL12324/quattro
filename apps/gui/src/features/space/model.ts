@@ -445,7 +445,8 @@ function zoneHeld(
   asked: Asked[],
 ): Held | null {
   const askedNow = pickHeld("ask", asked);
-  if (askedNow) return askedNow;
+  // (several questions of one person at a task that names none of them stand there as one: all are counted)
+  if (askedNow) return { ...askedNow, more: Math.max(asked.length, d.asks.length) - 1 };
 
   const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
   const failed = failedOf(d.g) ?? "";
