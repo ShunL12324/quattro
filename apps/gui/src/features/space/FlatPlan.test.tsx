@@ -3,15 +3,21 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Group } from "../../lib/api";
 import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "./model";
 
-const mocks = vi.hoisted(() => ({
-  open: vi.fn(),
-  openMember: vi.fn(),
-  openCard: vi.fn(),
-  members: {},
-}));
+const mocks = vi.hoisted(() => {
+  const members: Record<number, unknown[]> = {};
+  const groups: Group[] = [];
+  return {
+    open: vi.fn(),
+    openMember: vi.fn(),
+    openCard: vi.fn(),
+    members,
+    groups,
+  };
+});
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -31,9 +37,18 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
+vi.mock("../tasks/NewTaskDialog", () => ({
+  NewTaskDialog: ({ groupId, onClose }: { groupId: number; onClose: () => void }) => (
+    <div data-new-task-dialog={groupId}>
+      <button type="button" data-close-new-task="" onClick={onClose} />
+    </div>
+  ),
+}));
+
 vi.mock("../../lib/store", () => ({
   liveKey: (thread: number, name: string) => `${thread}:${name}`,
-  useStore: (select: (s: { members: typeof mocks.members }) => unknown) => select({ members: mocks.members }),
+  useStore: (select: (s: { members: typeof mocks.members; groups: Group[] }) => unknown) =>
+    select({ members: mocks.members, groups: mocks.groups }),
   actions: {
     open: (id: number) => {
       mocks.open(id);
@@ -53,10 +68,30 @@ class FakeResizeObserver {
     this.cb = cb;
   }
   observe(target: Element) {
-    this.cb([{ target } as ResizeObserverEntry], this);
+    this.cb(
+      [
+        {
+          target,
+          contentRect: { width: 389, height: 420 } as DOMRectReadOnly,
+        } as ResizeObserverEntry,
+      ],
+      this,
+    );
   }
   unobserve() {}
   disconnect() {}
+}
+
+function makeGroup(id: number, owner: string | null, closed = false): Group {
+  return {
+    id,
+    project: 7,
+    name: `Thread ${id}`,
+    title: `Thread ${id}`,
+    closed_at: closed ? "2026-12-29T00:00:00Z" : null,
+    created_at: "2026-12-29T00:00:00Z",
+    work: owner ? { owner, state: "working", goal: null, steps: { done: 0, total: 0 } } : null,
+  } as unknown as Group;
 }
 
 function sampleZone(): Zone {
@@ -99,6 +134,7 @@ function sampleZone(): Zone {
       title: "Currency rounding policy for multi-region orders with very long title text",
       who: "mira",
       state: "ask",
+      askId: 401,
       says: "Round tax per line item or on the final total?",
       after: [2],
     },
@@ -142,7 +178,39 @@ function sampleZone(): Zone {
     ],
     front: [{ one: { name: "mira", figure: "mira", does: "ask", since: "" }, at: 4 }],
     goal: "Accept card payments and send receipts reliably",
-    held: { is: "ask", says: "Round tax per line item or on the final total?", who: "mira", at: 4, since: "", more: 0 },
+    held: {
+      is: "ask",
+      says: "Round tax per line item or on the final total?",
+      who: "mira",
+      at: 4,
+      askId: 401,
+      since: "",
+      more: 0,
+    },
+  };
+}
+
+function allDoneHistoryZone(): Zone {
+  const steps: Job[] = [
+    { id: 1, title: "Sketch delivery steps", who: "kai", state: "done", says: "", after: [] },
+    { id: 2, title: "Draw courier map", who: "kai", state: "done", says: "", after: [1] },
+    { id: 3, title: "Choose calm colours for delays", who: "nils", state: "done", says: "", after: [2] },
+    { id: 4, title: "Combine parcels in one timeline", who: "mira", state: "done", says: "", after: [2] },
+    { id: 5, title: "Review timeline on phones", who: "rex", state: "done", says: "", after: [3, 4] },
+    { id: 6, title: "Review with a screen reader", who: "wren", state: "done", says: "", after: [3, 4] },
+    { id: 7, title: "Clean up old order emails", who: "pip", state: "done", says: "", after: [] },
+  ];
+  return {
+    id: 43,
+    name: "Order page updates",
+    standing: "done",
+    steps,
+    done: 7,
+    total: 7,
+    people: [{ one: { name: "stella", figure: "stella", does: "free", since: "" }, at: null }],
+    front: [],
+    goal: "Make the order page easier to follow",
+    held: null,
   };
 }
 
@@ -154,6 +222,7 @@ beforeEach(() => {
   mocks.open.mockReset();
   mocks.openMember.mockReset();
   mocks.openCard.mockReset();
+  mocks.groups = [makeGroup(42, "stella"), makeGroup(43, "stella"), makeGroup(98, "stella"), makeGroup(99, "lead")];
   mocks.members = {
     42: [
       { name: "nils", status: "working", activity: "", waiting: null },
@@ -161,22 +230,17 @@ beforeEach(() => {
     ],
   };
   host = document.body.appendChild(document.createElement("div"));
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const idx = this.dataset.rowKey ? Array.from(this.parentElement?.children ?? []).indexOf(this) : 0;
-    const top = Math.max(0, idx) * 36;
-    return {
-      x: 0,
-      y: top,
-      top,
-      left: 0,
-      right: 360,
-      bottom: top + 34,
-      width: 360,
-      height: 34,
-      toJSON: () => ({}),
-    };
-  });
-  Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 280 });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 389,
+    bottom: 420,
+    width: 389,
+    height: 420,
+    toJSON: () => ({}),
+  }));
 });
 
 afterEach(() => {
@@ -186,55 +250,54 @@ afterEach(() => {
 });
 
 describe("FlatPlan", () => {
-  it("renders combined task cards, selective 3D heads, waiting text, SVG edges, and resting owners on finished threads", async () => {
+  it("renders open cards with actors, compact done prerequisites with earlier stubs, completed toggle, and resting owner", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
 
-    expect(host.querySelector(".flat-plan")?.getAttribute("data-flat-view")).toBe("plan");
+    const plan = host.querySelector(".flat-plan")!;
+    expect(plan.getAttribute("data-flat-view")).toBe("plan");
+    expect(Number(plan.getAttribute("data-map-content-height"))).toBeGreaterThan(0);
     expect(host.querySelector(".fp-head-title")?.textContent).toBe("Checkout flow");
     expect(host.querySelector(".fp-head-goal")?.textContent).toBe("Accept card payments and send receipts reliably");
 
-    // 3D heads appear on run/ask/bad rows, not on quiet wait/done rows
-    const runRow = host.querySelector('[data-card-id="3"]')!;
-    const askRow = host.querySelector('[data-card-id="4"]')!;
-    const badRow = host.querySelector('[data-card-id="5"]')!;
-    const waitRow = host.querySelector('[data-card-id="6"]')!;
-    const doneRow = host.querySelector('[data-card-id="1"]')!;
-    expect(runRow.querySelector("[data-avatar]")).not.toBeNull();
-    expect(askRow.querySelector("[data-avatar]")).not.toBeNull();
-    expect(badRow.querySelector("[data-avatar]")).not.toBeNull();
-    expect(waitRow.querySelector("[data-avatar]")).toBeNull();
-    expect(doneRow.querySelector("[data-avatar]")).toBeNull();
+    // Current view collapses earlier done work behind one "2 completed" line while keeping direct prerequisite #2 + earlier stub
+    const completedBtn = host.querySelector<HTMLButtonElement>("[data-flat-completed]")!;
+    expect(completedBtn.disabled).toBe(false);
+    expect(completedBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(completedBtn.getAttribute("data-done-count")).toBe("2");
+    expect(host.querySelector('[data-card-id="1"]')).toBeNull();
+    expect(host.querySelector('[data-card-id="2"]')).not.toBeNull();
+    expect(host.querySelector('[data-flat-stub="2"]')).not.toBeNull();
 
-    // Waiting task shows prerequisite name quietly; active unlinked member stays in MemberList (not duplicated here)
-    expect(waitRow.textContent).toContain("Address check");
-    expect(host.querySelector(".fp-unlinked")).toBeNull();
+    // Open tasks with owners (run/ask/bad/wait/handed) show 3D actors; finished prerequisite (#2) stays compact without a head
+    expect(host.querySelector('[data-card-id="3"] [data-task-actor]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="4"] [data-task-actor]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="5"] [data-task-actor]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="6"] [data-task-actor]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="2"] [data-task-actor]')).toBeNull();
 
-    // SVG dependency rail is present and marked data-layout-ignore
-    const svg = host.querySelector("svg[data-layout-ignore]");
-    expect(svg).not.toBeNull();
-    expect(svg!.querySelectorAll("path.fp-edge").length).toBeGreaterThan(0);
+    // Waiting task shows prerequisite name quietly; SVG edges are marked data-layout-ignore
+    expect(host.querySelector('[data-card-id="6"]')?.textContent).toContain("Address check");
+    expect(host.querySelector("svg[data-layout-ignore] path.fp-edge")).not.toBeNull();
 
-    // On an all-done thread with resting owners, RestingBar shows them without repeating active people
-    const doneZone: Zone = {
-      ...sampleZone(),
-      id: 43,
-      standing: "done",
-      steps: sampleZone().steps.slice(0, 2),
-      done: 2,
-      total: 2,
-      people: [{ one: { name: "stella", figure: "stella", does: "free", since: "" }, at: null }],
-      front: [],
-      held: null,
-    };
-    await act(async () => root.render(<FlatPlan zone={doneZone} project={7} onAsk={onAsk} />));
-    expect(host.querySelector(".fp-unlinked")?.textContent).toContain("Stella");
+    // Opening completed history reveals #1 and switches expanded state
+    await act(async () => {
+      completedBtn.click();
+    });
+    expect(completedBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector('[data-card-id="1"]')).not.toBeNull();
+
+    // On an all-done thread whose actual owner is confirmed free, header shows the resting owner
+    await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
+    expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Stella");
+    expect(host.querySelector<HTMLButtonElement>("[data-flat-completed]")?.disabled).toBe(true);
+    expect(host.querySelectorAll("[data-flat-area]").length).toBe(2);
 
     act(() => root.unmount());
   });
 
-  it("handles back, head click, task detail + openCard, question trigger, branch fold and keyboard", async () => {
+  it("handles back, head click, task detail + openCard, exact askId, wire hover, and group folding", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
@@ -247,7 +310,7 @@ describe("FlatPlan", () => {
 
     // Clicking 3D head opens member profile
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-head-btn')!.click();
+      host.querySelector<HTMLElement>('[data-card-id="3"] .fp-head-btn')!.click();
     });
     expect(mocks.openMember).toHaveBeenCalledWith("nils", 42);
 
@@ -269,25 +332,51 @@ describe("FlatPlan", () => {
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
 
-    // Clicking question button calls onAsk with thread id and coordinates
+    // Clicking direct prerequisite #2 shows earlier-work note in detail
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-card-id="2"] .fp-task-btn')!.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("flatPlan.earlierPrereqs");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".fp-detail-close")!.click();
+    });
+
+    // Clicking Answer button calls onAsk with thread id, coordinates, and exact askId 401
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="4"] [data-flat-ask]')!.click();
     });
     expect(onAsk).toHaveBeenCalledTimes(1);
-    const [askThread, askAt] = onAsk.mock.calls[0] as [number, { x: number; y: number }];
+    const [askThread, askPos, askId] = onAsk.mock.calls[0] as [number, { x: number; y: number }, number];
     expect(askThread).toBe(42);
-    expect(typeof askAt.x).toBe("number");
-    expect(typeof askAt.y).toBe("number");
+    expect(typeof askPos.x).toBe("number");
+    expect(typeof askPos.y).toBe("number");
+    expect(askId).toBe(401);
 
-    // Folding and reopening completed branch preserves outgoing dependency edges
-    const branchBtn = () => host.querySelector<HTMLButtonElement>("[data-flat-branch]")!;
+    // All-done grouped history: hovering a crossing wire lights only that wire + its two endpoints on top overlay
+    await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
+    const edgeGroup = host.querySelector<SVGGElement>("g[data-flat-edge]")!;
+    const hitPath = edgeGroup.querySelector<SVGPathElement>("path.fp-edge-hit")!;
+    await act(async () => {
+      hitPath.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    });
+    expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(true);
+    expect(edgeGroup.getAttribute("data-edge-lit")).toBe("1");
+    expect(host.querySelectorAll(".fp-edges-top .fp-edge-top").length).toBe(1);
+    expect(host.querySelectorAll('[data-flat-task][data-node-related="1"]').length).toBe(2);
+
+    await act(async () => {
+      hitPath.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null }));
+    });
+    expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(false);
+
+    // Folding and reopening a completed group toggles aria-expanded and hides/restores its cards
+    const branchBtn = () => host.querySelector<HTMLButtonElement>('[data-flat-branch="branch:1"]')!;
     expect(branchBtn().getAttribute("aria-expanded")).toBe("true");
     await act(async () => {
       branchBtn().click();
     });
     expect(branchBtn().getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[data-card-id="1"]')).toBeNull();
-    expect(host.querySelectorAll("path.fp-edge").length).toBeGreaterThan(0);
 
     await act(async () => {
       branchBtn().click();
@@ -298,13 +387,96 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
-  it("handles off-card questions, empty plans, and thread-level notices gracefully", async () => {
+  it("keeps a selected finished card open when a new task arrives, then Show opens the new work and clears selection", async () => {
     const onAsk = vi.fn();
-    const zone: Zone = {
+    const root = createRoot(host);
+    const doneZone = allDoneHistoryZone();
+    await act(async () => root.render(<FlatPlan zone={doneZone} project={7} onAsk={onAsk} />));
+
+    // Reader selects finished card #3 in history
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-task-btn')!.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Choose calm colours for delays");
+
+    // A new task (#8) arrives while the reader has #3 selected
+    const withNewTask: Zone = {
+      ...doneZone,
+      standing: "working",
+      total: 8,
+      steps: [
+        ...doneZone.steps,
+        { id: 8, title: "Let customers change delivery day", who: "fang", state: "run", says: "", after: [6] },
+      ],
+      people: [...doneZone.people, { one: { name: "fang", figure: "fang", does: "work", since: "" }, at: 8 }],
+    };
+    await act(async () => root.render(<FlatPlan zone={withNewTask} project={7} onAsk={onAsk} />));
+
+    // History view and selected finished card #3 stay open; Show pill appears above detail
+    expect(host.querySelector('[data-card-id="3"]')).not.toBeNull();
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Choose calm colours for delays");
+    const pill = host.querySelector<HTMLButtonElement>("[data-flat-pill]")!;
+    expect(pill).not.toBeNull();
+    expect(pill.getAttribute("data-pill-kind")).toBe("new-task");
+    expect(pill.classList.contains("is-top")).toBe(true);
+    expect(pill.textContent).toContain("Fang");
+
+    // Clicking Show switches to current work (#8 + direct prerequisite #6) and clears the old selection
+    await act(async () => {
+      pill.click();
+    });
+    expect(host.querySelector("[data-flat-detail]")).toBeNull();
+    expect(host.querySelector("[data-flat-pill]")).toBeNull();
+    expect(host.querySelector('[data-card-id="8"]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="6"]')).not.toBeNull();
+    expect(host.querySelector('[data-card-id="1"]')).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>("[data-flat-completed]")?.getAttribute("aria-expanded")).toBe("false");
+
+    act(() => root.unmount());
+  });
+
+  it("handles empty threads with actual owner, read-only threads, and off-card questions without fake owners or counts", async () => {
+    const onAsk = vi.fn();
+    const root = createRoot(host);
+
+    // 1. Genuinely empty writable thread with actual owner from group.work.owner (even if absent from zone.front)
+    const emptyOwned: Zone = {
+      id: 98,
+      name: "Gift cards",
+      standing: "idle",
+      steps: [],
+      done: 0,
+      total: 0,
+      people: [],
+      front: [],
+      goal: null,
+      held: null,
+    };
+    await act(async () => root.render(<FlatPlan zone={emptyOwned} project={7} onAsk={onAsk} />));
+    expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
+    expect(host.querySelector(".fp-empty-actor [data-task-actor]")).not.toBeNull();
+    expect(host.querySelector(".fp-empty-sub")?.textContent).toContain("Stella");
+    // Owner state is unknown (absent from zone.people), so no fake "resting" label in header
+    expect(host.querySelector(".fp-head-resting")).toBeNull();
+    // Clicking New task opens NewTaskDialog for this thread
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-flat-new-task]")!.click();
+    });
+    expect(host.querySelector('[data-new-task-dialog="98"]')).not.toBeNull();
+
+    // 2. Archived / read-only empty thread with no owner omits actor and New task button
+    mocks.groups = [...mocks.groups, makeGroup(97, null, true)];
+    const emptyReadOnly: Zone = { ...emptyOwned, id: 97 };
+    await act(async () => root.render(<FlatPlan zone={emptyReadOnly} project={7} onAsk={onAsk} />));
+    expect(host.querySelector(".fp-empty-actor")).toBeNull();
+    expect(host.querySelector("[data-flat-new-task]")).toBeNull();
+
+    // 3. Zero real tasks with a pending negative-ID off-card question keeps Answer + one New task, excludes from completed count
+    const offCardOnly: Zone = {
       id: 99,
       name: "Quiet thread",
       standing: "stopped",
-      steps: [{ id: -99.5, title: "", who: "lead", state: "ask", says: "Ship tonight?", after: [] }],
+      steps: [{ id: -99.5, title: "", who: "lead", state: "ask", askId: 9901, says: "Ship tonight?", after: [] }],
       done: 0,
       total: 0,
       people: [{ one: { name: "lead", figure: "lead", does: "ask", since: "" }, at: -99.5 }],
@@ -312,10 +484,10 @@ describe("FlatPlan", () => {
       goal: null,
       held: { is: "stopped", says: "", who: "lead", at: null, since: "", more: 0 },
     };
-    const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
-
+    await act(async () => root.render(<FlatPlan zone={offCardOnly} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-notice.is-wait")).not.toBeNull();
+    expect(host.querySelector("[data-flat-completed]")).toBeNull();
+    expect(host.querySelector("[data-flat-new-task]")).not.toBeNull();
     const askRow = host.querySelector('[data-job-state="ask"]')!;
     expect(askRow.textContent).toContain("Ship tonight?");
     await act(async () => {
@@ -327,11 +499,9 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
-  it("scopes live activity strictly to the task where the owner sits without duplicating unlinked active members", async () => {
+  it("scopes live activity strictly to the task where the owner sits", async () => {
     const onAsk = vi.fn();
     const zone = sampleZone();
-    // Give nils a finished card (#10) and a future card (#11) in addition to his active card (#3),
-    // and give both nils (at #3) and stella (unlinked, at null) live activity.
     zone.steps.push(
       { id: 10, title: "Earlier setup by nils", who: "nils", state: "done", says: "", after: [] },
       { id: 11, title: "Future follow-up by nils", who: "nils", state: "", says: "", after: [3] },
@@ -345,15 +515,15 @@ describe("FlatPlan", () => {
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
 
-    // Active card (#3) shows nils's live command; finished (#10) and future (#11) do not.
+    // Expand completed history so #10 is visible alongside #3 and #11
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>("[data-flat-completed]")!.click();
+    });
+
     expect(host.querySelector('[data-card-id="3"]')?.textContent).toContain("run.now.run pnpm");
     expect(host.querySelector('[data-card-id="10"]')?.textContent).not.toContain("run.now.run");
     expect(host.querySelector('[data-card-id="11"]')?.textContent).not.toContain("run.now.run");
 
-    // Active unlinked member stella is owned by MemberList above the roster toggle, not duplicated in .fp-unlinked.
-    expect(host.querySelector(".fp-unlinked")).toBeNull();
-
-    // Opening finished card #10 or future card #11 in detail does not show nils's live command.
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="10"] .fp-task-btn')!.click();
     });
@@ -364,7 +534,6 @@ describe("FlatPlan", () => {
     });
     expect(host.querySelector("[data-flat-detail]")?.textContent).not.toContain("run.now.run");
 
-    // Opening active card #3 in detail shows nils's live command.
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-task-btn')!.click();
     });

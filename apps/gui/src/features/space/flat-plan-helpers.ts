@@ -1,4 +1,5 @@
 import { figureFor } from "../../design/figures";
+import type { Group } from "../../lib/api";
 import type { canvasLayout } from "./canvas-layout";
 import type { FlatEdge } from "./flat-route";
 import { type Job, type Now, personKey, type Zone } from "./model";
@@ -6,6 +7,7 @@ import { type Job, type Now, personKey, type Zone } from "./model";
 export type JobKind = "ask" | "bad" | "run" | "handed" | "ready" | "wait" | "done";
 
 export type CanvasNode = ReturnType<typeof canvasLayout>["nodes"][number];
+export type CanvasArea = ReturnType<typeof canvasLayout>["areas"][number];
 
 /** Semantic visual state of a task on the flat plan. */
 export function jobKind(job: Job, byId: ReadonlyMap<number, Job>): JobKind {
@@ -49,17 +51,18 @@ export function figureForName(zone: Zone, name: string, cardId?: number): string
   return name ? figureFor(name) : "";
 }
 
-/** Live 3D characters appear on tasks actively worked, asking, or blocked with an owner. */
+/** Open tasks with an owner render a 3D actor (still for waiting/ready/handed, animated for active work/ask/bad). */
 export function showsHead(kind: JobKind, who: string): boolean {
-  return Boolean(who) && (kind === "ask" || kind === "bad" || kind === "run");
+  return Boolean(who) && kind !== "done";
 }
 
-/** Resting owners on empty or all-done threads stay visible quietly; active unlinked people belong to MemberList. */
-export function restingPeople(zone: Zone): Zone["people"] {
-  const restingThread = zone.steps.length === 0 || (zone.total > 0 && zone.done === zone.total);
-  if (!restingThread) return [];
-  const stepIds = new Set(zone.steps.map((s) => s.id));
-  return zone.people.filter((p) => p.one.does === "free" && (p.at === null || !stepIds.has(p.at)));
+/** Resolve the thread's actual owner from the group record (never fabricated) and whether they are confirmed resting. */
+export function threadOwnerState(zone: Zone, groups: readonly Group[]): { owner: string; resting: boolean } {
+  const group = groups.find((g) => g.id === zone.id);
+  const owner = group?.work?.owner ?? "";
+  if (!owner) return { owner: "", resting: false };
+  const person = zone.people.find((p) => p.one.name === owner);
+  return { owner, resting: person?.one.does === "free" };
 }
 
 /** Live activity belongs only to the task where that owner currently sits (`zone.people.at === job.id`). */
@@ -74,20 +77,48 @@ export function stepHeading(job: Job, fallback: string): string {
   return job.title || job.says || fallback;
 }
 
-/** Urgent thread header counts (questions waiting for you, blocked/failed tasks). */
-export function urgentCounts(zone: Zone): { asks: number; blocked: number } {
+/** Header action counts and first target task ID for ask, blocked, and working states. */
+export function headerCounts(zone: Zone): {
+  asks: number;
+  blocked: number;
+  running: number;
+  firstAskId: number | null;
+  firstBadId: number | null;
+  firstRunId: number | null;
+} {
   let asks = 0;
   let blocked = 0;
+  let running = 0;
+  let firstAskId: number | null = null;
+  let firstBadId: number | null = null;
+  let firstRunId: number | null = null;
   for (const step of zone.steps) {
-    if (step.state === "ask") asks++;
-    else if (step.state === "bad") blocked++;
+    if (step.state === "ask") {
+      asks++;
+      if (firstAskId === null) firstAskId = step.id;
+    } else if (step.state === "bad") {
+      blocked++;
+      if (firstBadId === null) firstBadId = step.id;
+    } else if (step.state === "run") {
+      running++;
+      if (firstRunId === null) firstRunId = step.id;
+    }
   }
   if (asks === 0 && zone.held?.is === "ask") asks = 1;
   if (blocked === 0 && (zone.held?.is === "bad" || zone.held?.is === "failed")) blocked = 1;
-  return { asks, blocked };
+  return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
 }
 
-/** All reachable upstream and downstream nodes and edges from a selected node (cycle-safe). */
+/** Count of real completed tasks (excludes synthetic negative-ID off-card questions). */
+export function completedTaskCount(zone: Zone): number {
+  let count = 0;
+  for (const step of zone.steps) {
+    if (step.id > 0 && step.state === "done") count++;
+  }
+  return count;
+}
+
+/** All reachable upstream and downstream nodes and edges from a focused node (cycle-safe, path-only). */
 export function relatedGraph(
   edges: readonly FlatEdge[],
   selectedIndex: number,
@@ -146,4 +177,14 @@ export function initialFocusBox(
     }
   }
   return best ? { x: best.x, y: best.y, width: best.width, height: best.height } : null;
+}
+
+/** Summary title for a folded linked group: prefers explicit shared part name, else the final task's title. */
+export function foldedGroupTitle(ids: readonly number[], rowTitle: string, byId: ReadonlyMap<number, Job>): string {
+  if (!ids.length) return rowTitle;
+  const first = byId.get(ids[0]);
+  if (first?.part && rowTitle === first.part) return rowTitle;
+  let lastId = ids[0];
+  for (const id of ids) if (id > lastId) lastId = id;
+  return byId.get(lastId)?.title || rowTitle;
 }
