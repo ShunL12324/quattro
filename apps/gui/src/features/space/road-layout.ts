@@ -207,14 +207,14 @@ interface Across {
 }
 
 /** One alone stands below those it comes from, and lines that only pass keep to the edges. */
-function placeAlone(row: readonly Cell[], up: Grid["up"], width: number, { x, room }: Across) {
+function placeAlone(row: readonly Cell[], up: Grid["up"], width: number, gap: number, { x, room }: Across) {
   const k = lanesBefore(row);
   const { key } = row[k];
-  const right = (i: number) => width - LANE_EDGE - (row.length - 1 - i) * LANE_GAP;
+  const right = (i: number) => width - LANE_EDGE - (row.length - 1 - i) * gap;
   const from = up.get(key) ?? [];
   const wish = from.length ? from.reduce<number>((sum, p) => sum + x.get(p)!, 0) / from.length : width * START_AT;
-  const own = Math.max(EDGE + k * LANE_GAP, Math.min(wish, right(k) - ALONE_LEAST));
-  row.forEach((cell, i) => x.set(cell.key, i < k ? LANE_EDGE + i * LANE_GAP : i === k ? own : right(i)));
+  const own = Math.max(EDGE + k * gap, Math.min(wish, right(k) - ALONE_LEAST));
+  row.forEach((cell, i) => x.set(cell.key, i < k ? LANE_EDGE + i * gap : i === k ? own : right(i)));
   room.set(key, Math.min(ALONE_ROOM, right(k) - own));
 }
 
@@ -241,13 +241,20 @@ function placeBeside(row: readonly Cell[], left: number, right: number, width: n
   });
 }
 
+/** Where all stand one below the other, the lines that pass move together rather than take a task's words their room. */
+function gapOf(rows: readonly Cell[][], width: number): number {
+  const most = Math.max(1, ...rows.map((row) => row.length - 1));
+  return Math.min(LANE_GAP, Math.max(0, width - EDGE - LANE_EDGE - LEAST_ROOM) / most);
+}
+
 function acrossOf(rows: readonly Cell[][], up: Grid["up"], width: number): Across {
   const beside = rows.filter((row) => row.length - lanesBefore(row) - lanesBehind(row) > 1);
   const left = Math.max(0, ...beside.map(lanesBefore));
   const right = Math.max(0, ...beside.map(lanesBehind));
+  const gap = beside.length ? LANE_GAP : gapOf(rows, width);
   const across: Across = { x: new Map(), room: new Map() };
   for (const row of rows) {
-    if (row.filter((cell) => !cell.lane).length === 1) placeAlone(row, up, width, across);
+    if (row.filter((cell) => !cell.lane).length === 1) placeAlone(row, up, width, gap, across);
     else placeBeside(row, left, right, width, across);
   }
   return across;

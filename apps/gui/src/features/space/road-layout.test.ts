@@ -31,6 +31,19 @@ const SIZE = { top: 10, straight: 14, turn: 26, track: 12, corner: 9, height: ()
 const numbers = (path: string) => [...path.matchAll(/-?\d+(?:\.\d+)?/g)].map(Number);
 
 describe("the road", () => {
+  it("leaves every task room for its words, however many lines pass it", () => {
+    for (const pairs of [19, 40]) {
+      const ids = Array.from({ length: pairs }, (_, i) => i + 1);
+      const jobs = [...ids.map((id) => job(id, "")), ...ids.map((id) => job(pairs + id, "", [id]))];
+      const road = layRoad(jobs, 389, "all");
+      expect(road.steps.flat()).toHaveLength(pairs * 2 + 1);
+      for (const [stop, room] of road.room) {
+        expect(room).toBeGreaterThan(104.99);
+        expect(road.x.get(stop)! + room).toBeLessThanOrEqual(389);
+      }
+    }
+  });
+
   it("lays a long plan out in few steps, the finished work first and the end last", () => {
     for (const width of [389, 590]) {
       const { steps } = layRoad(long, width, "folded");
