@@ -735,8 +735,10 @@ mod tests {
         daemon.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         assert!(daemon.status().await.unwrap().success());
 
-        // what it prints is there while it runs
-        let l = until(home, |l| matches!(l, Look::Running { reports, .. } if !reports.is_empty())).await;
+        // what it prints is there while it runs (reports and output are written one after the other)
+        let l =
+            until(home, |l| matches!(l, Look::Running { out, reports, .. } if !out.is_empty() && !reports.is_empty()))
+                .await;
         let Look::Running { run: 1, out, reports, .. } = l else { panic!("{l:?}") };
         assert_eq!((out.as_str(), texts(&reports)), ("one", vec![(1, "first")]));
         assert_eq!(ids(home), [7]);
