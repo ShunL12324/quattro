@@ -61,6 +61,15 @@ describe("card references", () => {
     expect(tok("完成（#12）")).toBe("完成（\u2060[#12](card:12)）");
   });
 
+  it("takes the number after the word thread for a thread's, never for a task's", () => {
+    expect(tok("goes on in thread #2, see #2")).toBe("goes on in thread [#2](thread:2), see [#2](card:2)");
+    expect(tok("Thread **#2** and thread #card-3")).toBe("Thread **[#2](thread:2)** and thread [#card-3](card:3)");
+    expect(tok("threads #2, #3 and #4; #5")).toBe(
+      "threads [#2](thread:2), [#3](thread:3) and [#4](thread:4); [#5](card:5)",
+    );
+    expect(tok("@boss thread #2")).toBe("[@boss](mention:boss) thread [#2](thread:2)");
+  });
+
   it("leaves code and a link's own text alone", () => {
     expect(tok("run `#12`")).toBe("run `#12`");
     expect(tok("[#12](https://x/pull/12)")).toBe("[#12](https://x/pull/12)");
@@ -142,6 +151,18 @@ describe("card references", () => {
       expect(inRemote).toContain("Remote thread card");
       expect(inRemote).not.toContain("Thread A card");
       expect(inRemote).not.toContain("Thread B card");
+
+      // "thread #3" is the thread, also where a task has its number; none of that number is left as written
+      const threads = mount(
+        createElement(
+          ChatGroup.Provider,
+          { value: 2 },
+          createElement(MarkdownBody, { text: "thread #3, thread #20", names: new Set<string>() }),
+        ),
+      );
+      expect(threads).toContain("Thread B");
+      expect(threads).not.toContain("card");
+      expect(threads).toContain("thread #20");
 
       expect(findCard(getState(), 20, remoteThread)?.title).toBe("Remote main card");
       expect(findCard(getState(), 30, remoteThread)).toBeUndefined();

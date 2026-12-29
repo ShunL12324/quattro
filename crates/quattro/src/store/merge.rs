@@ -157,7 +157,7 @@ impl Store {
         for (one, other) in [(a, b), (b, a)] {
             if let Some((_, third)) = edges.iter().find(|(t, after)| *t == one && reaches(&edges, *after, other)) {
                 bail!(
-                    "#{one} waits on #{third}, which waits on #{other}, so together they would wait on themselves: change \
+                    "thread #{one} waits on thread #{third}, which waits on thread #{other}, so together they would wait on themselves: change \
                      that first with `quattro thread after`"
                 );
             }

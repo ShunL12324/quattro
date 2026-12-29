@@ -3,7 +3,7 @@
 import type { Card } from "../../lib/api";
 import { titleMatches } from "../../lib/format";
 import type { Teammate } from "../../lib/store";
-import { codeParts } from "./tokenize";
+import { codeParts, threadRefs } from "./tokenize";
 
 export interface PickerMenu {
   kind: "@" | "#";
@@ -28,6 +28,7 @@ export function renderDraftMirror(
       .map(({ text: part, code }) => {
         if (code) return esc(part);
         const tokenRe = /(^|[^\w/])@([a-zA-Z][\w-]*)|(^|[^\w&/#])#(?:card-)?(\d+)\b/g;
+        const threads = threadRefs(part);
         let out = "",
           last = 0,
           m: RegExpExecArray | null;
@@ -41,7 +42,11 @@ export function renderDraftMirror(
             const pre = m[3],
               id = m[4],
               raw = m[0].slice(pre.length);
-            out += esc(pre) + (cardIds.has(+id) ? `<span class="tok-task">${esc(raw)}</span>` : esc(raw));
+            out +=
+              esc(pre) +
+              (cardIds.has(+id) && !threads.has(m.index + pre.length)
+                ? `<span class="tok-task">${esc(raw)}</span>`
+                : esc(raw));
           }
           last = m.index + m[0].length;
         }

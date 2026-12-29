@@ -70,15 +70,17 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
         <Icon name="done" size={16} />
         <span className="fill">{t("closedThread.merged")}</span>
         {target && (
-          <button
-            type="button"
-            className={merged ? "btn mini closed-thread-link" : "btn ghost mini closed-thread-link"}
-            {...tip(linkText, { clipped: true })}
-            onClick={() => void actions.open(target.id)}
-          >
-            <span className="clip">{linkText}</span>
-            {merged && <Icon name="arrow-right" size={14} />}
-          </button>
+          <span className="closed-thread-do">
+            <button
+              type="button"
+              className={merged ? "btn mini closed-thread-link" : "btn ghost mini closed-thread-link"}
+              {...tip(linkText, { clipped: true })}
+              onClick={() => void actions.open(target.id)}
+            >
+              <span className="clip">{linkText}</span>
+              {merged && <Icon name="arrow-right" size={14} />}
+            </button>
+          </span>
         )}
       </div>
     );
@@ -88,20 +90,22 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
     <div className="closed-thread">
       <Icon name="done" size={16} />
       <span className="fill">{t("closedThread.text")}</span>
-      {told && (
-        <button
-          type="button"
-          className="btn ghost mini closed-thread-link"
-          {...tip(backText, { clipped: true })}
-          onClick={() => void actions.open(told.id)}
-        >
-          <span className="clip">{backText}</span>
+      <span className="closed-thread-do">
+        {told && (
+          <button
+            type="button"
+            className="btn ghost mini closed-thread-link"
+            {...tip(backText, { clipped: true })}
+            onClick={() => void actions.open(told.id)}
+          >
+            <span className="clip">{backText}</span>
+          </button>
+        )}
+        <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>
+          <Icon name="restore" size={14} />
+          {t("closedThread.reopen")}
         </button>
-      )}
-      <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>
-        <Icon name="restore" size={14} />
-        {t("closedThread.reopen")}
-      </button>
+      </span>
     </div>
   );
 }

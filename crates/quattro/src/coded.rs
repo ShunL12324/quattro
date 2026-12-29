@@ -553,11 +553,11 @@ impl Notice {
             text: format!(
                 "@{owner} thread #{a} \"{title}\" is to go on in this one ({by}, for the boss), and you bring them \
                  together. Whoever worked there has written down what they know.\n\
-                 1. Read #{a}: its chat (`quattro --group {a} read --before 999999999`, then further back), its tasks \
+                 1. Read thread #{a}: its chat (`quattro --group {a} read --before 999999999`, then further back), its tasks \
                  (`quattro --group {a} board`) and the notes on those that are open (`quattro --group {a} card show N`).\n\
                  2. `quattro thread merge {a} {into} --goal \"WHAT IS TRUE WHEN BOTH ARE DONE\" \"SUMMARY\"`. The summary is what \
-                 matters from #{a} here: what is done, decided and why, and still open. Its first line is one plain sentence \
-                 for the boss. All tasks, unread messages, open questions and wake-ups come over then, and #{a} closes.\n\
+                 matters from thread #{a} here: what is done, decided and why, and still open. Its first line is one plain sentence \
+                 for the boss. All tasks, unread messages, open questions and wake-ups come over then, and thread #{a} closes.\n\
                  3. Make one plan of the tasks of both."
             ),
         }
@@ -571,9 +571,9 @@ impl Notice {
             (from.title.as_deref().unwrap_or_default(), into.title.as_deref().unwrap_or_default());
         let text = match to {
             Some((owner, came)) => format!(
-                "@{owner} thread #{a} \"{title}\" goes on in this one now.\nCame with it: {came}\n\nFrom #{a}: {summary}"
+                "@{owner} thread #{a} \"{title}\" goes on in this one now.\nCame with it: {came}\n\nFrom thread #{a}: {summary}"
             ),
-            None => format!("Thread #{a} \"{title}\" goes on in #{b} \"{into_title}\" ({by}): {summary}"),
+            None => format!("Thread #{a} \"{title}\" goes on in thread #{b} \"{into_title}\" ({by}): {summary}"),
         };
         let params = json!({
             "by": by, "thread": a, "title": title, "into": b, "into_title": into_title, "summary": summary

@@ -63,7 +63,7 @@ async function start() {
       asks: [],
     })),
     messages: vi.fn(async (): Promise<Message[]> => []),
-    asks: async (): Promise<Message[]> => [],
+    asks: async (_id: number): Promise<Message[]> => [],
     post: vi.fn(async (id: number, text: string): Promise<Message> => ({ ...message(10, id), sender: "boss", text })),
     beginThread: async () => ({ group: { ...group(3), project: 1 }, message: message(17, 3) }),
     health: async () => ({}),
@@ -96,6 +96,32 @@ it("refreshes the active project only when opening Changes or Graph", async () =
     [1, true],
   ]);
   expect(getState().panelTab).toBe("graph");
+});
+
+it("counts a question once when its thread was merged into another, with neither of them open", async () => {
+  const { getState, api, emit } = await start();
+  const open: Record<number, Message[]> = {};
+  api.asks = async (id) => open[id] ?? [];
+  const waiting = () => getState().groups.map((g) => g.waiting ?? 0);
+  const [from, into] = [3, 4];
+  for (const id of [from, into]) emit({ kind: "group", group: { ...group(id), project: 1 } });
+  const ask: Message = { ...message(20, from), kind: "ask" };
+  open[from] = [ask];
+  emit({ kind: "message", group_id: from, message: ask });
+  await vi.waitFor(() => expect(waiting()).toEqual([0, 0, 1, 0]));
+
+  // what the daemon says after a merge: the question as it stands there now, and the one asked again
+  const again: Message = { ...ask, id: 21, group_id: into, meta: { moved_from: { thread: from, message: 20 } } };
+  open[from] = [];
+  open[into] = [again];
+  emit({
+    kind: "message",
+    group_id: from,
+    message: { ...ask, kind: "chat", meta: { moved_to: { thread: into, message: 21 } } },
+  });
+  emit({ kind: "message", group_id: into, message: again });
+  await vi.waitFor(() => expect(waiting()).toEqual([0, 0, 0, 1]));
+  expect(getState().active).toBe(1);
 });
 
 it("reopens settings on the default page after a specific section was closed", async () => {

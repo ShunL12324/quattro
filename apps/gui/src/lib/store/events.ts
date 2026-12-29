@@ -141,8 +141,10 @@ function applyMessage(groupId: number, m: Message) {
     };
   });
   // a new decision, or the boss speaking (which may answer some), changes what is open
-  // (a question is withdrawn when its thread is closed: a plain message from then on)
-  if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn) void refreshAsks(groupId).catch(() => {});
+  // (a question is withdrawn when its thread is closed, or asked again where the thread went on: a plain message here
+  // from then on)
+  if (m.kind === "ask" || m.sender === "boss" || m.meta?.withdrawn || m.meta?.moved_to)
+    void refreshAsks(groupId).catch(() => {});
   if (reading(groupId) && !document.hidden) markSeen(groupId);
   alertForMessage(groupId, m);
 }

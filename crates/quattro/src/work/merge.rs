@@ -94,7 +94,9 @@ impl App {
         };
         self.emit(Event::Group { group });
         for (here, what) in [(thread, "tell whoever stopped their work for it"), (into, "nothing comes here")] {
-            let text = format!("{by} called off that #{thread} goes on in #{into}. Both go on as they are: {what}.");
+            let text = format!(
+                "{by} called off that thread #{thread} goes on in thread #{into}. Both go on as they are: {what}."
+            );
             self.note_to_lead(here, &text);
         }
         self.wake.notify_one();
@@ -449,7 +451,7 @@ mod tests {
         let waits = |x: i64, on: &[i64]| d.app.db().set_work(x, None, Some(on), None).unwrap();
         waits(third, &[a]);
         waits(into, &[third]);
-        not(begin(a, into, "lead"), &format!("#{into} waits on #{third}, which waits on #{a}"));
+        not(begin(a, into, "lead"), &format!("thread #{into} waits on thread #{third}, which waits on thread #{a}"));
         // the two waiting on each other is no reason
         waits(into, &[a]);
         d.read_for_merge(into);
@@ -465,7 +467,10 @@ mod tests {
         d.app.merge_waiting();
         let june = d.app.member(into, "june").unwrap().id;
         let told = d.app.db().pending(june).unwrap();
-        assert!(told.len() == 1 && told[0].text.contains(&format!("#{into} waits on #{third}")), "{told:?}");
+        assert!(
+            told.len() == 1 && told[0].text.contains(&format!("thread #{into} waits on thread #{third}")),
+            "{told:?}"
+        );
         assert!(!d.merged(into) && d.app.db().cards(into).unwrap().is_empty());
         waits(into, &[a]);
         finish("june", ready()).unwrap();
