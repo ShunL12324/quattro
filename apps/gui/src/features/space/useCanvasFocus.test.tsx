@@ -370,6 +370,12 @@ describe("useCanvasFocus", () => {
     expect(screenYAfter).toBeCloseTo(screenYBefore, 1);
     expect(latest.pill).toEqual({ kind: "new-task", taskId: 201, who: "Milo" });
 
+    // A question that gets a box of its own (an id below zero) is no new task.
+    await renderWith([makeJob(-1, "ask", "Ada"), ...withNewTop]);
+    expect(latest.nodes.some((n) => n.id === -1)).toBe(true);
+    expect(latest.pill).toEqual({ kind: "new-task", taskId: 201, who: "Milo" });
+    await renderWith(withNewTop);
+
     // Second live task 202 also arrives at top while still reading -> anchor STILL steady, pill updates to newest.
     const withSecondTop = [makeJob(202, "run", "Ada"), ...withNewTop];
     await renderWith(withSecondTop);
