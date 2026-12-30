@@ -135,8 +135,18 @@
   background: var(--surface-press);
 }
 
+.fp-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--u4);
+  margin-top: var(--u1);
+}
+
 .fp-head-title {
-  margin: var(--u1) 0 0;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
   font: var(--emphasis);
   color: var(--ink);
   overflow-wrap: anywhere;
@@ -152,31 +162,11 @@
   color: var(--muted);
 }
 
-/* How far the thread is, in words. */
-.fp-head-sum {
-  display: flex;
-  align-items: center;
-  min-height: 28px;
-  margin-top: var(--u2);
-  font: var(--label);
-  color: var(--muted);
-}
-
-.fp-head-sum p {
-  margin: 0;
-}
-
-.fp-head-sum b {
-  font-weight: var(--weight-semibold);
-  color: var(--ink);
-}
-
 .fp-back:focus-visible,
 .fp-head-count-btn:focus-visible,
 .fp-head-resting:focus-visible,
 .fp-zoom button:focus-visible,
 .fp-task-answer:focus-visible,
-.fp-task-btn:focus-visible,
 .fp-figure:focus-visible,
 .fp-key-btn:focus-visible,
 .fp-ask-btn:focus-visible,
@@ -273,39 +263,77 @@
   user-select: none;
 }
 
-/* ---- The task map: one road from the finished work to the end, tasks are its stops. Nothing lies behind.
-   The sizes of the words are known to `task-map-text.ts`, which keeps their place free. */
+/* ---- The task map: a tree above the goal. Each task is a small raised piece in the colour of its state.
+   The sizes of the words are known to `tree-map.ts`, which keeps their place free. */
+.fp-task,
+.fp-line {
+  --st: var(--dim);
+}
+
+.is-run:is(.fp-task, .fp-line),
+.is-handed:is(.fp-task, .fp-line) {
+  --st: var(--working);
+}
+
+.is-ask:is(.fp-task, .fp-line),
+.is-question:is(.fp-task, .fp-line) {
+  --st: var(--warn);
+}
+
+.is-bad:is(.fp-task, .fp-line) {
+  --st: var(--bad);
+}
+
 .fp-links {
   position: absolute;
   inset: 0;
   overflow: visible;
   pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fp-line {
+  stroke: color-mix(in srgb, var(--ink) 30%, var(--well));
+  stroke-width: 2px;
+  transition: opacity var(--fade);
+}
+
+.fp-line:is(.is-run, .is-handed) {
+  stroke: color-mix(in srgb, var(--st) 80%, var(--well));
+}
+
+.fp-line:is(.is-ask, .is-question, .is-bad) {
+  stroke: var(--st);
 }
 
 .fp-link {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ink) 20%, var(--well));
-  stroke-width: 5px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: opacity var(--fade);
-  animation: fp-in 300ms 200ms backwards;
+  animation: fp-in 320ms 160ms backwards;
 }
 
-.fp-link.is-past {
-  stroke: color-mix(in srgb, var(--good) 62%, var(--well));
+/* What a picked task waits for besides its own line. */
+.fp-also {
+  stroke-width: 1.75px;
+  stroke-dasharray: 5 5;
 }
 
-.fp-link.is-traced {
-  stroke: color-mix(in srgb, var(--ink) 42%, var(--well));
-}
-
-.fp-link.is-past.is-traced {
-  stroke: var(--good);
-}
-
-.fp-link.is-part {
+/* Light runs from the people at work down to the goal. */
+.fp-flow {
   stroke: var(--st);
+  stroke-width: 2.5px;
+  stroke-dasharray: 10 400;
+  animation: fp-flow 2.6s linear infinite;
+}
+
+@keyframes fp-flow {
+  from {
+    stroke-dashoffset: 410;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 @keyframes fp-in {
@@ -315,41 +343,58 @@
 }
 
 .fp-task,
-.fp-link {
-  --st: color-mix(in srgb, var(--ink) 70%, var(--well));
-}
-
-.fp-task {
+.fp-goal {
   position: absolute;
   left: 0;
   top: 0;
+  box-sizing: border-box;
   transition:
     transform var(--map-move),
-    opacity var(--fade);
+    opacity var(--step);
 }
 
-.is-run:is(.fp-task, .fp-link),
-.is-handed:is(.fp-task, .fp-link) {
-  --st: var(--working);
+/* A finished task fades out; its end takes the node away. */
+.fp-task.is-leaving {
+  z-index: 0;
+  pointer-events: none;
+  animation: fp-out 320ms forwards;
 }
 
-.is-ask:is(.fp-task, .fp-link),
-.is-question:is(.fp-task, .fp-link) {
-  --st: var(--warn);
+@keyframes fp-out {
+  to {
+    opacity: 0;
+  }
 }
 
-.is-bad:is(.fp-task, .fp-link) {
-  --st: var(--bad);
+.is-tracing :is(.fp-task, .fp-line):not(.is-traced) {
+  opacity: 0.3;
 }
 
-.fp-task > * {
+.is-tracing .fp-line:not(.is-traced) {
+  opacity: 0.2;
+}
+
+.fp-card {
+  --surface-task: color-mix(in srgb, var(--ink) 7%, var(--well));
+  --surface-task-hover: color-mix(in srgb, var(--ink) 6%, var(--surface-task));
+
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 8px 12px 9px;
+  border-radius: var(--r-task);
+  background: var(--surface-task);
+  text-align: center;
+  transition: background var(--fade);
   animation: fp-in 260ms;
 }
 
-.is-tracing :is(.fp-task, .fp-link):not(.is-traced) {
-  opacity: 0.28;
+.fp-task:is(:hover, .is-selected) .fp-card,
+.fp-card:has(.fp-task-btn:focus-visible) {
+  background: var(--surface-task-hover);
 }
 
+/* The whole piece is the button; only Answer lies above it. */
 .fp-task-btn {
   display: block;
   width: 100%;
@@ -357,184 +402,219 @@
   border: 0;
   background: none;
   color: var(--ink);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 
-/* The words start at the edge of the button, so the ring stands off from them. */
-.fp-task-btn:focus-visible {
-  outline-offset: 4px;
-}
-
-/* Nothing lies behind a task: pointing at it underlines its words instead. */
-:is(.fp-task-btn, .fp-task-answer, .fp-figure):not(:disabled):is(
-    :hover,
-    :active
-  ) {
-  background: none;
-}
-
-/* A stop on the road: hollow while it waits, with a check once it is finished. */
-.fp-stop {
-  position: absolute;
-  left: -8px;
-  top: 1px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--dot-ahead);
-  color: var(--well);
-}
-
-.fp-stop::before {
+.fp-task-btn::after {
   content: "";
   position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: var(--surface-sunken);
+  inset: 0;
+  border-radius: var(--r-task);
 }
 
-.fp-task:is(.is-done, .is-end) .fp-stop::before {
-  content: none;
-}
-
-.fp-task.is-done .fp-stop {
-  background: var(--dot-walked);
-}
-
-.fp-task.is-done .fp-stop svg {
-  stroke-width: 3;
-}
-
-.fp-task.is-end .fp-stop {
-  left: -4px;
-  top: -2px;
-  width: 20px;
-  height: 18px;
-  border: 0;
-  border-radius: 0;
+.fp-task-btn:not(:disabled):is(:hover, :active) {
   background: none;
-  color: var(--ink);
+}
+
+.fp-task-btn:focus-visible {
+  outline: none;
+}
+
+.fp-task-btn:focus-visible::after {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .fp-task-title,
-.fp-task-step {
+.fp-task-step,
+.fp-goal-title {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .fp-task-title {
-  padding-bottom: 2px;
-  font: var(--weight-medium) var(--ui-size) / calc(var(--ui-size) + 4px)
-    var(--font-sans);
+  font: var(--weight-medium) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 4px) var(--font-sans);
 }
 
-.fp-task.is-live .fp-task-title {
-  font: var(--weight-semibold) calc(var(--ui-size) + 1.5px) /
-    calc(var(--ui-size) + 6px) var(--font-sans);
-  -webkit-line-clamp: 3;
-}
-
-.fp-task:is(.is-done, .is-end) .fp-task-title {
-  font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
-    calc(var(--ui-size) + 3px) var(--font-sans);
-  color: var(--dim);
-}
-
-.fp-task.is-fold .fp-task-title {
-  color: var(--ink);
-}
-
-.fp-task.is-end .fp-task-title {
+.fp-task:is(.is-wait, .is-ready) .fp-task-title {
   color: var(--muted);
 }
 
-/* What the stop for finished work does, in its own line below the number. */
-.fp-fold-do {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
-    calc(var(--ui-size) + 3px) var(--font-sans);
+.fp-task-more {
+  display: block;
+  font: var(--weight-regular) max(11px, calc(var(--ui-size) - 2px)) /
+    calc(var(--ui-size) + 1px) var(--font-sans);
   color: var(--dim);
 }
 
-.fp-task-btn:is(:hover, :focus-visible) .fp-fold-do {
-  color: var(--ink);
+.fp-task.is-live .fp-card {
+  --surface-task: color-mix(in srgb, var(--st) 15%, var(--well));
+
+  padding: 10px 13px 11px;
+  border-radius: var(--r-task-live);
+  box-shadow: var(--depth-task);
 }
 
-.fp-task-btn:is(:hover, :focus-visible, [aria-pressed="true"]) .fp-task-title {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
-  text-underline-offset: 3px;
+.fp-task.is-live .fp-task-btn::after {
+  border-radius: var(--r-task-live);
+}
+
+.fp-task.is-live .fp-task-title {
+  font: var(--weight-semibold) calc(var(--ui-size) + 0.5px) /
+    calc(var(--ui-size) + 5px) var(--font-sans);
 }
 
 .fp-task-meta {
   display: flex;
-  flex-wrap: wrap;
-  column-gap: 5px;
-  margin-top: 2px;
-  overflow: hidden;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 3px;
   font: var(--meta);
-  color: var(--dim);
-}
-
-.fp-task-meta span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .fp-task-meta b {
+  flex: none;
   font-weight: var(--weight-medium);
   color: var(--st);
 }
 
+.fp-task-meta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fp-task-step {
-  margin-top: 3px;
+  margin-top: 4px;
+  -webkit-line-clamp: 4;
   font: var(--weight-regular) calc(var(--ui-size) - 0.5px) /
     calc(var(--ui-size) + 4px) var(--font-sans);
-  color: var(--muted);
-}
-
-.fp-task-step.is-activity {
-  -webkit-line-clamp: 1;
-}
-
-.fp-task:is(.is-ask, .is-bad, .is-question) .fp-task-step {
   color: var(--ink);
 }
 
-.fp-task-answer {
+/* One piece for each checkpoint. */
+.fp-task-points {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 2px 0 0 calc(var(--u2) * -1);
-  padding: 0 var(--u2);
+  gap: 3px;
+  height: 3px;
+  margin-top: 8px;
+}
+
+.fp-task-points i {
+  flex: 1;
+  border-radius: var(--r-bar);
+  background: var(--dot-point);
+}
+
+.fp-task-points i.is-done {
+  background: var(--dot-busy);
+}
+
+.fp-task-answer {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin: 8px auto 0;
+  padding: 0 14px;
   border: 0;
-  background: none;
-  font: var(--weight-medium) calc(var(--ui-size) - 0.5px) /
-    calc(var(--ui-size) + 7px) var(--font-sans);
-  color: var(--st);
+  border-radius: var(--r-task-answer);
+  background: var(--surface-reply);
+  font: var(--weight-semibold) calc(var(--ui-size) - 0.5px) /
+    calc(var(--ui-size) + 13px) var(--font-sans);
+  color: var(--well);
   cursor: pointer;
 }
 
 .fp-task-answer:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: var(--surface-reply-hover);
 }
 
-/* A person sits on the road. The picture is larger than the seat, so that hands and props are not cut. */
+.fp-task-answer:active {
+  background: var(--surface-reply-press);
+}
+
+/* Many tasks: smaller pieces, so that more of them can be seen. */
+.is-dense .fp-card,
+.is-dense .fp-task.is-live .fp-card {
+  padding: 7px 10px 8px;
+}
+
+.is-dense .fp-task-title {
+  font-size: calc(var(--ui-size) - 1px);
+  line-height: calc(var(--ui-size) + 3px);
+}
+
+.is-dense .fp-task.is-live .fp-task-title {
+  font-size: calc(var(--ui-size) - 0.5px);
+  line-height: calc(var(--ui-size) + 4px);
+}
+
+/* The goal: what all of it is for. */
+.fp-goal {
+  padding: 12px 18px 13px;
+  border-radius: var(--r-goal);
+  background: var(--surface-key);
+  box-shadow: var(--depth-goal);
+  color: var(--on-key);
+  text-align: center;
+}
+
+.fp-goal-title {
+  margin: 0;
+  font: var(--weight-semibold) calc(var(--ui-size) + 1px) /
+    calc(var(--ui-size) + 6px) var(--font-sans);
+}
+
+.fp-goal-sum {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 5px 0 0;
+  font: var(--meta);
+  white-space: nowrap;
+}
+
+.fp-goal-sum b {
+  color: inherit;
+  font-weight: var(--weight-semibold);
+}
+
+.fp-goal-sum span {
+  opacity: 0.72;
+}
+
+.fp-goal-bar {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: var(--r-bar);
+  background: var(--dot-goal-rest);
+  overflow: hidden;
+}
+
+.fp-goal-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-bar);
+  background: var(--dot-goal-done);
+  transition: width var(--map-move);
+}
+
+/* Who does it sits on the upper edge. The picture is larger than the seat, so that hands and props are not cut. */
 .fp-figure {
   position: absolute;
+  left: 6px;
+  top: -39px;
   display: block;
+  width: 46px;
+  height: 39px;
   padding: 0;
   border: 0;
   background: none;
@@ -544,10 +624,14 @@ button.fp-figure {
   cursor: pointer;
 }
 
+button.fp-figure:not(:disabled):is(:hover, :active) {
+  background: none;
+}
+
 .fp-figure .fp-actor {
   position: absolute;
   left: -15%;
-  top: -33.3%;
+  top: -10px;
   pointer-events: none;
 }
 
@@ -577,54 +661,10 @@ button.fp-figure {
   color: var(--on-key);
 }
 
-/* ---- The lead who rests at the end of the road */
-.fp-rest {
-  position: absolute;
-  text-align: center;
-  color: var(--dim);
-}
-
-.fp-rest .fp-figure {
-  position: relative;
-  margin: 0 auto var(--u3);
-}
-
-.fp-rest h2 {
-  margin: 0;
-  font: var(--label);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-.fp-rest p {
-  margin: 2px 0 0;
-  font: var(--meta);
-}
-
-/* From far only titles are left, as large as can be read. */
-.is-far
-  :is(.fp-task-meta, .fp-task-step, .fp-task-answer, .fp-fold-do, .fp-rest p) {
-  visibility: hidden;
-}
-
-.is-far .fp-rest h2 {
-  font-size: var(--far);
-}
-
-.is-far .fp-task .fp-task-title {
-  font-size: min(var(--far), 17px);
-  line-height: 1.15;
-  -webkit-line-clamp: 2;
-}
-
-.is-far .fp-task:not(.is-live) .fp-task-title {
-  font-size: min(var(--far), 15px);
-}
-
 .fp-zoom {
   display: flex;
   flex: none;
-  margin: 0 calc(-1 * var(--u4)) 0 auto;
+  margin: 0 calc(-1 * var(--u4)) 0 0;
 }
 
 .fp-zoom button {
@@ -1024,14 +1064,25 @@ button.fp-figure {
 
 @media (prefers-reduced-motion: reduce) {
   .fp-task,
-  .fp-link {
+  .fp-goal,
+  .fp-line,
+  .fp-goal-bar i {
     transition: none;
   }
 
   .fp-pill,
   .fp-detail,
   .fp-link,
-  .fp-task > * {
+  .fp-card {
     animation: none;
+  }
+
+  /* Still an animation, since its end takes the node away. */
+  .fp-task.is-leaving {
+    animation-duration: 1ms;
+  }
+
+  .fp-flow {
+    display: none;
   }
 }

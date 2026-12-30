@@ -391,14 +391,18 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
       };
     })
     .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
-  const onTasks = new Set(d.open.filter(isAsking).map((c) => askIdForCard(d, people, c)));
+  const onTasks = new Set(d.open.filter((c) => isAsking(c) && known.has(c.id)).map((c) => askIdForCard(d, people, c)));
+  // (a task with parts is not on the map, so a question it names is said on its own)
+  const onParted = new Set(d.cards.filter((c) => !known.has(c.id)).map((c) => c.asks));
   const byPeople = people
     .filter((p) => p.one.does === "ask")
     .flatMap(({ one, at }) => {
       const c = d.open.find((x) => (at !== null ? x.id === at : personAt(people, x, "ask")?.name === one.name));
       const aid = c && askIdForCard(d, people, c);
       // (not known which one is the task's: none of them is told apart from it)
-      const loose = c && aid === undefined ? [] : looseAsksBy(d, one.name).filter((a) => !onTasks.has(a.id));
+      const free = c && aid === undefined ? [] : looseAsksBy(d, one.name);
+      const parted = d.asks.filter((a) => a.sender === one.name && onParted.has(a.id));
+      const loose = [...new Set([...parted, ...free])].filter((a) => !onTasks.has(a.id));
       const apart = loose.map((a) => ({
         says: questionOf(a),
         who: one.name,

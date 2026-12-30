@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Group } from "../../lib/api";
 import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "./model";
+import * as treeLayout from "./tree-layout";
 
 const mocks = vi.hoisted(() => {
   const members: Record<number, unknown[]> = {};
@@ -259,26 +260,25 @@ describe("FlatPlan", () => {
     expect(plan.getAttribute("data-flat-view")).toBe("plan");
     expect(Number(plan.getAttribute("data-map-content-height"))).toBeGreaterThan(0);
     expect(host.querySelector(".fp-head-title")?.textContent).toBe("Checkout flow");
-    expect(host.querySelector(".fp-head-goal")?.textContent).toBe("Accept card payments and send receipts reliably");
+    expect(host.querySelector(".fp-goal-title")?.textContent).toBe("Accept card payments and send receipts reliably");
 
-    // Two finished tasks stand where they are: one stop for both would say less and save nothing.
-    expect(host.querySelector("[data-flat-sum]")?.textContent).toBe(
-      "flatPlan.sumDone(done=2,count=7) · flatPlan.sumLeft(count=5)",
+    // Finished tasks are not on the map: only the goal counts them.
+    expect(host.querySelector("[data-flat-goal] [data-flat-sum]")?.textContent).toBe(
+      "flatPlan.sumDone(done=2,count=7)flatPlan.sumLeft(count=5)",
     );
-    expect(host.querySelector("[data-flat-completed]")).toBeNull();
-    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(7);
-    expect(host.querySelector("[data-flat-end]")).not.toBeNull();
+    const shown = [...host.querySelectorAll("[data-flat-task]")].map((el) => Number(el.getAttribute("data-card-id")));
+    expect(shown.sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7]);
 
-    // Only tasks in progress have a person; finished, waiting and handed-in ones do not.
+    // Only tasks in progress have a person; waiting and handed-in ones do not.
     const seated = [...host.querySelectorAll("[data-flat-task]")].filter((el) => el.querySelector("[data-task-actor]"));
     expect(seated.map((el) => Number(el.getAttribute("data-card-id"))).sort((a, b) => a - b)).toEqual([3, 4, 5]);
-    expect(host.querySelector("svg[data-layout-ignore] path.fp-link")).not.toBeNull();
+    expect(host.querySelector("svg.fp-links g.fp-line")).not.toBeNull();
 
     // On an all-done thread whose actual owner is confirmed free, header shows the resting owner
     await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Stella");
-    expect(host.querySelector("[data-flat-rest]")?.textContent).toContain("Stella");
-    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(7);
+    expect(host.querySelector("[data-flat-goal] [data-flat-rest]")).not.toBeNull();
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);
 
     act(() => root.unmount());
   });
@@ -329,22 +329,14 @@ describe("FlatPlan", () => {
     expect(typeof askPos.y).toBe("number");
     expect(askId).toBe(401);
 
-    // Pointing at a task darkens its whole path and dims the rest.
-    await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
+    // Pointing at a task lights its way to the goal, and dims the rest.
     const task = host.querySelector<HTMLElement>('[data-card-id="3"]')!;
     await act(async () => {
       task.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     });
     expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(true);
     const related = [...host.querySelectorAll('[data-flat-task][data-node-related="1"]')];
-    expect(related.map((el) => el.getAttribute("data-card-id")).sort()).toEqual(["1", "2", "3", "5", "6"]);
-    // (finished tasks stand in one row, in the order they were done)
-    const lines = [...host.querySelectorAll(`[data-edge-lit="1"]`)];
-    expect(lines.map((el) => `${el.getAttribute("data-edge-from")}-${el.getAttribute("data-edge-to")}`)).toEqual([
-      "1-2",
-      "2-3",
-      "5-6",
-    ]);
+    expect(related.map((el) => el.getAttribute("data-card-id")).sort()).toEqual(["3", "6"]);
     await act(async () => {
       task.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: null }));
     });
@@ -353,53 +345,89 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
-  it("keeps a selected finished card open when a new task arrives, then Show opens the new work and clears selection", async () => {
+  it("fades a finished task out, joins what it stood between, and takes it away", async () => {
+    const root = createRoot(host);
+    const zone = sampleZone();
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+
+    const steps = zone.steps.map((job) => (job.id === 6 ? { ...job, state: "done" as const } : job));
+    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps, done: 3 }} project={7} onAsk={vi.fn()} />));
+    const leaving = host.querySelector<HTMLElement>('[data-card-id="6"]')!;
+    expect(leaving.classList.contains("is-leaving")).toBe(true);
+    expect(leaving.hasAttribute("inert")).toBe(true);
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(4);
+    expect(host.querySelector("[data-flat-sum]")?.textContent).toContain("done=3");
+
+    await act(async () => {
+      leaving.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+    expect(host.querySelector('[data-card-id="6"]')).toBeNull();
+
+    act(() => root.unmount());
+  });
+
+  it("lays the map out again only when a task changed", async () => {
+    const root = createRoot(host);
+    const zone = sampleZone();
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+    const lay = vi.spyOn(treeLayout, "layTree");
+
+    // The same tasks read anew, a step ticked, and a picked task.
+    const again = structuredClone(zone);
+    again.steps[2].checkpoints![1].done = true;
+    await act(async () => root.render(<FlatPlan zone={again} project={7} onAsk={vi.fn()} />));
+    expect(host.querySelectorAll('[data-card-id="3"] .fp-task-points i.is-done')).toHaveLength(2);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-task-btn')!.click());
+    expect(lay).not.toHaveBeenCalled();
+
+    const changed = structuredClone(again);
+    changed.steps[5].title = "Send the receipt by email and by post";
+    await act(async () => root.render(<FlatPlan zone={changed} project={7} onAsk={vi.fn()} />));
+    expect(lay).toHaveBeenCalledTimes(1);
+
+    act(() => root.unmount());
+  });
+
+  it("keeps a selected task open when a new one arrives, then Show opens the new work and clears selection", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
-    const doneZone = allDoneHistoryZone();
+    const zone = sampleZone();
     for (let id = 21; id < 33; id++)
-      doneZone.steps.push({ id, title: `Earlier step ${id}`, who: "kai", state: "done", says: "", after: [] });
-    await act(async () => root.render(<FlatPlan zone={doneZone} project={7} onAsk={onAsk} />));
-
-    // Reader opens the finished work and selects card #1 in it
-    await act(async () => host.querySelector<HTMLButtonElement>("[data-flat-completed]")!.click());
+      zone.steps.push({
+        id,
+        title: `Later step ${id}`,
+        who: "kai",
+        state: "",
+        says: "",
+        after: [id === 21 ? 6 : id - 1],
+      });
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-card-id="1"] .fp-task-btn')!.click();
+      host.querySelector<HTMLButtonElement>('[data-card-id="4"] .fp-task-btn')!.click();
     });
-    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Sketch delivery steps");
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Currency rounding");
 
-    // A new task (#8) arrives while the reader has #1 selected
+    // A new task (#8) arrives out of sight, near the goal, while the reader has #4 selected
     const withNewTask: Zone = {
-      ...doneZone,
-      standing: "working",
+      ...zone,
       total: 20,
       steps: [
-        ...doneZone.steps,
-        { id: 8, title: "Let customers change delivery day", who: "fang", state: "run", says: "", after: [6] },
+        ...zone.steps,
+        { id: 8, title: "Let customers change delivery day", who: "fang", state: "", says: "", after: [32] },
       ],
-      people: [...doneZone.people, { one: { name: "fang", figure: "fang", does: "work", since: "" }, at: 8 }],
     };
     await act(async () => root.render(<FlatPlan zone={withNewTask} project={7} onAsk={onAsk} />));
-
-    // History view and selected finished card #1 stay open; Show pill appears above detail
-    expect(host.querySelector('[data-card-id="1"]')).not.toBeNull();
-    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Sketch delivery steps");
+    expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Currency rounding");
     const pill = host.querySelector<HTMLButtonElement>("[data-flat-pill]")!;
-    expect(pill).not.toBeNull();
     expect(pill.getAttribute("data-pill-kind")).toBe("new-task");
     expect(pill.classList.contains("is-top")).toBe(true);
     expect(pill.textContent).toContain("Fang");
 
-    // Clicking Show switches to current work (#8 after one stop for all that is finished) and clears the old selection
     await act(async () => {
       pill.click();
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
     expect(host.querySelector("[data-flat-pill]")).toBeNull();
-    expect(host.querySelector('[data-card-id="8"]')).not.toBeNull();
-    expect(host.querySelector('[data-card-id="6"]')).toBeNull();
-    expect(host.querySelector('[data-card-id="1"]')).toBeNull();
-    expect(host.querySelector<HTMLButtonElement>("[data-flat-completed]")?.getAttribute("aria-expanded")).toBe("false");
 
     act(() => root.unmount());
   });
@@ -455,7 +483,7 @@ describe("FlatPlan", () => {
     };
     await act(async () => root.render(<FlatPlan zone={offCardOnly} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-notice.is-wait")).not.toBeNull();
-    expect(host.querySelector("[data-flat-completed]")).toBeNull();
+    expect(host.querySelector("[data-flat-sum]")).toBeNull();
     expect(host.querySelector("[data-flat-new-task]")).not.toBeNull();
     const askRow = host.querySelector('[data-job-state="ask"]')!;
     expect(askRow.textContent).toContain("Ship tonight?");
@@ -471,12 +499,7 @@ describe("FlatPlan", () => {
   it("scopes live activity strictly to the task where the owner sits", async () => {
     const onAsk = vi.fn();
     const zone = sampleZone();
-    // Without checkpoints the map says what the person is doing.
-    zone.steps = zone.steps.map((job) => (job.id === 3 ? { ...job, checkpoints: [] } : job));
-    zone.steps.push(
-      { id: 10, title: "Earlier setup by nils", who: "nils", state: "done", says: "", after: [] },
-      { id: 11, title: "Future follow-up by nils", who: "nils", state: "", says: "", after: [3] },
-    );
+    zone.steps.push({ id: 11, title: "Future follow-up by nils", who: "nils", state: "", says: "", after: [3] });
     mocks.members = {
       42: [
         { name: "nils", status: "working", activity: "", action: { kind: "run", target: "pnpm test" }, waiting: null },
@@ -485,20 +508,6 @@ describe("FlatPlan", () => {
     };
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
-
-    const history = host.querySelector<HTMLButtonElement>("[data-flat-completed]")!;
-    expect(history.getAttribute("data-done-count")).toBe("3");
-    await act(async () => history.click());
-    expect(history.getAttribute("aria-expanded")).toBe("true");
-
-    expect(host.querySelector('[data-card-id="3"]')?.textContent).toContain("run.now.run pnpm");
-    expect(host.querySelector('[data-card-id="10"]')?.textContent).not.toContain("run.now.run");
-    expect(host.querySelector('[data-card-id="11"]')?.textContent).not.toContain("run.now.run");
-
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-card-id="10"] .fp-task-btn')!.click();
-    });
-    expect(host.querySelector("[data-flat-detail]")?.textContent).not.toContain("run.now.run");
 
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="11"] .fp-task-btn')!.click();

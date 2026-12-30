@@ -69,11 +69,16 @@ function currentStep(job: Job): number {
 }
 
 /** What the map says below a task's state: why it stands still, or the step it is at. */
-export function stepText(job: Job, title: string): string {
+function stepText(job: Job, title: string): string {
   if (job.member === "broke" || job.state === "ask" || job.state === "bad" || job.state === "question")
     return job.says === title ? "" : job.says;
   if (job.state !== "run") return "";
   return job.checkpoints?.[currentStep(job)]?.text ?? "";
+}
+
+/** What the task map says below a task's state: why it stands still, or what it asks. How far it is stands there as points. */
+export function nodeWords(job: Job, title: string): string {
+  return job.state === "run" && job.member !== "broke" ? "" : stepText(job, title);
 }
 
 /** Header action counts and first target task ID for ask, blocked, and working states. */
@@ -106,18 +111,4 @@ export function headerCounts(zone: Zone): {
   // (not every question has a place on the map: those of the Main thread that name no task have none)
   if (zone.held?.is === "ask") asks = Math.max(asks, zone.held.more + 1);
   return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
-}
-
-/** A task with all that comes before it and after it. */
-export function relatedTasks(jobs: readonly Job[], id: number | null): Set<number> {
-  if (id === null) return new Set();
-  const before = new Map(jobs.map((job) => [job.id, job.after.filter((x) => jobs.some((other) => other.id === x))]));
-  const behind = new Map<number, number[]>();
-  for (const job of jobs) for (const from of job.after) behind.set(from, [...(behind.get(from) ?? []), job.id]);
-  const walk = (ways: ReadonlyMap<number, number[]>) => {
-    const seen = new Set([id]);
-    for (const at of seen) for (const next of ways.get(at) ?? []) seen.add(next);
-    return seen;
-  };
-  return new Set([...walk(before), ...walk(behind)]);
 }

@@ -65,7 +65,7 @@ export interface CanvasViewportHandle {
   zoomOut: () => void;
   revealRect: (rect: ViewportRect, options?: number | RevealOptions) => void;
   shiftBy: (delta: Point2D) => void;
-  setTransform: (next: ViewportTransform) => void;
+  setTransform: (next: ViewportTransform, options?: ResetOptions) => void;
   isRectInView: (rect: ViewportRect, bottomInset?: number) => boolean;
   getTransform: () => ViewportTransform;
   getViewportSize: () => ViewportSize;
@@ -214,7 +214,7 @@ function useViewportHandle({
         commit(revealWorldRect(transformRef.current, rect, getSpace(), margin), false, smooth);
       },
       shiftBy: (delta) => commit(panBy(transformRef.current, delta, getSpace()), false, false),
-      setTransform: (next) => commit(clampTransform(next, getSpace()), false, false),
+      setTransform: (next, options) => commit(clampTransform(next, getSpace()), false, Boolean(options?.smooth)),
       isRectInView: (rect, bottomInsetOverride) => {
         const space = getSpace();
         const effective = bottomInsetOverride !== undefined ? { ...space, bottomInset: bottomInsetOverride } : space;

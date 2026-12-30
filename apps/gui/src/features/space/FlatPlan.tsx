@@ -10,21 +10,27 @@ import { takesWork } from "../../lib/threads";
 import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import { overviewStep } from "./canvas-viewport-math";
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
-import { activityForJob, relatedTasks, threadOwnerState } from "./flat-plan-helpers";
+import { activityForJob, threadOwnerState } from "./flat-plan-helpers";
 import { EmptyThread, FocusPill, PlanHeader, ThreadNotice, ZoomBar } from "./FlatPlanChrome";
 import { FlatPlanDetail } from "./FlatPlanDetail";
-import { FlatTaskNode } from "./FlatPlanNode";
+import { FlatTaskNode, GoalNode } from "./FlatPlanNode";
 import { type Job, type Now, nowReader, type Zone } from "./model";
-import { buildTaskMap, homeTransform, type TaskMap, taskRoads } from "./task-map";
-import { mapWords } from "./task-map-text";
-import { TaskMapLinks } from "./TaskMapLinks";
-import { EndStop, FoldStop, RestingLead } from "./TaskMapStops";
+import type { TreeId } from "./task-graph";
+import {
+  buildTreeMap,
+  endsOf,
+  sameLayout,
+  traceOf,
+  treeHome,
+  type TreeMap,
+  type TreeMapNode,
+  type TreeWords,
+} from "./tree-map";
+import { TreeLines } from "./TreeLines";
 import { useCanvasFocus, useCanvasFocusLayout } from "./useCanvasFocus";
 
 const DEFAULT_VIEWPORT = { width: 389, height: 560 };
 const EMPTY_MAP_HEIGHT = 270;
-/** Below this zoom only titles are left, and they are kept large enough to read. */
-const FAR_SCALE = 0.8;
 const EMPTY_GROUPS: Group[] = [];
 
 export interface FlatPlanProps {
@@ -36,86 +42,74 @@ export interface FlatPlanProps {
 interface PlanWorldProps {
   zone: Zone;
   project: number;
-  owner: string;
-  ownerResting: boolean;
-  map: TaskMap;
+  goal: string;
+  /** Who leads the thread, once nothing is left to do. */
+  rests: { name: string; asleep: boolean } | null;
+  map: TreeMap;
   byId: ReadonlyMap<number, Job>;
   now: Readonly<Record<string, Now>>;
-  history: boolean;
-  scale: number;
   selectedId: number | null;
   tracedId: number | null;
   actorScale: number;
   observerRoot: Element | null;
-  onToggleHistory: () => void;
   onSelectTask: (key: string) => void;
   onHoverTask: (id: number | null) => void;
   onAsk: FlatPlanProps["onAsk"];
 }
 
-function PlanWorld({
-  zone,
-  project,
-  owner,
-  ownerResting,
-  map,
-  byId,
-  now,
-  history,
-  scale,
-  selectedId,
-  tracedId,
-  actorScale,
-  observerRoot,
-  onToggleHistory,
-  onSelectTask,
-  onHoverTask,
-  onAsk,
-}: PlanWorldProps) {
-  const lit = useMemo(() => relatedTasks(zone.steps, tracedId), [zone.steps, tracedId]);
-  const far = scale < FAR_SCALE;
+/** Tasks that were finished just now. They fade out beside the task they led to. */
+function useLeaving(map: TreeMap, byId: ReadonlyMap<number, Job>) {
+  const [shown, setShown] = useState<{ map: TreeMap; leaving: TreeMapNode[] }>({ map, leaving: [] });
+  let { leaving } = shown;
+  if (shown.map !== map) {
+    const was = shown.map;
+    leaving = was.nodes.flatMap((place) => {
+      if (map.graph.has(place.id) || byId.get(place.id as number)?.state !== "done") return [];
+      let next = place.node.next!;
+      while (!map.graph.has(next)) next = was.graph.get(next)!.next!;
+      const [from, to] = [boxOf(was, next), boxOf(map, next)];
+      return { ...place, x: place.x + to.x - from.x, y: place.y + to.y - from.y };
+    });
+    setShown({ map, leaving });
+  }
+  const onGone = useCallback(() => setShown((prev) => (prev.leaving.length ? { ...prev, leaving: [] } : prev)), []);
+  return { leaving, onGone };
+}
+
+const boxOf = (map: TreeMap, id: TreeId) => map.nodes.find((node) => node.id === id) ?? map.goal;
+
+function PlanWorld(props: PlanWorldProps) {
+  const { zone, project, map, byId, now, selectedId, tracedId, actorScale, observerRoot } = props;
+  const trace = useMemo(() => traceOf(map, tracedId), [map, tracedId]);
+  const stage = { zone, project, actorScale, observerRoot };
+  const { leaving, onGone } = useLeaving(map, byId);
   return (
     <div
-      className={`fp-world${tracedId !== null ? " is-tracing" : ""}${far ? " is-far" : ""}`}
-      style={
-        {
-          width: map.width,
-          height: map.height,
-          "--far": far ? `${Math.min(19, 11 / scale).toFixed(1)}px` : undefined,
-        } as React.CSSProperties
-      }
+      className={`fp-world${trace ? " is-tracing" : ""}${map.dense ? " is-dense" : ""}`}
+      style={{ width: map.width, height: map.height }}
     >
-      <TaskMapLinks map={map} lit={lit} />
-      {map.fold && <FoldStop fold={map.fold} expanded={history} onToggle={onToggleHistory} />}
-      {map.nodes.map((node) => (
-        <FlatTaskNode
-          key={node.job.id}
-          node={node}
-          zone={zone}
-          project={project}
-          byId={byId}
-          now={activityForJob(zone, node.job, now)}
-          selected={node.job.id === selectedId}
-          traced={lit.has(node.job.id)}
-          actorScale={actorScale}
-          observerRoot={observerRoot}
-          onSelect={onSelectTask}
-          onHover={onHoverTask}
-          onAsk={onAsk}
-        />
-      ))}
-      {map.end && <EndStop end={map.end} />}
-      {map.rest && (
-        <RestingLead
-          rest={map.rest}
-          zone={zone}
-          project={project}
-          owner={owner}
-          resting={ownerResting}
-          actorScale={actorScale}
-          observerRoot={observerRoot}
-        />
-      )}
+      <TreeLines map={map} byId={byId} trace={trace} />
+      {[...map.nodes, ...leaving].map((place) => {
+        const gone = leaving.includes(place);
+        const job = gone ? place.node.job! : byId.get(place.id as number)!;
+        return (
+          <FlatTaskNode
+            key={place.id}
+            {...stage}
+            place={place}
+            job={job}
+            byId={byId}
+            now={activityForJob(zone, job, now)}
+            selected={job.id === selectedId}
+            traced={Boolean(trace?.on.has(place.id))}
+            onGone={gone ? onGone : undefined}
+            onSelect={props.onSelectTask}
+            onHover={props.onHoverTask}
+            onAsk={props.onAsk}
+          />
+        );
+      })}
+      <GoalNode {...stage} place={map.goal} title={props.goal} rests={props.rests} />
     </div>
   );
 }
@@ -179,7 +173,7 @@ function MapView({
   onClearSelected,
 }: {
   viewportRef: React.RefObject<CanvasViewportHandle | null>;
-  world: Omit<PlanWorldProps, "scale" | "history">;
+  world: PlanWorldProps;
   focus: ReturnType<typeof useCanvasFocus>;
   detailHeight: number;
   onViewportSize: (size: { width: number; height: number }) => void;
@@ -188,8 +182,7 @@ function MapView({
 }) {
   const { t } = useTranslation("app");
   const { map } = world;
-  const { transform } = focus.camera;
-  const home = useCallback((space: Parameters<typeof homeTransform>[1]) => homeTransform(map, space), [map]);
+  const home = useCallback((space: Parameters<typeof treeHome>[1]) => treeHome(map, space), [map]);
   return (
     <CanvasViewport
       ref={viewportRef}
@@ -207,13 +200,13 @@ function MapView({
       onUserInteract={focus.onUserInteract}
       onUserReset={focus.onUserReset}
     >
-      <PlanWorld {...world} scale={transform.scale} history={focus.view === "history"} />
+      <PlanWorld {...world} />
     </CanvasViewport>
   );
 }
 
 function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: ReturnType<typeof useCanvasFocus>) {
-  const { setViewport, setActorScale, setHoveredId, setSelectedKey } = session;
+  const { setViewport, setActorScale, setSelectedKey } = session;
   const onViewportSize = useCallback(
     (size: { width: number; height: number }) => {
       focus.onViewportSize(size);
@@ -231,10 +224,6 @@ function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: Retu
     },
     [focus, setActorScale],
   );
-  const onToggleHistory = useCallback(() => {
-    setHoveredId(null);
-    focus.toggleHistory();
-  }, [focus, setHoveredId]);
   const onSelectTask = useCallback(
     (key: string) => setSelectedKey((prev) => (prev === key ? null : key)),
     [setSelectedKey],
@@ -242,22 +231,33 @@ function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: Retu
   const onJumpTask = useCallback(
     (taskId: number) => {
       setSelectedKey(`task:${taskId}`);
-      focus.revealTask(taskId, { openHistoryIfHidden: true });
+      focus.revealTask(taskId);
     },
     [focus, setSelectedKey],
   );
-  return { onViewportSize, onTransformChange, onToggleHistory, onSelectTask, onJumpTask };
+  return { onViewportSize, onTransformChange, onSelectTask, onJumpTask };
 }
 
-function usePlanMap(zone: Zone, viewport: { width: number; height: number }, history: boolean): TaskMap {
+/** The tree of a thread. What people do right now changes often and moves nothing, so it is not laid out again then. */
+function usePlanMap(zone: Zone, viewportWidth: number, goal: Pick<TreeWords, "goal" | "resting">): TreeMap {
   const { t } = useTranslation("app");
   const { uiSize } = usePrefs();
-  const roads = useMemo(() => taskRoads(zone.steps, viewport.width), [zone.steps, viewport.width]);
-  const words = useMemo(() => mapWords(uiSize, t("flatPlan.offCardAsk")), [uiSize, t]);
-  return useMemo(
-    () => buildTaskMap(roads, { viewportHeight: viewport.height, history, words }),
-    [roads, words, viewport.height, history],
+  const [jobs, setJobs] = useState(zone.steps);
+  const steps = sameLayout(jobs, zone.steps) ? jobs : zone.steps;
+  if (steps !== jobs) setJobs(steps);
+  const counted = zone.total > 0;
+  const offCardAsk = t("flatPlan.offCardAsk");
+  const words = useMemo<TreeWords>(
+    () => ({ uiSize, counted, offCardAsk, goal: goal.goal, resting: goal.resting }),
+    [uiSize, counted, offCardAsk, goal.goal, goal.resting],
   );
+  return useMemo(() => buildTreeMap(steps, viewportWidth, words), [steps, viewportWidth, words]);
+}
+
+/** The lead sits on the goal once all of it is done. */
+function restingLead(zone: Zone, owner: string | null | undefined, asleep: boolean) {
+  const allDone = zone.total > 0 && zone.steps.every((step) => step.state === "done");
+  return allDone && owner ? { name: owner, asleep } : null;
 }
 
 export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
@@ -297,14 +297,17 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
     ),
   );
   const byId = useMemo(() => new Map(zone.steps.map((s) => [s.id, s])), [zone.steps]);
-  const map = usePlanMap(zone, session.viewport, focus.view === "history");
-  const pill = useCanvasFocusLayout(focus, map.nodes);
-
-  const selectedJob = map.nodes.find((n) => n.job.id === selectedTaskId)?.job ?? null;
-  const earlierIds = selectedJob?.after.filter(
-    (id) => byId.get(id)?.state === "done" && !map.nodes.some((n) => n.job.id === id),
+  const rests = restingLead(zone, threadOwner, ownerResting);
+  const goal = zone.goal || zone.name;
+  const map = usePlanMap(zone, session.viewport.width, { goal, resting: rests !== null });
+  const pill = useCanvasFocusLayout(
+    focus,
+    map.nodes,
+    useCallback((id: number) => endsOf(map.graph, id), [map.graph]),
   );
-  const hovered = map.nodes.some((n) => n.job.id === session.hoveredId) ? session.hoveredId : null;
+
+  const selectedJob = byId.get(selectedTaskId ?? NaN) ?? null;
+  const earlierIds = selectedJob?.after.filter((id) => byId.get(id)?.state === "done");
   const hasCanvas = zone.steps.length > 0;
   const mapContentHeight = hasCanvas ? Math.ceil(map.height) : EMPTY_MAP_HEIGHT;
 
@@ -353,16 +356,15 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             world={{
               zone,
               project,
-              owner: threadOwner,
-              ownerResting,
+              goal,
+              rests,
               map,
               byId,
               now,
               selectedId: selectedJob?.id ?? null,
-              tracedId: selectedJob?.id ?? hovered,
+              tracedId: selectedJob?.id ?? session.hoveredId,
               actorScale: session.actorScale,
               observerRoot,
-              onToggleHistory: handlers.onToggleHistory,
               onSelectTask: handlers.onSelectTask,
               onHoverTask: session.setHoveredId,
               onAsk,

@@ -393,6 +393,10 @@
   --r-modal: var(--r4);
   --seg-pad: var(--bevel);
   --r-segment: var(--r2);
+  --r-task: 12px;
+  --r-task-live: 14px;
+  --r-task-answer: 9px;
+  --r-goal: 18px;
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: var(--round);
@@ -671,6 +675,9 @@
   --surface-signal: var(--signal-soft);
   --surface-signal-hover: color-mix(in srgb, var(--warn) 18%, transparent);
   --surface-good: color-mix(in srgb, var(--good) 12%, transparent);
+  --surface-reply: var(--warn);
+  --surface-reply-hover: color-mix(in srgb, var(--warn), var(--ink) 9%);
+  --surface-reply-press: color-mix(in srgb, var(--warn), var(--ink) 15%);
   --surface-note: color-mix(in srgb, currentColor 8%, transparent);
   --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
   --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);
@@ -707,6 +714,9 @@
   --dot-on-key: var(--on-key);
   /* The stops on a thread's road: finished, and still to come. */
   --dot-walked: color-mix(in srgb, var(--good) 78%, var(--well));
+  --dot-point: color-mix(in srgb, var(--working) 28%, var(--well));
+  --dot-goal-rest: color-mix(in srgb, var(--key), var(--on-key) 18%);
+  --dot-goal-done: color-mix(in srgb, var(--good) 62%, var(--on-key));
   --dot-ahead: color-mix(in srgb, var(--ink) 34%, var(--well));
 
   /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
@@ -818,6 +828,8 @@
   --depth-raised: var(--raised);
   --depth-sunken: var(--sunken);
   --depth-small: var(--drop-small);
+  --depth-task: 0 6px 16px -6px var(--shade), inset 0 1px var(--light);
+  --depth-goal: 0 10px 24px -10px var(--shade);
   --depth-mark: var(--drop-small);
   --depth-dot: inset 0 1px 1px var(--bright-rim);
   --depth-meter: inset 0 1px var(--shade);

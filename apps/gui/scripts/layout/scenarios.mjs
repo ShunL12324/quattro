@@ -224,7 +224,7 @@ const spaceNames = async ({ page, snap }) => {
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
   out.push(...(await snap(await checks(page, all(".team-surface")))));
 
-  // Return to overview via Back button, then open the busy 12-task thread with folded finished work.
+  // Return to overview via Back button, then open the busy 12-task thread.
   await plan.locator("[data-flat-back]:visible").first().click();
   await overview.waitFor();
   await page.waitForTimeout(250);
@@ -234,41 +234,24 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
-    // Finished work is one stop on the road once the whole does not fit. By keyboard: the camera may keep it out of sight.
-    const done = plan.locator("button[data-flat-completed]").first();
-    if (await done.count()) {
-      const tasks = () => plan.locator("[data-flat-task]:visible").count();
-      const isOpen = async () => (await done.getAttribute("aria-expanded")) === "true";
-      const beforeTasks = await tasks();
-      if (await isOpen()) fail("finished work is open before anybody opened it");
-      await done.press("Enter");
-      await page.waitForTimeout(400);
-      if (!(await isOpen())) fail("the stop of finished work did not open");
-      const afterTasks = await tasks();
-      if (afterTasks <= beforeTasks) fail(`opening finished work showed no tasks (${beforeTasks} -> ${afterTasks})`);
-      out.push(...(await snap(await checks(page, all(".team-surface")))));
-      await done.press("Enter");
-      await page.waitForTimeout(400);
-      const restoredTasks = await tasks();
-      if ((await isOpen()) || restoredTasks !== beforeTasks)
-        fail(`closing finished work left ${restoredTasks} tasks instead of ${beforeTasks}`);
-    } else {
-      const shown = await plan.locator("[data-flat-task]").count();
-      if (shown !== 12) fail(`the busy thread shows ${shown} of 12 tasks and no stop of finished work`);
-    }
+    // Finished tasks are not on the map: only the goal counts them.
+    const [done, total] = (await plan.locator("[data-flat-sum]").innerText()).match(/\d+/g).map(Number);
+    const shown = await plan.locator("[data-flat-task]").count();
+    if (!(done > 0) || total !== 12 || shown !== total - done)
+      fail(`the busy thread shows ${shown} tasks, with ${done} of ${total} done`);
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
   }
 
-  // A long road with few branches: its end is there, and the top says how much of it is left.
+  // A long plan with few branches: its goal is there, and says how much is left.
   const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
   if (await long.count()) {
     await openThread(long);
     await plan.waitFor();
     await page.waitForTimeout(300);
     const sum = await plan.locator("[data-flat-sum]").innerText();
-    if (!/6.*19.*13/.test(sum)) fail(`the long thread says "${sum}"`);
-    if (!(await plan.locator("[data-flat-end]").count())) fail("the long thread has no end");
+    if (!/6.*19.*13/s.test(sum)) fail(`the long thread says "${sum}"`);
+    if (!(await plan.locator("[data-flat-goal]").count())) fail("the long thread has no goal");
     out.push(...(await snap(await checks(page, all(".team-surface")))));
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
