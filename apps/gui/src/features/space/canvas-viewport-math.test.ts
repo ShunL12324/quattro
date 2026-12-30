@@ -233,14 +233,14 @@ describe("canvas-viewport-math", () => {
     expect(verticalOverflow({ x: 0, y: 0, scale: 1 }, space)).toEqual({ top: false, bottom: true });
     expect(verticalOverflow({ x: 0, y: -800, scale: 1 }, space)).toEqual({ top: true, bottom: false });
 
-    // Anchor prefers selected task, else topmost visible task, and keeps screen position exact at any scale.
+    // Anchor prefers selected task, else the one nearest the middle, and keeps screen position exact at any scale.
     const rects = new Map([
       [10, { x: 20, y: 80, width: 160, height: 50 }],
       [20, { x: 20, y: 270, width: 160, height: 50 }],
       [30, { x: 20, y: 360, width: 160, height: 50 }],
     ]);
-    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, null)).toBe(20);
-    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, 30)).toBe(30);
+    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, null)).toBe(30);
+    expect(pickAnchorTaskId(rects, { x: 0, y: -250, scale: 1 }, space, 20)).toBe(20);
 
     const prevTransform = { x: -120, y: -400, scale: 1.5 };
     const prevRect = { x: 100, y: 320, width: 160, height: 50 };

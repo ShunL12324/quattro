@@ -1,5 +1,5 @@
 // Pure state machine and visibility helpers for thread map focus, reading-position preservation,
-// and the Show / Back-to-work pill (#card-1522).
+// and the Show pill (#card-1522).
 import {
   isWorldRectInView,
   MIN_READABLE_FIT,

@@ -526,7 +526,7 @@
   padding: 0 14px;
   border: 0;
   border-radius: var(--r-task-answer);
-  background: var(--surface-answer);
+  background: var(--surface-reply);
   font: var(--weight-semibold) calc(var(--ui-size) - 0.5px) /
     calc(var(--ui-size) + 13px) var(--font-sans);
   color: var(--well);
@@ -534,11 +534,11 @@
 }
 
 .fp-task-answer:hover {
-  background: var(--surface-answer-hover);
+  background: var(--surface-reply-hover);
 }
 
 .fp-task-answer:active {
-  background: var(--surface-answer-press);
+  background: var(--surface-reply-press);
 }
 
 /* Many tasks: smaller pieces, so that more of them can be seen. */

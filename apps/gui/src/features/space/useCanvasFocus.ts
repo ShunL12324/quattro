@@ -247,8 +247,7 @@ export function useCanvasFocus(options: UseCanvasFocusOptions): CanvasFocusContr
     viewportSize: { width: 0, height: 0 },
   });
 
-  // Render-time prop reconciliation ensures view switches (such as preserving history when a new task
-  // arrives on an all-done thread while reading) take effect on the very same render before the layout.
+  // Reconciled while rendering, so that a change takes effect before the layout of the same render.
   const state = reconcileFocusProps(rawState, { threadKey, jobs, selectedTaskId });
   if (state !== rawState) setRawState(state);
 

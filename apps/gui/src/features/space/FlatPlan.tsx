@@ -246,12 +246,10 @@ function usePlanMap(zone: Zone, viewportWidth: number, goal: Pick<TreeWords, "go
   const steps = sameLayout(jobs, zone.steps) ? jobs : zone.steps;
   if (steps !== jobs) setJobs(steps);
   const counted = zone.total > 0;
+  const offCardAsk = t("flatPlan.offCardAsk");
   const words = useMemo<TreeWords>(
-    () => ({
-      ...{ uiSize, counted, goal: goal.goal, resting: goal.resting },
-      offCardAsk: t("flatPlan.offCardAsk"),
-    }),
-    [uiSize, counted, goal.goal, goal.resting, t],
+    () => ({ uiSize, counted, offCardAsk, goal: goal.goal, resting: goal.resting }),
+    [uiSize, counted, offCardAsk, goal.goal, goal.resting],
   );
   return useMemo(() => buildTreeMap(steps, viewportWidth, words), [steps, viewportWidth, words]);
 }

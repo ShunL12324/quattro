@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+
+import { togetherTransform } from "./canvas-focus-logic";
+import type { Job } from "./model";
+import { buildTreeMap, endsOf, sameLayout, traceOf, treeHome, type TreeWords } from "./tree-map";
+
+const WORDS: TreeWords = {
+  uiSize: 13,
+  goal: "The shop opens",
+  counted: true,
+  offCardAsk: "A question",
+  resting: false,
+};
+
+const job = (id: number, after: number[] = [], rest: Partial<Job> = {}): Job => ({
+  ...{ id, title: `Task ${id}`, who: "Lin", state: "", says: "", after },
+  ...rest,
+});
+
+/** 2 and 4 both wait for 1; its line goes to 2, from where it is further to the goal. */
+const web = [job(1, [], { state: "run" }), job(2, [1]), job(3, [2]), job(4, [1]), job(5, [], { state: "ask" })];
+
+const space = (map: { width: number; height: number }, width = 389, height = 500) => ({
+  world: { width: map.width, height: map.height },
+  viewport: { width, height },
+  padding: 0,
+});
+
+describe("the map of a thread", () => {
+  it("is the same layout until something changes where a task stands or how high it is", () => {
+    const was = [job(1, [], { state: "run", checkpoints: [{ text: "a", done: false }] }), job(2, [1])];
+    expect(sameLayout(was, structuredClone(was))).toBe(true);
+    expect(sameLayout(was, [{ ...was[0], checkpoints: [{ text: "a", done: true }] }, was[1]])).toBe(true);
+    expect(sameLayout(was, [{ ...was[0], state: "done" }, was[1]])).toBe(false);
+    expect(sameLayout(was, [{ ...was[0], title: "Another" }, was[1]])).toBe(false);
+    expect(sameLayout(was, [was[0], { ...was[1], after: [] }])).toBe(false);
+    expect(sameLayout(was, [was[0]])).toBe(false);
+  });
+
+  it("lights the way to the goal and all that a picked task waits for", () => {
+    const map = buildTreeMap(web, 389, WORDS);
+    expect(endsOf(map.graph, 1)).toEqual([4]);
+    expect(endsOf(map.graph, 4)).toEqual([1]);
+    expect(endsOf(map.graph, 2)).toEqual([]);
+
+    const trace = traceOf(map, 4)!;
+    expect([...trace.on].map(String).sort()).toEqual(["1", "4", "goal"]);
+    expect(trace.also.map(({ from, to }) => [from, to])).toEqual([[1, 4]]);
+    expect(traceOf(map, null)).toBeNull();
+    expect(traceOf(map, 99)).toBeNull();
+  });
+
+  it("opens whole while that can be read, else on the task that waits for the boss", () => {
+    const small = buildTreeMap(web.slice(0, 2), 389, WORDS);
+    const whole = treeHome(small, space(small));
+    expect(whole.scale).toBeGreaterThanOrEqual(0.8);
+    expect(whole.y).toBeGreaterThanOrEqual(0);
+    expect(whole.y + small.height * whole.scale).toBeLessThanOrEqual(500);
+
+    // Five ways of eight tasks each.
+    const many = Array.from({ length: 40 }, (_, i) =>
+      job(i + 1, i % 8 ? [i] : [], i === 24 ? { state: "ask", askId: 1 } : i === 0 ? { state: "run" } : {}),
+    );
+    const large = buildTreeMap(many, 389, WORDS);
+    const home = treeHome(large, space(large));
+    expect(home.scale).toBeGreaterThanOrEqual(0.92);
+    const asks = large.nodes.find((node) => node.id === 25)!;
+    const left = home.x + asks.x * home.scale;
+    const top = home.y + asks.y * home.scale;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + asks.width * home.scale).toBeLessThanOrEqual(389);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(250);
+  });
+
+  it("shows a picked task together with its other end when both can be read", () => {
+    const view = { x: 0, y: 0, scale: 1 };
+    const room = space({ width: 1000, height: 2000 });
+    const picked = { x: 100, y: 100, width: 136, height: 60 };
+    const inSight = (rect: typeof picked, at: typeof view) =>
+      rect.y * at.scale + at.y >= 0 && (rect.y + rect.height) * at.scale + at.y <= 500;
+
+    const near = { ...picked, y: 520 };
+    const both = togetherTransform(view, picked, [near], room);
+    expect(both.scale).toBeGreaterThanOrEqual(0.8);
+    expect([inSight(picked, both), inSight(near, both)]).toEqual([true, true]);
+
+    const alone = togetherTransform(view, picked, [{ ...picked, y: 1500 }], room);
+    expect(alone.scale).toBe(1);
+    expect(inSight(picked, alone)).toBe(true);
+  });
+
+  it("has a place for one task and for none", () => {
+    expect(buildTreeMap([job(1)], 389, WORDS).nodes).toHaveLength(1);
+    const done = buildTreeMap([job(1, [], { state: "done" })], 389, { ...WORDS, resting: true });
+    expect(done.nodes).toHaveLength(0);
+    expect(done.lines).toHaveLength(0);
+    expect(done.goal.width).toBeGreaterThan(0);
+  });
+});

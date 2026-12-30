@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
 import { resetActorStageForTest } from "./actor-stage";
-import { activityForJob, headerCounts, relatedTasks, threadOwnerState } from "./flat-plan-helpers";
+import { activityForJob, headerCounts, threadOwnerState } from "./flat-plan-helpers";
 import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "./model";
 
@@ -171,15 +171,6 @@ function busyZone(): Zone {
 }
 
 describe("flat-plan helpers", () => {
-  it("finds all that comes before a task and after it, also where the plan goes in a circle", () => {
-    const after: Record<number, number[]> = { 1: [], 2: [], 3: [1, 2, 6], 4: [3], 5: [3], 6: [4, 5], 7: [2] };
-    const jobs = Object.entries(after).map(([id, from]) => ({ id: Number(id), after: from }) as Job);
-    const near = (id: number | null) => [...relatedTasks(jobs, id)].sort((a, b) => a - b);
-    expect(near(3)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(near(7)).toEqual([2, 7]);
-    expect(near(null)).toEqual([]);
-  });
-
   it("counts what the header can jump to ", () => {
     const z = busyZone();
     expect(headerCounts(z)).toEqual({
@@ -243,7 +234,7 @@ describe("FlatPlan canvas view", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws open tasks with their steps, state and person, waiting ones with their title only, and darkens a whole path", async () => {
+  it("draws open tasks with their steps, state and person, waiting ones with their title and what else they need, and lights the way to the goal", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} onAsk={onAsk} />));
@@ -255,10 +246,12 @@ describe("FlatPlan canvas view", () => {
     expect(askTask.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
     expect(askTask.querySelector(".fp-head-mark.is-ask")).not.toBeNull();
 
-    // How many of its steps are finished, and the open one in words.
+    // How many of its steps are finished, as a row of small bars.
     const runTask = host.querySelector('[data-card-id="8"]')!;
-    expect(runTask.querySelector(".fp-task-meta")?.textContent).toContain("1/2");
-    expect(runTask.querySelector(".fp-task-step")?.textContent).toBe("Attach tax invoice");
+    expect(runTask.querySelector(".fp-task-points")?.getAttribute("aria-label")).toBe(
+      "flatPlan.checkpoints(done=1,total=2)",
+    );
+    expect(runTask.querySelectorAll(".fp-task-points i.is-done")).toHaveLength(1);
 
     // A waiting task has no person and no state line.
     const waitTask = host.querySelector('[data-card-id="10"]')!;
@@ -266,13 +259,22 @@ describe("FlatPlan canvas view", () => {
     expect(waitTask.querySelector(".fp-figure")).toBeNull();
     expect(waitTask.querySelector(".fp-task-meta")).toBeNull();
 
-    // Selecting middle shared task darkens the lines and tasks after it
+    // One line per task that is open; what a task needs besides is said in words.
+    expect(host.querySelectorAll(".fp-links g.fp-line")).toHaveLength(6);
+    const more = [...host.querySelectorAll("[data-flat-task]")].filter((el) => el.querySelector(".fp-task-more"));
+    expect(more.length).toBeGreaterThan(0);
+    expect(more[0].querySelector(".fp-task-more")?.textContent).toBe("flatPlan.needsMore(count=1)");
+
+    // A picked task: its way to the goal, and a dashed line to the task that waits for it without a line of its own.
     await act(async () => {
       runTask.querySelector<HTMLButtonElement>(".fp-task-btn")!.click();
     });
-    expect(host.querySelectorAll('path.fp-link[data-edge-lit="1"]').length).toBeGreaterThanOrEqual(4);
+    expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(true);
     expect(waitTask.getAttribute("data-node-related")).toBe("1");
     expect(host.querySelector('[data-card-id="11"]')?.getAttribute("data-node-related")).toBe("1");
+    expect(host.querySelector('[data-card-id="12"]')?.getAttribute("data-node-related")).toBe("1");
+    expect(host.querySelector('[data-card-id="9"]')?.getAttribute("data-node-related")).toBeNull();
+    expect(host.querySelectorAll("path[data-flat-wait]")).toHaveLength(1);
     expect(host.querySelector("[data-flat-detail]")).not.toBeNull();
 
     // Escape closes detail and clears highlight
@@ -280,7 +282,8 @@ describe("FlatPlan canvas view", () => {
       host.querySelector(".flat-plan")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
-    expect(host.querySelectorAll('path.fp-link[data-edge-lit="1"]').length).toBe(0);
+    expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(false);
+    expect(host.querySelectorAll("path[data-flat-wait]")).toHaveLength(0);
 
     // Header count shortcut for blocked jumps to #9 and opens its details
     await act(async () => {
@@ -318,7 +321,7 @@ describe("FlatPlan canvas view", () => {
     expect(askTask.querySelector('[data-task-actor][data-actor-mode="live"]')).not.toBeNull();
     expect(askTask.querySelector(".fp-head-mark")).toBeNull();
 
-    // Finished thread shows confirmed resting owner in header and asleep after the last tasks
+    // Finished thread shows confirmed resting owner in header and asleep on the goal
     const finished: Zone = {
       ...busyZone(),
       id: 52,
@@ -332,9 +335,9 @@ describe("FlatPlan canvas view", () => {
     await act(async () => root.render(<FlatPlan zone={finished} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Tao");
 
-    expect(host.querySelector("[data-flat-rest]")?.textContent).toContain("flatPlan.allDone");
-    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(3);
-    expect(host.querySelector("[data-flat-task] .fp-figure")).toBeNull();
+    expect(host.querySelector("[data-flat-goal] [data-flat-rest] [data-task-actor]")).not.toBeNull();
+    expect(host.querySelector("[data-flat-sum]")?.textContent).toContain("flatPlan.allDone");
+    expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);
 
     act(() => root.unmount());
   });
