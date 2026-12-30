@@ -3,6 +3,7 @@ import "./flat-plan.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { reduced } from "../../design/motion";
 import type { Group } from "../../lib/api";
 import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
@@ -49,23 +50,35 @@ interface PlanWorldProps {
   onAsk: FlatPlanProps["onAsk"];
 }
 
-/** Tasks that were finished just now. They fade out beside the task they led to. */
+interface Leaving {
+  place: TreeMapNode;
+  /** What it stands beside: the next on its way to the goal that is still on the map. */
+  beside: TreeId;
+}
+
+/** Tasks that were finished just now. Each fades out beside the task it led to, whatever else changes meanwhile. */
 function useLeaving(map: TreeMap, byId: ReadonlyMap<number, Job>) {
-  const [shown, setShown] = useState<{ map: TreeMap; leaving: TreeMapNode[] }>({ map, leaving: [] });
+  const [shown, setShown] = useState<{ map: TreeMap; leaving: Leaving[] }>({ map, leaving: [] });
   let { leaving } = shown;
   if (shown.map !== map) {
     const was = shown.map;
-    leaving = was.nodes.flatMap((place) => {
-      if (map.graph.has(place.id) || byId.get(place.id as number)?.state !== "done") return [];
-      let next = place.node.next!;
-      while (!map.graph.has(next)) next = was.graph.get(next)!.next!;
-      const [from, to] = [boxOf(was, next), boxOf(map, next)];
-      return { ...place, x: place.x + to.x - from.x, y: place.y + to.y - from.y };
-    });
+    const left = was.nodes.map((place) => ({ place, beside: place.node.next! }));
+    // (those that already fade stay in front: an element that is moved starts its fade again;
+    // with reduced motion nothing fades, and no end of a fade would take them away)
+    leaving = (reduced() ? [] : [...shown.leaving, ...left])
+      .filter(({ place: { id } }) => !map.graph.has(id) && byId.get(id as number)?.state === "done")
+      .map(({ place, beside }) => {
+        while (!map.graph.has(beside)) beside = was.graph.get(beside)!.next!;
+        const [from, to] = [boxOf(was, beside), boxOf(map, beside)];
+        return { place: { ...place, x: place.x + to.x - from.x, y: place.y + to.y - from.y }, beside };
+      });
     setShown({ map, leaving });
   }
-  const onGone = useCallback(() => setShown((prev) => (prev.leaving.length ? { ...prev, leaving: [] } : prev)), []);
-  return { leaving, onGone };
+  const onGone = useCallback(
+    (id: TreeId) => setShown((prev) => ({ ...prev, leaving: prev.leaving.filter(({ place }) => place.id !== id) })),
+    [],
+  );
+  return { leaving: leaving.map(({ place }) => place), onGone };
 }
 
 const boxOf = (map: TreeMap, id: TreeId) => map.nodes.find((node) => node.id === id) ?? map.goal;

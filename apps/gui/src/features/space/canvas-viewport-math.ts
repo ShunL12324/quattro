@@ -267,7 +267,7 @@ export function pinchTransform(view: ViewportTransform, step: PinchStep, space: 
   return clampTransform({ x: nextMidX - wx * scale, y: nextMidY - wy * scale, scale }, space);
 }
 
-/** Keeps the world point at the viewport center steady across container resizes. */
+/** Across a resize the middle stays in the middle from side to side, and the top stays where it is. */
 export function preserveOnResize(
   view: ViewportTransform,
   prevViewport: ViewportSize,
@@ -276,8 +276,7 @@ export function preserveOnResize(
   if (!validSize(space.world) || !validSize(space.viewport)) return view;
   if (!validSize(prevViewport)) return clampTransform(view, space);
   const dx = (space.viewport.width - prevViewport.width) / 2;
-  const dy = (space.viewport.height - prevViewport.height) / 2;
-  return clampTransform({ x: view.x + dx, y: view.y + dy, scale: view.scale }, space);
+  return clampTransform({ ...view, x: view.x + dx }, space);
 }
 
 function revealAxisDelta(start: number, end: number, limit: number, margin: number): number {

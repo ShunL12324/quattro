@@ -329,6 +329,13 @@ test("a question on a task with parts has its own place, with its answer, and co
   expect(both.held).toMatchObject({ more: 1 });
 });
 
+test("a question still open when its task finished has its own place, with its answer", () => {
+  const ask = { id: 7, sender: "nina", text: "Which one?", created_at: "2026-01-02" };
+  const z = thread([card(1, "nina", "done", { asks: 7 }), card(2, "omar", "doing")], {}, [ask]);
+  expect(z.steps.filter((x) => x.state === "ask")).toMatchObject([{ title: "Which one?", who: "nina", askId: 7 }]);
+  expect(z.held).toMatchObject({ askId: 7, more: 0 });
+});
+
 test("every question counts in the Main thread too, and where a task does not say which one is its own", () => {
   const ask = (id: number) => ({ id, sender: "lead", text: `Question ${id}?`, created_at: "2026-01-02" });
   const three = [ask(7), ask(8), ask(9)];

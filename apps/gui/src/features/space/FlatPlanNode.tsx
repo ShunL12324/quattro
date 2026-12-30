@@ -8,6 +8,7 @@ import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
 import { checkpointCount, figureForName, type JobKind, jobKind, nodeWords, stepHeading } from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "./model";
+import type { TreeId } from "./task-graph";
 import { TaskActor } from "./TaskActor";
 import type { TreeBox } from "./tree-layout";
 import { FIGURE, isAnswerable, type TreeMapNode } from "./tree-map";
@@ -97,7 +98,7 @@ export interface FlatTaskNodeProps extends Stage {
   selected: boolean;
   traced: boolean;
   /** It is finished, and fades out. */
-  onGone?: () => void;
+  onGone?: (id: TreeId) => void;
   onSelect: (key: string) => void;
   onHover: (id: number | null) => void;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
@@ -116,14 +117,15 @@ export function FlatTaskNode(props: FlatTaskNodeProps) {
       className={`fp-task is-${kind}${live ? " is-live" : ""}${selected ? " is-selected" : ""}${traced ? " is-traced" : ""}${props.onGone ? " is-leaving" : ""}`}
       style={placeOf(place)}
       inert={props.onGone !== undefined}
-      onAnimationEnd={(e) => e.target === e.currentTarget && props.onGone?.()}
+      onAnimationEnd={(e) => e.target === e.currentTarget && props.onGone?.(place.id)}
       data-row-key={key}
       data-flat-task={props.onGone ? undefined : ""}
       data-card-id={job.id > 0 ? job.id : undefined}
       data-job-state={kind}
       data-full-title={title}
       data-node-related={traced ? "1" : undefined}
-      onPointerEnter={() => props.onHover(job.id)}
+      // (only a pointer that moves points: the map can come to lie under one that rests)
+      onPointerMove={(e) => (e.movementX || e.movementY) && props.onHover(job.id)}
       onPointerLeave={() => props.onHover(null)}
     >
       <div className="fp-card">
