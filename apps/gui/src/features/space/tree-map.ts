@@ -72,7 +72,7 @@ interface TextStyle {
   lines: number;
 }
 
-export const isSeated = (job: Job): boolean =>
+const isSeated = (job: Job): boolean =>
   isLive(job) && (job.state !== "handed" || Boolean(job.member)) && Boolean(job.who);
 
 export const isAnswerable = (job: Job): boolean => job.state === "ask" && job.askId !== null;

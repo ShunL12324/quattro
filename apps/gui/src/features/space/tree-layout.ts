@@ -131,12 +131,15 @@ const movedPuts = (block: Block, column: number, up: number): Put[] =>
 const movedTaken = (block: Block, column: number, up: number): Taken[] =>
   block.taken.map(([c, from, to]) => [c + column, from + up, to + up]);
 
+/** A block whose taken places are only worked out when it is chosen. */
+type Sketch = Omit<Block, "taken"> & { taken: () => Taken[] };
+
 /** The lowest ones, without those that another one beats in every way. */
-function best(list: Block[], count: number): Block[] {
+function best(list: Sketch[], count: number): Block[] {
   const out: Block[] = [];
   for (const block of list.sort((a, b) => a.height + a.cost - b.height - b.cost)) {
     if (out.some((other) => other.low >= block.low && other.high <= block.high)) continue;
-    out.push(block);
+    out.push({ ...block, taken: block.taken() });
     if (out.length === count) break;
   }
   return out;
@@ -145,16 +148,31 @@ function best(list: Block[], count: number): Block[] {
 /** Both ways round, unless it is the same. */
 const turns = (block: Block): Block[] => (block.low || block.high ? [block, mirrored(block)] : [block]);
 
-/** A place for one more branch; it is only put together when it is among the best. */
-interface Offer {
-  score: number;
-  make: () => Way;
-}
+type Place = Omit<Way, "puts" | "taken">;
 
-const offer = (next: Omit<Way, "puts" | "taken">, make: () => Pick<Way, "puts" | "taken">): Offer => ({
-  score: next.height + next.cost + (next.high - next.low) * COST.width,
-  make: () => ({ ...next, ...make() }),
-});
+/** The best places for one more branch, best first. A way is only put together when its place is among them. */
+class Offers {
+  private readonly list: { score: number; make: () => Way }[] = [];
+
+  /** Asked before the costly look whether the place is free. */
+  wants(place: Place): boolean {
+    return this.list.length < SEARCH.ways || this.score(place) < this.list[this.list.length - 1].score;
+  }
+
+  add(place: Place, make: () => Pick<Way, "puts" | "taken">) {
+    const score = this.score(place);
+    let at = this.list.length;
+    while (at && this.list[at - 1].score > score) at--;
+    this.list.splice(at, 0, { score, make: () => ({ ...place, ...make() }) });
+    if (this.list.length > SEARCH.ways) this.list.pop();
+  }
+
+  take(count: number): Way[] {
+    return this.list.slice(0, count).map(({ make }) => make());
+  }
+
+  private score = (place: Place) => place.height + place.cost + (place.high - place.low) * COST.width;
+}
 
 /** Every good shape of the tree with at most `most` columns. */
 class Search {
@@ -208,7 +226,7 @@ class Search {
     const { height } = this.sizes.get(id)!;
     const isAnyLong = kids.some((kid) => this.kids(kid).length);
     const isAnyBusy = kids.some((kid) => this.isBusy(kid));
-    const all: Block[] = [];
+    const all: Sketch[] = [];
     for (const trunk of kids.slice(0, SEARCH.trunks)) {
       const rest = kids.filter((kid) => kid !== trunk);
       const isShort = isAnyLong && !this.kids(trunk).length;
@@ -225,11 +243,12 @@ class Search {
         ];
         for (const kid of order) {
           const blocks = this.blocks(kid).flatMap(turns);
-          const offers = ways.flatMap((way) => [...this.joining(way, kid, height, blocks), ...this.beside(way, kid)]);
-          ways = offers
-            .sort((a, b) => a.score - b.score)
-            .slice(0, this.isLong ? SEARCH.few : SEARCH.ways)
-            .map(({ make }) => make());
+          const offers = new Offers();
+          for (const way of ways) {
+            this.joining(offers, way, kid, height, blocks);
+            this.beside(offers, way, kid);
+          }
+          ways = offers.take(this.isLong ? SEARCH.few : SEARCH.ways);
         }
         const trunks = this.blocks(trunk).flatMap(turns);
         for (const way of ways) for (const block of trunks) all.push(...this.topped(way, block, id));
@@ -239,9 +258,8 @@ class Search {
   }
 
   /** Every place where a branch can come down into the line from the side. */
-  private joining(way: Way, kid: TreeId, foot: number, blocks: readonly Block[]): Offer[] {
+  private joining(offers: Offers, way: Way, kid: TreeId, foot: number, blocks: readonly Block[]) {
     const { corner } = TREE;
-    const out: Offer[] = [];
     const top = (side: Side) => way.taken.reduce((most, [c, , to]) => (c * side > 0 ? Math.max(most, to) : most), 0);
     const over = { [-1]: top(-1) + NEAR.over, 1: top(1) + NEAR.over };
     for (const block of blocks)
@@ -258,49 +276,46 @@ class Search {
             if (high - low >= this.most) break;
             this.work++;
             const up = at + corner + 2;
-            const line: Taken[] = [[column, at - NEAR.line, up]];
-            for (let i = 1; i < distance; i++) line.push([side * i, at - NEAR.line, at + NEAR.line]);
-            if (lift(way.taken, block.taken, column, up) || lift(way.taken, line, 0, 0)) continue;
             const height = Math.max(way.height, up + block.height);
             const cost = way.cost + block.cost + distance * COST.column;
             const free = isSame || at !== first ? 0 : (-side as Side);
+            const place: Place = { low, high, height, cost, at, free, pair: null };
+            if (!offers.wants(place)) continue;
+            const line: Taken[] = [[column, at - NEAR.line, up]];
+            for (let i = 1; i < distance; i++) line.push([side * i, at - NEAR.line, at + NEAR.line]);
+            if (lift(way.taken, block.taken, column, up) || lift(way.taken, line, 0, 0)) continue;
             const joins = (put: Put) => (put.id === kid ? { ...put, join: at } : put);
-            out.push(
-              offer({ low, high, height, cost, at, free, pair: null }, () => ({
-                puts: () => [...way.puts(), ...movedPuts(block, column, up).map(joins)],
-                taken: joined([...way.taken, ...movedTaken(block, column, up), ...line]),
-              })),
-            );
+            offers.add(place, () => ({
+              puts: () => [...way.puts(), ...movedPuts(block, column, up).map(joins)],
+              taken: joined([...way.taken, ...movedTaken(block, column, up), ...line]),
+            }));
           }
       }
-    return out;
   }
 
   /** A task that nothing leads to may stand right beside the line, and a second one across from it. */
-  private beside(way: Way, kid: TreeId): Offer[] {
-    if (this.kids(kid).length) return [];
+  private beside(offers: Offers, way: Way, kid: TreeId) {
+    if (this.kids(kid).length) return;
     const { height: own, head } = this.sizes.get(kid)!;
-    return ([1, -1] as const).flatMap((side) => {
+    for (const side of [1, -1] as const) {
       const paired = way.pair?.side === -side ? way.pair : null;
       const up = paired?.up ?? way.at + NEAR.beside;
       const place: Taken[] = [[side, up - NEAR.head, up + own + head + NEAR.head]];
       const low = Math.min(way.low, side);
       const high = Math.max(way.high, side);
-      if (high - low >= this.most || lift(way.taken, place, 0, 0)) return [];
+      if (high - low >= this.most || lift(way.taken, place, 0, 0)) continue;
       const height = Math.max(way.height, up + own + head);
       const at = Math.max(way.at, up + own - NEAR.task);
       const pair = paired ? null : { up, side };
-      return [
-        offer({ low, high, height, cost: way.cost + COST.beside, at, free: 0, pair }, () => ({
-          puts: () => [...way.puts(), { id: kid, column: side, up, beside: side }],
-          taken: joined([...way.taken, ...place]),
-        })),
-      ];
-    });
+      offers.add({ low, high, height, cost: way.cost + COST.beside, at, free: 0, pair }, () => ({
+        puts: () => [...way.puts(), { id: kid, column: side, up, beside: side }],
+        taken: joined([...way.taken, ...place]),
+      }));
+    }
   }
 
   /** The way with what goes straight on above it, as low as it fits. */
-  private topped(way: Way, block: Block, id: TreeId): Block[] {
+  private topped(way: Way, block: Block, id: TreeId): Sketch[] {
     const low = Math.min(way.low, block.low);
     const high = Math.max(way.high, block.high);
     if (high - low >= this.most) return [];
@@ -313,7 +328,7 @@ class Search {
     return [
       {
         puts: () => [...way.puts(), ...movedPuts(block, 0, up)],
-        taken: joined([...way.taken, [0, height, up], ...movedTaken(block, 0, up)]),
+        taken: () => joined([...way.taken, [0, height, up], ...movedTaken(block, 0, up)]),
         ...{ low, high, height: Math.max(way.height, up + block.height), cost: way.cost + block.cost },
       },
     ];

@@ -69,7 +69,7 @@ function currentStep(job: Job): number {
 }
 
 /** What the map says below a task's state: why it stands still, or the step it is at. */
-export function stepText(job: Job, title: string): string {
+function stepText(job: Job, title: string): string {
   if (job.member === "broke" || job.state === "ask" || job.state === "bad" || job.state === "question")
     return job.says === title ? "" : job.says;
   if (job.state !== "run") return "";
