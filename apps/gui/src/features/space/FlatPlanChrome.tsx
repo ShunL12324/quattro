@@ -66,7 +66,7 @@ export function PlanHeader({
   ownerResting: boolean;
   onJumpTask: (taskId: number) => void;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-  /** Beside the words that say how far the thread is. */
+  /** Beside the title. Without a map, the goal of the thread stands below it. */
   children?: React.ReactNode;
 }) {
   const { t } = useTranslation("app");
@@ -74,7 +74,6 @@ export function PlanHeader({
   const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
   const ownerLabel = owner ? shownName(owner) : "";
   const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
-  const left = zone.total - zone.done;
   const showBlocked = blocked > 0 && firstBadId !== null;
   const hasCounts = asks > 0 || showBlocked || running > 0;
   const showResting = ownerResting && Boolean(ownerLabel) && zone.held?.is !== "failed" && zone.held?.is !== "bad";
@@ -130,24 +129,16 @@ export function PlanHeader({
           </button>
         ) : null}
       </div>
-      <h1 className="fp-head-title" {...tip(titleText)}>
-        {titleText}
-      </h1>
-      {goalText !== null && (
+      <div className="fp-head-row">
+        <h1 className="fp-head-title" {...tip(titleText)}>
+          {titleText}
+        </h1>
+        {children}
+      </div>
+      {!children && goalText !== null && (
         <p className="fp-head-goal" {...tip(goalText)}>
           {goalText}
         </p>
-      )}
-      {(zone.total > 0 || Boolean(children)) && (
-        <div className="fp-head-sum">
-          {zone.total > 0 && (
-            <p data-flat-sum="">
-              <b>{t(left > 0 ? "flatPlan.sumDone" : "flatPlan.sumAll", { done: zone.done, count: zone.total })}</b>
-              {left > 0 && ` · ${t("flatPlan.sumLeft", { count: left })}`}
-            </p>
-          )}
-          {children}
-        </div>
       )}
     </header>
   );
@@ -244,16 +235,10 @@ export function FocusPill({
       data-canvas-no-drag=""
       onClick={onShow}
     >
-      {pill.kind === "new-task" ? (
-        <>
-          <span className="fp-pill-text">
-            {pill.who ? t("flatPlan.startedNewTask", { name: shownName(pill.who) }) : t("flatPlan.newTaskAdded")}
-          </span>
-          <strong className="fp-pill-action">{t("flatPlan.show")}</strong>
-        </>
-      ) : (
-        <strong className="fp-pill-action">{t("flatPlan.backToWork")}</strong>
-      )}
+      <span className="fp-pill-text">
+        {pill.who ? t("flatPlan.startedNewTask", { name: shownName(pill.who) }) : t("flatPlan.newTaskAdded")}
+      </span>
+      <strong className="fp-pill-action">{t("flatPlan.show")}</strong>
     </button>
   );
 }

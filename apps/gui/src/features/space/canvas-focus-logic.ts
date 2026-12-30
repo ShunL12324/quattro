@@ -3,24 +3,31 @@
 import {
   isWorldRectInView,
   MIN_READABLE_FIT,
+  MIN_WHOLE_SCALE,
+  REVEAL_MARGIN,
+  revealWorldRect,
   validSize,
   type ViewportRect,
   type ViewportSize,
   type ViewportSpace,
   type ViewportTransform,
+  zoomAtPoint,
 } from "./canvas-viewport-math";
 import type { Job } from "./model";
+import type { TreeId } from "./task-graph";
 
-export type MapViewMode = "current" | "history";
-
-export type CanvasFocusPill = { kind: "new-task"; taskId: number; who: string } | { kind: "back-to-work" };
+export interface CanvasFocusPill {
+  kind: "new-task";
+  taskId: number;
+  who: string;
+}
 
 export interface FocusLayoutNode {
   x: number;
   y: number;
   width: number;
   height: number;
-  job: Pick<Job, "id">;
+  id: TreeId;
 }
 
 export type PendingCameraAction =
@@ -30,7 +37,6 @@ export type PendingCameraAction =
 
 export interface FocusState {
   threadKey: string;
-  view: MapViewMode;
   exploring: boolean;
   knownOpen: ReadonlyMap<number, boolean>;
   knownState: ReadonlyMap<number, Job["state"]>;
@@ -90,7 +96,6 @@ export function initFocusState(
   const { knownOpen, knownState } = buildJobMaps(jobs);
   return {
     threadKey,
-    view: "current",
     exploring: false,
     knownOpen,
     knownState,
@@ -157,11 +162,8 @@ function reconcileNewOpenTasks(
   reading: boolean,
 ): FocusState {
   if (reading) {
-    // Preserve all finished tasks on screen if the thread was previously all-done while the user was reading.
-    const keepHistory = !prev.hadOpenTasks && prev.view === "current";
     return {
       ...base,
-      view: keepHistory ? "history" : prev.view,
       hadOpenTasks: hasOpen,
       unseenIds: mergeUnseenIds(prev.unseenIds, knownOpen, newOpenIds),
       anchorSeq: prev.anchorSeq + 1,
@@ -170,7 +172,6 @@ function reconcileNewOpenTasks(
   const newestId = newOpenIds[newOpenIds.length - 1];
   return {
     ...base,
-    view: "current",
     hadOpenTasks: hasOpen,
     unseenIds: [],
     // The first work after a rest changes the whole map, so the camera goes where it opens.
@@ -187,7 +188,6 @@ function reconcileFinishedAll(prev: FocusState, base: FocusState, reading: boole
   }
   return {
     ...base,
-    view: "current",
     hadOpenTasks: false,
     unseenIds: [],
     pending: { kind: "home" },
@@ -196,8 +196,8 @@ function reconcileFinishedAll(prev: FocusState, base: FocusState, reading: boole
 }
 
 /** Somebody looks at something of their own choice: live updates must hold still under their eyes. */
-export function isReading(state: Pick<FocusState, "exploring" | "view">, selectedTaskId: number | null): boolean {
-  return state.exploring || state.view === "history" || selectedTaskId !== null;
+export function isReading(state: Pick<FocusState, "exploring">, selectedTaskId: number | null): boolean {
+  return state.exploring || selectedTaskId !== null;
 }
 
 /** Reconciles thread switches, live task arrivals/completions, and selection changes into the next focus state. */
@@ -255,11 +255,11 @@ export function reconcileFocusProps(prev: FocusState, input: FocusPropsInput): F
   };
 }
 
-/** Extracts world-space task card rects by stable task ID. */
-export function extractTaskRects(nodes: readonly FocusLayoutNode[]): Map<number, ViewportRect> {
-  const rects = new Map<number, ViewportRect>();
+/** Extracts world-space rects by stable ID. */
+export function extractTaskRects(nodes: readonly FocusLayoutNode[]): Map<TreeId, ViewportRect> {
+  const rects = new Map<TreeId, ViewportRect>();
   for (const node of nodes) {
-    rects.set(node.job.id, { x: node.x, y: node.y, width: node.width, height: node.height });
+    rects.set(node.id, { x: node.x, y: node.y, width: node.width, height: node.height });
   }
   return rects;
 }
@@ -283,7 +283,7 @@ export function isReadableShowScale(scale: number): boolean {
 /** Returns unseen task IDs that are currently visible inside the usable viewport so they can be cleared. */
 export function visibleUnseenTaskIds(
   unseenIds: readonly number[],
-  taskRects: ReadonlyMap<number, ViewportRect>,
+  taskRects: ReadonlyMap<TreeId, ViewportRect>,
   transform: ViewportTransform,
   space: ViewportSpace,
 ): number[] {
@@ -298,22 +298,19 @@ export function visibleUnseenTaskIds(
   return visible;
 }
 
-/** Computes the floating pill state (new off-screen task or Back-to-work while browsing history). */
+/** Computes the floating pill state (a new task out of sight). */
 export function computeFocusPill(
-  view: MapViewMode,
   unseenIds: readonly number[],
   jobs: readonly Job[],
-  taskRects: ReadonlyMap<number, ViewportRect>,
+  taskRects: ReadonlyMap<TreeId, ViewportRect>,
   transform: ViewportTransform,
   space: ViewportSpace,
 ): CanvasFocusPill | null {
   if (!validSize(space.viewport)) return null;
 
   const jobById = new Map<number, Job>();
-  const openJobs: Job[] = [];
   for (const job of jobs) {
     jobById.set(job.id, job);
-    if (isOpenJob(job)) openJobs.push(job);
   }
 
   for (let i = unseenIds.length - 1; i >= 0; i--) {
@@ -326,22 +323,44 @@ export function computeFocusPill(
     }
   }
 
-  if (view === "history" && openJobs.length > 0) {
-    const anyOpenVisible = openJobs.some((job) => {
-      const rect = taskRects.get(job.id);
-      return Boolean(rect && isWorldRectInView(transform, rect, space));
-    });
-    if (!anyOpenVisible) return { kind: "back-to-work" };
-  }
-
   return null;
 }
 
-export function sameRect(a: ViewportRect, b: ViewportRect): boolean {
-  return (
-    Math.abs(a.x - b.x) < 0.01 &&
-    Math.abs(a.y - b.y) < 0.01 &&
-    Math.abs(a.width - b.width) < 0.01 &&
-    Math.abs(a.height - b.height) < 0.01
-  );
+const around = (rects: readonly ViewportRect[]): ViewportRect => {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  return {
+    ...{ x, y },
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+  };
+};
+
+/** Moves the camera so that a picked task is in sight, with as many of its `ends` (nearest first) as can be read. */
+export function togetherTransform(
+  view: ViewportTransform,
+  picked: ViewportRect,
+  ends: readonly ViewportRect[],
+  space: ViewportSpace,
+): ViewportTransform {
+  const { viewport } = space;
+  const height = viewport.height - (space.bottomInset ?? 0);
+  const middle = (rect: ViewportRect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  const at = middle(picked);
+  const far = (rect: ViewportRect) => Math.hypot(middle(rect).x - at.x, middle(rect).y - at.y);
+  let shown = picked;
+  let scale = view.scale;
+  for (const end of [...ends].sort((a, b) => far(a) - far(b))) {
+    const both = around([shown, end]);
+    const fit = Math.min(
+      (viewport.width - REVEAL_MARGIN * 2) / both.width,
+      (height - REVEAL_MARGIN * 2) / both.height,
+      view.scale,
+    );
+    if (fit < Math.min(MIN_WHOLE_SCALE, view.scale)) break;
+    shown = both;
+    scale = fit;
+  }
+  const zoomed = zoomAtPoint(view, scale, { x: viewport.width / 2, y: height / 2 }, space);
+  return revealWorldRect(zoomed, shown, space, REVEAL_MARGIN);
 }

@@ -291,7 +291,6 @@
     "startedNewTask": "{{name}} 开始了新任务",
     "newTaskAdded": "开始了新任务",
     "show": "查看",
-    "backToWork": "回到当前工作",
     "waitsFor": "等「{{names}}」",
     "earlierPrereqs": "衔接更早已完成的工作",
     "answer": "回答",
@@ -321,14 +320,10 @@
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "allDone": "都做完了",
-    "restUntil": "{{name}} 在休息，有新任务就开始",
     "sumDone": "完成 {{done}}/{{count}}",
     "sumLeft": "还剩 {{count}}",
     "sumAll": "{{count}} 个全部完成",
-    "doneStop": "完成 {{count}} 个",
-    "showDone": "展开",
-    "hideDone": "收起",
-    "end": "终点",
+    "needsMore": "还等 {{count}} 个",
     "heldBrokeOff": "{{name}} 的上一次运行中断了"
   },
   "flatOverview": {

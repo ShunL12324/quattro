@@ -194,7 +194,7 @@ export function computeInitialTransform(space: ViewportSpace, focusRect?: Viewpo
 const FIT_MARGIN = 12;
 const FIT_TOP = 8;
 /** Maps shown whole at this scale or above are still as good to read as at full size. */
-const WHOLE_BELOW = 0.85;
+export const MIN_WHOLE_SCALE = 0.8;
 
 /** Camera that shows the whole map. */
 export function fitTransform(space: ViewportSpace): ViewportTransform {
@@ -212,14 +212,14 @@ export function fitTransform(space: ViewportSpace): ViewportTransform {
 export function overviewStep(view: ViewportTransform, space: ViewportSpace): "all" | "back" | null {
   if (!validSize(space.world) || !validSize(space.viewport)) return null;
   const fit = fitTransform(space).scale;
-  if (Math.abs(view.scale - fit) < 0.01 && view.scale < WHOLE_BELOW) return "back";
+  if (Math.abs(view.scale - fit) < 0.01 && view.scale < MIN_WHOLE_SCALE) return "back";
   const viewH = usableHeight(space.viewport, space.bottomInset);
   const whole =
     view.x >= -1 &&
     view.y >= -1 &&
     view.x + space.world.width * view.scale <= space.viewport.width + 1 &&
     view.y + space.world.height * view.scale <= viewH + 1;
-  return whole && view.scale > WHOLE_BELOW && view.scale < 1.01 ? null : "all";
+  return whole && view.scale > MIN_WHOLE_SCALE && view.scale < 1.01 ? null : "all";
 }
 
 /** Zooms to `nextScale` while keeping the world point under `anchor` (viewport-local px) fixed. */
@@ -344,41 +344,22 @@ export function verticalOverflow(view: ViewportTransform, space: ViewportSpace):
 }
 
 /** Picks the card to hold still across a live update: selected card first, else topmost visible card. */
-export function pickAnchorTaskId(
-  rects: ReadonlyMap<number, ViewportRect>,
+export function pickAnchorTaskId<Id extends number | string>(
+  rects: ReadonlyMap<Id, ViewportRect>,
   view: ViewportTransform,
   space: ViewportSpace,
-  selectedTaskId: number | null,
-): number | null {
+  selectedTaskId: Id | null,
+): Id | null {
   if (selectedTaskId !== null && rects.has(selectedTaskId)) return selectedTaskId;
   if (!validSize(space.viewport) || rects.size === 0) return null;
-  const viewW = space.viewport.width;
-  const viewH = usableHeight(space.viewport, space.bottomInset);
-
-  let bestVisible: { id: number; rect: ViewportRect } | null = null;
-  let bestBelowTop: { id: number; rect: ViewportRect } | null = null;
-
+  const x = (space.viewport.width / 2 - view.x) / view.scale;
+  const y = (usableHeight(space.viewport, space.bottomInset) / 2 - view.y) / view.scale;
+  let nearest: { id: Id; far: number } | null = null;
   for (const [id, rect] of rects) {
-    const left = view.x + rect.x * view.scale;
-    const right = left + rect.width * view.scale;
-    const top = view.y + rect.y * view.scale;
-    const bottom = top + rect.height * view.scale;
-
-    if (bottom > 0 && top < viewH && right > 0 && left < viewW) {
-      if (
-        !bestVisible ||
-        rect.y < bestVisible.rect.y - 0.5 ||
-        (Math.abs(rect.y - bestVisible.rect.y) <= 0.5 && rect.x < bestVisible.rect.x)
-      ) {
-        bestVisible = { id, rect };
-      }
-    } else if (bottom > 0) {
-      if (!bestBelowTop || rect.y < bestBelowTop.rect.y) {
-        bestBelowTop = { id, rect };
-      }
-    }
+    const far = Math.hypot(rect.x + rect.width / 2 - x, rect.y + rect.height / 2 - y);
+    if (!nearest || far < nearest.far) nearest = { id, far };
   }
-  return bestVisible?.id ?? bestBelowTop?.id ?? null;
+  return nearest?.id ?? null;
 }
 
 /** Computes a transform that keeps an anchored card at its exact previous screen position after a layout reflow. */

@@ -28,13 +28,11 @@ export interface TreeSize {
   height: number;
   /** How far the person at a task stands out above it. */
   head: number;
-  /** Only of what is narrower than its column. */
-  width?: number;
 }
 
 export interface TreeSizes {
   node: (id: TreeId, width: number) => TreeSize;
-  goal: (width: number) => number;
+  goal: (width: number) => TreeSize;
 }
 
 /** Every distance of the tree, in one place. */
@@ -326,7 +324,7 @@ export function layTree(graph: TaskGraph, sizes: TreeSizes, viewportWidth: numbe
   const own = graph.size >= TREE.denseFrom ? TREE.dense : TREE.wide;
   const pitch = own + TREE.gap;
   // (the goal hangs below the tree: how high it is depends on how wide the tree gets)
-  const size = new Map<TreeId, TreeSize>([["goal", { height: 0, head: 0 }]]);
+  const size = new Map<TreeId, TreeSize>([["goal", { height: 0, head: sizes.goal(TREE.goal.least).head }]]);
   for (const id of graph.keys()) if (id !== "goal") size.set(id, sizes.node(id, own));
 
   let chosen: { block: Block; cost: number } | null = null;
@@ -345,14 +343,14 @@ export function layTree(graph: TaskGraph, sizes: TreeSizes, viewportWidth: numbe
   const width = Math.max(span, least) + TREE.edge * 2;
   const room = width > viewportWidth ? viewportWidth - beside * 2 : Infinity;
   const goal = Math.round(Math.max(least, Math.min(span, (columns - 1) * pitch + own, room)));
-  const foot = sizes.goal(goal);
+  const foot = sizes.goal(goal).height;
   const floor = TREE.top + block.height;
   const middle = width / 2 - ((block.low + block.high) / 2) * pitch;
   const center = new Map(puts.map((put) => [put.id, Math.round(middle + put.column * pitch)]));
   const boxes = new Map<TreeId, TreeBox>();
   for (const { id, up } of puts) {
-    const { height, width: narrow = own } = size.get(id)!;
-    boxes.set(id, { x: center.get(id)! - narrow / 2, y: Math.round(floor - up - height), width: narrow, height });
+    const { height } = size.get(id)!;
+    boxes.set(id, { x: center.get(id)! - own / 2, y: Math.round(floor - up - height), width: own, height });
   }
   // (under the main line, as far as the tree reaches there)
   const left = Math.max(TREE.edge, Math.min(width - TREE.edge - goal, center.get("goal")! - goal / 2));

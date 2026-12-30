@@ -327,7 +327,6 @@ export interface Resources {
       "startedNewTask": "{{name}} started a new task";
       "newTaskAdded": "A new task started";
       "show": "Show";
-      "backToWork": "Back to current work";
       "waitsFor": "Waits for {{names}}";
       "earlierPrereqs": "Follows earlier completed work";
       "answer": "Answer";
@@ -357,14 +356,10 @@ export interface Resources {
       "zoomIn": "Zoom in";
       "zoomOut": "Zoom out";
       "allDone": "All done";
-      "restUntil": "{{name}} is resting until there is new work";
       "sumDone": "{{done}} of {{count}} done";
       "sumLeft": "{{count}} left";
       "sumAll": "All {{count}} done";
-      "doneStop": "{{count}} done";
-      "showDone": "Show";
-      "hideDone": "Hide";
-      "end": "Finish";
+      "needsMore": "needs {{count}} more";
       "heldBrokeOff": "{{name}}'s last turn broke off";
     };
     "flatOverview": {

@@ -37,7 +37,7 @@ const PLANS: Record<string, Job[]> = {
   sixty: plan(
     Array.from(
       { length: 60 },
-      (_, i) => `${i + 1}${i < 12 ? "d" : i < 18 ? "r" : "w"}${i > 5 ? [i - 5, (i * 7) % i || 1].join(",") : ""}`,
+      (_, i) => `${i + 1}${i < 6 ? "r" : "w"}${i > 5 ? [i - 5, (i * 7) % i || 1].join(",") : ""}`,
     ).join(" "),
   ),
   sixtyWide: plan(Array.from({ length: 60 }, (_, i) => `${i + 1}${i % 4 ? "w" : "r"}${i % 4 ? i : ""}`).join(" ")),
@@ -46,8 +46,8 @@ const PLANS: Record<string, Job[]> = {
 
 const VIEWS = [389, 590, 1100];
 
-function lay(jobs: Job[], viewport = VIEWS[0], open?: ReadonlySet<number>) {
-  const graph = taskGraph(jobs, open);
+function lay(jobs: Job[], viewport = VIEWS[0]) {
+  const graph = taskGraph(jobs);
   const sizes: TreeSizes = {
     node: (id) => {
       const state = graph.get(id)!.job?.state;
@@ -56,7 +56,7 @@ function lay(jobs: Job[], viewport = VIEWS[0], open?: ReadonlySet<number>) {
         ? { height: state === "ask" ? 128 : 74, head: 36 }
         : { height: 34 + (Number(id) % 3) * 14 || 28, head: 0 };
     },
-    goal: () => 78,
+    goal: () => ({ height: 78, head: 0 }),
   };
   return { graph, tree: layTree(graph, sizes, viewport) };
 }
@@ -128,14 +128,12 @@ function check(tree: TreeLayout, name: string) {
 
 describe("layTree", () => {
   it.each(Object.entries(PLANS))("draws %s with no crossing, no line through a task, and no overlap", (name, jobs) => {
-    const everything = new Set(jobs.map((job) => job.id));
-    for (const view of VIEWS)
-      for (const open of [undefined, everything]) {
-        const { graph, tree } = lay(jobs, view, open);
-        expect(tree.boxes.size).toBe(graph.size);
-        expect(tree.lines).toHaveLength(graph.size - 1);
-        check(tree, `${name} ${view}${open ? " open" : ""}`);
-      }
+    for (const view of VIEWS) {
+      const { graph, tree } = lay(jobs, view);
+      expect(tree.boxes.size).toBe(graph.size);
+      expect(tree.lines).toHaveLength(graph.size - 1);
+      check(tree, `${name} ${view}`);
+    }
   });
 
   it("keeps the shape of a thread that is wider than the view: the goal fits into it", () => {
