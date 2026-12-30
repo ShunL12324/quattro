@@ -7,7 +7,8 @@ import { faster } from "./figures-poses";
 
 const MAX_DPR = 2;
 const MAX_SCALE = 2.5;
-const MAX_BACKING_PX = 256;
+/** The largest figure of a map (94 px) at the highest zoom on a 200% display still fits. */
+const MAX_BACKING_PX = 512;
 const ACTIVE_FRAME_MS = 1000 / 24;
 const SLOW_FRAME_MS = 1000 / 16;
 
@@ -29,9 +30,10 @@ export interface ActorHandle {
   dispose(): void;
 }
 
+/** In quarter steps, always up: a figure drawn smaller than it is shown looks blurred. */
 function quantizeScale(scale: number): number {
   const safe = Number.isFinite(scale) ? Math.min(MAX_SCALE, Math.max(1, scale)) : 1;
-  return Math.round(safe * 4) / 4;
+  return Math.ceil(safe * 4) / 4;
 }
 
 function backingSize(cssW: number, cssH: number, dpr: number, scale: number): [number, number] {

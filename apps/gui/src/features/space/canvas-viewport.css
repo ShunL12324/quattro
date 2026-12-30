@@ -44,12 +44,12 @@
   pointer-events: none;
 }
 
+/* No `will-change: transform`: the browser would keep the picture of the first scale and stretch it (#card-1623). */
 .cv-world {
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
 }
 
 .cv-viewport[data-gliding="1"] .cv-world {

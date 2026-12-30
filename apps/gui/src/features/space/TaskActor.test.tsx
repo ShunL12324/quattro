@@ -535,16 +535,22 @@ describe("TaskActor & ActorStage", () => {
     const canvas = host.querySelector<HTMLCanvasElement>("canvas[data-task-actor]")!;
     expect(canvas.width).toBe(96);
 
-    // Zooming sharpens the backing canvas up to the 256px cap.
+    // Zooming sharpens the backing canvas up to the 512px cap.
     act(() => {
       root.render(<TaskActor figure="fang" act="write" size={48} scale={2} />);
     });
     expect(canvas.width).toBe(192);
 
+    // Between two steps it takes the larger one, never fewer pixels than are shown.
     act(() => {
-      root.render(<TaskActor figure="fang" act="write" size={96} scale={3} />);
+      root.render(<TaskActor figure="fang" act="write" size={48} scale={2.1} />);
     });
-    expect(canvas.width).toBe(256);
+    expect(canvas.width).toBe(216);
+
+    act(() => {
+      root.render(<TaskActor figure="fang" act="write" size={120} scale={3} />);
+    });
+    expect(canvas.width).toBe(512);
 
     // Unmounting all actors disposes the shared backend cleanly via idle microtask.
     await act(async () => {
