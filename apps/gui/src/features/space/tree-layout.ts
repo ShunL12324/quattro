@@ -222,7 +222,7 @@ class Search {
   }
 
   /** The task with each of its first kids straight above it, and the others joining that line. */
-  private trees(id: TreeId, kids: readonly TreeId[]): Block[] {
+  private trees(id: TreeId, kids: readonly TreeId[]): Sketch[] {
     const { height } = this.sizes.get(id)!;
     const isAnyLong = kids.some((kid) => this.kids(kid).length);
     const isAnyBusy = kids.some((kid) => this.isBusy(kid));
