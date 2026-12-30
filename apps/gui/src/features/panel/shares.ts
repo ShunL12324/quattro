@@ -114,7 +114,7 @@ export function computeAdaptiveShares(input: AdaptiveInput): Shares {
   let projectPx = 0;
   if (visible.project) {
     let projectMin = projectEmpty ? Math.min(100, Math.round(rem * 0.22)) : Math.min(196, Math.round(rem * 0.26));
-    // a map can be panned, but the empty view holds the only New task button: it may take more of a low panel
+    // a map can be panned, but a thread without a task holds the only New task button: it may take more of a low panel
     if (emptyThread) projectMin = Math.min(projectMin, LEAST.project);
     const membersFloor = Math.min(LEAST.members, Math.round(rem * 0.6));
     if (emptyThread && projectEmpty) {
@@ -161,13 +161,17 @@ function measureMembers(panel: HTMLElement, avail: number): MembersNeed {
     if (child.matches(".fp-body, [data-canvas-viewport], [data-flat-empty], [data-flat-detail]")) continue;
     headerHeight += (child as HTMLElement).offsetHeight;
   }
+  // (New task stands under a map that has no task yet)
+  const newTask = plan.querySelector<HTMLElement>(".fp-empty-action");
+  headerHeight += newTask?.offsetHeight ?? 0;
   const detail = plan.querySelector<HTMLElement>("[data-flat-detail]")?.offsetHeight ?? 0;
   return {
     mapContentHeight: map > 0 ? map : null,
     headerHeight,
     detailHeight: detail > 0 ? detail + 8 : 0,
     rosterHeight,
-    emptyThread: plan.matches("[data-flat-empty]") || plan.querySelector("[data-flat-empty]") !== null,
+    emptyThread:
+      plan.matches("[data-flat-empty]") || plan.querySelector("[data-flat-empty]") !== null || newTask !== null,
   };
 }
 

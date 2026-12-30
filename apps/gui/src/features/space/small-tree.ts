@@ -50,7 +50,9 @@ export function smallTree(map: TreeMap, room: number): SmallTree {
   };
   const seen = isCut ? (goal.y - GAP) / scale : map.goal.y;
   const first = live.length ? Math.min(...live.map((box) => box.y)) - ABOVE : 0;
-  const from = isCut ? Math.max(0, Math.min(first, map.goal.y - seen)) : 0;
+  // (the task that waits for the boss is seen, also when it is far below the first one)
+  const last = map.focus ? map.focus.task.y + map.focus.task.height + TREE.row - seen : 0;
+  const from = isCut ? Math.max(0, Math.min(Math.max(first, last), map.goal.y - seen)) : 0;
   const head = Math.round(Math.max(HEAD.least, Math.min(HEAD.most, (own + TREE.gap) * scale - HEAD.apart)));
   const above = Math.min(head * (1 - HEAD.over), (TREE_HEAD + TREE.row / 2) * scale - head * HEAD.ring);
   const view = { x: left, y: from, width: right - left, height: seen };

@@ -67,8 +67,12 @@ function SmallGoal({ zone, goal, scale }: { zone: Zone; goal: SmallTree["goal"];
       data-layout-ignore=""
     >
       <rect className="is-goal" {...{ width, height }} rx={RADIUS * scale} />
-      <rect className="is-rest" {...bar} width={long} />
-      <rect className="is-past" {...bar} width={(long * zone.done) / zone.total} />
+      {zone.total > 0 && (
+        <>
+          <rect className="is-rest" {...bar} width={long} />
+          <rect className="is-past" {...bar} width={(long * zone.done) / zone.total} />
+        </>
+      )}
     </svg>
   );
 }

@@ -331,9 +331,13 @@ describe("FlatPlan", () => {
 
     // Pointing at a task lights its way to the goal, and dims the rest.
     const task = host.querySelector<HTMLElement>('[data-card-id="3"]')!;
-    await act(async () => {
-      task.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    });
+    const point = (type: string, movementX: number) =>
+      act(async () => void task.dispatchEvent(new PointerEvent(type, { bubbles: true, movementX })));
+    // (not when the map only came to lie under a pointer that rests)
+    await point("pointerover", 0);
+    await point("pointermove", 0);
+    expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(false);
+    await point("pointermove", 2);
     expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(true);
     const related = [...host.querySelectorAll('[data-flat-task][data-node-related="1"]')];
     expect(related.map((el) => el.getAttribute("data-card-id")).sort()).toEqual(["3", "6"]);
@@ -364,6 +368,79 @@ describe("FlatPlan", () => {
     expect(host.querySelector('[data-card-id="6"]')).toBeNull();
 
     act(() => root.unmount());
+  });
+
+  it("lets each finished task fade to its end, also when more changes meanwhile", async () => {
+    const root = createRoot(host);
+    const zone = sampleZone();
+    const show = (done: number[], title = "") => {
+      const steps = zone.steps.map((job) => ({
+        ...job,
+        state: done.includes(job.id) ? ("done" as const) : job.state,
+        title: job.id === 5 && title ? title : job.title,
+      }));
+      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+    };
+    const card = (id: number) => host.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
+    const end = (id: number) =>
+      act(async () => void card(id)!.dispatchEvent(new Event("animationend", { bubbles: true })));
+
+    await show([]);
+    await show([3]);
+    const first = card(3)!;
+    // Another task changes, then the one it led to finishes as well.
+    await show([3], "Webhook retry queue, with a limit");
+    expect(card(3)).toBe(first);
+    await show([3, 6]);
+    expect(card(3)).toBe(first);
+    expect(first.classList.contains("is-leaving")).toBe(true);
+    expect(card(6)!.classList.contains("is-leaving")).toBe(true);
+
+    await end(3);
+    expect(card(3)).toBeNull();
+    expect(card(6)).not.toBeNull();
+    // Opened again while it fades: it is a task as before.
+    await show([3]);
+    expect(host.querySelectorAll('[data-card-id="6"]')).toHaveLength(1);
+    expect(card(6)!.classList.contains("is-leaving")).toBe(false);
+
+    act(() => root.unmount());
+  });
+
+  it("never moves an element in the page when tasks finish, so that all of them glide", async () => {
+    const root = createRoot(host);
+    const zone = sampleZone();
+    const show = (done: number[]) => {
+      const steps = zone.steps.map((job) => (done.includes(job.id) ? { ...job, state: "done" as const } : job));
+      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+    };
+    await show([]);
+    const world = host.querySelector(".fp-world")!;
+    const tasks = () => [...world.querySelectorAll(".fp-task")];
+    const before = tasks();
+    const insert = vi.spyOn(world, "insertBefore");
+    const append = vi.spyOn(world, "appendChild");
+
+    await show([3]);
+    await show([3, 6]);
+    expect(world.querySelectorAll(".is-leaving")).toHaveLength(2);
+    expect(tasks()).toEqual(before);
+    const placed = [...insert.mock.calls, ...append.mock.calls].map(([node]) => node);
+    expect(before.filter((task) => placed.includes(task))).toEqual([]);
+
+    act(() => root.unmount());
+  });
+
+  it("takes a finished task away at once with reduced motion", async () => {
+    document.documentElement.dataset.motion = "reduce";
+    const root = createRoot(host);
+    const zone = sampleZone();
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+    const steps = zone.steps.map((job) => (job.id === 6 ? { ...job, state: "done" as const } : job));
+    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+    expect(host.querySelector('[data-card-id="6"]')).toBeNull();
+    act(() => root.unmount());
+    delete document.documentElement.dataset.motion;
   });
 
   it("lays the map out again only when a task changed", async () => {

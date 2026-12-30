@@ -154,7 +154,7 @@ function useViewportResize(binding: ResizeBinding) {
       ) {
         const atHome = atHomeRef.current;
         commit(preserveOnResize(transformRef.current, prev, getSpace()), false, false);
-        // The camera only kept its middle: a map that was at home still is, and goes there next.
+        // The camera only kept its place: a map that was at home still is, and goes there next.
         atHomeRef.current = atHome;
       }
     };

@@ -89,6 +89,21 @@ it("gives the space back to the project when a long map becomes a short one", ()
   expect(px("members")).toBe(before);
 });
 
+it("gives New task, under a map without a task, its own room", () => {
+  const { root, body, px } = panel(200);
+  syncShares(root);
+  const before = px("members");
+  body.insertAdjacentHTML("beforeend", '<div class="fp-empty-action"></div>');
+  sized(body.querySelector<HTMLElement>(".fp-empty-action")!, 50);
+  syncShares(root);
+  expect(px("members") - before).toBeCloseTo(50, -1);
+
+  // and the height below, when the project shows nothing there
+  document.querySelector<HTMLElement>('[data-view="project"]')!.dataset.projectEmpty = "true";
+  syncShares(root);
+  expect(px("project")).toBeLessThanOrEqual(110);
+});
+
 it("leaves dragged dividers where they are, whatever the map needs", () => {
   const { root, plan, px } = panel(2000);
   keep({ members: 30, tasks: 45, project: 25 }, root);

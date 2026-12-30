@@ -3,6 +3,7 @@ import "./flat-plan.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { reduced } from "../../design/motion";
 import type { Group } from "../../lib/api";
 import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
@@ -49,24 +50,45 @@ interface PlanWorldProps {
   onAsk: FlatPlanProps["onAsk"];
 }
 
-/** Tasks that were finished just now. They fade out beside the task they led to. */
-function useLeaving(map: TreeMap, byId: ReadonlyMap<number, Job>) {
-  const [shown, setShown] = useState<{ map: TreeMap; leaving: TreeMapNode[] }>({ map, leaving: [] });
-  let { leaving } = shown;
-  if (shown.map !== map) {
-    const was = shown.map;
-    leaving = was.nodes.flatMap((place) => {
-      if (map.graph.has(place.id) || byId.get(place.id as number)?.state !== "done") return [];
-      let next = place.node.next!;
-      while (!map.graph.has(next)) next = was.graph.get(next)!.next!;
-      const [from, to] = [boxOf(was, next), boxOf(map, next)];
-      return { ...place, x: place.x + to.x - from.x, y: place.y + to.y - from.y };
-    });
-    setShown({ map, leaving });
-  }
-  const onGone = useCallback(() => setShown((prev) => (prev.leaving.length ? { ...prev, leaving: [] } : prev)), []);
-  return { leaving, onGone };
+interface Shown {
+  place: TreeMapNode;
+  /** The next on its way to the goal that is still on the map: a finished task fades out beside it. */
+  beside: TreeId;
 }
+
+/**
+ * The tasks on the map, and those that were finished just now: each fades out beside the task it led to.
+ * All keep their order, because an element that is moved in the page jumps to its new place and starts its fade again.
+ */
+function useShown(map: TreeMap, byId: ReadonlyMap<number, Job>) {
+  const [state, setState] = useState(() => ({ map, shown: shownOf(map) }));
+  let { shown } = state;
+  if (state.map !== map) {
+    const was = state.map;
+    const before = shown.map(({ place }) => place.id);
+    shown = shownOf(map);
+    // (with reduced motion nothing fades, and no end of a fade would take them away)
+    for (const { place, beside: next } of reduced() ? [] : state.shown) {
+      if (map.graph.has(place.id) || byId.get(place.id as number)?.state !== "done") continue;
+      let beside = next;
+      while (!map.graph.has(beside)) beside = was.graph.get(beside)!.next!;
+      const [from, to] = [boxOf(was, beside), boxOf(map, beside)];
+      const moved = { ...place, x: place.x + to.x - from.x, y: place.y + to.y - from.y };
+      const ahead = new Set(before.slice(0, before.indexOf(place.id)));
+      let at = shown.length;
+      while (at > 0 && !ahead.has(shown[at - 1].place.id)) at--;
+      shown.splice(at, 0, { place: moved, beside });
+    }
+    setState({ map, shown });
+  }
+  const onGone = useCallback(
+    (id: TreeId) => setState((prev) => ({ ...prev, shown: prev.shown.filter(({ place }) => place.id !== id) })),
+    [],
+  );
+  return { places: shown.map(({ place }) => place), onGone };
+}
+
+const shownOf = (map: TreeMap): Shown[] => map.nodes.map((place) => ({ place, beside: place.node.next! }));
 
 const boxOf = (map: TreeMap, id: TreeId) => map.nodes.find((node) => node.id === id) ?? map.goal;
 
@@ -74,15 +96,15 @@ function PlanWorld(props: PlanWorldProps) {
   const { zone, project, map, byId, now, selectedId, tracedId, actorScale, observerRoot } = props;
   const trace = useMemo(() => traceOf(map, tracedId), [map, tracedId]);
   const stage = { zone, project, actorScale, observerRoot };
-  const { leaving, onGone } = useLeaving(map, byId);
+  const { places, onGone } = useShown(map, byId);
   return (
     <div
       className={`fp-world${trace ? " is-tracing" : ""}${map.dense ? " is-dense" : ""}`}
       style={{ width: map.width, height: map.height }}
     >
       <TreeLines map={map} byId={byId} trace={trace} />
-      {[...map.nodes, ...leaving].map((place) => {
-        const gone = leaving.includes(place);
+      {places.map((place) => {
+        const gone = !map.graph.has(place.id);
         const job = gone ? place.node.job! : byId.get(place.id as number)!;
         return (
           <FlatTaskNode

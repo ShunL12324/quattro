@@ -165,7 +165,12 @@ function reconcileNewOpenTasks(
     return {
       ...base,
       hadOpenTasks: hasOpen,
-      unseenIds: mergeUnseenIds(prev.unseenIds, knownOpen, newOpenIds),
+      // A question's own box (an id below zero) is no task that somebody started.
+      unseenIds: mergeUnseenIds(
+        prev.unseenIds,
+        knownOpen,
+        newOpenIds.filter((id) => id > 0),
+      ),
       anchorSeq: prev.anchorSeq + 1,
     };
   }

@@ -5,6 +5,7 @@ import {
   clampTransform,
   fitTransform,
   MIN_WHOLE_SCALE,
+  revealWorldRect,
   type ViewportSpace,
   type ViewportTransform,
 } from "./canvas-viewport-math";
@@ -29,8 +30,9 @@ export interface TreeMap {
   nodes: TreeMapNode[];
   goal: TreeBox;
   lines: TreeLine[];
-  /** What the map opens on when it is larger than the view: the middle of this task, and where the work of now begins. */
-  focus: { x: number; top: number } | null;
+  /** What the map opens on when it is larger than the view: this task with who sits at it, seen whole, and where the
+   *  work of now begins. */
+  focus: { task: TreeBox; top: number } | null;
 }
 
 /** What the map says besides the words of its tasks. */
@@ -129,9 +131,14 @@ export function buildTreeMap(jobs: readonly Job[], viewportWidth: number, words:
     .filter((node) => node.id !== "goal")
     .map((node) => ({ ...boxes.get(node.id)!, id: node.id, node, seated: Boolean(node.job && isSeated(node.job)) }));
   const live = nodes.filter(({ node }) => node.job && isLive(node.job));
+  live.sort((a, b) => a.y - b.y);
   const first = live.find(({ node }) => node.job!.state === "ask") ?? live[0];
-  const focus = first ? { x: first.x + first.width / 2, top: Math.min(...live.map((node) => node.y)) } : null;
-  return { ...tree, dense, graph, nodes, goal: boxes.get("goal")!, focus };
+  const head = first?.seated ? TREE_HEAD : 0;
+  const focus = first && {
+    task: { x: first.x, y: first.y - head, width: first.width, height: first.height + head },
+    top: live[0].y,
+  };
+  return { ...tree, dense, graph, nodes, goal: boxes.get("goal")!, focus: focus ?? null };
 }
 
 /** All that decides where a task stands and how high it is. While it stays the same, nothing is laid out again. */
@@ -159,10 +166,10 @@ export function treeHome({ width, focus }: TreeMap, space: ViewportSpace): Viewp
   if (whole.scale >= MIN_WHOLE_SCALE || !focus) return whole;
   const scale = Math.max(HOME.scale, Math.min(1, space.viewport.width / width));
   const x = width * scale <= space.viewport.width ? (space.viewport.width - width * scale) / 2 : 0;
-  return clampTransform(
-    { x: x || space.viewport.width / 2 - focus.x * scale, y: -(focus.top - HOME.above) * scale, scale },
-    space,
-  );
+  const { task, top } = focus;
+  const middle = space.viewport.width / 2 - (task.x + task.width / 2) * scale;
+  const onWork = clampTransform({ x: x || middle, y: -(top - HOME.above) * scale, scale }, space);
+  return revealWorldRect(onWork, task, space);
 }
 
 export interface TreeTrace {

@@ -555,7 +555,7 @@ describe("CanvasViewport", () => {
     });
     expect(ref.current!.getTransform()).toEqual(userPos);
 
-    // Resizing viewport preserves scale and shifts center smoothly.
+    // Resizing viewport preserves scale, the middle from side to side, and the top.
     viewportBox = { ...viewportBox, width: 520, height: 360 };
     await act(async () => {
       for (const obs of activeObservers) obs.trigger();
@@ -563,7 +563,7 @@ describe("CanvasViewport", () => {
     const afterResize = ref.current!.getTransform();
     expect(afterResize.scale).toBe(userPos.scale);
     expect(afterResize.x).toBeCloseTo(userPos.x + 60, 1);
-    expect(afterResize.y).toBeCloseTo(userPos.y + 30, 1);
+    expect(afterResize.y).toBe(userPos.y);
 
     // Switching to another thread (`resetKey` changes) resets camera cleanly.
     await act(async () => {

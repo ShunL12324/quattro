@@ -156,18 +156,17 @@ describe("canvas-viewport-math", () => {
     expect((140 - after.y) / after.scale).toBeCloseTo(worldMidY, 2);
   });
 
-  it("preserves viewport center across container resizes and minimally reveals off-screen rects", () => {
+  it("keeps the middle and the top across container resizes and minimally reveals off-screen rects", () => {
     const start = { x: -300, y: -200, scale: 1.5 };
     const prevVp = { width: 400, height: 300 };
     const nextSpace: ViewportSpace = { world: { width: 1000, height: 800 }, viewport: { width: 520, height: 380 } };
 
     const centerWorldX = (prevVp.width / 2 - start.x) / start.scale;
-    const centerWorldY = (prevVp.height / 2 - start.y) / start.scale;
 
     const resized = preserveOnResize(start, prevVp, nextSpace);
     expect(resized.scale).toBe(1.5);
     expect((nextSpace.viewport.width / 2 - resized.x) / resized.scale).toBeCloseTo(centerWorldX, 2);
-    expect((nextSpace.viewport.height / 2 - resized.y) / resized.scale).toBeCloseTo(centerWorldY, 2);
+    expect(resized.y).toBe(start.y);
 
     // Reveal off-screen right/bottom world rect without changing scale.
     const view = { x: 0, y: 0, scale: 1 };

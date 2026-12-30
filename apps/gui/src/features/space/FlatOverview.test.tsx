@@ -152,6 +152,21 @@ describe("FlatOverview", () => {
     act(() => root.unmount());
   });
 
+  it("draws no bar in the goal of a thread that counts no task yet", async () => {
+    const root = createRoot(host);
+    const step = { id: -1, title: "Which colour?", who: "Lin", state: "ask" as const, says: "", after: [] };
+    const zone = { id: 5, name: "Shop", standing: "ask", steps: [step], done: 0, total: 0, people: [], front: [] };
+    const model = { zones: [{ ...zone, goal: "The shop opens", held: null }], links: [] } as Model;
+    await act(async () =>
+      root.render(
+        <FlatOverview model={model} project={1} known now={{}} answered={null} asking={null} onAsk={vi.fn()} />,
+      ),
+    );
+    expect(host.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(1);
+    expect(host.querySelectorAll(".flat-ov-map-goal rect")).toHaveLength(1);
+    act(() => root.unmount());
+  });
+
   it("handles empty projects cleanly while loading and once loaded", async () => {
     const empty: Model = { zones: [], links: [] };
     const root = createRoot(host);
