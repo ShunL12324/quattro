@@ -18,7 +18,7 @@ export interface TaskActorProps {
   sits?: boolean;
   /** Square CSS size in px (e.g. 46–58 on cards, 96 in portrait/detail). Defaults to 48. */
   size?: number;
-  /** Current `CanvasViewport` zoom scale (default 1). Keeps zoomed characters crisp up to 256px backing cap. */
+  /** Current `CanvasViewport` zoom scale (default 1). Keeps zoomed characters crisp up to 512px backing cap. */
   scale?: number;
   /** Run ongoing frames while visible (defaults to true for active acts, false for idle/quiet poses). */
   animated?: boolean;

@@ -275,7 +275,7 @@ describe("ActorStage initial setup and aspect-preserving scaling with real creat
     expect(animateSpy).not.toHaveBeenCalled();
   });
 
-  it("preserves non-square aspect ratio when capping zoomed ResizeObserver canvases at 256px", () => {
+  it("preserves non-square aspect ratio when capping zoomed ResizeObserver canvases at 512px", () => {
     let resizeCb: ResizeObserverCallback | null = null;
     class CapturingResizeObserver {
       constructor(cb: ResizeObserverCallback) {
@@ -297,21 +297,26 @@ describe("ActorStage initial setup and aspect-preserving scaling with real creat
     resetActorStageForTest((onLost) => createThreeBackend(onLost, () => fake.renderer));
 
     act(() => {
-      root.render(<TaskActor figure="hao" act="stuck" size={60} scale={2} />);
+      root.render(<TaskActor figure="hao" act="stuck" size={90} scale={2.5} />);
     });
     const canvas = host.querySelector<HTMLCanvasElement>("canvas[data-task-actor]")!;
     expect(resizeCb).not.toBeNull();
 
-    // Non-square 60x80 at dpr=2, scale=2 (raw 240x320) clamps uniformly to 192x256 (exact 0.75 aspect).
+    // Non-square 90x120 at dpr=2, scale=2.5 (raw 450x600) clamps uniformly to 384x512 (exact 0.75 aspect).
     resizeCb!(
-      [{ target: canvas, contentRect: { width: 60, height: 80 } as DOMRectReadOnly } as unknown as ResizeObserverEntry],
+      [
+        {
+          target: canvas,
+          contentRect: { width: 90, height: 120 } as DOMRectReadOnly,
+        } as unknown as ResizeObserverEntry,
+      ],
       {} as ResizeObserver,
     );
     const last = fake.snapshots[fake.snapshots.length - 1];
-    expect(canvas.width).toBe(192);
-    expect(canvas.height).toBe(256);
-    expect(last.width).toBe(192);
-    expect(last.height).toBe(256);
+    expect(canvas.width).toBe(384);
+    expect(canvas.height).toBe(512);
+    expect(last.width).toBe(384);
+    expect(last.height).toBe(512);
     expect(last.aspect).toBeCloseTo(0.75, 6);
   });
 });

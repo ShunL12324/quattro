@@ -226,7 +226,7 @@ function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: Retu
   const onTransformChange = useCallback(
     (view: { x: number; y: number; scale: number }) => {
       focus.onTransformChange(view);
-      const snapped = Math.round(Math.min(2.5, Math.max(0.5, view.scale)) * 4) / 4;
+      const snapped = Math.ceil(Math.min(2.5, Math.max(0.5, view.scale)) * 4) / 4;
       setActorScale((prev) => (prev === snapped ? prev : snapped));
     },
     [focus, setActorScale],
