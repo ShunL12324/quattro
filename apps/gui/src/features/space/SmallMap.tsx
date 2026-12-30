@@ -1,53 +1,74 @@
-// A thread's own map in small: dots for the tasks, heads for the people who sit at one.
+// A thread's own tree in small: a block for each task, a head for whoever sits at one, and the goal with what is done.
 import type { ReactNode } from "react";
 
-import type { MiniMap, MiniStop } from "./mini-map";
+import { jobKind, lineOrder } from "./flat-plan-helpers";
+import type { Job, Zone } from "./model";
+import type { SmallTree } from "./small-tree";
+import type { TreeId } from "./task-graph";
+import type { TreeMap } from "./tree-map";
 
-const CHECK = "m5 12.5 4.5 4.5L19 7.5";
-const FLAG = "M6 21V4M6 5h11l-2.5 4L17 13H6";
+const RADIUS = 14;
 
-function Mark({ d, x, y, size, className }: { d: string; x: number; y: number; size: number; className: string }) {
-  return (
-    <path className={className} transform={`translate(${x - size / 2} ${y - size / 2}) scale(${size / 24})`} d={d} />
-  );
+interface SmallMapProps {
+  zone: Zone;
+  map: TreeMap;
+  small: SmallTree;
+  head: (job: Job) => ReactNode;
 }
 
-function Dot({ stop: { x, y, job, folded } }: { stop: MiniStop }) {
-  if (folded)
-    return (
-      <>
-        <circle className="is-done" cx={x} cy={y} r={5.5} />
-        <Mark className="flat-ov-map-check" d={CHECK} x={x} y={y} size={8} />
-      </>
-    );
-  if (!job) return <Mark className="flat-ov-map-flag" d={FLAG} x={x + 3.5} y={y - 1} size={12} />;
-  if (job.state === "done") return <circle className="is-done" cx={x} cy={y} r={4} />;
-  return <circle className={job.state ? `is-${job.state}` : undefined} cx={x} cy={y} r={3.6} />;
-}
-
-export function SmallMap({ map, head }: { map: MiniMap; head: (stop: MiniStop) => ReactNode }) {
-  const seated = map.stops.filter((stop) => stop.seated);
-  const fold = map.stops.find((stop) => stop.folded);
+export function SmallMap({ zone, map, small, head }: SmallMapProps) {
+  const { view, cut, goal, seats, scale } = small;
+  const byId = new Map(zone.steps.map((job) => [job.id, job]));
+  const kindOf = (id: TreeId) => jobKind(byId.get(id as number)!, byId);
+  const treeHeight = view.height * scale;
+  const lines = map.lines.map((line) => ({ ...line, kind: kindOf(line.from) })).sort(lineOrder);
   return (
-    <div className="flat-ov-map" style={{ width: map.width, height: map.height }}>
-      <svg width={map.width} height={map.height} aria-hidden="true" data-layout-ignore="">
-        {map.links.map((link) => (
-          <path key={link.path} className={link.past ? "flat-ov-map-way is-past" : "flat-ov-map-way"} d={link.path} />
+    <div
+      className="flat-ov-map"
+      style={{ width: small.width, height: small.height, "--head": `${small.head}px` } as React.CSSProperties}
+    >
+      <svg
+        className={["flat-ov-map-tree", cut.above && "is-cut-above", cut.below && "is-cut-below"]
+          .filter(Boolean)
+          .join(" ")}
+        width={small.width}
+        height={treeHeight}
+        viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
+        aria-hidden="true"
+        data-layout-ignore=""
+      >
+        {lines.map(({ from, path, kind }) => (
+          <path key={from} className={`flat-ov-map-line is-${kind}`} d={path} />
         ))}
-        {map.stops.map(
-          (stop) => !stop.seated && <Dot key={stop.job?.id ?? (stop.folded ? "fold" : "end")} stop={stop} />,
-        )}
+        {map.nodes.map(({ id, x, y, width, height }) => (
+          <rect key={id} className={`is-${kindOf(id)}`} {...{ x, y, width, height }} rx={RADIUS} />
+        ))}
       </svg>
-      {fold && (
-        <span className="flat-ov-map-count" style={{ left: fold.x, top: fold.y }}>
-          {fold.folded}
-        </span>
-      )}
-      {seated.map((stop) => (
-        <span key={stop.job!.id} className="flat-ov-map-seat" style={{ left: stop.x, top: stop.y }}>
-          {head(stop)}
+      <SmallGoal zone={zone} goal={goal} scale={scale} />
+      {seats.map(({ node, x, y }) => (
+        <span key={node.id} className="flat-ov-map-seat" style={{ left: x, top: y }}>
+          {head(byId.get(node.id as number)!)}
         </span>
       ))}
     </div>
+  );
+}
+
+function SmallGoal({ zone, goal, scale }: { zone: Zone; goal: SmallTree["goal"]; scale: number }) {
+  const { x, y, width, height } = goal;
+  const bar = { x: 5, y: height / 2 - 1.25, height: 2.5, rx: 1.25 };
+  const long = width - 10;
+  return (
+    <svg
+      className="flat-ov-map-goal"
+      style={{ left: x, top: y }}
+      {...{ width, height }}
+      aria-hidden="true"
+      data-layout-ignore=""
+    >
+      <rect className="is-goal" {...{ width, height }} rx={RADIUS * scale} />
+      <rect className="is-rest" {...bar} width={long} />
+      <rect className="is-past" {...bar} width={(long * zone.done) / zone.total} />
+    </svg>
   );
 }

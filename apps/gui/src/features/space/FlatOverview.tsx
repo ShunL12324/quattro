@@ -5,15 +5,17 @@ import "./flat-overview.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { clampTransform, type ViewportSpace, type ViewportTransform } from "./canvas-viewport-math";
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
 import { headerCounts } from "./flat-plan-helpers";
 import { ZoomBar } from "./FlatPlanChrome";
-import { buildMiniMap, inColumns } from "./mini-map";
 import type { Model, Now, Zone } from "./model";
-import { hasMap, isZoneAllDone, splitOverviewZones } from "./overview";
+import { hasMap, inColumns, isZoneAllDone, splitOverviewZones } from "./overview";
 import { OverviewThread } from "./OverviewThread";
+import { smallTree } from "./small-tree";
+import { treeOf } from "./tree-maps";
 
 export interface FlatOverviewProps {
   model: Model;
@@ -52,6 +54,7 @@ export function FlatOverview(props: FlatOverviewProps) {
 
 function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewProps) {
   const { t } = useTranslation("app");
+  const { uiSize } = usePrefs();
   const { active, resting } = useMemo(() => splitOverviewZones(model.zones), [model.zones]);
   const viewport = useRef<CanvasViewportHandle>(null);
   const [width, setWidth] = useState(389);
@@ -59,12 +62,15 @@ function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewP
   const { ref: world, height } = useHeight();
   const toHome = useCallback(() => viewport.current?.reset(undefined, { smooth: true }), []);
 
+  const words = { uiSize, offCardAsk: t("flatPlan.offCardAsk"), resting: false };
+
   const section = (zones: Zone[], kind: "active" | "resting") => {
     const inner = width - 2 * SIDE;
     const count = Math.max(1, Math.min(MOST[kind], Math.floor((inner + GAP) / ROOM[kind])));
     const each = Math.floor((inner - GAP * (count - 1)) / count);
     // (by the maps alone, not by the words: those change all the time, and no thread shall change its place for them)
-    const high = (zone: Zone) => WORDS + (hasMap(zone) ? buildMiniMap(zone.steps, width, each).height : 0);
+    const trees = new Map(zones.filter(hasMap).map((zone) => [zone.id, treeOf(zone, width, words)]));
+    const high = ({ id }: Zone) => WORDS + (trees.has(id) ? smallTree(trees.get(id)!, each).height : 0);
     return (
       <div className={`flat-ov-section is-${kind}`}>
         {inColumns(zones, count, high).map((column, i) => (
@@ -82,7 +88,7 @@ function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewP
                 answered={answered?.id === zone.id ? answered.name : undefined}
                 asking={asking?.thread === zone.id}
                 onAsk={onAsk}
-                fullWidth={width}
+                map={trees.get(zone.id) ?? null}
                 width={each}
               />
             ))}

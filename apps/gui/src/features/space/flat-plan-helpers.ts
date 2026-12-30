@@ -81,6 +81,11 @@ export function nodeWords(job: Job, title: string): string {
   return job.state === "run" && job.member !== "broke" ? "" : stepText(job, title);
 }
 
+/** From below to above: where lines meet, the one that matters most is seen. */
+const ORDER: Record<JobKind, number> = { wait: 0, ready: 0, done: 1, run: 2, handed: 2, bad: 3, question: 4, ask: 5 };
+
+export const lineOrder = (a: { kind: JobKind }, b: { kind: JobKind }): number => ORDER[a.kind] - ORDER[b.kind];
+
 /** Header action counts and first target task ID for ask, blocked, and working states. */
 export function headerCounts(zone: Zone): {
   asks: number;

@@ -141,6 +141,13 @@ describe("FlatOverview", () => {
       return word === "flatPlan.status.ask" ? 1 : Number(/"count":(\d+)/.exec(word)![1]);
     });
     const top = host.querySelector(".flat-ov-sum .is-ask, .flat-ov-counts .is-ask")?.textContent;
+    // each thread with work left has its tree, with every task that is not finished
+    for (const zone of model.zones) {
+      const row = host.querySelector(`[data-ov-row="${zone.id}"]`)!;
+      const open = zone.steps.filter((step) => step.state !== "done").length;
+      expect(row.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(open);
+      expect(row.querySelectorAll(".flat-ov-map-goal")).toHaveLength(open ? 1 : 0);
+    }
     expect(questions.reduce((all, n) => all + n, 0)).toBe(top ? Number(/"count":(\d+)/.exec(top)![1]) : 0);
     act(() => root.unmount());
   });

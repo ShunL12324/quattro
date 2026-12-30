@@ -1,10 +1,7 @@
-import { type JobKind, jobKind } from "./flat-plan-helpers";
+import { type JobKind, jobKind, lineOrder } from "./flat-plan-helpers";
 import type { Job } from "./model";
 import type { TreeId } from "./task-graph";
 import type { TreeMap, TreeTrace } from "./tree-map";
-
-/** From below to above: where lines meet, the one that matters most is seen. */
-const ORDER: Record<JobKind, number> = { wait: 0, ready: 0, done: 1, run: 2, handed: 2, bad: 3, question: 4, ask: 5 };
 
 interface TreeLinesProps {
   map: TreeMap;
@@ -24,7 +21,7 @@ export function TreeLines({ map, byId, trace }: TreeLinesProps) {
       kind: kindOf(line.from),
       lit: Boolean(trace?.on.has(line.from) && trace.on.has(line.to)),
     }))
-    .sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+    .sort(lineOrder);
   return (
     <svg className="fp-links" width={map.width} height={map.height} aria-hidden="true" data-layout-ignore="">
       {lines.map(({ from, to, path, kind, lit }) => (

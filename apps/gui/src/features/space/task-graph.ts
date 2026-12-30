@@ -23,6 +23,11 @@ export type TaskGraph = ReadonlyMap<TreeId, TreeNode>;
 
 type Needs = Map<TreeId, TreeId[]>;
 
+const LIVE: ReadonlySet<Job["state"]> = new Set<Job["state"]>(["ask", "bad", "question", "run", "handed"]);
+
+/** Somebody is on it, or was stopped on it. */
+export const isLive = (job: Pick<Job, "state">): boolean => LIVE.has(job.state);
+
 /** Leaves out links to tasks that are gone, and the link that closes a ring. */
 function withoutRings(needs: Needs): Needs {
   const out: Needs = new Map();

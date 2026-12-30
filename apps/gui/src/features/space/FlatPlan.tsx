@@ -16,16 +16,8 @@ import { FlatPlanDetail } from "./FlatPlanDetail";
 import { FlatTaskNode, GoalNode } from "./FlatPlanNode";
 import { type Job, type Now, nowReader, type Zone } from "./model";
 import type { TreeId } from "./task-graph";
-import {
-  buildTreeMap,
-  endsOf,
-  sameLayout,
-  traceOf,
-  treeHome,
-  type TreeMap,
-  type TreeMapNode,
-  type TreeWords,
-} from "./tree-map";
+import { endsOf, traceOf, treeHome, type TreeMap, type TreeMapNode } from "./tree-map";
+import { goalOf, treeOf } from "./tree-maps";
 import { TreeLines } from "./TreeLines";
 import { useCanvasFocus, useCanvasFocusLayout } from "./useCanvasFocus";
 
@@ -238,22 +230,6 @@ function usePlanHandlers(session: ReturnType<typeof usePlanSession>, focus: Retu
   return { onViewportSize, onTransformChange, onSelectTask, onJumpTask };
 }
 
-/** The tree of a thread. What people do right now changes often and moves nothing, so it is not laid out again then. */
-function usePlanMap(zone: Zone, viewportWidth: number, goal: Pick<TreeWords, "goal" | "resting">): TreeMap {
-  const { t } = useTranslation("app");
-  const { uiSize } = usePrefs();
-  const [jobs, setJobs] = useState(zone.steps);
-  const steps = sameLayout(jobs, zone.steps) ? jobs : zone.steps;
-  if (steps !== jobs) setJobs(steps);
-  const counted = zone.total > 0;
-  const offCardAsk = t("flatPlan.offCardAsk");
-  const words = useMemo<TreeWords>(
-    () => ({ uiSize, counted, offCardAsk, goal: goal.goal, resting: goal.resting }),
-    [uiSize, counted, offCardAsk, goal.goal, goal.resting],
-  );
-  return useMemo(() => buildTreeMap(steps, viewportWidth, words), [steps, viewportWidth, words]);
-}
-
 /** The lead sits on the goal once all of it is done. */
 function restingLead(zone: Zone, owner: string | null | undefined, asleep: boolean) {
   const allDone = zone.total > 0 && zone.steps.every((step) => step.state === "done");
@@ -263,6 +239,7 @@ function restingLead(zone: Zone, owner: string | null | undefined, asleep: boole
 export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const { t } = useTranslation(["app", "tasks"]);
   const { t: tr } = useTranslation("chat");
+  const { uiSize } = usePrefs();
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<CanvasViewportHandle>(null);
@@ -298,8 +275,12 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   );
   const byId = useMemo(() => new Map(zone.steps.map((s) => [s.id, s])), [zone.steps]);
   const rests = restingLead(zone, threadOwner, ownerResting);
-  const goal = zone.goal || zone.name;
-  const map = usePlanMap(zone, session.viewport.width, { goal, resting: rests !== null });
+  const goal = goalOf(zone);
+  const map = treeOf(zone, session.viewport.width, {
+    uiSize,
+    offCardAsk: t("flatPlan.offCardAsk"),
+    resting: rests !== null,
+  });
   const pill = useCanvasFocusLayout(
     focus,
     map.nodes,

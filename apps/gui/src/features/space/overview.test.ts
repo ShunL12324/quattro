@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Link, Model, One, Zone } from "./model";
 import {
   activeHeadsOf,
+  hasMap,
+  inColumns,
   isRestingZone,
   mainTargetCard,
   shownInMapNames,
@@ -129,6 +131,18 @@ describe("overview data shaping", () => {
     });
     const left = makeZone({ id: 7, standing: "idle", done: 1, total: 2 });
     expect(splitOverviewZones([over, left]).resting.map((z) => z.id)).toEqual([7, 6]);
+  });
+
+  it("draws a map only while there is work left", () => {
+    const done = { id: 1, title: "Totals", who: "Lin", state: "done" as const, says: "", after: [] };
+    expect(hasMap(makeZone())).toBe(false);
+    expect(hasMap(makeZone({ steps: [done] }))).toBe(false);
+    expect(hasMap(makeZone({ steps: [done, { ...done, id: 2, state: "" }] }))).toBe(true);
+  });
+
+  it("puts each thread where the most room is left, in order", () => {
+    expect(inColumns([9, 2, 3, 1, 5], 2, (h) => h)).toEqual([[9], [2, 3, 1, 5]]);
+    expect(inColumns([], 3, () => 1)).toEqual([[], [], []]);
   });
 
   it("names the threads one waits for, and resolves shared file counts", () => {

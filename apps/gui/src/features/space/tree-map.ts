@@ -10,8 +10,7 @@ import {
 } from "./canvas-viewport-math";
 import { nodeWords, stepHeading } from "./flat-plan-helpers";
 import type { Job } from "./model";
-import { isLive } from "./road-layout";
-import { type TaskGraph, taskGraph, type TreeId, type TreeNode } from "./task-graph";
+import { isLive, type TaskGraph, taskGraph, type TreeId, type TreeNode } from "./task-graph";
 import { layTree, TREE, type TreeBox, type TreeLine, type TreeSize } from "./tree-layout";
 
 export interface TreeMapNode extends TreeBox {
@@ -47,7 +46,7 @@ export interface TreeWords {
 
 /** How large the person at a task is, and how much of them stands out above it. */
 export const FIGURE = 46;
-const HEAD = Math.round(FIGURE * 0.8);
+export const TREE_HEAD = Math.round(FIGURE * 0.8);
 
 /** Below this the whole map is too small to read, so it opens on the work of now, at `scale` at least. */
 const HOME = { scale: 0.92, above: 104 };
@@ -105,14 +104,14 @@ function measures({ uiSize, offCardAsk, goal, counted, resting }: TreeWords, den
 
   const node = ({ job, more }: TreeNode, width: number): TreeSize => {
     const title = stepHeading(job!, offCardAsk);
-    if (isLive(job!)) return { height: live(job!, title, width), head: isSeated(job!) ? HEAD : 0 };
+    if (isLive(job!)) return { height: live(job!, title, width), head: isSeated(job!) ? TREE_HEAD : 0 };
     const pad = dense ? PAD.dense : PAD.wide;
     return { height: pad.y + height(title, styles.next, width - pad.x * 2) + (more ? uiSize + 1 : 0), head: 0 };
   };
 
   const goalSize = (width: number): TreeSize => ({
     height: PAD.goal.y + height(goal, styles.goal, width - PAD.goal.x * 2) + (counted ? 5 + meta + 12 : 0),
-    head: resting ? HEAD : 0,
+    head: resting ? TREE_HEAD : 0,
   });
   return { node, goal: goalSize };
 }

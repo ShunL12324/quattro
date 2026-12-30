@@ -712,12 +712,10 @@
   --dot-stopped: var(--muted);
   --dot-off: var(--off);
   --dot-on-key: var(--on-key);
-  /* The stops on a thread's road: finished, and still to come. */
-  --dot-walked: color-mix(in srgb, var(--good) 78%, var(--well));
+  /* In a thread: the checkpoints of a task still to come, and the bar in the goal */
   --dot-point: color-mix(in srgb, var(--working) 28%, var(--well));
   --dot-goal-rest: color-mix(in srgb, var(--key), var(--on-key) 18%);
   --dot-goal-done: color-mix(in srgb, var(--good) 62%, var(--on-key));
-  --dot-ahead: color-mix(in srgb, var(--ink) 34%, var(--well));
 
   /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
   --line-divider: transparent;
