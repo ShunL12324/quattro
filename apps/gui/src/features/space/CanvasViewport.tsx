@@ -42,6 +42,9 @@ interface ViewportStyle extends CSSProperties {
 }
 
 interface StageStyle extends CSSProperties {
+  "--cam-x": string;
+  "--cam-y": string;
+  "--cam-scale": number;
   "--canvas-scale": string;
 }
 
@@ -100,7 +103,9 @@ export function CanvasViewport({
   const stageStyle: StageStyle = {
     width: worldWidth > 0 ? `${worldWidth}px` : undefined,
     height: worldHeight > 0 ? `${worldHeight}px` : undefined,
-    transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
+    "--cam-x": `${transform.x}px`,
+    "--cam-y": `${transform.y}px`,
+    "--cam-scale": transform.scale,
     "--canvas-scale": transform.scale.toFixed(4),
   };
 

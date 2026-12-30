@@ -152,6 +152,9 @@ describe("CanvasViewport", () => {
     expect(getViewport().getAttribute("aria-label")).toBe("Task map");
     expect(getViewport().getAttribute("data-scale")).toBe("1.000");
     expect(getWorld().style.getPropertyValue("--canvas-scale")).toBe("1.0000");
+    // The style sheet makes the transform out of these; an inline 3D transform would blur a zoomed map (#card-1632).
+    expect(getWorld().style.getPropertyValue("--cam-scale")).toBe("1");
+    expect(getWorld().style.transform).toBe("");
     expect(ref.current?.getTransform().scale).toBe(1);
 
     // Switch to an oversized thread with urgent work near (650, 900).
