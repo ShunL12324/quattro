@@ -1,8 +1,7 @@
 // Where the tasks of a tree stand. The goal is at the bottom; everything else stands in columns of the same width above
 // it. One line of work goes straight down a column, and what else leads to it joins from the left and the right, so no
 // line crosses another one. It knows nothing of words and pictures: heights are given to it.
-import { isLive } from "./road-layout";
-import type { TaskGraph, TreeId } from "./task-graph";
+import { isLive, type TaskGraph, type TreeId } from "./task-graph";
 
 export interface TreeBox {
   x: number;

@@ -280,74 +280,106 @@
 
 .flat-ov-map svg {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   overflow: visible;
 }
 
-.flat-ov-map-way {
+/* A tree too high to show whole fades out where it is cut. */
+.flat-ov-map-tree:is(.is-cut-above, .is-cut-below) {
+  --fade-above: 0px;
+  --fade-below: 0px;
+
+  overflow: hidden;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
+}
+
+.flat-ov-map-tree.is-cut-above {
+  --fade-above: 18px;
+}
+
+.flat-ov-map-tree.is-cut-below {
+  --fade-below: 18px;
+}
+
+/* The colours are those of the tree inside the thread. */
+.flat-ov-map-tree :is(rect, path) {
+  --st: var(--dim);
+}
+
+.flat-ov-map-tree :is(.is-run, .is-handed) {
+  --st: var(--working);
+}
+
+.flat-ov-map-tree :is(.is-ask, .is-question) {
+  --st: var(--warn);
+}
+
+.flat-ov-map-tree .is-bad {
+  --st: var(--bad);
+}
+
+.flat-ov-map-tree rect {
+  fill: color-mix(in srgb, var(--ink) 13%, var(--well));
+}
+
+.flat-ov-map-tree rect:not(.is-wait, .is-ready) {
+  fill: color-mix(in srgb, var(--st) 34%, var(--well));
+}
+
+.flat-ov-map-line {
   fill: none;
-  stroke: color-mix(in srgb, var(--ink) 22%, var(--well));
-  stroke-width: 2.5;
+  stroke: color-mix(in srgb, var(--ink) 30%, var(--well));
+  stroke-width: 1.4px;
   stroke-linecap: round;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
-.flat-ov-map-way.is-past {
-  stroke: color-mix(in srgb, var(--good) 62%, var(--well));
+.flat-ov-map-line:not(.is-wait, .is-ready) {
+  stroke: var(--st);
 }
 
-.flat-ov-map circle {
-  fill: var(--well);
-  stroke: color-mix(in srgb, var(--ink) 46%, var(--well));
-  stroke-width: 1.8;
+/* Quiet: what needs somebody is seen first. */
+.flat-ov-map-goal .is-goal {
+  fill: color-mix(in srgb, var(--ink) 21%, var(--well));
 }
 
-.flat-ov-map circle.is-done {
-  fill: color-mix(in srgb, var(--good) 78%, var(--well));
-  stroke: none;
+.flat-ov-map-goal .is-rest {
+  fill: color-mix(in srgb, var(--ink) 38%, var(--well));
 }
 
-.flat-ov-map circle:is(.is-ask, .is-question) {
-  stroke: var(--warn);
-}
-
-.flat-ov-map circle.is-bad {
-  stroke: var(--bad);
-}
-
-.flat-ov-map circle:is(.is-run, .is-handed) {
-  stroke: var(--working);
-}
-
-.flat-ov-map-check {
-  fill: none;
-  stroke: var(--well);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.flat-ov-map-flag {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.flat-ov-map-count {
-  position: absolute;
-  padding-left: 11px;
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--muted);
-  transform: translateY(-50%);
+.flat-ov-map-goal .is-past {
+  fill: var(--good);
 }
 
 .flat-ov-map-seat {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: auto;
+}
+
+/* (rings and badges shrink with the heads, so that none covers another) */
+.flat-ov-map-seat .flat-ov-head {
+  --edge-seat:
+    0 0 0 calc(var(--head) * 0.09) var(--st),
+    0 0 0 calc(var(--head) * 0.17) var(--well);
+
+  width: var(--head);
+  height: var(--head);
+}
+
+.flat-ov-map-seat .flat-ov-mark {
+  right: calc(var(--head) * -0.17);
+  bottom: calc(var(--head) * -0.17);
+  width: calc(var(--head) * 0.56);
+  height: calc(var(--head) * 0.56);
+  font-size: calc(var(--head) * 0.42);
 }
 
 .flat-ov-thread.is-quiet .flat-ov-map {

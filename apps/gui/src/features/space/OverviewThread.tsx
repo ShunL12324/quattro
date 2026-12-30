@@ -8,19 +8,19 @@ import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { figureForName, headerCounts } from "./flat-plan-helpers";
-import { buildMiniMap, type MiniStop } from "./mini-map";
-import { type Link, type Now, personKey, type Zone } from "./model";
+import { type Job, type Link, type Now, personKey, type Zone } from "./model";
 import {
   type ActiveHead,
   activeHeadsOf,
-  hasMap,
   isZoneAllDone,
   mainTargetCard,
   restingNameOf,
   zoneRelations,
   zoneStateOf,
 } from "./overview";
+import { smallTree } from "./small-tree";
 import { SmallMap } from "./SmallMap";
+import type { TreeMap } from "./tree-map";
 
 export interface OverviewThreadProps {
   zone: Zone;
@@ -33,22 +33,19 @@ export interface OverviewThreadProps {
   answered?: string;
   asking: boolean;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-  /** How wide the map is inside the thread, and here. */
-  fullWidth: number;
+  /** The tree of its tasks, if it has any, and how wide it may be here. */
+  map: TreeMap | null;
   width: number;
 }
 
 export function OverviewThread(props: OverviewThreadProps) {
-  const { zone, project, now, quiet, answered, asking, onAsk, fullWidth, width } = props;
+  const { zone, project, now, quiet, answered, asking, onAsk, map, width } = props;
   const { t } = useTranslation("app");
   const isMain = zone.id === project && zone.goal === null;
   const mainCard = isMain ? mainTargetCard(zone) : null;
   const navigable = !isMain || mainCard !== null;
-  const map = useMemo(
-    () => (hasMap(zone) ? buildMiniMap(zone.steps, fullWidth, width) : null),
-    [zone, fullWidth, width],
-  );
-  const seated = map?.stops.flatMap((stop) => (stop.seated ? [stop.job!.who] : []));
+  const small = useMemo(() => map && smallTree(map, width), [map, width]);
+  const seated = small?.seats.map(({ node }) => node.node.job!.who);
   const { heads, more } = activeHeadsOf(zone, seated);
   const state = answered ? null : zoneStateOf(zone);
 
@@ -120,10 +117,12 @@ export function OverviewThread(props: OverviewThreadProps) {
           {more > 0 && <span className="flat-ov-head-more">+{more}</span>}
         </div>
       )}
-      {map && (
+      {map && small && (
         <SmallMap
+          zone={zone}
           map={map}
-          head={(stop) => <SeatedHead zone={zone} stop={stop} does={now[personKey(zone.id, stop.job!.who)]?.words} />}
+          small={small}
+          head={(job) => <SeatedHead zone={zone} job={job} does={now[personKey(zone.id, job.who)]?.words} />}
         />
       )}
     </div>
@@ -262,8 +261,8 @@ function Lines({ zone, zones, links, now, quiet }: OverviewThreadProps) {
   return lines;
 }
 
-function SeatedHead({ zone, stop, does }: { zone: Zone; stop: MiniStop; does?: string }) {
-  const { who, state, member, title, id } = stop.job!;
+function SeatedHead({ zone, job, does }: { zone: Zone; job: Job; does?: string }) {
+  const { who, state, member, title, id } = job;
   const mark = member === "broke" || state === "bad" ? "bad" : state === "ask" || state === "question" ? "ask" : "run";
   return <Head name={who} figure={figureForName(zone, who, id)} mark={mark} thread={zone.id} does={does || title} />;
 }
