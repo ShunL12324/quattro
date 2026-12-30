@@ -312,6 +312,23 @@ test("a question that names no task has its own place also when its member asks 
   expect(headerCounts(z).asks).toBe(2);
 });
 
+test("a question on a task with parts has its own place, with its answer, and counts once", () => {
+  const ask = (id: number) => ({ id, sender: "nina", text: `Which one, ${id}?`, created_at: "2026-01-02" });
+  const parted = card(1, "nina", "doing", { flags: ["needs"], asks: 7, children: [2, 3] });
+  const parts = [card(2, "nina", "doing", { parent: 1 }), card(3, "omar", "doing", { parent: 1 })];
+  const alone = thread([parted, ...parts], {}, [ask(7)]);
+  expect(alone.steps.filter((x) => x.state === "ask")).toMatchObject([
+    { title: "Which one, 7?", who: "nina", askId: 7 },
+  ]);
+  expect(alone.held).toMatchObject({ says: "Which one, 7?", askId: 7, more: 0 });
+  // (its member asks at another task as well)
+  const both = thread([parted, card(2, "nina", "doing", { parent: 1, flags: ["needs"], asks: 8 }), parts[1]], {}, [
+    ...[ask(7), ask(8)],
+  ]);
+  expect(both.steps.filter((x) => x.state === "ask").map((x) => x.askId)).toEqual([8, 7]);
+  expect(both.held).toMatchObject({ more: 1 });
+});
+
 test("every question counts in the Main thread too, and where a task does not say which one is its own", () => {
   const ask = (id: number) => ({ id, sender: "lead", text: `Question ${id}?`, created_at: "2026-01-02" });
   const three = [ask(7), ask(8), ask(9)];
