@@ -407,6 +407,30 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
+  it("never moves an element in the page when tasks finish, so that all of them glide", async () => {
+    const root = createRoot(host);
+    const zone = sampleZone();
+    const show = (done: number[]) => {
+      const steps = zone.steps.map((job) => (done.includes(job.id) ? { ...job, state: "done" as const } : job));
+      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+    };
+    await show([]);
+    const world = host.querySelector(".fp-world")!;
+    const tasks = () => [...world.querySelectorAll(".fp-task")];
+    const before = tasks();
+    const insert = vi.spyOn(world, "insertBefore");
+    const append = vi.spyOn(world, "appendChild");
+
+    await show([3]);
+    await show([3, 6]);
+    expect(world.querySelectorAll(".is-leaving")).toHaveLength(2);
+    expect(tasks()).toEqual(before);
+    const placed = [...insert.mock.calls, ...append.mock.calls].map(([node]) => node);
+    expect(before.filter((task) => placed.includes(task))).toEqual([]);
+
+    act(() => root.unmount());
+  });
+
   it("takes a finished task away at once with reduced motion", async () => {
     document.documentElement.dataset.motion = "reduce";
     const root = createRoot(host);
