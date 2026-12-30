@@ -45,6 +45,10 @@ describe("the tree of a thread in small", () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y + height).toBeLessThanOrEqual(map.goal.y + 0.01);
     }
+    const asked = mapOf(
+      Array.from({ length: 60 }, (_, i) => job(i + 1, i === 0 ? "bad" : i === 49 ? "ask" : "", i ? [i] : [])),
+    );
+    expect(smallTree(asked, 170).seats.map(({ node }) => node.id)).toContain(50);
     expect(smallTree(plan, 170).cut).toEqual({ above: false, below: false });
   });
 

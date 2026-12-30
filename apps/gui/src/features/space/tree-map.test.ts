@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { togetherTransform } from "./canvas-focus-logic";
 import type { Job } from "./model";
-import { buildTreeMap, endsOf, sameLayout, traceOf, treeHome, type TreeWords } from "./tree-map";
+import { buildTreeMap, endsOf, sameLayout, traceOf, TREE_HEAD, treeHome, type TreeWords } from "./tree-map";
 
 const WORDS: TreeWords = {
   uiSize: 13,
@@ -71,6 +71,18 @@ describe("the map of a thread", () => {
     expect(left + asks.width * home.scale).toBeLessThanOrEqual(389);
     expect(top).toBeGreaterThanOrEqual(0);
     expect(top).toBeLessThan(250);
+  });
+
+  it("opens with the task that waits for the boss in view, whole, also far below the first work", () => {
+    const jobs = Array.from({ length: 24 }, (_, i) =>
+      job(i + 1, i ? [i] : [], i === 0 ? { state: "bad" } : i === 14 ? { state: "ask", askId: 1 } : {}),
+    );
+    const map = buildTreeMap(jobs, 389, WORDS);
+    const asks = map.nodes.find((node) => node.id === 15)!;
+    expect(asks.y - map.focus!.top).toBeGreaterThan(500);
+    const home = treeHome(map, space(map));
+    expect(home.y + (asks.y - TREE_HEAD) * home.scale).toBeGreaterThanOrEqual(0);
+    expect(home.y + (asks.y + asks.height) * home.scale).toBeLessThanOrEqual(500);
   });
 
   it("shows a picked task together with its other end when both can be read", () => {
