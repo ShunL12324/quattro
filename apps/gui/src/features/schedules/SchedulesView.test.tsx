@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../../i18n";
-import type { Group, Member, Paused, RemoteHost, Schedule } from "../../lib/api";
+import { type Group, type Member, type Paused, type RemoteHost, remoteKey, type Schedule } from "../../lib/api";
 import { SchedulesView } from "./SchedulesView";
 
 interface MockState {
@@ -201,5 +201,87 @@ describe("SchedulesView", () => {
     expect(host?.textContent).not.toContain("--token=xyz");
     expect(host?.textContent).not.toContain("/private/build/dir");
     expect(host?.textContent).not.toContain("RAW_STDERR_LEAK_42");
+  });
+
+  it("shows failed cause without single-line clipping, exposes full cause and time on hover and focus, and renders narrow labels", async () => {
+    const stamp = new Date(2026, 11, 28, 9, 0, 0).toISOString();
+    const failed = makeSchedule({
+      id: 21,
+      last_run_status: "failed",
+      last_run_error: "Sign-in for Antigravity has expired",
+      last_run_at: stamp,
+    });
+    const skipped = makeSchedule({
+      id: 22,
+      note: "Hourly sync",
+      last_run_status: "ok",
+      last_run_at: stamp,
+      last_skipped_at: stamp,
+    });
+    render({ schedules: [failed, skipped] });
+
+    const rows = [...(host?.querySelectorAll(".sched-row") ?? [])];
+    expect(rows).toHaveLength(2);
+
+    const failedOpen = rows[0].querySelector<HTMLButtonElement>(".sched-open");
+    const failedLast = rows[0].querySelector<HTMLElement>(".sched-last.is-failed");
+    const failedText = failedLast?.querySelector<HTMLElement>(".sched-last-text");
+    expect(failedText?.textContent).toBe("Failed · Sign-in for Antigravity has expired");
+    expect(failedText?.classList.contains("clip")).toBe(false);
+    expect(failedLast?.getAttribute("aria-description")).toContain("Sign-in for Antigravity has expired");
+    expect(failedLast?.getAttribute("aria-description")).toContain("09:00");
+    expect(failedOpen?.getAttribute("aria-description")).toContain("Sign-in for Antigravity has expired");
+    expect(failedOpen?.getAttribute("aria-description")).toContain("09:00");
+
+    const labels = [...rows[0].querySelectorAll(".sched-field-label")].map((el) => el.textContent);
+    expect(labels).toEqual(["Next", "Last run"]);
+
+    const skippedOpen = rows[1].querySelector<HTMLButtonElement>(".sched-open");
+    expect(skippedOpen?.getAttribute("aria-description")).toContain("while previous run was still going");
+
+    await act(async () => {
+      await i18n.changeLanguage("zh-CN");
+    });
+    render({ schedules: [failed] });
+    const zhLabels = [...(host?.querySelectorAll(".sched-field-label") ?? [])].map((el) => el.textContent);
+    expect(zhLabels).toEqual([i18n.t("app:schedules.field.next"), i18n.t("app:schedules.field.lastRun")]);
+  });
+
+  it("keeps offline and stopping states distinct on the Stop action", async () => {
+    let resolveStop!: () => void;
+    mock.stopSchedule.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveStop = resolve;
+        }),
+    );
+    const local = makeSchedule({ id: 31, group_id: 1, project_id: 1, note: "Local job" });
+    const remoteGroupId = remoteKey(1, 1);
+    const remote = makeSchedule({
+      id: 32,
+      group_id: remoteGroupId,
+      project_id: remoteGroupId,
+      project_name: "RemoteProj",
+      note: "Remote job",
+    });
+    render({
+      schedules: [local, remote],
+      hosts: [{ id: 1, name: "Studio Mac", address: "192.168.1.20:47821", state: "offline" }],
+    });
+
+    const groupsEls = [...(host?.querySelectorAll(".sched-group") ?? [])];
+    expect(groupsEls[1]?.textContent).toContain("Offline");
+    const stopBtns = [...(host?.querySelectorAll<HTMLButtonElement>(".sched-stop") ?? [])];
+    expect(stopBtns[1]?.disabled).toBe(true);
+
+    act(() => stopBtns[0].click());
+    expect(stopBtns[0].disabled).toBe(true);
+    expect(stopBtns[0].textContent).toBe("Stopping…");
+
+    await act(async () => {
+      resolveStop();
+      await Promise.resolve();
+    });
+    expect(stopBtns[0].disabled).toBe(false);
   });
 });

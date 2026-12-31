@@ -346,6 +346,10 @@
       "next": "下次运行",
       "lastRun": "上次结果"
     },
+    "field": {
+      "next": "下次",
+      "lastRun": "上次运行"
+    },
     "stop": "停止",
     "stopping": "停止中…",
     "stopFailed": "未能停止定时任务：{{error}}",

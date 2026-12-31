@@ -368,6 +368,10 @@
       "next": "Next",
       "lastRun": "Last run"
     },
+    "field": {
+      "next": "Next",
+      "lastRun": "Last run"
+    },
     "stop": "Stop",
     "stopping": "Stopping…",
     "stopFailed": "Could not stop schedule: {{error}}",

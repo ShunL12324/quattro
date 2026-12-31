@@ -385,6 +385,10 @@ export interface Resources {
         "next": "Next";
         "lastRun": "Last run";
       };
+      "field": {
+        "next": "Next";
+        "lastRun": "Last run";
+      };
       "stop": "Stop";
       "stopping": "Stopping…";
       "stopFailed": "Could not stop schedule: {{error}}";
@@ -1460,10 +1464,12 @@ export interface Resources {
       "unavailable": "Unavailable";
       "recheck": "Check again";
       "more": "More for {{name}}";
+      "hideEditor": "Hide editor";
+      "hideEditorLabel": "Hide editor · {{editor}}";
     };
     "launch": {
       "title": "Launch command";
-      "edit": "Launch command";
+      "edit": "Edit launch command";
       "program": "Program";
       "programDefault": "Default: {{name}}";
       "args": "Extra arguments";
@@ -1510,7 +1516,8 @@ export interface Resources {
       };
     };
     "usage": {
-      "edit": "Usage script";
+      "title": "Usage script";
+      "edit": "Edit usage script";
       "script": "Script";
       "none": "None: {{engine}} does not report its usage";
       "builtIn": "None: the engine's own report is used";
@@ -1613,7 +1620,7 @@ export interface Resources {
         "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
         "loading": "Checking remote control…";
         "loadFailed": "Could not read remote control status";
-        "title": "This computer";
+        "title": "Share this computer's projects";
       };
       "guest": {
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
@@ -1641,7 +1648,7 @@ export interface Resources {
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi‑Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
-        "title": "Other computers";
+        "title": "Use projects on other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
