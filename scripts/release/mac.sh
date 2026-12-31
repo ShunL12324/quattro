@@ -45,8 +45,15 @@ if [ "$mode" = build ]; then
 
   cd src/apps/gui
   pnpm install --frozen-lockfile
-  node node_modules/@tauri-apps/cli/tauri.js build --target "$target" \
+  # Tauri 2.13 waits for stapler to exit but ignores its status before constructing the DMG.
+  # Give only this build a stapler that waits for the accepted ticket to become available.
+  tools=$(mktemp -d "$here/staple.XXXXXX")
+  trap 'rm -rf "$tools"' EXIT
+  cp "$here/mac-xcrun.sh" "$tools/xcrun"
+  chmod 700 "$tools/xcrun"
+  QUATTRO_APPLE_XCRUN=/usr/bin/xcrun PATH="$tools:$PATH" node node_modules/@tauri-apps/cli/tauri.js build --target "$target" \
     --config src-tauri/tauri.release.conf.json --config "$here/unsigned-updater.json"
+  [ ! -f "$tools/staple-failed" ] || stop "Apple's ticket could not be stapled and validated before packaging"
   cd "$here"
   bundle=src/target/$target/release/bundle
   xcrun stapler validate "$bundle/macos/Quattro.app" || stop "the app is not notarized"

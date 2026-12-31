@@ -130,13 +130,14 @@ export function release({ root, settings, version, macHost, run, log, env = proc
   const incoming = path.join(folder, "incoming");
   const fetchedFile = path.join(incoming, "fetched.json");
   const removingFile = path.join(folder, "removing.json");
+  const macScripts = ["mac.sh", "mac-xcrun.sh"];
   const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
   /** All that these steps ever write, by folder; `clean` stops at anything else. */
   const ours = {
     incoming: [names.archive, names.dmg, path.basename(fetchedFile)],
     files: uploads,
     ".": [
-      ...["files", "mac.sh", "source.tar.gz"],
+      ...["files", ...macScripts, "source.tar.gz"],
       ...[checkedFile, onMac, unsigned, incoming, source, removingFile, ownerFile].map((p) => path.basename(p)),
     ],
   };
@@ -323,8 +324,8 @@ export function release({ root, settings, version, macHost, run, log, env = proc
           `{ echo "$d on the Mac is not from these steps; not touched" >&2; exit 1; }; ` +
           `else mkdir "$d" && printf %s ${owner.id} > "$d/.owner"; fi && mkdir -p "$d/src" "$d/files"`,
       );
-      copyFileSync(path.join(import.meta.dirname, "mac.sh"), path.join(folder, "mac.sh"));
-      this.send(["mac.sh"], "");
+      for (const name of macScripts) copyFileSync(path.join(import.meta.dirname, name), path.join(folder, name));
+      this.send(macScripts, "");
     },
     remove(id) {
       this.ssh(
