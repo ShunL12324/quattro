@@ -211,6 +211,10 @@ pub fn reports_turns(engine: &str) -> bool {
 
 pub async fn run_turn(engine: &str, mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     let kind = Engine::parse(engine).ok_or_else(|| anyhow::anyhow!("unknown engine {engine}"))?;
+    // (a turn followed on runs already)
+    if ctx.adopt.is_none() {
+        folder_there(ctx.cwd).await?;
+    }
     let copy;
     if let Some(f) = ctx.fork.take() {
         let made = match kind {
@@ -235,6 +239,17 @@ pub async fn run_turn(engine: &str, mut ctx: TurnCtx<'_>) -> Result<Outcome> {
         Engine::Claude => claude::run_turn(ctx).await,
         Engine::Codex => codex::run_turn(ctx).await,
         Engine::Agy => agy::run_turn(ctx).await,
+    }
+}
+
+/// Fails when the project folder is missing. Checked before any engine starts: the system's own error
+/// for it reads as if the engine's program were not found, and Codex's server starts elsewhere.
+async fn folder_there(cwd: &Path) -> Result<()> {
+    match tokio::fs::metadata(cwd).await {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            anyhow::bail!("the project folder {} does not exist", cwd.display())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -613,6 +628,18 @@ mod tests {
         assert!(stop_asked(&stop));
     }
     use crate::model::Action;
+
+    #[tokio::test]
+    async fn a_missing_project_folder_is_named() {
+        for engine in ["claude", "codex", "agy"] {
+            asides::tests::replay(engine, async |ctx| {
+                let gone = ctx.cwd.join("gone");
+                let e = run_turn(engine, TurnCtx { cwd: &gone, ..ctx }).await.expect_err("no folder to work in");
+                assert_eq!(format!("{e:#}"), format!("the project folder {} does not exist", gone.display()));
+            })
+            .await;
+        }
+    }
 
     /// The engines' tools as actions: one kind for the same thing however an engine names it, the
     /// target whole; an unknown tool keeps its name.
