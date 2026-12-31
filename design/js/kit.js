@@ -30,10 +30,11 @@ window.Q = (() => {
       ? tool(icon, label, "actions", "mini", attrs)
       : btn("操作", "actions", "more", "mini ghost", `aria-label="${esc(label)}" ${attrs}`);
     return trigger + `<div class="menu action-pop" popover="auto" role="menu" aria-label="${esc(label)}">
-      ${items.map(([text, act, icon, key]) =>
-        `<button class="menu-item${act.startsWith("delete") ? " destructive" : ""}" role="menuitem" tabindex="-1" data-act="${act}" aria-keyshortcuts="${key}">
-          ${i(icon)}<span class="nm">${text}</span>${keycap(key)}</button>`,
-      ).join("")}</div>`;
+      ${items.map(([text, act, icon, key, mod]) => {
+        const keys = key ? ` aria-keyshortcuts="${mod ? modifier + "+" : ""}${key}"` : "";
+        return `<button class="menu-item${act.startsWith("delete") ? " destructive" : ""}" role="menuitem" tabindex="-1" data-act="${act}"${keys}>
+          ${i(icon)}<span class="nm">${text}</span>${key ? keycap(key, mod) : ""}</button>`;
+      }).join("")}</div>`;
   };
   const toggle = (label, on = true, act = "toggle") =>
     `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="${act}"></button>`;

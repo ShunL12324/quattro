@@ -92,6 +92,17 @@
   background: var(--surface-press);
 }
 
+/* The action must include what it applies to, even beside its shortcut. */
+:is(.conversation-title ~ .action-pop, .failure-report .action-pop) {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--u4));
+}
+
+:is(.conversation-title ~ .action-pop, .failure-report .action-pop) .menu-item .nm {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* A failed turn. Its cause can wrap. Only a recorded task is a link. */
 .failure-report {
   display: flex;

@@ -96,23 +96,28 @@
     </nav>`;
   }
 
-  function heading(n, answer) {
+  function heading(n, answer, local) {
     const { title } = threads[n];
+    const search = text("Search in this chat", "在当前聊天中搜索");
+    const keys = navigator.platform.startsWith("Mac") ? "⌘ F" : "Ctrl F";
+    const items = [
+      [search, "exampleFind", "search", "F", true],
+      ...(local ? [[text("Open working folder", "打开工作目录"), "exampleFolder", "folder-open", "O"]] : []),
+      ...(n ? [
+        [text("Start a thread from this chat", "从这段聊天新建 thread"), "exampleFork", "branch", "B"],
+        [text("Rename", "重命名"), "exampleRename", "edit", "F2"],
+        [text("Close thread", "关闭 thread"), "exampleClose", "done"],
+      ] : []),
+    ];
     return `<header class="group-head"><div class="heading-in">
       <h2 class="conversation-title"><span class="clip" ${tip(title)}>${title}</span>
         <button popovertarget="thread-list" aria-label="${project} · ${title}" aria-expanded="false">
           <span class="clip">${title}</span>${i("chevron-down", 14)}
         </button>
       </h2>
-      ${actions(more, [
-        [text("Find in chat", "在当前聊天中搜索"), "exampleFind", "search", "F"],
-        [text("Open working folder", "打开工作目录"), "exampleFolder", "folder", "O"],
-        ...(n ? [
-          [text("Start a thread from here", "从这里分出 thread"), "exampleFork", "branch", "B"],
-          [text("Rename", "重命名"), "exampleRename", "edit", "F2"],
-          [text("Close thread", "关闭 thread"), "exampleClose", "done", "C"],
-        ] : []),
-      ], true)}
+      ${items.length === 1
+        ? `<button class="tool mini" aria-label="${search}" ${tip(search + " · " + keys)}>${i("search")}</button>`
+        : actions(more, items, true)}
       <button class="tool mini" aria-label="${text("Show panel", "显示右栏")}">${i("panel")}</button>
       <div class="thread-pop" id="thread-list" popover="auto" tabindex="-1">${threadList(n, answer)}</div>
     </div></header>`;
@@ -144,8 +149,8 @@
         <div class="line">
           <button class="btn mini">${active ? i("retry", 14) + retry : log}</button>
           ${actions(more, [
-            ...(active ? [[retry, "exampleRetry", "retry", "R"], [give, "exampleGive", "people", "G"]] : []),
-            [log, "exampleLog", "run", "L"],
+            ...(active ? [[retry, "exampleRetry", "retry"], [give, "exampleGive", "people"]] : []),
+            [log, "exampleLog", "run"],
             [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
           ], true)}
         </div>
@@ -231,7 +236,7 @@
     function show(n) {
       if (current != null) drafts.set(current, $(".composer textarea", app).value);
       current = n;
-      canvas.innerHTML = threadList(n, answerText()) + heading(n, answerText()) + conversation(n, answers, inbox);
+      canvas.innerHTML = threadList(n, answerText()) + heading(n, answerText(), key !== "threadMain") + conversation(n, answers, inbox);
       const decision = $(".decision.open", canvas);
       const draft = decision && replies.get(decision.dataset.request);
       if (draft?.choice) $(`[data-choice="${draft.choice}"]`, decision).click();
@@ -260,10 +265,11 @@
       scroller.scrollTop = scroller.scrollHeight;
     }
     app.addEventListener("contextmenu", (event) => {
-      const report = event.target.closest(".failure-report");
-      if (!report) return;
+      const target = event.target.closest(".failure-report, .conversation-title");
+      const button = target && $('[data-act="actions"]', target.closest(".failure-report, .heading-in"));
+      if (!button) return;
       event.preventDefault();
-      $('[data-act="actions"]', report).click();
+      button.click();
     });
     app.addEventListener("input", ({ target }) => {
       if (target.matches(".decision-reply")) replies.set(target.closest(".decision").dataset.request, { text: target.value });
