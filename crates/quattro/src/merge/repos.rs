@@ -7,7 +7,7 @@ use git2::{BranchType, Repository};
 
 use crate::changes::{SKIP, canon, in_order};
 
-use super::{contains, primary};
+use super::{cannot_open, contains, open_primary, primary};
 
 const REPO_SCAN_DEPTH: usize = 4;
 const MAX_REPOS: usize = 100;
@@ -84,17 +84,25 @@ pub(super) fn discover_repos(folder: &Path) -> Vec<FoundRepo> {
 }
 
 /// The project's repositories that are there but cannot be opened, each with why.
-pub(crate) fn unreadable_repos(folder: &Path) -> Vec<(PathBuf, anyhow::Error)> {
+pub(crate) fn unreadable_repos(folder: &Path) -> Vec<(PathBuf, git2::Error)> {
     let mut out = vec![];
     if folder.join(".git").try_exists().unwrap_or(false) {
-        out.extend(primary(folder).err().map(|e| (folder.to_path_buf(), e)));
+        out.extend(open_primary(folder).err().map(|e| (folder.to_path_buf(), e)));
     } else {
         let root = canon(folder);
-        scan_repos(&root, &root, 1, &mut vec![], &mut |dir, e| out.push((canon(dir), e.into())));
+        scan_repos(&root, &root, 1, &mut vec![], &mut |dir, e| out.push((canon(dir), e)));
     }
     // (what is left of a removed one is no repository)
-    out.retain(|(_, e)| !e.downcast_ref::<git2::Error>().is_some_and(|e| e.code() == git2::ErrorCode::NotFound));
+    out.retain(|(_, e)| e.code() != git2::ErrorCode::NotFound);
     out
+}
+
+/// Before a project folder is said to have no repository: one that is there is named, with why not.
+fn ensure_none_unreadable(folder: &Path) -> Result<()> {
+    match unreadable_repos(folder).into_iter().next() {
+        Some((dir, e)) => Err(e).with_context(|| cannot_open(&dir)),
+        None => Ok(()),
+    }
 }
 
 /// The project's primary repositories (the folder itself, or nested repositories under it).
@@ -136,7 +144,7 @@ pub(super) fn resolve_explicit_repo(folder: &Path, given: &str, manual: Option<&
         folder.display(),
         available_hint(folder)
     );
-    let opened = Repository::open(&path)?;
+    let opened = Repository::open(&path).with_context(|| cannot_open(&path))?;
     let repo = primary(&path)?;
     let workdir = repo.workdir().context("primary repository has no checkout")?;
     if raw_candidate != raw_folder {
@@ -202,7 +210,10 @@ pub(super) fn choose_repo_for_worktree(folder: &Path, id: i64, selected_repo: Op
     }
     let repos = discover_repos(folder);
     match repos.as_slice() {
-        [] => bail!("no Git checkout at {}", folder.display()),
+        [] => {
+            ensure_none_unreadable(folder)?;
+            bail!("no Git checkout at {}", folder.display())
+        }
         [only] => Ok(only.clone()),
         _ => match repos_matching_card(&repos, id, None)?.as_slice() {
             [(only, _)] => Ok(only.clone()),
@@ -238,7 +249,10 @@ pub(super) fn choose_repo_for_merge(
     }
     let repos = discover_repos(folder);
     match repos.as_slice() {
-        [] => bail!("no Git checkout at {}; {manual}", folder.display()),
+        [] => {
+            ensure_none_unreadable(folder)?;
+            bail!("no Git checkout at {}; {manual}", folder.display())
+        }
         [only] => Ok(Some(only.clone())),
         _ => choose_among_many(&repos, id, selected, done, manual),
     }

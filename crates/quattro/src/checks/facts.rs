@@ -84,7 +84,22 @@ pub struct Proof {
 pub struct Left {
     /// A branch holds work that its base has not, or a repository cannot be read, so that nobody knows.
     pub unfinished: bool,
+    /// Only for the second reason: there is nothing known to merge.
+    #[serde(default)]
+    pub only_unreadable: bool,
     pub lines: Vec<String>,
+}
+
+impl Left {
+    /// What helps, for whoever is stopped by it.
+    pub fn advice(&self) -> &'static str {
+        if self.only_unreadable {
+            "Repair the repository, or, to close without knowing, run the same command with --force."
+        } else {
+            "Commit and merge the work that is left (`quattro merge CARD`), or, if it is meant to stay like this, run \
+             the same command with --force."
+        }
+    }
 }
 
 impl Facts {
@@ -474,7 +489,7 @@ pub fn left(app: &App, group: &Group, card: Option<i64>) -> Result<Left> {
     let mut left = Left::default();
     for (dir, e) in crate::merge::unreadable_repos(Path::new(&group.cwd)) {
         let why = format!("{e:#}").split_whitespace().collect::<Vec<_>>().join(" ");
-        left.unfinished = true;
+        (left.unfinished, left.only_unreadable) = (true, true);
         left.lines.push(format!(
             "Quattro cannot read the repository {}, so it does not know whether work there is not merged: {why}",
             dir.display()
@@ -492,7 +507,7 @@ pub fn left(app: &App, group: &Group, card: Option<i64>) -> Result<Left> {
         for branch in branches {
             if let Some(mut f) = now_of(app, group, id, Some(&branch), None).filter(Facts::unfinished) {
                 f.also.clear(); // each unfinished branch has its own entry here
-                left.unfinished = true;
+                (left.unfinished, left.only_unreadable) = (true, false);
                 left.lines.extend(f.place(false).into_iter().map(|l| format!("#card-{id}: {l}")));
             }
         }
@@ -744,6 +759,7 @@ mod tests {
         // who closes hears it, and so does the chat the work came from
         let left = left(&w.app, &w.thread, Some(w.card)).unwrap();
         assert!(left.unfinished && has(&left.lines, "not merged into main; main has 1 newer commit since"), "{left:?}");
+        assert!(left.advice().contains("`quattro merge CARD`"), "{left:?}");
         assert!(has(&left.lines, "quattro merge was refused at"), "{left:?}");
         closed(&w.app, &w.thread, "lead", w.card);
         let kept = &w.proofs()[0];
@@ -808,6 +824,8 @@ mod tests {
         for card in [Some(w.card), None] {
             let left = left(&w.app, &w.thread, card).unwrap();
             assert!(left.unfinished && left.lines.len() == 1, "{left:?}");
+            // (a merge would fail there too)
+            assert!(left.advice().starts_with("Repair the repository") && !left.advice().contains("merge"));
             assert!(has(&left.lines, "cannot read the repository") && has(&left.lines, "version"), "{left:?}");
         }
         // it informs: closing goes on, and the chat it came from hears it

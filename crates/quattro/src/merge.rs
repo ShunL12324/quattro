@@ -26,9 +26,18 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?)
 }
 
-fn primary(dir: &Path) -> Result<Repository> {
+fn open_primary(dir: &Path) -> Result<Repository, git2::Error> {
     let repo = Repository::open(dir)?;
-    if repo.is_worktree() { Ok(Repository::open(repo.commondir())?) } else { Ok(repo) }
+    if repo.is_worktree() { Repository::open(repo.commondir()) } else { Ok(repo) }
+}
+
+/// What stands before the library's reason, which does not say where.
+fn cannot_open(dir: &Path) -> String {
+    format!("Quattro cannot open the repository {}", dir.display())
+}
+
+fn primary(dir: &Path) -> Result<Repository> {
+    open_primary(dir).with_context(|| cannot_open(dir))
 }
 
 fn branch_for(repo: &Repository, id: i64, selected: Option<&str>) -> Result<Option<String>> {
@@ -643,6 +652,31 @@ mod tests {
         assert_eq!(branch_name(7, "成员出错时自动告知 lead"), "q/7-lead");
         assert_eq!(branch_name(8, "全部中文"), "q/8-card");
         assert_eq!(worktree_dir(Path::new("/w/quattro"), "q/8-card"), Path::new("/w/quattro.worktrees").join("8-card"));
+    }
+
+    #[test]
+    fn a_repository_that_cannot_be_opened_is_named() {
+        let p = Project::new("unopened");
+        let check = |dir: &Path, repo: Option<&str>| {
+            let made = make_worktree(&p.app, &p.group, p.card, "lead", None, repo);
+            let merged = run(&p.app, &p.group, p.card, "lead", None, repo);
+            for e in [made.unwrap_err(), merged.unwrap_err()] {
+                let e = format!("{e:#}");
+                let why = e.strip_prefix(&format!("{}: ", cannot_open(&canon(dir)))).unwrap_or_else(|| panic!("{e}"));
+                assert!(why.contains("version"), "{e}");
+            }
+        };
+        // a format that no Git library knows; one inside the project folder, then the folder itself
+        let refuse = |dir: &Path| git(dir, &["config", "core.repositoryformatversion", "99"]).unwrap();
+        let inner = p.dir().join("inner");
+        std::fs::create_dir(&inner).unwrap();
+        git(&inner, &["init", "-q"]).unwrap();
+        refuse(&inner);
+        check(&inner, None);
+        check(&inner, Some("inner"));
+        p.init();
+        refuse(p.dir());
+        check(p.dir(), None);
     }
 
     #[test]

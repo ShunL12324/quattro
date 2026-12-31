@@ -90,12 +90,19 @@ pub(super) fn files_since(repo: &git2::Repository, from: git2::Oid) -> Result<Ve
     Ok(files)
 }
 
+/// `git diff` with files on disk notes their new times in the index, also with `--no-optional-locks`.
+/// Looking never writes: others work in this index. (Not for `--name-only`, which then lists files
+/// that only have another time.)
+const KEEP_INDEX: [&str; 2] = ["-c", "diff.autoRefreshIndex=false"];
+
 /// Fallback for repositories that libgit2 cannot read: a single NUL-delimited numstat.
 pub(super) fn git_tracked_counts(path: &Path) -> Result<Counts> {
     let diff = |base: &str| {
         git(
             path,
             &[
+                KEEP_INDEX[0],
+                KEEP_INDEX[1],
                 "diff",
                 "--numstat",
                 "-z",
@@ -230,7 +237,8 @@ pub fn diff(dir: &Path, root: &str, what: &str, file: Option<&str>) -> Result<Di
         base(&repo, &branch(&repo)?, main)
     };
     let read_diff = |args: &[&str]| {
-        if file.is_some() { git(&repo, &[&["--literal-pathspecs"][..], args].concat()) } else { git(&repo, args) }
+        let literal: &[&str] = if file.is_some() { &["--literal-pathspecs"] } else { &[] };
+        git(&repo, &[&KEEP_INDEX, literal, args].concat())
     };
     let text = match what {
         "working" | "changed" => {
@@ -364,7 +372,8 @@ mod tests {
     #[test]
     fn looking_at_a_checkout_never_writes_its_index() {
         let home = tempfile::tempdir().unwrap();
-        let dir = home.path();
+        let dir = &home.path().join("project");
+        std::fs::create_dir(dir).unwrap();
         run(dir, &["init", "-q"]);
         std::fs::write(dir.join("a.txt"), "one\n").unwrap();
         run(dir, &["add", "a.txt"]);
@@ -383,6 +392,24 @@ mod tests {
         assert!(index() == before, "the counted lines");
         assert!(files_since(&open(), head).unwrap().is_empty());
         assert!(index() == before, "the files since a commit");
+        assert!(git_tracked_counts(dir).unwrap().is_empty());
+        assert!(index() == before, "the lines counted by git");
+
+        // a worktree has a base too, and an index of its own
+        let tree = home.path().join("tree");
+        run(dir, &["worktree", "add", "-qb", "work", tree.to_str().unwrap()]);
+        let own = || std::fs::read(dir.join(".git/worktrees/tree/index")).unwrap();
+        let file = std::fs::File::options().write(true).open(tree.join("a.txt")).unwrap();
+        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)).unwrap();
+        drop(file);
+        let before = own();
+        for what in ["working", "changed"] {
+            for file in [None, Some("a.txt")] {
+                // (the time alone is no change to show)
+                assert_eq!(diff(dir, &crate::app::dunce(&tree), what, file).unwrap().text, "", "{what} {file:?}");
+                assert!(own() == before, "the comparison: {what} {file:?}");
+            }
+        }
     }
 
     #[test]
