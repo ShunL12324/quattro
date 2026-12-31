@@ -266,7 +266,16 @@ describe("SchedulesView", () => {
     });
     render({
       schedules: [local, remote],
-      hosts: [{ id: 1, name: "Studio Mac", address: "192.168.1.20:47821", state: "offline" }],
+      hosts: [
+        {
+          id: 1,
+          name: "Studio Mac",
+          address: "192.168.1.20:47821",
+          state: "offline",
+          since: "2026-12-28T09:00:00Z",
+          error: null,
+        },
+      ],
     });
 
     const groupsEls = [...(host?.querySelectorAll(".sched-group") ?? [])];

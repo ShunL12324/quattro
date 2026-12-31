@@ -120,12 +120,30 @@ describe("RemoteView", () => {
           name: "Travel MacBook",
           os: "macos",
           address: "192.168.1.44",
-          expires_at: new Date(Date.now() + 300_000).toISOString(),
+          at: new Date().toISOString(),
         },
       ],
-      devices: [{ id: 1, name: "Studio Mac", os: "macos", online: true, last_seen: null }],
+      devices: [
+        {
+          id: 1,
+          name: "Studio Mac",
+          os: "macos",
+          paired_at: "2026-12-20T09:00:00Z",
+          online: true,
+          last_seen: null,
+        },
+      ],
     };
-    mockState.hosts = [{ id: 2, name: "Office Mini", address: "192.168.1.25:47821", state: "online" }];
+    mockState.hosts = [
+      {
+        id: 2,
+        name: "Office Mini",
+        address: "192.168.1.25:47821",
+        state: "online",
+        since: "2026-12-28T09:00:00Z",
+        error: null,
+      },
+    ];
 
     host = document.createElement("div");
     document.body.append(host);
