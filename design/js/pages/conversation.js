@@ -13,6 +13,12 @@
     context: text("The bank keeps 0.30 each time.", "银行每次会收取 0.30 元。"),
     choices: [text("The shop pays it", "商店承担"), text("Take it off the refund", "从退款中扣除")],
   }) - 1;
+  const stockCheck = Q.requests.push({
+    en,
+    question: text("When should the weekly stock check run?", "每周什么时候清点库存？"),
+    context: text("The warehouse closes at 6 pm on Fridays.", "仓库每周五下午六点下班。"),
+    choices: [],
+  }) - 1;
   const states = {
     ask: ["beacon", text("Waiting for you", "等你")],
     mention: ["at", text("Waiting for you", "等你")],
@@ -147,12 +153,15 @@
     </article>`;
   }
 
-  function history(n, answer) {
+  const card = (request, answers) => Q.decision(answers.has(request) ? "answered" : "open", request, answers.get(request));
+
+  function history(n, answers, inbox) {
     const status = text(
       "Address, delivery and payment now fit on one page. Mei is checking the decline message and Jun is testing the route back to the address on a phone.",
       "地址、配送和付款都放在同一页了。Mei 正在检查拒付提示，Jun 在手机上测试如何返回修改地址。",
     );
     const lead = text("Lead", "负责人");
+    if (n === 0 && inbox) return sender("lead", "Lin", lead, "09:37", card(stockCheck, answers));
     if (n === 0) return sender("lead", "Lin", lead, "09:44",
       `<div class="text">${text("We’re testing checkout on phones. The shop still needs a decision on refund fees.", "我们正在手机上测试结账流程。退款手续费由谁承担，还需要你决定。")}</div>`);
     if (n === 2) return failure(false);
@@ -161,13 +170,13 @@
       failure(true) +
       sender("mira", "Mei", text("Frontend", "前端"), "09:47",
         `<div class="text">${text("The error stays under the total, where the customer can still see the amount.", "错误提示放在合计下方，顾客仍能看到金额。")}</div>`) +
-      sender("kai", "Xiaoyu", text("Payments", "支付"), "09:54", Q.decision(answer ? "answered" : "open", refund, answer));
+      sender("kai", "Xiaoyu", text("Payments", "支付"), "09:54", card(refund, answers));
   }
 
-  function conversation(n, answer) {
+  function conversation(n, answers, inbox) {
     const write = text("Write to this thread", "发消息到这个 thread");
     return `<div class="conversation">
-      <div class="history"><div class="stream">${history(n, answer)}</div></div>
+      <div class="history"><div class="stream">${history(n, answers, inbox)}</div></div>
       <div class="dock"><div class="composer">
         <textarea rows="1" aria-label="${write}" placeholder="${write}"></textarea>
         <div class="line tools">
@@ -180,10 +189,38 @@
     </div>`;
   }
 
+  Q.dialogs.inbox = (app) => {
+    const title = text("Decisions", "待我决定");
+    const source = (thread, request, from, time) => {
+      const destination = project + " / " + threads[thread].title;
+      const label = text(`Open in chat · ${destination}`, `在聊天中打开 · ${destination}`);
+      return `<div class="inbox-item">
+        <div class="inbox-group-head inbox-source">
+          <button class="inbox-group-link" data-thread="${thread}" aria-label="${label}" ${tip(label)}>
+            ${Q.groupIcon(1)}<span class="clip">${project}</span>
+            <span class="inbox-separator" aria-hidden="true">/</span>
+            <span class="clip inbox-thread">${threads[thread].title}</span>${i("arrow-right", 14)}
+          </button>
+          <small class="inbox-meta">${from} · <time>${time}</time></small>
+        </div>
+        ${card(request, app.inbox.answers)}
+      </div>`;
+    };
+    const items = source(1, refund, text("Xiaoyu · Payments", "Xiaoyu · 支付"), "09:54") +
+      source(0, stockCheck, text("Lin · Lead", "Lin · 负责人"), "09:37");
+    const close = Q.tool("close", text("Close", "关闭"), "dismiss");
+    return [title, `<div class="stack"><div class="inbox-dialog">${items}</div></div>`,
+      "", `<div class="spread modal-title"><h2>${title}</h2>${close}</div>`];
+  };
+
   function mountConversation(container, key) {
-    container.innerHTML = `<div class="desktop thread-example" lang="${en ? "en" : "zh-CN"}" data-page="${key}"></div>`;
-    const app = $(".thread-example", container);
+    container.innerHTML = `<div class="desktop" lang="${en ? "en" : "zh-CN"}" data-page="${key}">
+      <div class="canvas thread-example"></div></div>`;
+    const app = $(".desktop", container);
+    const canvas = $(".canvas", app);
+    const inbox = key === "threadDecisions";
     const drafts = new Map();
+    const replies = new Map();
     const answers = new Map();
     app.inbox = { answers };
     let current;
@@ -194,7 +231,15 @@
     function show(n) {
       if (current != null) drafts.set(current, $(".composer textarea", app).value);
       current = n;
-      app.innerHTML = threadList(n, answerText()) + heading(n, answerText()) + conversation(n, answers.get(refund));
+      canvas.innerHTML = threadList(n, answerText()) + heading(n, answerText()) + conversation(n, answers, inbox);
+      const decision = $(".decision.open", canvas);
+      const draft = decision && replies.get(decision.dataset.request);
+      if (draft?.choice) $(`[data-choice="${draft.choice}"]`, decision).click();
+      else if (draft?.text) {
+        const reply = $(".decision-reply", decision);
+        reply.value = draft.text;
+        reply.dispatchEvent(new Event("input", { bubbles: true }));
+      }
       const area = $(".composer textarea", app);
       area.value = drafts.get(n) || "";
       if (area.value) area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -220,11 +265,24 @@
       event.preventDefault();
       $('[data-act="actions"]', report).click();
     });
+    app.addEventListener("input", ({ target }) => {
+      if (target.matches(".decision-reply")) replies.set(target.closest(".decision").dataset.request, { text: target.value });
+    });
     app.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-choice]");
+      if (choice) replies.set(choice.closest(".decision").dataset.request, { choice: choice.dataset.choice });
       const button = event.target.closest("[data-thread]");
       if (!button) return;
       const inMenu = !!button.closest(".thread-pop");
+      const jump = !!button.closest(".inbox-source");
+      if (jump) Q.dismiss(app);
       show(Number(button.dataset.thread));
+      if (jump) {
+        const request = $(".decision.open, .decision.answered summary", canvas);
+        request.focus({ preventScroll: true });
+        request.scrollIntoView({ block: "center" });
+        return;
+      }
       $(inMenu ? ".conversation-title > button" : '[aria-current="page"]', app).focus({ preventScroll: true });
     });
     app.addEventListener("keydown", (event) => {
@@ -237,10 +295,15 @@
       event.preventDefault();
       rows[Math.max(0, Math.min(next, rows.length - 1))].focus();
     });
-    show(key === "threadMain" ? 0 : 1);
+    show(inbox ? 4 : key === "threadMain" ? 0 : 1);
+    if (inbox) Q.modal(app, "inbox");
     return app;
   }
 
-  Q.conversationPages = { threadChat: "对话 · thread 列表与标题", threadMain: "对话 · 主线" };
+  Q.conversationPages = {
+    threadChat: "对话 · thread 列表与标题",
+    threadMain: "对话 · 主线",
+    threadDecisions: "对话 · 待我决定",
+  };
   Q.mountConversation = mountConversation;
 })();

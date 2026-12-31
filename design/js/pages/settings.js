@@ -377,10 +377,7 @@
       `<div class="shade"><div role="dialog" aria-modal="true" aria-label="${title}" class="sheet-dialog" data-dialog="${key}">
       ${header || `<div class="spread"><h2>${title}</h2>${tool("close", "关闭", "dismiss")}</div>`}${header ? body : `<div class="stack">${body}</div>`}${actions}</div></div>`,
     );
-    $(".canvas", app).inert = true;
-    $(".rail", app).inert = true;
-    $(".chrome", app).inert = true;
-    if ($(".dock-toggle", app)) $(".dock-toggle", app).inert = true;
+    Q.all(".canvas, .rail, .chrome, .dock-toggle", app).forEach((el) => (el.inert = true));
     const dialog = $(".sheet-dialog", app);
     if (key === "new") bindNewGroup(dialog);
     if (key === "palette") bindPalette(dialog);
@@ -407,7 +404,7 @@
       Q.animate(dialog, [{ height: start + "px" }, { height: dialog.offsetHeight + "px" }], "shift", "flow");
     }
     dialog.tabIndex = -1;
-    const focus = key === "member" ? dialog : $("input,textarea", dialog);
+    const focus = key === "member" || key === "inbox" ? dialog : $("input,textarea", dialog);
     (focus || dialog).focus({ preventScroll: true });
   }
   Object.assign(Q, { modal, dialogs, memberSettings, modelChanged, editRole });

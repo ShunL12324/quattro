@@ -281,7 +281,8 @@
   width: 100%;
 }
 
-.decision-stack .decision-reply {
+.decision-stack .decision-reply,
+.sheet-dialog[data-dialog="inbox"] .decision-stack .decision-reply {
   padding-block: var(--u3);
 }
 
@@ -490,6 +491,72 @@
 .inbox-dialog .decision {
   margin-top: 0;
   max-width: 100%;
+}
+
+/* The destination is one button. Only the question needs the reader's
+ * attention here. Leave room for the optional explanation toggle. */
+.inbox-dialog .decision-stack .decision-status,
+.inbox-dialog .decision-stack .decision-heading:not(:has(.decision-explain)) {
+  display: none;
+}
+
+.inbox-dialog .decision-stack .decision-heading {
+  justify-content: end;
+}
+
+.inbox-dialog .decision-stack :is(h2, h3) {
+  margin-top: 0;
+}
+
+.inbox-source {
+  container: origin / inline-size;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.inbox-source .inbox-group-link {
+  min-height: var(--hit);
+  max-width: 100%;
+  padding-inline: var(--u4);
+  margin-inline-start: calc(-1 * var(--u4));
+}
+
+.inbox-source .inbox-group-link:active {
+  background: var(--surface-press);
+}
+
+.inbox-source .inbox-thread {
+  color: var(--ink);
+}
+
+.inbox-source .inbox-separator {
+  color: var(--dim);
+  font-weight: var(--weight-regular);
+}
+
+.inbox-source .inbox-group-link > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.inbox-source .inbox-meta,
+.inbox-source .inbox-host {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.inbox-source .inbox-meta {
+  max-width: 100%;
+  font-variant-numeric: var(--numbers);
+}
+
+@container origin (max-width: 440px) {
+  .inbox-source .inbox-meta {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--mark) + var(--u3));
+    margin-inline-start: 0;
+  }
 }
 
 .inbox-empty {
