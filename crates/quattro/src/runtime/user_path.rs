@@ -311,14 +311,20 @@ mod registry {
                 )
             };
             match status {
-                0 => {
-                    let len = (bytes as usize / 2).saturating_sub(1).min(buf.len());
-                    return Some(OsString::from_wide(&buf[..len]));
-                }
+                0 => return Some(text(&buf, bytes as usize)),
                 234 if buf.len() < 1 << 20 => buf.resize(buf.len() * 4, 0), // ERROR_MORE_DATA
                 _ => return None,
             }
         }
+    }
+
+    /// The text in `buf`, of which the registry says it filled `bytes`: up to the first NUL. Where
+    /// the expanded text is shorter than the raw one, `bytes` can be the raw length, and leftovers of
+    /// the raw text follow the NUL.
+    pub(super) fn text(buf: &[u16], bytes: usize) -> OsString {
+        let filled = &buf[..(bytes / 2).min(buf.len())];
+        let len = filled.iter().position(|&c| c == 0).unwrap_or(filled.len());
+        OsString::from_wide(&filled[..len])
     }
 }
 
@@ -419,6 +425,17 @@ mod tests {
     fn the_registry_has_a_path() {
         let path = registry::path().expect("a PATH in the registry");
         assert!(split(&path).iter().any(|d| d.to_ascii_lowercase().contains("windows")), "{path:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_registry_value_ends_at_its_nul() {
+        let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+        let left_over = wide("C:\\WINDOWS;C:\\Go\\bin\0es\\Go\\bin\0");
+        assert_eq!(registry::text(&left_over, left_over.len() * 2), r"C:\WINDOWS;C:\Go\bin");
+        let plain = wide("C:\\WINDOWS\0\0\0");
+        assert_eq!(registry::text(&plain, 22), r"C:\WINDOWS");
+        assert_eq!(registry::text(&wide("\0"), 2), "");
     }
 
     #[cfg(unix)]
