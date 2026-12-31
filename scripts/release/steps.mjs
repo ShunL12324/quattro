@@ -129,16 +129,20 @@ export function release({ root, settings, version, macHost, run, log, env = proc
   const unsigned = path.join(folder, "unsigned-updater.json");
   const incoming = path.join(folder, "incoming");
   const fetchedFile = path.join(incoming, "fetched.json");
-  const retired = path.join(folder, "source-removed");
+  const removingFile = path.join(folder, "removing.json");
+  const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
   /** All that these steps ever write, by folder; `clean` stops at anything else. */
   const ours = {
-    // (the owner's mark goes last: until then `clean` can be repeated)
-    ".": ["files", "mac.sh", "source.tar.gz"].concat(
-      [checkedFile, onMac, unsigned, incoming, source, retired, ownerFile].map((p) => path.basename(p)),
-    ),
-    files: uploads.flatMap((name) => [name, `${name}.part`]),
     incoming: [names.archive, names.dmg, path.basename(fetchedFile)],
+    files: uploads,
+    ".": [
+      ...["files", "mac.sh", "source.tar.gz"],
+      ...[checkedFile, onMac, unsigned, incoming, source, removingFile, ownerFile].map((p) => path.basename(p)),
+    ],
   };
+  const copying = new RegExp(`^(.+)\\.${UUID}\\.part$`); // a file on its way into `files`
+  const isOurs = (dir, name) =>
+    ours[dir].includes(name) || (dir === "files" && uploads.includes(name.match(copying)?.[1]));
   const git = (...args) => run("git", args).trim();
   const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
   const writeJson = (file, data, flag = "w") => writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, { flag });
@@ -189,6 +193,7 @@ export function release({ root, settings, version, macHost, run, log, env = proc
   /** The same, and its files belong to the commit the tag names now: a tag may have been set anew. */
   function current(commit) {
     const owner = owned();
+    if (existsSync(removingFile)) throw new Error(`\`clean\` has begun with ${version}: let it finish first`);
     if (owner.commit !== commit)
       throw new Error(`the files of ${version} here are from another commit than ${tag}: \`clean --unpublished\` first`);
     return owner;
@@ -214,12 +219,14 @@ export function release({ root, settings, version, macHost, run, log, env = proc
 
   /** Gives a file its place here: whole or not at all, and never over another. */
   function place(from, name) {
-    const part = at(`${name}.part`);
-    copyFileSync(from, part);
+    const part = at(`${name}.${randomUUID()}.part`); // no other writer has the same
     try {
+      copyFileSync(from, part);
       linkSync(part, at(name));
+    } catch (e) {
+      throw e.code === "EEXIST" ? new Error(`already there, not overwritten: ${name}`) : e;
     } finally {
-      rmSync(part);
+      rmSync(part, { force: true });
     }
   }
 
@@ -618,27 +625,42 @@ export function release({ root, settings, version, macHost, run, log, env = proc
       if (!unpublished && releases(tagged().repo).every((r) => r.draft))
         throw new Error(`${tag} is not public: its files may still be needed (--unpublished removes them anyway)`);
       // everything is looked at before the first thing is removed
-      const strange = Object.entries(ours).flatMap(([dir, known]) =>
-        existsSync(path.join(folder, dir))
-          ? readdirSync(path.join(folder, dir))
-              .filter((name) => !known.includes(name))
-              .map((name) => path.join(folder, dir, name))
-          : [],
+      const list = (dir) => (existsSync(path.join(folder, dir)) ? readdirSync(path.join(folder, dir)) : []);
+      const begun = existsSync(removingFile) ? readJson(removingFile) : {};
+      if (begun.folder && !new RegExp(`^source-${UUID}$`).test(begun.folder))
+        throw new Error("removing.json is not from these steps; nothing was removed");
+      const strange = Object.keys(ours).flatMap((dir) =>
+        list(dir)
+          .filter((name) => !isOurs(dir, name) && !(dir === "." && name === begun.folder))
+          .map((name) => path.join(folder, dir, name)),
       );
       if (strange.length) throw new Error(`not from these steps, so nothing was removed: ${strange.join(", ")}`);
+      let retired = begun.folder && path.join(folder, begun.folder);
+      if (retired && existsSync(retired) && !begun.checked) {
+        // stopped while Git still knew it: put back, and looked at again like any other
+        if (existsSync(source)) throw new Error(`${source} and ${retired} are both there; nothing was removed`);
+        renameSync(retired, source);
+      }
       const registered = buildWorktree(owner.commit);
       if (existsSync(onMac)) mac.remove(owner.id);
 
-      const remove = (dir) =>
-        rmSync(path.toNamespacedPath(dir), { recursive: true, force: true, maxRetries: 5 }); // also very long paths
       // Node removes the links pnpm sets and does not follow them; `git worktree remove` would stop halfway at a
-      // path too long for it. Moved away first, the worktree is there or gone, never half of it.
-      remove(retired);
-      if (existsSync(source)) renameSync(source, retired);
-      if (registered) git("worktree", "remove", source);
-      remove(retired);
-      for (const dir of ["incoming", "files", "."]) {
-        for (const name of ours[dir]) if (name !== "files") rmSync(path.join(folder, dir, name), { force: true });
+      // path too long for it. Moved away first, the worktree is there or gone, never half of it. The name it gets
+      // is new and written down before, so no folder of somebody else is taken for it.
+      if (registered) {
+        const name = `source-${randomUUID()}`;
+        retired = path.join(folder, name);
+        writeJson(removingFile, { folder: name });
+        if (existsSync(source)) renameSync(source, retired);
+        git("worktree", "remove", source);
+        writeJson(removingFile, { folder: name, checked: true });
+      }
+      if (retired) rmSync(path.toNamespacedPath(retired), { recursive: true, force: true, maxRetries: 5 });
+      for (const dir of Object.keys(ours)) {
+        // (the owner's mark goes last: until then `clean` can be repeated)
+        const names = list(dir).filter((name) => isOurs(dir, name) && name !== path.basename(ownerFile));
+        for (const name of names) rmSync(path.join(folder, dir, name));
+        if (dir === ".") rmSync(ownerFile);
         if (existsSync(path.join(folder, dir))) rmdirSync(path.join(folder, dir)); // (only when empty)
       }
       log(`CLEANED ${version}`);

@@ -2,7 +2,7 @@
 // played by this file, so nothing leaves the computer.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash, generateKeyPairSync, sign as ed25519 } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign as ed25519 } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -121,7 +121,7 @@ function gitApi(url) {
 
 let count = 0;
 /** A release in a folder of its own. `web`: what an address gives; `calls`: every program that was asked. */
-function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted, version = V, macHost, scp = () => {}, build } = {}) {
+function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted, version = V, macHost, scp = () => {}, build, afterGit = () => {} } = {}) {
   const work = path.join(tmp, `work${++count}`);
   const updaterKey = path.join(tmp, "old.key");
   fs.writeFileSync(updaterKey, "PRIVATE-KEY-TEXT");
@@ -133,7 +133,11 @@ function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted
   const web = new Map();
   const run = (cmd, args, opts = {}) => {
     calls.push({ cmd, args, opts });
-    if (cmd === "git") return execFileSync("git", args, { cwd: opts.cwd ?? root, encoding: "utf8" });
+    if (cmd === "git") {
+      const said = execFileSync("git", args, { cwd: opts.cwd ?? root, encoding: "utf8" });
+      afterGit(args);
+      return said;
+    }
     if (cmd === "ssh") return args[0] === "-G" ? "user me\nhostname usual.example\n" : "";
     if (cmd === "scp") return scp(args, opts) ?? "";
     if (cmd === "curl") {
@@ -579,7 +583,7 @@ test("clean keeps work done in the build's worktree, and files it does not know"
   assert.throws(() => plain.steps.clean({ unpublished: true }), /not a worktree/);
 });
 
-test("clean removes very long paths, not what a link there leads to, and can be repeated", () => {
+test("clean removes very long paths, and not what a link there leads to", () => {
   const r = ready();
   const source = path.join(r.folder, "source");
   git("worktree", "add", "-q", "--detach", source, `v${V}`);
@@ -592,12 +596,89 @@ test("clean removes very long paths, not what a link there leads to, and can be 
   const modules = path.join(source, "apps/gui/node_modules");
   fs.mkdirSync(modules);
   fs.symlinkSync(outside, path.join(modules, "linked"), "junction");
-  // as if it had been stopped after the worktree was moved away
-  fs.renameSync(source, path.join(r.folder, "source-removed"));
+  fs.writeFileSync(r.file(`${names.dmg}.${randomUUID()}.part`), "a copy that was stopped");
   r.steps.clean({ unpublished: true });
   assert.ok(!fs.existsSync(r.folder));
   assert.ok(!git("worktree", "list").includes("source"));
   assert.ok(fs.existsSync(path.join(outside, "keep")));
+});
+
+test("clean takes no folder for its own because of the name", () => {
+  const r = ready();
+  const source = path.join(r.folder, "source");
+  const aside = path.join(r.folder, "source-removed");
+  const refused = (why) => {
+    assert.throws(() => r.steps.clean({ unpublished: true }), why);
+    assert.equal(fs.readFileSync(path.join(aside, "mine.txt"), "utf8"), "work");
+    assert.ok(fs.existsSync(r.file(names.setup)));
+  };
+  // somebody else's, beside the build's worktree
+  git("worktree", "add", "-q", "--detach", source, `v${V}`);
+  fs.mkdirSync(aside);
+  fs.writeFileSync(path.join(aside, "mine.txt"), "work");
+  refused(/not from these steps.*source-removed/);
+  assert.ok(fs.existsSync(path.join(source, CONFIG)));
+  fs.rmSync(aside, { recursive: true });
+  // the worktree itself, moved away by hand with a repair in it
+  fs.writeFileSync(path.join(source, "mine.txt"), "work");
+  fs.renameSync(source, aside);
+  refused(/not from these steps.*source-removed/);
+  const uuid = `source-${randomUUID()}`; // nor by the form of the name alone
+  fs.renameSync(aside, path.join(r.folder, uuid));
+  assert.throws(() => r.steps.clean({ unpublished: true }), /not from these steps/);
+  assert.ok(fs.existsSync(path.join(r.folder, uuid, "mine.txt")));
+  fs.renameSync(path.join(r.folder, uuid), source);
+  fs.rmSync(path.join(source, "mine.txt"));
+  r.steps.clean({ unpublished: true });
+  assert.ok(!fs.existsSync(r.folder));
+});
+
+test("a clean that was stopped looks again at the worktree it had moved", () => {
+  let stop = () => false;
+  const afterGit = (args) => {
+    if (stop(args)) throw new Error("stopped");
+  };
+  const begin = () => {
+    const r = ready({ afterGit });
+    const source = path.join(r.folder, "source");
+    git("worktree", "add", "-q", "--detach", source, `v${V}`);
+    return { ...r, source, moved: () => fs.readdirSync(r.folder).filter((name) => name.startsWith("source-")) };
+  };
+  const clean = (r) => r.steps.clean({ unpublished: true });
+
+  // stopped before Git let go of it (the lock makes Git refuse at that point)
+  const r = begin();
+  const admin = path.join(root, ".git/worktrees", path.basename(git("-C", r.source, "rev-parse", "--git-dir")));
+  stop = (args) => args[0] === "status" && (fs.writeFileSync(path.join(admin, "locked"), ""), false);
+  assert.throws(() => clean(r));
+  stop = () => false;
+  fs.rmSync(path.join(admin, "locked"));
+  const [name] = r.moved();
+  assert.ok(name && !fs.existsSync(r.source));
+  assert.throws(() => r.steps.sign(), /clean. has begun/);
+  fs.writeFileSync(path.join(r.folder, name, "repair.txt"), "work");
+  assert.throws(() => clean(r), /somebody changed files.*repair\.txt/);
+  assert.equal(fs.readFileSync(path.join(r.source, "repair.txt"), "utf8"), "work");
+  fs.rmSync(path.join(r.source, "repair.txt"));
+  clean(r);
+  assert.ok(!fs.existsSync(r.folder));
+
+  // Git had let go of it, but that was not written down: nobody can look at it any more, so it stays
+  const late = begin();
+  stop = (args) => args[1] === "remove";
+  assert.throws(() => clean(late), /stopped/);
+  stop = () => false;
+  assert.throws(() => clean(late), /not a worktree/);
+  assert.ok(fs.existsSync(path.join(late.source, CONFIG)));
+
+  // stopped while deleting, after everything was checked: goes on
+  const record = path.join(late.folder, "removing.json");
+  const { folder } = JSON.parse(fs.readFileSync(record, "utf8"));
+  fs.renameSync(late.source, path.join(late.folder, folder));
+  fs.rmSync(path.join(late.folder, folder, CONFIG));
+  fs.writeFileSync(record, JSON.stringify({ folder, checked: true }));
+  clean(late);
+  assert.ok(!fs.existsSync(late.folder));
 });
 
 test("mac can be repeated after a dropped transfer, and after it stopped between the two files", () => {
@@ -686,12 +767,8 @@ test("the Windows build takes its place only as this version", { skip: process.p
   assert.ok(!fs.existsSync(r.folder));
 });
 
-test("steps started together share one folder", async () => {
-  const files = built();
-  for (const name of [names.setup, names.archive]) {
-    files.push(path.join(path.dirname(files[0]), `${name}.sig`));
-    fs.writeFileSync(files.at(-1), "x");
-  }
+/** `add` of each file in a process of its own, all let go at once; gives what each said when it failed. */
+async function addTogether(work, files) {
   const child = path.join(tmp, "child.mjs");
   fs.writeFileSync(
     child,
@@ -705,23 +782,54 @@ test("steps started together share one folder", async () => {
       process.exit(0);
     });`,
   );
+  fs.mkdirSync(work);
   const steps = new URL("./steps.mjs", import.meta.url).href;
+  const about = { steps, root, work, version: V, app: app(V, trusted.pubkey) };
+  const all = files.map((file) => spawn(process.execPath, [child, JSON.stringify({ ...about, file })]));
+  const ends = all.map(async (p) => {
+    let said = "";
+    p.stderr.on("data", (d) => (said += d));
+    const [code] = await once(p, "close");
+    return code === 0 ? "" : said || "failed";
+  });
+  await Promise.all(all.map((p) => once(p.stdout, "data")));
+  for (const p of all) p.stdin.write("go");
+  return Promise.all(ends);
+}
+
+test("steps started together share one folder", async () => {
+  const files = built();
+  for (const name of [names.setup, names.archive]) {
+    files.push(path.join(path.dirname(files[0]), `${name}.sig`));
+    fs.writeFileSync(files.at(-1), "x");
+  }
+  const all = files.map((f) => path.basename(f)).sort();
   for (let round = 0; round < 4; round++) {
     const work = path.join(tmp, `together${round}`);
-    fs.mkdirSync(work);
-    const about = { steps, root, work, version: V, app: app(V, trusted.pubkey) };
-    const all = files.map((file) => spawn(process.execPath, [child, JSON.stringify({ ...about, file })]));
-    const ends = all.map(async (p) => {
-      let said = "";
-      p.stderr.on("data", (d) => (said += d));
-      const [code] = await once(p, "exit");
-      return code === 0 ? "" : said;
-    });
-    await Promise.all(all.map((p) => once(p.stdout, "data")));
-    for (const p of all) p.stdin.write("go");
-    assert.deepEqual(await Promise.all(ends), files.map(() => ""));
+    const said = await addTogether(work, files);
+    assert.deepEqual(said, files.map(() => ""));
     assert.deepEqual(fs.readdirSync(work), [V], "and nothing half made is left");
-    assert.deepEqual(fs.readdirSync(path.join(work, V, "files")).sort(), files.map((f) => path.basename(f)).sort());
+    assert.deepEqual(fs.readdirSync(path.join(work, V, "files")).sort(), all);
+  }
+});
+
+test("of two files with one name, added together, one is taken whole and stays", async () => {
+  const files = [1, 2, 3, 4].map((n) => {
+    const dir = path.join(tmp, `same${n}`);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, names.dmg), Buffer.alloc(24 * 1024 * 1024, n));
+    return path.join(dir, names.dmg);
+  });
+  for (let round = 0; round < 4; round++) {
+    const work = path.join(tmp, `same-work${round}`);
+    const said = await addTogether(work, files);
+    const taken = files.filter((_, i) => said[i] === "");
+    assert.equal(taken.length, 1, said.join("\n"));
+    for (const text of said.filter(Boolean)) assert.match(text, /already there, not overwritten/);
+    const dir = path.join(work, V, "files");
+    assert.deepEqual(fs.readdirSync(dir), [names.dmg]);
+    assert.equal(sha256(fs.readFileSync(path.join(dir, names.dmg))), sha256(fs.readFileSync(taken[0])));
+    fs.rmSync(work, { recursive: true });
   }
 });
 
