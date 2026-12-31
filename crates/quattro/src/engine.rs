@@ -23,6 +23,7 @@ use tokio::sync::{Notify, mpsc};
 use crate::model::{Member, Usage};
 
 pub mod agy;
+pub mod agy_tokens;
 pub(crate) mod asides;
 pub mod catalog;
 pub(crate) mod circles;

@@ -64,7 +64,7 @@ describe("StatsSection", () => {
     });
   }
 
-  it("reports Antigravity as not reported instead of 0 even with an active turn, and distinguishes unknown model rows by engine", async () => {
+  it('says "not reported" instead of 0 when no turn of an engine has a count, also with an active one, and distinguishes unknown model rows by engine', async () => {
     const base = getMockStats("7d");
     const data: TokenStats = {
       ...base,
@@ -75,7 +75,10 @@ describe("StatsSection", () => {
       threads: [
         {
           ...base.threads[0],
-          engines: [...base.threads[0].engines, { engine: "agy", total: zeroUsage() }],
+          engines: [
+            ...base.threads[0].engines.filter((e) => e.engine !== "agy"),
+            { engine: "agy", total: zeroUsage() },
+          ],
         },
         {
           group_id: 999,
@@ -119,10 +122,14 @@ describe("StatsSection", () => {
     const unknownLabels = Array.from(modelsSection!.querySelectorAll(".stats-name.is-muted")).map((el) =>
       el.textContent?.trim(),
     );
-    expect(unknownLabels).toEqual(["Claude Code · model unknown", "Codex · model unknown"]);
+    expect(unknownLabels.sort()).toEqual([
+      "Antigravity · model unknown",
+      "Claude Code · model unknown",
+      "Codex · model unknown",
+    ]);
   });
 
-  it("shows Not reported in the hero when only an active Antigravity turn exists in the range", async () => {
+  it("shows Not reported in the hero when only an active turn exists in the range", async () => {
     const base = getMockStats("today");
     const data: TokenStats = {
       ...base,

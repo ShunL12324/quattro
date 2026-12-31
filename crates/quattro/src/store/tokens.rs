@@ -84,7 +84,45 @@ impl Store {
         tx.commit()?;
         Ok(run)
     }
+
+    /// Antigravity's ended turns without a count, until [`Self::tokens_filled`] (crate::engine::agy_tokens).
+    pub fn turns_to_fill(&self) -> Result<Vec<i64>> {
+        let version: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version >= FILLED {
+            return Ok(vec![]);
+        }
+        let mut st = self
+            .conn
+            .prepare("SELECT id FROM runs WHERE engine = 'agy' AND tokens IS NULL AND ended_at IS NOT NULL")?;
+        Ok(st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Counts a turn that ended without one, at the hour it began.
+    pub fn fill_tokens(&self, id: i64, used: Usage, model: Option<&str>) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let sql = "UPDATE runs SET tokens = ? WHERE id = ? AND tokens IS NULL RETURNING started_at";
+        let start: Option<String> =
+            tx.query_row(sql, params![serde_json::to_string(&used)?, id], |r| r.get(0)).optional()?;
+        if let Some(start) = start {
+            let start: DateTime<Local> = start.parse()?;
+            add_hour(&tx, id, start, model.unwrap_or_default(), used)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn tokens_filled(&self) -> Result<()> {
+        let version: i64 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version < FILLED {
+            self.conn.execute_batch(&format!("PRAGMA user_version = {FILLED};"))?;
+        }
+        Ok(())
+    }
 }
+
+/// The database's version once Antigravity's earlier turns are counted. (Done while the daemon runs, after
+/// every step of `schema::migrate`: a later step there needs a higher one.)
+const FILLED: i64 = 6;
 
 fn add_hour(conn: &Connection, id: i64, at: DateTime<Local>, model: &str, delta: Usage) -> Result<()> {
     let hour = at.timestamp() - i64::from(at.minute() * 60 + at.second());
@@ -220,7 +258,11 @@ pub fn read(path: &Path, range: Range) -> Result<Statistics> {
 fn summarize(conn: &Connection, range: Range, now: DateTime<Local>) -> Result<Statistics> {
     let oldest = earliest_timestamp(conn, "SELECT min(unixepoch(started_at)) FROM runs")?;
     let first = earliest_timestamp(conn, "SELECT min(unixepoch(started_at)) FROM runs WHERE tokens IS NOT NULL")?;
-    let models_since = earliest_timestamp(conn, "SELECT min(hour) FROM token_hours WHERE model != ''")?;
+    // (not Antigravity's: its earlier turns were counted later, some with their model)
+    let models_since = earliest_timestamp(
+        conn,
+        "SELECT min(h.hour) FROM token_hours h JOIN runs r ON r.id = h.run_id WHERE h.model != '' AND r.engine != 'agy'",
+    )?;
     let (bucket, buckets) = timeline(range, now, oldest)?;
     let from = buckets[0];
     let mut threads = load_threads(conn)?;
@@ -529,6 +571,32 @@ mod tests {
         assert_eq!(s.run(active)?.tokens.unwrap().total(), 20);
         assert_eq!(summarize(&s.conn, Range::Today, at(11, 8))?.total, a);
         assert_eq!(summarize(&s.conn, Range::All, at(11, 8) + Days::new(190))?.bucket, "week");
+        Ok(())
+    }
+
+    #[test]
+    fn earlier_turns_are_filled_in_once() -> Result<()> {
+        let s = Store::memory();
+        let p = s.create_group("old", "/old")?;
+        let [silent, counted, active] =
+            [(1, "agy"), (2, "agy"), (3, "agy")].map(|(h, e)| turn(&s, p.id, &format!("{e}{h}"), at(10, h)));
+        s.sql("UPDATE runs SET engine = 'agy'");
+        let (a, b) = (Usage { input: 7, output: 3, ..Default::default() }, Usage { input: 1, ..Default::default() });
+        s.record_at(counted, Some(TokenReport { counter: "turn", total: b, first: b, model: None }), None, at(10, 2))?;
+        s.finish_run(silent, "ok", None)?;
+        s.finish_run(counted, "ok", None)?;
+        assert_eq!(s.turns_to_fill()?, [silent]);
+        for id in [silent, silent, counted] {
+            s.fill_tokens(id, a, Some("m"))?;
+        }
+        let day = summarize(&s.conn, Range::Today, at(10, 8))?;
+        reconciles(&day);
+        assert_eq!((day.total.total(), day.turns, day.unreported), (11, 3, 0));
+        assert_eq!((day.engines[0].series[1], day.engines[0].series[2]), (a, b));
+        s.finish_run(active, "ok", None)?;
+        assert_eq!(s.turns_to_fill()?, [active]);
+        s.tokens_filled()?;
+        assert!(s.turns_to_fill()?.is_empty());
         Ok(())
     }
 

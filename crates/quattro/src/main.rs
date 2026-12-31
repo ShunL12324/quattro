@@ -111,6 +111,7 @@ async fn daemon(port: u16, max_running: usize) -> Result<()> {
     engine::usage::reread(&app);
     engine::quota::start(&app);
     engine::usage::start(&app);
+    engine::agy_tokens::fill(&app);
     axum::serve(listener, api::router(app)).await?;
     Ok(())
 }

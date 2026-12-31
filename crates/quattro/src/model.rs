@@ -515,7 +515,7 @@ pub struct Run {
     /// Files its steps changed (edits; not the member's scratch folder), first change first.
     #[serde(default)]
     pub files: Vec<String>,
-    /// Tokens the model used so far, as the engine reports them; `None` when it reports none.
+    /// Tokens the model used so far, as the engine reports them; `None` when it reported none.
     #[serde(default)]
     pub tokens: Option<Usage>,
     /// How full the model's context is now, when the engine says.
