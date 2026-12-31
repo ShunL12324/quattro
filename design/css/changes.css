@@ -11,6 +11,30 @@
   padding: 0 0 var(--u4);
 }
 
+.changes-group,
+.changes-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.changes-group + .changes-section,
+.changes-group + .changes-commits,
+.change-root + .changes-section,
+.change-root + .changes-commits {
+  margin-top: var(--u4);
+}
+
+.changes-section + .changes-commits,
+.changes-note + .changes-commits,
+.pane-state + .changes-commits {
+  margin-top: var(--u1);
+}
+
+.changes-section.open + .changes-commits {
+  margin-top: var(--u4);
+}
+
 /* Line delta counts (+N -M) shared by branch captions, file rows and diff headers. */
 .change-counts {
   display: inline-flex;
