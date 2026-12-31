@@ -14,7 +14,7 @@ use crate::changes::git;
 use crate::model::{Action, BOSS, Member, Run};
 
 mod count;
-use count::{Circle, Count};
+use count::{Circle, Count, plain};
 
 /// Watches one running turn.
 #[derive(Clone)]
@@ -111,11 +111,8 @@ pub fn stop(app: &App, group_id: i64, by: &str, name: &str) -> Result<Member> {
 }
 
 fn within(path: &Path, dir: &Path) -> bool {
-    let plain = |p: &Path| {
-        let s = p.to_string_lossy().replace('\\', "/");
-        if cfg!(windows) { s.to_lowercase() } else { s }
-    };
-    plain(path).starts_with(&format!("{}/", plain(dir).trim_end_matches('/')))
+    let [path, dir] = [path, dir].map(|p| plain(&p.to_string_lossy()));
+    path.starts_with(&format!("{}/", dir.trim_end_matches('/')))
 }
 
 /// Whether the card's own folder (`quattro worktree`) has files or commits newer than `since`.
