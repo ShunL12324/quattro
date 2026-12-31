@@ -56,7 +56,7 @@ const gui = path.join(root, "apps/gui");
 const quick = [
   ["repo", "code", "node scripts/check-code.mjs"],
   ["repo", "words", "node scripts/check-words.mjs"],
-  ["repo", "scripts", 'node --test "scripts/*.test.mjs" "ux/*.test.mjs"'],
+  ["repo", "scripts", 'node --test "scripts/*.test.mjs" "scripts/release/*.test.mjs" "ux/*.test.mjs"'],
   ["repo", "format", "cargo fmt --all --check"],
   ["rust", "clippy", `${clippy} -- -D warnings`],
   ["frontend", "frontend", opts.quick ? "pnpm check --quick" : "pnpm check", { cwd: gui }],
