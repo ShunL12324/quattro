@@ -1068,4 +1068,75 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-usage")?.textContent).toContain("2.2k");
     expect(page.querySelector(".task-facts-line")).toBeTruthy();
   });
+
+  it("leads holds with reason and action, omits owner as sender, shows other sender with job, and uses named focusable dates", () => {
+    const prevTitle = MEMBERS[2].title;
+    MEMBERS[2].title = "App";
+    try {
+      const card: Card = {
+        ...CARDS[0],
+        assignee: "iris",
+        flags: ["needs"],
+        asks: 800,
+        open: { kind: "sent_back", by: "mira", at: "2025-01-01T12:00:00Z", message: 801, text: "Check narrow width" },
+      };
+      STORE_STATE.asks = {
+        1: [
+          {
+            id: 800,
+            group_id: 1,
+            sender: "iris",
+            text: "Keep the old export?",
+            kind: "ask",
+            created_at: "2025-01-01T12:00:00Z",
+          } as unknown as Message,
+        ],
+      };
+      render(<TaskDetail card={card} />);
+      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      const holds = [...page.querySelectorAll<HTMLElement>(".task-hold")];
+      expect(holds).toHaveLength(2);
+
+      // First hold (same sender as owner): reason + action precede footer; owner is not repeated; date is named and focusable
+      const main0 = holds[0].querySelector(".task-hold-main")!;
+      const foot0 = holds[0].querySelector(".task-hold-foot")!;
+      expect(main0.compareDocumentPosition(foot0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(main0.querySelector(".task-hold-text")?.textContent).toBe("Keep the old export?");
+      expect(main0.querySelector("button")?.textContent).toBe("answer");
+      expect(foot0.textContent).not.toContain("Iris");
+      const time0 = foot0.querySelector<HTMLElement>("time.task-time")!;
+      expect(time0.tabIndex).toBe(0);
+      expect(time0.textContent).not.toContain("/");
+      expect(time0.hasAttribute("data-tip")).toBe(true);
+      expect(time0.getAttribute("aria-description")).toBeTruthy();
+
+      // Second hold (different sender): sender with job appears below; missing reason falls back without duplicate label
+      const foot1 = holds[1].querySelector(".task-hold-foot")!;
+      expect(foot1.textContent).toContain("Mira · App");
+      expect(holds[1].querySelector(".task-hold-text")?.textContent).toBe("Check narrow width");
+
+      act(() => root!.unmount());
+      STORE_STATE.asks = { 1: [] };
+      const missingReason: Card = {
+        ...CARDS[0],
+        assignee: "iris",
+        open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 802, text: "" },
+      };
+      render(<TaskDetail card={missingReason} />);
+      const fallbackHold = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold")!;
+      expect(fallbackHold.querySelector(".task-hold-text")?.textContent).toBe("open.problem");
+      expect(fallbackHold.querySelector(".task-hold-label")).toBeNull();
+    } finally {
+      MEMBERS[2].title = prevTitle;
+    }
+  });
+
+  it("orders NewTaskDialog fields and tab stops Title, Assign to, Parent task, Waits for, Description with 3 rows", () => {
+    const el = render(<NewTaskDialog groupId={1} onClose={vi.fn()} />);
+    const labels = [...el.querySelectorAll(".field > .lbl")].map((n) => n.textContent);
+    expect(labels).toEqual(["titleLabel", "assigneeLabel", "parentLabel", "afterLabel", "bodyLabel"]);
+    const controls = [...el.querySelectorAll<HTMLElement>(".field input, .field button, .field textarea")];
+    expect(controls.map((c) => c.tagName)).toEqual(["INPUT", "BUTTON", "BUTTON", "BUTTON", "TEXTAREA"]);
+    expect(controls[4].getAttribute("rows")).toBe("3");
+  });
 });

@@ -11,11 +11,18 @@ async function panel(w) {
     await w.click(toggle);
     await w.run(0.6);
   }
-  // under a thread's map the tasks are one line at first
+  // under a thread's map the tasks are one line at first, and stages may start folded
   const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
-  if (!(await line.count())) return;
-  await w.click(line);
-  await w.run(0.6);
+  if (await line.count()) {
+    await w.click(line);
+    await w.run(0.6);
+  }
+  for (let i = 0; i < 6; i++) {
+    const stage = at(w, '.board-stage-title[aria-expanded="false"]');
+    if (!(await stage.count())) break;
+    await w.click(stage);
+    await w.run(0.3);
+  }
 }
 const open = (title, then) => async (w) => {
   await panel(w);

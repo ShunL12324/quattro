@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { errorText, type Member, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
-import { shownName } from "../../lib/format";
+import { runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
@@ -16,7 +16,7 @@ import { Dialog } from "../../ui/Dialog";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { amount, currentAction, useLiveRun, waitingText } from "../runs/format";
-import { ActionLine, RunMetrics, Usage } from "../runs/RunParts";
+import { ActionLine, Usage } from "../runs/RunParts";
 import { CardLink } from "../tasks/TaskLinks";
 import { usePart } from "../tasks/usePart";
 import { useAsked } from "./asked";
@@ -101,6 +101,16 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   }
 
   const latestRun = runState.runs[0];
+  const failureText =
+    m.status === "error" &&
+    latestRun &&
+    latestRun.status === "failed" &&
+    latestRun.member === m.name &&
+    latestRun.group_id === groupId &&
+    latestRun.engine === m.engine &&
+    latestRun.error?.trim()
+      ? runError(latestRun.error.trim())
+      : null;
   const lastContext =
     m.status !== "working" && latestRun?.context && latestRun.engine === m.engine && m.session_id
       ? latestRun.context
@@ -113,7 +123,15 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       width={WIDTH}
       focusField={false}
       onClose={close}
-      heading={<MemberHeading m={m} form={forms[m.name]} askedText={asked?.text} thread={elsewhere ? thread : null} />}
+      heading={
+        <MemberHeading
+          m={m}
+          form={forms[m.name]}
+          askedText={asked?.text}
+          failureText={failureText}
+          thread={elsewhere ? thread : null}
+        />
+      }
       tools={
         <MemberWindowTools status={m.status} asked={asked} busy={busyAct !== null} onRetry={() => void act("retry")} />
       }
@@ -216,18 +234,20 @@ function MemberHeading({
   m,
   form,
   askedText,
+  failureText,
   thread,
 }: {
   m: Member;
   form?: string;
   askedText?: string;
+  failureText?: string | null;
   thread: string | null;
 }) {
   const { t } = useTranslation(["members", "common", "chat", "app"]);
   const waiting = m.status === "idle" ? (m.waiting ?? null) : null;
   const { tone, label } = statusDisplay(m, waiting, askedText, t);
-  // (the question last: it may be long, and is cut there)
-  const about = [thread, askedText].filter((text): text is string => !!text);
+  const detail = askedText || failureText || null;
+  const isFailure = !askedText && !!failureText;
   return (
     <div className="profile-intro">
       <Avatar form={form} seed={m.name} size="lg" />
@@ -242,10 +262,19 @@ function MemberHeading({
             </span>
           )}
         </div>
-        <span className="profile-state clip" {...tip([label, ...about].join(" · "), { clipped: true })}>
+        <span
+          className="profile-state clip"
+          {...tip(!detail && thread ? `${label} · ${thread}` : label, { clipped: true })}
+        >
           <span className={`state-word ${tone}`}>{label}</span>
-          {about.map((text) => ` · ${text}`)}
+          {!detail && thread ? ` · ${thread}` : null}
         </span>
+        {detail && <p className={`profile-detail ${isFailure ? "alert failure-text" : "text"}`}>{detail}</p>}
+        {detail && thread && (
+          <span className="profile-thread clip" {...tip(thread, { clipped: true })}>
+            {thread}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -383,22 +412,22 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
   );
 }
 
-/** The turn the member is on: counters, usage and latest steps ("preparing" until the run is
- *  known), the way to stop it (its log is the first of the recent runs). */
+/** The turn the member is on: current action and stop first, then earlier steps, changed files,
+ *  and usage figures (its log is the first of the recent runs). */
 function CurrentRun({ groupId, m, busy, onStop }: { groupId: number; m: Member; busy: boolean; onStop: () => void }) {
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
+  const fallback = currentAction(m);
   return (
     <section className="panel-card stack">
       <div className="spread wrap">
         <h2>{t("page.current")}</h2>
         <span className="fill" />
-        {run && <RunMetrics run={run} />}
         <button type="button" className="row-word" disabled={busy} onClick={onStop}>
           {t("live.stop")}
         </button>
       </div>
-      {run ? <Usage run={run} recent={recent} /> : <ActionLine action={currentAction(m)} />}
+      {run ? <Usage run={run} recent={recent} fallbackAction={fallback} /> : <ActionLine action={fallback} />}
     </section>
   );
 }
