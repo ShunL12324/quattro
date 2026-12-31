@@ -8,7 +8,7 @@
   "message": {
     "actions": "Message actions",
     "reply": "Reply",
-    "fork": "Split off a thread here",
+    "fork": "Start a thread from this message",
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Couldn't copy",

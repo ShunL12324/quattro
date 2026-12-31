@@ -1342,15 +1342,24 @@ export const SCENARIOS = [
 
       out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
 
-      // the header's one menu (the folder is in it in the app only)
-      await page.locator(".head-more button:visible").first().click();
-      await page.locator(".action-pop:popover-open").waitFor();
-      await page.waitForTimeout(200);
-      if (!(await page.locator('.action-pop:popover-open [data-action-id="find"]').count()))
-        out.push({ check: "header menu", detail: "the search is not in it" });
-      out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
+      // the header's right-end control: direct search button when search is the only item, else a menu with search first
+      const headBtn = page.locator(".head-more button:visible").first();
+      const isMenu = (await headBtn.getAttribute("aria-haspopup")) === "menu";
+      await headBtn.click();
+      if (isMenu) {
+        await page.locator(".action-pop:popover-open").waitFor();
+        await page.waitForTimeout(200);
+        if (!(await page.locator('.action-pop:popover-open [data-action-id="find"]').count()))
+          out.push({ check: "header menu", detail: "the search is not in it" });
+        out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      } else {
+        await page.locator(".chat-find input[type='search']:visible").waitFor();
+        await page.waitForTimeout(200);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      }
 
       // open in-chat search with Ctrl+F, search across history, step older, then Esc restores bottom
       await page.keyboard.press("Control+f");

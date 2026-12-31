@@ -15,11 +15,26 @@ import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
 
 /** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity). */
-function stepRow(row: HTMLElement, by: number) {
+export function stepThreadRow(row: HTMLElement, by: number) {
   const pane = row.closest(".thread-pane, .thread-pop");
-  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".thread-row") ?? []);
+  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".hq-card, .thread-row") ?? []);
   const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
   next?.focus();
+}
+
+export const THREAD_STEP_KEYS: Record<string, number> = {
+  ArrowDown: 1,
+  ArrowUp: -1,
+  Home: -Infinity,
+  End: Infinity,
+};
+
+type RowState = "ask" | "mention" | "failed" | "blocked" | "working" | "stopped" | "idle";
+
+interface RowIndicator {
+  state: RowState;
+  icon?: string;
+  label?: string;
 }
 
 interface ThreadDisplayInput {
@@ -37,21 +52,16 @@ interface ThreadDisplayInput {
   t: TFunction<["app", "common"]>;
 }
 
-function threadCall(opts: ThreadDisplayInput): string | undefined {
-  if (opts.draft) return undefined;
-  if (opts.count || opts.toBoss) return opts.t("threads.needs");
-  if (opts.blocked) return opts.blocked;
-  if (opts.standing === "failed") return opts.t("threads.failed");
-  if (opts.standing === "stopped") return opts.t("threads.stopped");
-  return undefined;
-}
-
-function threadNeed(opts: ThreadDisplayInput): "failed" | "ask" | undefined {
-  if (opts.draft) return undefined;
-  const down = opts.standing === "failed" || opts.standing === "stopped" ? opts.standing : undefined;
-  if (down === "failed" || opts.blocked) return "failed";
-  if (opts.count || opts.toBoss || down || opts.state === "stopped") return "ask";
-  return undefined;
+function rowIndicator(opts: ThreadDisplayInput): RowIndicator {
+  if (opts.count > 0) return { state: "ask", icon: "beacon", label: opts.t("threads.needs") };
+  if (opts.toBoss) return { state: "mention", icon: "at", label: opts.t("threads.needs") };
+  if (opts.standing === "failed") return { state: "failed", icon: "error", label: opts.t("threads.failed") };
+  if (opts.blocked) return { state: "blocked", icon: "stage-blocked", label: opts.t("space.blocked") };
+  if (opts.standing === "working") return { state: "working", icon: "", label: opts.t("threads.state.working") };
+  if (opts.standing === "stopped" || opts.state === "stopped") {
+    return { state: "stopped", icon: "pause", label: opts.t("threads.stopped") };
+  }
+  return { state: "idle" };
 }
 
 function threadLine(opts: ThreadDisplayInput): string {
@@ -85,13 +95,6 @@ function previewText(
   return t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) });
 }
 
-const STEP_KEYS: Record<string, number> = {
-  ArrowDown: 1,
-  ArrowUp: -1,
-  Home: -Infinity,
-  End: Infinity,
-};
-
 function rowKeyDown(
   e: KeyboardEvent<HTMLButtonElement>,
   onRename: () => void,
@@ -100,9 +103,9 @@ function rowKeyDown(
   if (e.key === "F2") {
     e.preventDefault();
     onRename();
-  } else if (e.key in STEP_KEYS) {
+  } else if (e.key in THREAD_STEP_KEYS) {
     e.preventDefault();
-    stepRow(e.currentTarget, STEP_KEYS[e.key]);
+    stepThreadRow(e.currentTarget, THREAD_STEP_KEYS[e.key]);
   } else if (isContextMenuKey(e)) {
     e.preventDefault();
     onMenu(anchorFromElement(e.currentTarget), e.currentTarget);
@@ -111,14 +114,14 @@ function rowKeyDown(
 
 function ThreadRowTop({
   g,
-  standing,
+  indicator,
   at,
   work,
   state,
   stateWord,
 }: {
   g: Group;
-  standing: ReturnType<typeof standingOf> | undefined;
+  indicator: RowIndicator;
   at: string | undefined;
   work: Group["work"] | undefined;
   state: ReturnType<typeof stateOf> | undefined;
@@ -133,7 +136,7 @@ function ThreadRowTop({
         ? fullTime(at)
         : "";
   return (
-    <span className="thread-top">
+    <span className="thread-top thread-subject">
       {g.closed_at && (
         <span className="thread-done-mark" aria-hidden="true">
           <Icon name="check" size={14} />
@@ -142,7 +145,16 @@ function ThreadRowTop({
       <span className="clip fill thread-title" {...tip(title, { clipped: true })}>
         {title}
       </span>
-      {standing === "working" && <span className="work-dot" aria-label={t("threads.state.working")} role="img" />}
+      {indicator.label && (
+        <span
+          className={indicator.icon ? "thread-indicator" : "thread-indicator work-dot"}
+          role="img"
+          aria-label={indicator.label}
+          {...tip(indicator.label)}
+        >
+          {indicator.icon && <Icon name={indicator.icon} size={14} />}
+        </span>
+      )}
       {/* the time the list is ordered by */}
       {at && !g.closed_at && !g.draft ? <Since at={at} hint={sinceHint} /> : at && <time>{shortWhen(at)}</time>}
     </span>
@@ -150,32 +162,30 @@ function ThreadRowTop({
 }
 
 function ThreadRowBottom({
-  call,
-  need,
   line,
   splitTip,
   count,
-  draft,
   unread,
 }: {
-  call: string | undefined;
-  need: "failed" | "ask" | undefined;
   line: string;
   splitTip: string | undefined;
   count: number;
-  draft: string;
   unread: number;
 }) {
   const { t } = useTranslation("app");
+  const previewTip = splitTip
+    ? tip(line ? `${line}\n${splitTip}` : splitTip)
+    : line
+      ? tip(line, { clipped: true })
+      : {};
   return (
-    <span className="thread-last" data-need={need} aria-description={count ? t("rail.waiting", { count }) : undefined}>
-      {call && <span className="thread-state-word">{call}</span>}
-      <span className="clip fill" {...(splitTip ? tip(splitTip) : {})}>
+    <span className="thread-last thread-preview" aria-description={count ? t("rail.waiting", { count }) : undefined}>
+      <span className="clip fill" {...previewTip}>
         {line}
       </span>
-      {(count > 1 || (count > 0 && draft)) && (
+      {count > 1 && (
         <span className="thread-call" {...tip(t("rail.waiting", { count }))}>
-          {count > 1 ? count : t("rail.decide")}
+          {count}
         </span>
       )}
       {unread > 0 && (
@@ -194,7 +204,7 @@ function threadRowClass(
   menuOpen: boolean,
 ) {
   return [
-    "nav-row group-row thread-row",
+    "nav-row group-row thread-row thread-entry",
     here && "selected chosen",
     unread && "unread",
     standing === "idle" && "at-rest",
@@ -284,11 +294,14 @@ export function ThreadRow({
   };
   const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
   const splitTip = from?.project !== undefined ? t("threads.split", { thread: threadTitle(from) }) : undefined;
+  const indicator = rowIndicator(input);
 
   return (
     <button
       type="button"
       data-group={g.id}
+      data-state={indicator.state}
+      data-draft={draft ? "" : undefined}
       tabIndex={tabStop ? 0 : -1}
       className={threadRowClass(here, unread, standing, menuOpen)}
       aria-current={here ? "page" : undefined}
@@ -302,21 +315,13 @@ export function ThreadRow({
     >
       <ThreadRowTop
         g={g}
-        standing={standing}
+        indicator={indicator}
         at={g.closed_at ?? g.last_at ?? undefined}
         work={work}
         state={state}
         stateWord={stateWord}
       />
-      <ThreadRowBottom
-        call={threadCall(input)}
-        need={threadNeed(input)}
-        line={threadLine(input)}
-        splitTip={splitTip}
-        count={count}
-        draft={draft}
-        unread={unread}
-      />
+      <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />
     </button>
   );
 }
@@ -369,7 +374,7 @@ export function RenameThread({
           leave(false);
         }}
       />
-      {line !== undefined && <span className="clip thread-last">{line}</span>}
+      {line !== undefined && <span className="clip thread-last thread-preview">{line}</span>}
     </form>
   );
 }
