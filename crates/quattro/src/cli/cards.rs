@@ -127,8 +127,8 @@ pub(super) fn before_closing(ctx: &Ctx, card: Option<i64>, what: &str, force: bo
         ctx.client.json("GET", &ctx.path(&format!("/left{query}")), None).unwrap_or_default();
     if left.unfinished && !force {
         bail!(
-            "{what} is not closed yet, because work is left:\n  - {}\nCommit and merge it (`quattro merge CARD`), or, if \
-             it is meant to stay like this, run the same command with --force.",
+            "{what} is not closed yet:\n  - {}\nCommit and merge the work that is left (`quattro merge CARD`), or, if it is meant to \
+             stay like this, run the same command with --force.",
             left.lines.join("\n  - ")
         );
     }

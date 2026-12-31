@@ -82,7 +82,7 @@ pub struct Proof {
 /// What is still not merged or not committed (`GET …/left`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Left {
-    /// A branch holds work that its base has not.
+    /// A branch holds work that its base has not, or a repository cannot be read, so that nobody knows.
     pub unfinished: bool,
     pub lines: Vec<String>,
 }
@@ -453,6 +453,7 @@ pub fn merge(app: &App, group: &Group, id: i64, by: &str, branch: Option<&str>, 
 /// The card's branch that holds work its base has not, or files not committed; `None`: nothing to merge.
 pub fn unmerged(cwd: &Path, card: i64) -> Result<Option<String>> {
     for dir in crate::merge::project_repos(cwd) {
+        // (`left` says which cannot be opened, before the card is closed)
         let Ok(repo) = Repository::open(&dir) else { continue };
         for branch in of_card(&repo, card)? {
             let committed = !crate::checks::branch::since_base(&repo, &branch)?.commits.is_empty();
@@ -470,8 +471,16 @@ pub fn left(app: &App, group: &Group, card: Option<i64>) -> Result<Left> {
         Some(id) => vec![app.db().card(group.id, id)?.id],
         None => app.db().cards_light(group.id)?.into_iter().map(|c| c.id).collect(),
     };
-    let Ok(repo) = Repository::open(&group.cwd) else { return Ok(Left::default()) };
     let mut left = Left::default();
+    for (dir, e) in crate::merge::unreadable_repos(Path::new(&group.cwd)) {
+        let why = format!("{e:#}").split_whitespace().collect::<Vec<_>>().join(" ");
+        left.unfinished = true;
+        left.lines.push(format!(
+            "Quattro cannot read the repository {}, so it does not know whether work there is not merged: {why}",
+            dir.display()
+        ));
+    }
+    let Ok(repo) = Repository::open(&group.cwd) else { return Ok(left) };
     for id in cards {
         let branches = of_card(&repo, id)?;
         if branches.is_empty()
@@ -787,6 +796,40 @@ mod tests {
         assert_eq!((&kept[0]["moment"], &kept[0]["not_tried"]), (&json!("handed_in"), &json!("Safari")));
         assert_eq!(kept[0]["since"]["files"], json!([{ "path": "a.txt", "added": 1, "removed": 1 }]));
         assert_eq!(get("/facts".into()).await, kept);
+    }
+
+    #[test]
+    fn a_repository_that_cannot_be_read_is_said_and_not_taken_for_finished() {
+        // a format that no Git library knows: it is there, but opening it is refused
+        let refuse = |dir: &Path| git(dir, &["config", "core.repositoryformatversion", "99"]).unwrap();
+        let w = work();
+        commit(&w.tree, &[("a.txt", "one\n2\n")], "links");
+        refuse(Path::new(&w.thread.cwd));
+        for card in [Some(w.card), None] {
+            let left = left(&w.app, &w.thread, card).unwrap();
+            assert!(left.unfinished && left.lines.len() == 1, "{left:?}");
+            assert!(has(&left.lines, "cannot read the repository") && has(&left.lines, "version"), "{left:?}");
+        }
+        // it informs: closing goes on, and the chat it came from hears it
+        let done = CardPatch { status: Some(CardStatus::Done), ..Default::default() };
+        assert_eq!(change(&w.app, &w.thread, "kai", w.card, done).unwrap().status, CardStatus::Done);
+        close_thread(&w.app, &w.thread, "lead", "The links work", true).unwrap();
+        let read = crate::work::prompts::format_message(&w.last(&w.main), true);
+        assert!(read.contains("cannot read the repository"), "{read}");
+
+        // one inside the project folder too; a folder without any, and what is left of a removed one, are silent
+        let folder = tempfile::tempdir().unwrap();
+        let group = Group { cwd: folder.path().to_string_lossy().into(), ..w.main.clone() };
+        let inner = folder.path().join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join(".git"), "gitdir: ../gone").unwrap();
+        assert_eq!(left(&w.app, &group, None).unwrap(), Left::default());
+        std::fs::remove_file(inner.join(".git")).unwrap();
+        git(&inner, &["init", "-q"]).unwrap();
+        assert_eq!(left(&w.app, &group, None).unwrap(), Left::default());
+        refuse(&inner);
+        let left = left(&w.app, &group, None).unwrap();
+        assert!(left.unfinished && has(&left.lines, "inner"), "{left:?}");
     }
 
     #[test]

@@ -548,6 +548,8 @@ fn commits(
 
 fn native_status(repo: &git2::Repository) -> Result<Vec<FileChange>> {
     let mut options = git2::StatusOptions::new();
+    // looking never writes: others work in this index
+    options.update_index(false);
     options.include_untracked(true).recurse_untracked_dirs(true).exclude_submodules(true).renames_head_to_index(true);
     let entries = repo.statuses(Some(&mut options))?;
     let mut files = Vec::with_capacity(entries.len());

@@ -28,7 +28,14 @@ fn rel_name(root: &Path, path: &Path) -> String {
     if text.is_empty() { ".".into() } else { text }
 }
 
-fn scan_repos(root: &Path, dir: &Path, depth: usize, found: &mut Vec<FoundRepo>) {
+/// `refused`: called with every checkout on the way that could not be opened.
+fn scan_repos(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    found: &mut Vec<FoundRepo>,
+    refused: &mut dyn FnMut(&Path, git2::Error),
+) {
     if depth > REPO_SCAN_DEPTH || found.len() >= MAX_REPOS {
         return;
     }
@@ -50,17 +57,17 @@ fn scan_repos(root: &Path, dir: &Path, depth: usize, found: &mut Vec<FoundRepo>)
             break;
         }
         if d.join(".git").try_exists().unwrap_or(false) {
-            if let Ok(repo) = Repository::open(&d)
-                && !repo.is_worktree()
-                && !repo.is_bare()
-                && repo.workdir().is_some()
-            {
-                let path = canon(&d);
-                found.push(FoundRepo { name: rel_name(root, &path), path });
+            match Repository::open(&d) {
+                Ok(repo) if !repo.is_worktree() && !repo.is_bare() && repo.workdir().is_some() => {
+                    let path = canon(&d);
+                    found.push(FoundRepo { name: rel_name(root, &path), path });
+                }
+                Ok(_) => {}
+                Err(e) => refused(&d, e),
             }
             continue;
         }
-        scan_repos(root, &d, depth + 1, found);
+        scan_repos(root, &d, depth + 1, found, refused);
     }
 }
 
@@ -72,8 +79,22 @@ pub(super) fn discover_repos(folder: &Path) -> Vec<FoundRepo> {
     }
     let root = canon(folder);
     let mut found = vec![];
-    scan_repos(&root, &root, 1, &mut found);
+    scan_repos(&root, &root, 1, &mut found, &mut |_, _| {});
     found
+}
+
+/// The project's repositories that are there but cannot be opened, each with why.
+pub(crate) fn unreadable_repos(folder: &Path) -> Vec<(PathBuf, anyhow::Error)> {
+    let mut out = vec![];
+    if folder.join(".git").try_exists().unwrap_or(false) {
+        out.extend(primary(folder).err().map(|e| (folder.to_path_buf(), e)));
+    } else {
+        let root = canon(folder);
+        scan_repos(&root, &root, 1, &mut vec![], &mut |dir, e| out.push((canon(dir), e.into())));
+    }
+    // (what is left of a removed one is no repository)
+    out.retain(|(_, e)| !e.downcast_ref::<git2::Error>().is_some_and(|e| e.code() == git2::ErrorCode::NotFound));
+    out
 }
 
 /// The project's primary repositories (the folder itself, or nested repositories under it).
