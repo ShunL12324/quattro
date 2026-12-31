@@ -4,7 +4,7 @@ import { type MouseEvent, type PointerEvent, useCallback, useEffect, useLayoutEf
 import { type Point2D, wheelZoomMultiplier, ZOOM_STEP } from "./canvas-viewport-math";
 
 const LEAST = 0.5;
-const MOST = 3;
+const MOST = 2.5;
 /** A press that moves less than this (px) is a click. */
 const DRAG_FROM = 6;
 

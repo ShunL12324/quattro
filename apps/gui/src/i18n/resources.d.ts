@@ -365,6 +365,7 @@ export interface Resources {
       };
     };
     "flatOverview": {
+      "fitWidth": "Fit width";
       "label": "All threads";
       "resting": "Resting";
       "answer": "Answer";
