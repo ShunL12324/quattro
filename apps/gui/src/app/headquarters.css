@@ -70,6 +70,7 @@
   }
 
   /* ---------------------------------------------------------------- the header */
+
   /* its buttons end beside the panel's, as wide as the pane is */
   .chat-pane > .group-head > .heading-in:has(.head-more) {
     width: calc((100% + var(--column)) / 2 - var(--head-reserve, var(--row-xl)));

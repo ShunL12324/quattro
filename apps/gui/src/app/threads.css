@@ -295,10 +295,12 @@
 
   .group-head h2.thread-heading {
     display: flex;
+    margin-inline-start: calc(-1 * var(--u4));
   }
 
   .thread-heading > button {
     min-width: 0;
+    margin-inline-start: 0;
   }
 
   .thread-heading > button > .svgbox:last-child > svg {

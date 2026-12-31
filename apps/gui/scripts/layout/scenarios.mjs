@@ -498,7 +498,7 @@ export const SCENARIOS = [
       if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
       out.push(...(await snap(await checks(page, all(".stream")))));
       await page.locator(".message.own:visible").first().hover();
-      await page.locator(".message.own:visible").first().getByRole("button", { name: "从这句话分叉" }).click();
+      await page.locator(".message.own:visible").first().getByRole("button", { name: "从这条消息新建 thread" }).click();
       await page.waitForTimeout(500);
       if (!(await page.locator(".fork-said:visible").count())) fail("the new thread does not show the sentence");
       out.push(...(await snap(await checks(page, all(".new-thread")))));

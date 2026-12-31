@@ -11,7 +11,7 @@ import { ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { folderActions } from "./folderActions";
-import { stepThreadRow, THREAD_STEP_KEYS } from "./ThreadRow";
+import { stepThreadRow, THREAD_STEP_KEYS } from "./threadFocus";
 
 /** The project's own chat, above its threads and not one of them. It says who is at work in the whole project, or
  *  what it asks the boss. */

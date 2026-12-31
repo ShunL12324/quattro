@@ -13,21 +13,7 @@ import { failedOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/thr
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
-
-/** Moves the focus to the row above or below in the same list, or to its first or last (±Infinity). */
-export function stepThreadRow(row: HTMLElement, by: number) {
-  const pane = row.closest(".thread-pane, .thread-pop");
-  const rows = Array.from(pane?.querySelectorAll<HTMLElement>(".hq-card, .thread-row") ?? []);
-  const next = Number.isFinite(by) ? rows[rows.indexOf(row) + by] : by < 0 ? rows[0] : rows[rows.length - 1];
-  next?.focus();
-}
-
-export const THREAD_STEP_KEYS: Record<string, number> = {
-  ArrowDown: 1,
-  ArrowUp: -1,
-  Home: -Infinity,
-  End: Infinity,
-};
+import { stepThreadRow, THREAD_STEP_KEYS } from "./threadFocus";
 
 type RowState = "ask" | "mention" | "failed" | "blocked" | "working" | "stopped" | "idle";
 

@@ -49,7 +49,7 @@ beforeAll(async () => {
 
 it("suppresses redundant badges while keeping kinds searchable in English and Chinese", async () => {
   await i18n.changeLanguage("en");
-  const tEn = i18n.getFixedT("en", ["app", "common"]);
+  const tEn = i18n.getFixedT("en", ["app", "common"] as const);
   const enItems = goItems("", tEn);
 
   const currentProject = enItems.find((i) => i.key === "g1")!;
@@ -80,7 +80,7 @@ it("suppresses redundant badges while keeping kinds searchable in English and Ch
   expect(i18n.getFixedT("en", "chat")("message.fork")).toBe("Start a thread from this message");
 
   await i18n.changeLanguage("zh-CN");
-  const tZh = i18n.getFixedT("zh-CN", ["app", "common"]);
+  const tZh = i18n.getFixedT("zh-CN", ["app", "common"] as const);
   const zhItems = goItems("", tZh);
   expect(zhItems.find((i) => i.key === "g1")?.showBadge).toBe(false);
   expect(zhItems.find((i) => i.key === "g2")?.showBadge).toBe(true);
