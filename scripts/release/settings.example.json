@@ -1,0 +1,11 @@
+{
+  "work": "/absolute/folder/outside/the/repository",
+  "updaterKey": "/absolute/path/to/the/existing/updater.key",
+  "updaterKeyPasswordFile": null,
+  "mac": {
+    "host": "ssh-alias",
+    "sshOptions": [],
+    "env": "~/path/on/the/mac/to/a/file/that/exports/APPLE_variables",
+    "team": "APPLETEAMID"
+  }
+}
