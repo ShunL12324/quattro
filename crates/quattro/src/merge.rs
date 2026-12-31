@@ -656,27 +656,40 @@ mod tests {
 
     #[test]
     fn a_repository_that_cannot_be_opened_is_named() {
-        let p = Project::new("unopened");
-        let check = |dir: &Path, repo: Option<&str>| {
+        let mut p = Project::new("unopened");
+        let typed = p.dir().to_path_buf();
+        // a second spelling of the same folder on every platform, as `/var` on a Mac or `RUNNER~1` on Windows
+        let respelled = typed.join("..").join("project");
+        assert_ne!(canon(&respelled), respelled);
+        let check = |p: &Project, repo: Option<&str>, named: &Path| {
             let made = make_worktree(&p.app, &p.group, p.card, "lead", None, repo);
             let merged = run(&p.app, &p.group, p.card, "lead", None, repo);
             for e in [made.unwrap_err(), merged.unwrap_err()] {
                 let e = format!("{e:#}");
-                let why = e.strip_prefix(&format!("{}: ", cannot_open(&canon(dir)))).unwrap_or_else(|| panic!("{e}"));
+                let why = e.strip_prefix(&format!("{}: ", cannot_open(named))).unwrap_or_else(|| panic!("{e}"));
                 assert!(why.contains("version"), "{e}");
             }
         };
-        // a format that no Git library knows; one inside the project folder, then the folder itself
+        // a format that no Git library knows
         let refuse = |dir: &Path| git(dir, &["config", "core.repositoryformatversion", "99"]).unwrap();
-        let inner = p.dir().join("inner");
+        // one inside the project folder, found or given: by its resolved path
+        let inner = typed.join("inner");
         std::fs::create_dir(&inner).unwrap();
         git(&inner, &["init", "-q"]).unwrap();
         refuse(&inner);
-        check(&inner, None);
-        check(&inner, Some("inner"));
+        for folder in [&typed, &respelled] {
+            p.group.cwd = folder.to_str().unwrap().into();
+            check(&p, None, &canon(&inner));
+            check(&p, Some("inner"), &canon(&inner));
+        }
+        // the project folder itself: as the project has it, or resolved when given
         p.init();
-        refuse(p.dir());
-        check(p.dir(), None);
+        refuse(&typed);
+        for folder in [&typed, &respelled] {
+            p.group.cwd = folder.to_str().unwrap().into();
+            check(&p, None, folder);
+            check(&p, Some("."), &canon(&typed));
+        }
     }
 
     #[test]
