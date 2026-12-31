@@ -293,7 +293,10 @@
     const card = source.closest(".decision");
     const reply = $(".decision-reply", card);
     if (source !== reply) reply.value = "";
-    for (const choice of all("[data-choice]", card)) choice.setAttribute("aria-checked", choice === source);
+    all("[data-choice]", card).forEach((choice, j) => {
+      choice.setAttribute("aria-checked", choice === source);
+      choice.tabIndex = choice === source || (source === reply && !j) ? 0 : -1;
+    });
     $("[data-act=answer]", card).disabled = source === reply && !reply.value.trim();
   }
   function send(box, app) {
@@ -372,11 +375,22 @@
       return;
     }
     if (e.shiftKey && e.key === "F10") {
-      const scope = e.target.closest(".message, .member, .library-list, .doc-reader, .group-fields, .row-setting");
+      const scope = e.target.closest(".message, .member, .library-list, .doc-reader, .group-fields, .row-setting, .failure-report");
       const trigger = scope && $('[data-act="actions"]', scope);
       if (trigger) {
         e.preventDefault();
         openActions(trigger);
+        return;
+      }
+    }
+    if (e.target.matches("[data-choice]") && !e.isComposing) {
+      const choices = all("[data-choice]", e.target.closest(".choices"));
+      const dir = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (dir) {
+        e.preventDefault();
+        const next = choices[(choices.indexOf(e.target) + dir + choices.length) % choices.length];
+        next.focus();
+        next.click();
         return;
       }
     }
