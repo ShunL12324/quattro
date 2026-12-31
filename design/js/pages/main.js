@@ -55,11 +55,13 @@
       question: "同名附件存入知识库时，怎么处理？",
       context: "建议保留两份，避免把不同成员的同名文件当成同一份。资料浏览和编辑可以先上线。",
       choices: ["保留两份，自动编号", "覆盖并保留旧版本"],
+      recommended: 0,
     },
     {
       question: "需要把旧项目的附件一起迁入知识库吗？",
       context: "建议先迁移最近一个月的附件，确认文件能正常打开后，再处理更早的记录。",
       choices: ["先迁移最近一个月", "迁移全部附件", "只保存新附件"],
+      recommended: 0,
     },
     {
       question: "迁入的附件放在哪个文件夹？",
@@ -67,7 +69,7 @@
     },
   ];
   function answerSummary(index, label) {
-    const { question, context, choices } = requests[index];
+    const { question, context, choices, recommended, en } = requests[index];
     return `<details class="decision answered" data-state="answered" data-request="${index}">
       <summary><span class="decision-done" role="status">
         <span class="decision-done-icon">${i("done", 16)}</span>
@@ -78,29 +80,31 @@
         </span>
       </span>${i("chevron-right", 14)}</summary>
       <div class="decision-body answer-body"><h3>${esc(question)}</h3>${context ? `<p>${context}</p>` : ""}
-      ${choices.length ? `<ol class="answer-options" type="A">${choices.map((c, j) => `<li>${c}${j ? "" : "<small>建议</small>"}</li>`).join("")}</ol>` : ""}
-      <div class="answer-given"><small>你的答复</small><p>${esc(label)}</p></div></div></details>`;
+      ${choices.length ? `<ol class="answer-options" type="A">${choices.map((c, j) => `<li>${c}${j === recommended ? `<small>${en ? "Recommended" : "推荐"}</small>` : ""}</li>`).join("")}</ol>` : ""}
+      <div class="answer-given"><small>${en ? "Your answer" : "你的答复"}</small><p>${esc(label)}</p></div></div></details>`;
   }
   function decision(state = "open", index = 0, label) {
-    const { question, context, choices } = requests[index];
+    const { question, context, choices, recommended, en } = requests[index];
     if (state === "answered") return answerSummary(index, label ?? choices[0]);
-    const prompt = choices.length ? "其他回复" : "回复";
-    const grid = choices.length === 2 && choices.every((c) => c.length <= 16);
-    return `<section class="decision open" data-state="open" data-request="${index}" tabindex="-1" aria-label="待你决定">
-      <div class="decision-heading"><span class="decision-status">${i("beacon", 16)}待你决定</span></div>
+    const prompt = choices.length ? (en ? "Or write your own answer" : "或写下其他答复") : (en ? "Your answer" : "你的答复");
+    const waiting = en ? "Waiting for you" : "等你";
+    const key = Q.modifier === "Meta" ? "⌘" : "Ctrl";
+    return `<section class="decision open decision-stack" data-state="open" data-request="${index}" tabindex="-1" aria-label="${waiting}">
+      <div class="decision-heading"><span class="decision-status">${i("beacon", 16)}${waiting}</span></div>
       <h3>${esc(question)}</h3>
       ${context ? `<div class="decision-body"><p>${context}</p></div>` : ""}
       <div class="decision-answers">
-      ${choices.length ? `<div class="choices${grid ? " choices--grid" : ""}" role="radiogroup" aria-label="选项">${choices.map((c, j) =>
-        `<button class="choice" data-act="choose" data-choice="${j}" role="radio" aria-checked="false">
-          <span class="choice-letter">${String.fromCharCode(65 + j)}</span><span class="choice-label">${c}</span>${j ? "" : "<small>建议</small>"}
-          <span class="choice-mark" aria-hidden="true">${i("check")}</span></button>`,
+      ${choices.length ? `<div class="choices" role="radiogroup" aria-label="${en ? "Options" : "选项"}">${choices.map((c, j) =>
+        `<button class="choice" data-act="choose" data-choice="${j}" role="radio" aria-checked="false" tabindex="${j ? -1 : 0}">
+          <span class="radio-dot" aria-hidden="true"></span>
+          <span class="choice-letter">${String.fromCharCode(65 + j)}</span><span class="choice-label">${c}</span>
+          ${j === recommended ? `<small>${en ? "Recommended" : "推荐"}</small>` : ""}</button>`,
       ).join("")}</div>` : ""}
       <div class="decision-foot">
-        <label class="decision-entry">${i("edit")}
+        <label class="decision-entry">
           <textarea class="decision-reply" rows="1" aria-label="${prompt}" placeholder="${prompt}"></textarea>
         </label>
-        ${btn("确认", "answer", "", "primary", `disabled ${Q.tip((Q.modifier === "Meta" ? "⌘" : "Ctrl") + " + Enter 确认")}`)}
+        ${btn(en ? "Confirm answer" : "确认答复", "answer", "", "primary", `disabled ${Q.tip(en ? `Confirm with ${key} + Enter` : `${key} + Enter 确认`)}`)}
       </div></div>
     </section>`;
   }

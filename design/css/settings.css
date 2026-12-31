@@ -526,12 +526,12 @@
   transition: opacity var(--fade) var(--ease);
 }
 
-.radio-option[aria-checked="true"] .radio-dot {
+[role="radio"][aria-checked="true"] .radio-dot {
   background: var(--surface-key);
   box-shadow: var(--depth-key);
 }
 
-.radio-option[aria-checked="true"] .radio-dot::after {
+[role="radio"][aria-checked="true"] .radio-dot::after {
   opacity: 1;
 }
 
