@@ -441,6 +441,9 @@ export interface Resources {
     "linesFailed": "These changes couldn't be read.";
     "allCommitted": "Everything is committed.";
     "noneInProject": "No changes in this project yet.";
+    "thisThread": "This thread";
+    "restOfProject": "Rest of the project";
+    "commits": "Commits";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
