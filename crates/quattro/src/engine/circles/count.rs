@@ -41,7 +41,7 @@ impl Count {
         if opened.is_empty() {
             // (its own talk with Quattro, such as reading messages, is no work it repeats)
             if !target.is_empty() && !target.contains("quattro ") {
-                let (rounds, last) = self.seen.entry(target.to_string()).or_insert((0, usize::MAX));
+                let (rounds, last) = self.seen.entry(plain(target)).or_insert((0, usize::MAX));
                 if *last != self.round {
                     (*rounds, *last) = (*rounds + 1, self.round);
                 }
@@ -71,6 +71,12 @@ impl Count {
     pub fn changed(&mut self) {
         *self = Self::default();
     }
+}
+
+/// A path, or a command with paths, in one spelling: some models write `C:\a` and `c:/a` in one turn.
+pub fn plain(text: &str) -> String {
+    let text = text.replace('\\', "/");
+    if cfg!(windows) { text.to_lowercase() } else { text }
 }
 
 /// The tasks a command opens (`quattro [--group G] card show 12`), each once.
@@ -137,6 +143,16 @@ mod tests {
         // one round went another way
         let (round, _) = rounds(9, |c, i| if i == 2 { read(c, &["other.rs"]) } else { again(c, i) }).unwrap();
         assert_eq!(round, OPENS);
+    }
+
+    #[test]
+    fn a_path_written_in_two_ways_is_one_thing() {
+        let mixed = |c: &mut Count, i: usize| {
+            let dir = if i.is_multiple_of(2) { r"C:\Work\src\" } else { "C:/Work/src/" };
+            (0..SAME).for_each(|n| read(c, &[&format!("{dir}{n}.rs")]));
+        };
+        let (round, circle) = rounds(9, mixed).unwrap();
+        assert_eq!((round, circle.same.len()), (OPENS, SAME));
     }
 
     #[test]
