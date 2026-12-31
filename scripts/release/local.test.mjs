@@ -833,6 +833,69 @@ test("of two files with one name, added together, one is taken whole and stays",
   }
 });
 
+test("the Mac build waits for a valid ticket and records failures Tauri ignores", () => {
+  const dir = path.join(tmp, "apple tools");
+  fs.mkdirSync(dir);
+  fs.copyFileSync(new URL("./mac-xcrun.sh", import.meta.url), path.join(dir, "xcrun"));
+  fs.writeFileSync(path.join(dir, "sleep"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(dir, "apple"),
+    `#!/bin/bash
+if [ "$1" != stapler ]; then printf '<%s>\\n' "$@"; exit 19; fi
+echo "$2" >> calls
+case "$SCENARIO:$2" in
+  unavailable:staple | invalid:validate) exit 1 ;;
+  late:staple) [ "$(wc -l < calls)" -gt 1 ] ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const failed = path.join(dir, "staple-failed");
+  const calls = path.join(dir, "calls");
+  const run = (scenario, args) =>
+    spawnSync("bash", ["-c", 'PATH="$PWD:$PATH" QUATTRO_APPLE_XCRUN=./apple bash ./xcrun "$@"', "_", ...args], {
+      cwd: dir,
+      env: { ...process.env, SCENARIO: scenario },
+      encoding: "utf8",
+    });
+  const staple = ["stapler", "staple", "-v", "Quattro.app"];
+  for (const [scenario, expected] of [
+    ["ready", ["staple", "validate"]],
+    ["late", ["staple", "staple", "validate"]],
+  ]) {
+    fs.writeFileSync(calls, "");
+    assert.equal(run(scenario, staple).status, 0);
+    assert.deepEqual(fs.readFileSync(calls, "utf8").trim().split(/\r?\n/), expected);
+    assert.ok(!fs.existsSync(failed));
+  }
+  for (const scenario of ["unavailable", "invalid"]) {
+    assert.equal(run(scenario, staple).status, 1);
+    assert.ok(fs.existsSync(failed));
+    fs.unlinkSync(failed);
+  }
+  const other = run("ready", ["notarytool", "one argument with spaces"]);
+  assert.equal(other.status, 19);
+  assert.equal(other.stdout.trim(), "<notarytool>\n<one argument with spaces>");
+  assert.ok(!fs.existsSync(failed));
+
+  // Model Tauri returning success despite the failed stapler. mac.sh must stop before exporting either file.
+  for (const name of ["mac.sh", "mac-xcrun.sh"]) fs.copyFileSync(new URL(name, import.meta.url), path.join(dir, name));
+  fs.mkdirSync(path.join(dir, "src/apps/gui"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "uname"), "#!/bin/bash\necho Darwin\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "apple.env"), `
+export APPLE_SIGNING_IDENTITY=test APPLE_API_KEY=test APPLE_API_ISSUER=test APPLE_API_KEY_PATH=test
+export PATH="$here:$PATH"
+xcrun() { return 0; }
+curl() { return 0; }
+pnpm() { return 0; }
+node() { SCENARIO=unavailable QUATTRO_APPLE_XCRUN="$here/apple" command xcrun stapler staple -v Quattro.app || :; }
+`);
+  const build = spawnSync("bash", ["-c", 'PATH="$PWD:$PATH" bash mac.sh build 0.1.7 ./apple.env'], { cwd: dir, encoding: "utf8" });
+  assert.equal(build.status, 1);
+  assert.match(build.stderr, /ticket could not be stapled and validated/);
+  assert.ok(!fs.existsSync(path.join(dir, "files")));
+});
+
 test("the builds use the release config, and the tag's bundle settings stay as these steps expect", () => {
   const read = (file) => fs.readFileSync(new URL(file, import.meta.url), "utf8");
   for (const file of ["./steps.mjs", "./mac.sh"]) assert.match(read(file), /src-tauri\/tauri\.release\.conf\.json/);
