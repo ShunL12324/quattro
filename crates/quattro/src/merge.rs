@@ -14,7 +14,7 @@ use crate::model::{BOSS, Group};
 use crate::store::{CardPatch, MergedFolder};
 use crate::tasks::CardStatus;
 
-pub(crate) use repos::{project_repos, repo_for_card};
+pub(crate) use repos::{project_repos, repo_for_card, unreadable_repos};
 
 use repos::{FoundRepo, choose_repo_for_merge, choose_repo_for_worktree, matching_branches, other_unmerged_repos};
 

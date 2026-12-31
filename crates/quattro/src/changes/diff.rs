@@ -22,6 +22,8 @@ pub(super) fn tracked_counts(repo: &git2::Repository) -> Result<Counts> {
         Err(e) => return Err(e.into()),
     };
     let mut options = git2::DiffOptions::new();
+    // looking never writes: others work in this index
+    options.update_index(false);
     options.ignore_submodules(true);
     let mut diff = repo.diff_tree_to_workdir_with_index(head.as_ref(), Some(&mut options))?;
     diff.find_similar(Some(git2::DiffFindOptions::new().renames(true)))?;
@@ -51,6 +53,8 @@ fn delta_lines(diff: &git2::Diff, at: usize) -> Result<Option<(u64, u64)>> {
 pub(super) fn files_since(repo: &git2::Repository, from: git2::Oid) -> Result<Vec<FileChange>> {
     let root = repo.workdir().context("no working folder")?;
     let mut options = git2::DiffOptions::new();
+    // looking never writes: others work in this index
+    options.update_index(false);
     options.ignore_submodules(true).include_untracked(true).recurse_untracked_dirs(true);
     let mut diff = repo.diff_tree_to_workdir_with_index(Some(&repo.find_commit(from)?.tree()?), Some(&mut options))?;
     diff.find_similar(Some(git2::DiffFindOptions::new().renames(true)))?;
@@ -355,6 +359,30 @@ mod tests {
         let native = tracked_counts(&git2::Repository::open(dir).unwrap()).unwrap();
         assert_eq!(native["moved"], Some((1, 0)));
         assert_eq!(native, git_tracked_counts(dir).unwrap());
+    }
+
+    #[test]
+    fn looking_at_a_checkout_never_writes_its_index() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        run(dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        run(dir, &["add", "a.txt"]);
+        run(dir, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"]);
+        // the same text with another time: what a refresh of the index would note down
+        let file = std::fs::File::options().write(true).open(dir.join("a.txt")).unwrap();
+        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600)).unwrap();
+        drop(file);
+        let index = || std::fs::read(dir.join(".git/index")).unwrap();
+        let before = index();
+        let open = || git2::Repository::open(dir).unwrap();
+        let head = open().head().unwrap().target().unwrap();
+        assert!(super::super::native_status(&open()).unwrap().is_empty());
+        assert!(index() == before, "the status");
+        assert!(tracked_counts(&open()).unwrap().is_empty());
+        assert!(index() == before, "the counted lines");
+        assert!(files_since(&open(), head).unwrap().is_empty());
+        assert!(index() == before, "the files since a commit");
     }
 
     #[test]
