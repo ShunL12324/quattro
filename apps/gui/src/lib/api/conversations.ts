@@ -331,7 +331,7 @@ export interface Run {
   /** Files its steps changed: absolute paths with `/`, in the order first changed; the member's own
    *  scratch folder left out. */
   files: string[];
-  /** Tokens used so far; null when the engine reports none. */
+  /** Tokens used so far; null when the engine reported none. */
   tokens?: Tokens | null;
   /** How full the context is; `size` when known. */
   context?: { used: number; size: number | null } | null;

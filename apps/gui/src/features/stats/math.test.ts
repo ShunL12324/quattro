@@ -98,9 +98,8 @@ describe("stats math", () => {
   });
 
   it("detects when every turn in the range is unreported", () => {
-    expect(isAllUnreported({ turns: 0, unreported: 0 })).toBe(false);
-    expect(isAllUnreported({ turns: 5, unreported: 2 })).toBe(false);
-    expect(isAllUnreported({ turns: 5, unreported: 5 })).toBe(true);
+    expect(isAllUnreported({ total: { ...zeroUsage(), output: 7 } })).toBe(false);
+    expect(isAllUnreported({ total: zeroUsage() })).toBe(true);
   });
 
   it("places 7d axis ticks strictly at true local day starts and drops to every 2nd day when narrow", () => {

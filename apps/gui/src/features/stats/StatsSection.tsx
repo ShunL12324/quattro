@@ -176,14 +176,10 @@ function EnginesBreakdown({ engines }: { engines: TokenStats["engines"] }) {
       <div className="stats-list">
         {engines.map((e) => {
           const used = totalTokens(e.total);
-          const allUnreported =
-            (e.turns > 0 && e.unreported === e.turns) ||
-            (used === 0 && (e.unreported > 0 || !engineFacts(e.engine).reportsTokens));
+          const allUnreported = isAllUnreported(e);
           const ratio = allUnreported ? 0 : Math.max(used > 0 ? 0.02 : 0, used / maxEngine);
           const detail = allUnreported
-            ? e.turns > 0
-              ? t("stats.notReportedTip", { count: e.turns })
-              : t("stats.notReported")
+            ? t("stats.notReportedTip", { count: e.turns })
             : usageTip(
                 e.total,
                 t,
@@ -198,9 +194,7 @@ function EnginesBreakdown({ engines }: { engines: TokenStats["engines"] }) {
                 <span className="clip">{engineFacts(e.engine).name}</span>
               </span>
               {allUnreported ? (
-                <span className="stats-unreported">
-                  {e.turns > 0 ? t("stats.notReportedTurns", { count: e.turns }) : t("stats.notReported")}
-                </span>
+                <span className="stats-unreported">{t("stats.notReportedTurns", { count: e.turns })}</span>
               ) : (
                 <>
                   <span className="stats-bar-track" aria-hidden="true">
@@ -252,14 +246,13 @@ function ModelsBreakdown({
       <div className="stats-list">
         {models.map((m) => {
           const used = totalTokens(m.total);
-          const unreported = used === 0 && !engineFacts(m.engine).reportsTokens;
-          const ratio = unreported ? 0 : Math.max(used > 0 ? 0.02 : 0, used / maxModel);
+          const ratio = Math.max(used > 0 ? 0.02 : 0, used / maxModel);
           const unknown = m.model === null;
           return (
             <div
               key={m.model === null ? `${m.engine}:unknown` : `${m.engine}:model:${m.model}`}
               className="stats-bar-row"
-              {...tip(unreported ? t("stats.notReported") : usageTip(m.total, t))}
+              {...tip(usageTip(m.total, t))}
             >
               <span className={`stats-name clip ${unknown ? "is-muted" : ""}`}>
                 <EngineMark id={m.engine} size={14} color />
@@ -267,22 +260,16 @@ function ModelsBreakdown({
                   {unknown ? t("stats.modelNotKept", { engine: engineFacts(m.engine).name }) : m.model}
                 </span>
               </span>
-              {unreported ? (
-                <span className="stats-unreported">{t("stats.notReported")}</span>
-              ) : (
-                <>
-                  <span className="stats-bar-track" aria-hidden="true">
-                    <span
-                      className="stats-bar-fill"
-                      style={{
-                        color: engineFacts(m.engine).color,
-                        transform: `scaleX(${ratio})`,
-                      }}
-                    />
-                  </span>
-                  <span className="stats-value">{formatCompact(used)}</span>
-                </>
-              )}
+              <span className="stats-bar-track" aria-hidden="true">
+                <span
+                  className="stats-bar-fill"
+                  style={{
+                    color: engineFacts(m.engine).color,
+                    transform: `scaleX(${ratio})`,
+                  }}
+                />
+              </span>
+              <span className="stats-value">{formatCompact(used)}</span>
             </div>
           );
         })}
@@ -310,13 +297,12 @@ function ThreadsBreakdown({ threads, range }: { threads: TokenStats["threads"]; 
       <div className="stats-list">
         {visibleThreads.map((th) => {
           const used = totalTokens(th.total);
-          const allUnreported =
-            used === 0 && (th.unreported > 0 || th.engines.some((e) => !engineFacts(e.engine).reportsTokens));
+          const allUnreported = isAllUnreported(th);
           const engineSplit = th.engines
             .map((e) => {
               const n = totalTokens(e.total);
               const label = engineFacts(e.engine).name;
-              return n === 0 && (!engineFacts(e.engine).reportsTokens || th.unreported > 0)
+              return n === 0
                 ? t("stats.tipLine", { label, amount: t("stats.notReported") })
                 : `${label} ${formatCompact(n)}`;
             })
@@ -359,11 +345,7 @@ function ThreadsBreakdown({ threads, range }: { threads: TokenStats["threads"]; 
 
 function StatsBody({ data }: { data: TokenStats }) {
   const { t } = useTranslation("settings");
-  const allRangeUnreported =
-    isAllUnreported(data) ||
-    (totalTokens(data.total) === 0 &&
-      data.engines.length > 0 &&
-      data.engines.every((e) => !engineFacts(e.engine).reportsTokens || (e.turns > 0 && e.unreported === e.turns)));
+  const allRangeUnreported = isAllUnreported(data);
 
   // Empty state when no turns were recorded in this window (or ever).
   if (data.turns === 0) {

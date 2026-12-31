@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS runs (
     -- follow the turn on); cleared when the successor takes it
     handoff TEXT,
     -- tokens the model used (JSON model::Usage) and how full its context is (model::ContextUse), as
-    -- the engine reports them; NULL when it reports none
+    -- the engine reports them; NULL when it reported none
     tokens TEXT,
     context TEXT,
     -- the card the turn worked on, when that is clear (store::Store::set_run_card)

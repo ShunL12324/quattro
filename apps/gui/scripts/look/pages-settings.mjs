@@ -141,12 +141,12 @@ function buildStats7d() {
         : 0;
     claudeSeries.push(mk(cAmt, 8.4, 0.54, 0.24));
     codexSeries.push(mk(xAmt, 3.6, 0.22, 0.34));
-    agySeries.push(zero());
+    agySeries.push(mk(Math.round(cAmt * 0.22), 5.1, 0, 0.08));
   }
   const cTot = claudeSeries.reduce(add, zero());
   const xTot = codexSeries.reduce(add, zero());
-  const aTot = zero();
-  const total = add(cTot, xTot);
+  const aTot = agySeries.reduce(add, zero());
+  const total = add(add(cTot, xTot), aTot);
   const frac = (u, r) => ({
     input: Math.round(u.input * r),
     cache_read: Math.round(u.cache_read * r),
@@ -162,12 +162,12 @@ function buildStats7d() {
     bucket: "hour",
     total,
     turns: 249,
-    unreported: 21,
+    unreported: 3,
     buckets,
     engines: [
       { engine: "claude", total: cTot, turns: 148, unreported: 2, series: claudeSeries },
       { engine: "codex", total: xTot, turns: 82, unreported: 0, series: codexSeries },
-      { engine: "agy", total: aTot, turns: 19, unreported: 19, series: agySeries },
+      { engine: "agy", total: aTot, turns: 19, unreported: 1, series: agySeries },
     ],
     models: [
       { engine: "claude", model: "claude-opus-4-6", total: frac(cTot, 0.54) },
@@ -176,6 +176,8 @@ function buildStats7d() {
       { engine: "claude", model: null, total: frac(cTot, 0.17) },
       { engine: "codex", model: "gpt-5.4-mini", total: frac(xTot, 0.28) },
       { engine: "codex", model: null, total: frac(xTot, 0.14) },
+      { engine: "agy", model: "gemini-3.1-pro-high", total: frac(aTot, 0.3) },
+      { engine: "agy", model: null, total: frac(aTot, 0.7) },
     ].sort(bySize),
     threads: [
       {
@@ -184,10 +186,11 @@ function buildStats7d() {
         project: "Atlas",
         title: "Checkout flow redesign",
         closed: false,
-        total: add(frac(cTot, 0.26), frac(xTot, 0.22)),
+        total: add(add(frac(cTot, 0.26), frac(xTot, 0.22)), aTot),
         engines: [
           { engine: "claude", total: frac(cTot, 0.26) },
           { engine: "codex", total: frac(xTot, 0.22) },
+          { engine: "agy", total: aTot },
         ],
         unreported: 2,
       },

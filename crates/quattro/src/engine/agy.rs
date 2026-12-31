@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, oneshot};
 
+use super::agy_tokens::Count;
 use super::holder::{self, Out};
 use super::{Activity, Outcome, Progress, TurnCtx, command_running, edited_files, log, one_line, parse_json, str_at};
 use crate::model::ContextUse;
@@ -41,13 +42,22 @@ struct Agent {
     answers: Mutex<HashMap<i64, oneshot::Sender<Answer>>>,
     /// session id -> the turn following it (each update with its line's number)
     sessions: Mutex<HashMap<String, mpsc::UnboundedSender<Update>>>,
-    /// the session this process has open, and the setup it was opened with
-    open: Mutex<Option<(String, String)>>,
+    /// the session this process has open
+    open: Mutex<Option<Open>>,
     /// what the process was started with (folder, environment): a change needs a new process
     started_with: String,
     /// turns on this process (counted while the member slot is held, so parking cannot race one)
     turns: AtomicUsize,
     alive: AtomicBool,
+}
+
+#[derive(Clone)]
+struct Open {
+    session: String,
+    /// the setup it was opened with
+    setup: String,
+    /// the model it is on
+    model: Option<String>,
 }
 
 type Answer = Result<Value, String>;
@@ -71,6 +81,8 @@ struct Left {
     /// Tool calls that had started and not finished by then.
     tools: BTreeSet<String>,
     worked: bool,
+    /// What it used so far (`None` from a daemon that did not count it).
+    count: Option<Count>,
 }
 
 type Slot = tokio::sync::Mutex<Option<Arc<Agent>>>;
@@ -187,7 +199,8 @@ async fn rejoin(
     let (a, out) = Agent::new(left.holder.clone(), left.started_with.clone(), &link);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t)).unwrap_or_default();
     let setup = str_at(&saved, "/setup").unwrap_or_default().to_string();
-    *a.open.lock().unwrap_or_else(PoisonError::into_inner) = Some((left.session.clone(), setup));
+    *a.open.lock().unwrap_or_else(PoisonError::into_inner) =
+        Some(Open { session: left.session.clone(), setup, model: left.count.as_ref().and_then(|c| c.model.clone()) });
     let (answer_tx, answer) = oneshot::channel();
     a.answers.lock().unwrap_or_else(PoisonError::into_inner).insert(left.prompt, answer_tx);
     let updates = a.updates(&left.session);
@@ -378,15 +391,15 @@ pub async fn fork(ctx: &TurnCtx<'_>, from: &crate::work::fork::Source) -> Result
 
 /// The member's session in its process: its own, loaded if the process has not opened it with the
 /// member's present setup (a session takes new rules as it is loaded), else a new one.
-async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
+async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<Open> {
     let setup = setup_of(ctx);
     let saved = std::fs::read_to_string(state_file(ctx)).ok().and_then(|t| parse_json(&t));
     let mine = ctx.session.filter(|s| saved.as_ref().is_some_and(|v| str_at(v, "/session") == Some(*s)));
     let open = a.open.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let cwd = ctx.cwd.to_string_lossy().into_owned();
     let meta = json!({ "antigravity": { "systemPrompt": { "append": ctx.system } } });
-    let id = match (mine, open) {
-        (Some(s), Some((o, with))) if o == s && with == setup => s.to_string(),
+    let (id, model) = match (mine, open) {
+        (Some(s), Some(o)) if o.session == s && o.setup == setup => (o.session, o.model),
         (Some(s), _) => {
             match a
                 .call("session/load", json!({ "sessionId": s, "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER)
@@ -395,8 +408,7 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
                 Ok(r) => {
                     log(ctx.log, "--- agy: loaded the member's session ---");
                     // (loaded, it is on the default model again)
-                    choose_model(a, ctx, s, &r).await?;
-                    s.to_string()
+                    (s.to_string(), choose_model(a, ctx, s, &r).await?)
                 }
                 Err(e) => {
                     log(ctx.log, &format!("--- agy: could not load the session ({e:#}); a new one ---"));
@@ -406,35 +418,41 @@ async fn session(a: &Agent, ctx: &TurnCtx<'_>) -> Result<String> {
         }
         (None, _) => new_session(a, ctx, &cwd, &meta).await?,
     };
-    *a.open.lock().unwrap_or_else(PoisonError::into_inner) = Some((id.clone(), setup.clone()));
-    save_state(ctx, &id)?;
-    Ok(id)
+    let open = Open { session: id, setup, model };
+    *a.open.lock().unwrap_or_else(PoisonError::into_inner) = Some(open.clone());
+    save_state(ctx, &open.session)?;
+    Ok(open)
 }
 
-async fn new_session(a: &Agent, ctx: &TurnCtx<'_>, cwd: &str, meta: &Value) -> Result<String> {
+async fn new_session(a: &Agent, ctx: &TurnCtx<'_>, cwd: &str, meta: &Value) -> Result<(String, Option<String>)> {
     let r = a.call("session/new", json!({ "cwd": cwd, "mcpServers": [], "_meta": meta }), ANSWER).await?;
     let id = str_at(&r, "/sessionId").context("session/new returned no session id")?.to_string();
-    choose_model(a, ctx, &id, &r).await?;
+    let model = choose_model(a, ctx, &id, &r).await?;
     log(ctx.log, "--- agy: a new session ---");
-    Ok(id)
+    Ok((id, model))
 }
 
 /// Sets the member's model in a session just opened (`opened`: what `session/new` or `session/load` gave).
-async fn choose_model(a: &Agent, ctx: &TurnCtx<'_>, id: &str, opened: &Value) -> Result<()> {
+/// The model it is on then.
+async fn choose_model(a: &Agent, ctx: &TurnCtx<'_>, id: &str, opened: &Value) -> Result<Option<String>> {
     let current = str_at(opened, "/models/currentModelId");
     if let Some(m) = model_id(ctx.member.model.as_deref(), ctx.member.effort.as_deref(), current) {
         a.call("session/set_model", json!({ "sessionId": id, "modelId": m }), ANSWER)
             .await
             .with_context(|| format!("choosing the model {m}"))?;
         log(ctx.log, &format!("--- agy: on {m} ---"));
+        return Ok(Some(m));
     }
-    Ok(())
+    Ok(current.map(String::from))
 }
 
 /// Runs the member's turn in its session.
 pub async fn run_turn(mut ctx: TurnCtx<'_>) -> Result<Outcome> {
     if let Some(left) = ctx.adopt {
-        let left = Left::deserialize(left).context("what the previous daemon left of the turn")?;
+        let mut left = Left::deserialize(left).context("what the previous daemon left of the turn")?;
+        if left.count.is_none() {
+            left.count = Count::logged(ctx.log).ok();
+        }
         let slot = agent_slot(ctx.member.id);
         let mut current = slot.lock().await;
         let (a, answer, updates) = rejoin(&ctx, &left).await?;
@@ -458,7 +476,7 @@ type Begun = (Turn, oneshot::Receiver<Answer>, mpsc::UnboundedReceiver<Update>);
 
 /// Gives the member's session the turn's message.
 async fn begin(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Begun> {
-    let session = session(a, ctx).await?;
+    let Open { session, model, .. } = session(a, ctx).await?;
     std::fs::write(ctx.run_dir.join("prompt.md"), ctx.prompt)?;
     let updates = a.updates(&session);
     let mut turn = Turn::new(Left {
@@ -467,6 +485,7 @@ async fn begin(a: &Agent, ctx: &mut TurnCtx<'_>) -> Result<Begun> {
         session,
         // (the turn before is settled: nobody asks for it again)
         after: a.read.load(Ordering::SeqCst),
+        count: Some(Count::on(model)),
         ..Default::default()
     });
     let answer = turn.prompt(a, ctx, ctx.prompt)?;
@@ -605,10 +624,12 @@ impl Turn {
                 self.left.given = None;
                 self.taken(ctx);
             }
-            // how full the context is (agy reports no token counts)
+            // how full the context is, and what the turn used
             Some("usage_update") => {
                 if let Some(used) = u["used"].as_i64() {
-                    (ctx.usage)(None, Some(ContextUse { used, size: u["size"].as_i64() }));
+                    let count = self.left.count.get_or_insert_default();
+                    count.call(n, u);
+                    (ctx.usage)(count.report(), Some(ContextUse { used, size: u["size"].as_i64() }));
                     // it only grows, but for a summary
                     if used < self.peak / 10 * 9 {
                         lost = self.left.given.take();
@@ -722,6 +743,11 @@ impl Turn {
                     out.did_work = self.left.worked;
                     if let Ok(Ok(v)) = &r {
                         log(ctx.log, &format!("--- answer --- {v}"));
+                        let count = self.left.count.get_or_insert_default();
+                        count.answer(v);
+                        if let Some(report) = count.report() {
+                            (ctx.usage)(Some(report), None);
+                        }
                     }
                     match r {
                         Ok(Ok(v)) => match str_at(&v, "/stopReason") {
@@ -1099,9 +1125,15 @@ mod tests {
         let step = |_| {
             steps.fetch_add(1, Ordering::SeqCst);
         };
+        let used = Mutex::new(0);
+        let usage = |r: Option<crate::model::TokenReport<'_>>, _| *used.lock().unwrap() = r.unwrap().total.total();
+        let call = |used: i64, total: i64| {
+            json!({ "sessionUpdate": "usage_update", "used": used, "size": 1000,
+                "_meta": { "antigravity": { "turnUsage": { "inputTokens": total } } } })
+        };
 
         let said = crate::engine::asides::tests::replay("agy", async |ctx| {
-            let mut ctx = TurnCtx { handoff: &keep, step: &step, ..ctx };
+            let mut ctx = TurnCtx { handoff: &keep, step: &step, usage: &usage, ..ctx };
             let link = holder::connect(&file, 0).await.unwrap();
             let (a, out) = Agent::new(file.clone(), "as before".into(), &link);
             a.follow(link, out);
@@ -1115,13 +1147,15 @@ mod tests {
                 assert_eq!(engine.hears().await["method"], "session/prompt");
                 for u in [
                     chunk("agent_message_chunk", "step-1", "I look."),
+                    call(100, 100),
                     tool("t1"),
                     done("t1"),
                     chunk("agent_message_chunk", "step-2", "Found "),
+                    call(120, 220),
                 ] {
                     engine.say(update(&u)).await;
                 }
-                while a.read.load(Ordering::SeqCst) < 5 {
+                while a.read.load(Ordering::SeqCst) < 7 {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1130,6 +1164,7 @@ mod tests {
         })
         .await;
         assert_eq!((said.as_slice(), steps.load(Ordering::SeqCst)), (["I look.".to_string()].as_slice(), 1));
+        assert_eq!(*used.lock().unwrap(), 220);
 
         engine.say(update(&chunk("agent_message_chunk", "step-2", "it."))).await;
         engine.say(update(&tool("t2"))).await;
@@ -1139,14 +1174,16 @@ mod tests {
         let left = left.lock().unwrap().clone();
         assert!(goes_on(&left).await);
         let said = crate::engine::asides::tests::replay("agy", async |ctx| {
-            let mut ctx = TurnCtx { step: &step, adopt: Some(&left), ..ctx };
+            let mut ctx = TurnCtx { step: &step, usage: &usage, adopt: Some(&left), ..ctx };
             let from = Left::deserialize(&left).unwrap();
             let (a, answer, updates) = rejoin(&ctx, &from).await.unwrap();
             let works = async {
                 assert_eq!(engine.hears().await["result"]["outcome"]["optionId"], "yes");
                 engine.say(update(&done("t2"))).await;
                 engine.say(update(&chunk("agent_message_chunk", "step-3", "All is well."))).await;
-                engine.say(json!({ "id": 2, "result": { "stopReason": "end_turn" } })).await;
+                engine.say(update(&call(130, 350))).await;
+                let usage = json!({ "inputTokens": 350 });
+                engine.say(json!({ "id": 2, "result": { "stopReason": "end_turn", "usage": usage } })).await;
             };
             let (out, ()) = tokio::join!(finish(&a, &mut ctx, Turn::new(from), answer, updates), works);
             let out = out.unwrap();
@@ -1155,6 +1192,7 @@ mod tests {
         })
         .await;
         assert_eq!((said.as_slice(), steps.load(Ordering::SeqCst)), (["Found it.".to_string()].as_slice(), 2));
+        assert_eq!(*used.lock().unwrap(), 350, "every call once");
         assert!(!goes_on(&json!({ "holder": dir.path().join("gone.json"), "prompt": 2 })).await);
     }
 

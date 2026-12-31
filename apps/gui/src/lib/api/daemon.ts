@@ -5,8 +5,6 @@ interface EngineFacts {
   name: string;
   /** Its colour in the statistics. */
   color: string;
-  /** Its turns say how many tokens they used: without that, 0 means "not reported". */
-  reportsTokens: boolean;
   /** What its token counts leave out, said below them. */
   tokensNote: "stats.claudeSubagents" | null;
   /** It says how much of its allowance is used, without a script of the user's. */
@@ -19,12 +17,11 @@ const FACTS: Record<Engine, EngineFacts> = {
   claude: {
     name: "Claude Code",
     color: "var(--kind-archive)",
-    reportsTokens: true,
     tokensNote: "stats.claudeSubagents",
     reportsUsage: false,
   },
-  codex: { name: "Codex", color: "var(--good)", reportsTokens: true, tokensNote: null, reportsUsage: true },
-  agy: { name: "Antigravity", color: "var(--info)", reportsTokens: false, tokensNote: null, reportsUsage: true },
+  codex: { name: "Codex", color: "var(--good)", tokensNote: null, reportsUsage: true },
+  agy: { name: "Antigravity", color: "var(--info)", tokensNote: null, reportsUsage: true },
 };
 
 export const ENGINES = (Object.keys(FACTS) as Engine[]).map((id): [Engine, string] => [id, FACTS[id].name]);
@@ -34,7 +31,6 @@ export const engineFacts = (id: string): EngineFacts =>
   (FACTS as Partial<Record<string, EngineFacts>>)[id] ?? {
     name: id,
     color: "var(--violet)",
-    reportsTokens: true,
     tokensNote: null,
     reportsUsage: true,
   };

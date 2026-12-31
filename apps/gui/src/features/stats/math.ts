@@ -15,9 +15,8 @@ export const USAGE_PARTS = [
   { key: "output", label: "stats.output" },
 ] as const satisfies readonly { key: keyof Usage; label: string }[];
 
-/** True when turns occurred in this range, yet none reported token usage. */
-export const isAllUnreported = (data: Pick<TokenStats, "turns" | "unreported">): boolean =>
-  data.turns > 0 && data.unreported === data.turns;
+/** Turns always use tokens: when theirs add up to 0, none has said how many. */
+export const isAllUnreported = (data: Pick<TokenStats, "total">): boolean => totalTokens(data.total) === 0;
 
 export const zeroUsage = (): Usage => ({ input: 0, cache_read: 0, cache_write: 0, output: 0 });
 

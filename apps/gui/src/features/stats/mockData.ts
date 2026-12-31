@@ -101,11 +101,14 @@ interface MockThreadDef {
   unreported: number;
 }
 
-const MUCH_TURN_COUNTS: Record<StatsRange, { claude: number; claudeUn: number; codex: number; agy: number }> = {
-  today: { claude: 24, claudeUn: 0, codex: 13, agy: 5 },
-  "7d": { claude: 148, claudeUn: 2, codex: 82, agy: 19 },
-  "30d": { claude: 584, claudeUn: 7, codex: 312, agy: 64 },
-  all: { claude: 1940, claudeUn: 18, codex: 1020, agy: 214 },
+const MUCH_TURN_COUNTS: Record<
+  StatsRange,
+  { claude: number; claudeUn: number; codex: number; agy: number; agyUn: number }
+> = {
+  today: { claude: 24, claudeUn: 0, codex: 13, agy: 5, agyUn: 0 },
+  "7d": { claude: 148, claudeUn: 2, codex: 82, agy: 19, agyUn: 1 },
+  "30d": { claude: 584, claudeUn: 7, codex: 312, agy: 64, agyUn: 3 },
+  all: { claude: 1940, claudeUn: 18, codex: 1020, agy: 214, agyUn: 41 },
 };
 
 // 11 fictional threads across 4 fictional projects (two Headquarters to show why project name matters)
@@ -249,7 +252,7 @@ function buildMuchSeries(range: StatsRange, n: number) {
     const [claudeAmt, codexAmt] = muchBucketAmounts(range, i, n);
     claudeSeries[i] = makeUsage(claudeAmt, 8.4, 0.54, 0.24);
     codexSeries[i] = makeUsage(codexAmt, 3.6, 0.22, 0.34);
-    agySeries[i] = zeroUsage();
+    agySeries[i] = makeUsage(Math.round(claudeAmt * 0.22), 5.1, 0, 0.08);
   }
   return {
     claudeSeries,
@@ -257,17 +260,24 @@ function buildMuchSeries(range: StatsRange, n: number) {
     agySeries,
     claudeTotal: claudeSeries.reduce(addUsage, zeroUsage()),
     codexTotal: codexSeries.reduce(addUsage, zeroUsage()),
-    agyTotal: zeroUsage(),
+    agyTotal: agySeries.reduce(addUsage, zeroUsage()),
   };
 }
 
-function buildMuchModels(claudeTotal: Usage, codexTotal: Usage, hasMissingModels: boolean): ModelStats[] {
+function buildMuchModels(
+  claudeTotal: Usage,
+  codexTotal: Usage,
+  agyTotal: Usage,
+  hasMissingModels: boolean,
+): ModelStats[] {
   const claudeModelParts = hasMissingModels
     ? splitUsageByWeights(claudeTotal, [0.54, 0.29, 0.17])
     : splitUsageByWeights(claudeTotal, [0.64, 0.36]);
   const codexModelParts = hasMissingModels
     ? splitUsageByWeights(codexTotal, [0.58, 0.28, 0.14])
     : splitUsageByWeights(codexTotal, [0.68, 0.32]);
+
+  const agyModelParts = splitUsageByWeights(agyTotal, hasMissingModels ? [0.3, 0.7] : [1]);
 
   return [
     { engine: "claude", model: "claude-opus-4-6", total: claudeModelParts[0] },
@@ -276,10 +286,12 @@ function buildMuchModels(claudeTotal: Usage, codexTotal: Usage, hasMissingModels
     { engine: "codex", model: "gpt-5.4", total: codexModelParts[0] },
     { engine: "codex", model: "gpt-5.4-mini", total: codexModelParts[1] },
     ...(hasMissingModels ? [{ engine: "codex", model: null, total: codexModelParts[2] }] : []),
+    { engine: "agy", model: "gemini-3.1-pro-high", total: agyModelParts[0] },
+    ...(hasMissingModels ? [{ engine: "agy", model: null, total: agyModelParts[1] }] : []),
   ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
 }
 
-function buildMuchThreads(range: StatsRange, claudeTotal: Usage, codexTotal: Usage): ThreadStats[] {
+function buildMuchThreads(range: StatsRange, claudeTotal: Usage, codexTotal: Usage, agyTotal: Usage): ThreadStats[] {
   const claudeShares = splitUsageByWeights(
     claudeTotal,
     MUCH_THREAD_DEFS.map((d) => d.cw),
@@ -289,13 +301,21 @@ function buildMuchThreads(range: StatsRange, claudeTotal: Usage, codexTotal: Usa
     MUCH_THREAD_DEFS.map((d) => d.xw),
   );
 
+  // (Antigravity worked in every second thread)
+  const agyShares = splitUsageByWeights(
+    agyTotal,
+    MUCH_THREAD_DEFS.map((d, i) => (i % 2 === 0 ? d.xw : 0)),
+  );
+
   return MUCH_THREAD_DEFS.map((d, i) => {
     const c = claudeShares[i];
     const x = codexShares[i];
-    const sum = addUsage(c, x);
+    const g = agyShares[i];
+    const sum = addUsage(addUsage(c, x), g);
     const tEngines = [
       ...(totalTokens(c) > 0 ? [{ engine: "claude", total: c }] : []),
       ...(totalTokens(x) > 0 ? [{ engine: "codex", total: x }] : []),
+      ...(totalTokens(g) > 0 ? [{ engine: "agy", total: g }] : []),
     ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
     return {
       group_id: d.group_id,
@@ -321,7 +341,7 @@ function buildMuch(range: StatsRange): TokenStats {
   const engines: EngineStats[] = [
     { engine: "claude", total: claudeTotal, turns: tc.claude, unreported: tc.claudeUn, series: claudeSeries },
     { engine: "codex", total: codexTotal, turns: tc.codex, unreported: 0, series: codexSeries },
-    { engine: "agy", total: agyTotal, turns: tc.agy, unreported: tc.agy, series: agySeries },
+    { engine: "agy", total: agyTotal, turns: tc.agy, unreported: tc.agyUn, series: agySeries },
   ].sort((a, b) => totalTokens(b.total) - totalTokens(a.total));
 
   const total = engines.reduce((acc, e) => addUsage(acc, e.total), zeroUsage());
@@ -331,8 +351,8 @@ function buildMuch(range: StatsRange): TokenStats {
   // Models counted since Dec 23 (so 7d, 30d, all show "Model not kept" + models_since footnote, while today is clean)
   const modelsSinceDate = localDate(ANCHOR_Y, ANCHOR_M, ANCHOR_D - 4, 0);
   const hasMissingModels = Date.parse(from) < modelsSinceDate.getTime();
-  const models = buildMuchModels(claudeTotal, codexTotal, hasMissingModels);
-  const threads = buildMuchThreads(range, claudeTotal, codexTotal);
+  const models = buildMuchModels(claudeTotal, codexTotal, agyTotal, hasMissingModels);
+  const threads = buildMuchThreads(range, claudeTotal, codexTotal, agyTotal);
   const first = localDate(ANCHOR_Y, ANCHOR_M, ANCHOR_D - 105, 9).toISOString();
 
   return {
