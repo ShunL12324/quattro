@@ -3660,7 +3660,7 @@ checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
 
 [[package]]
 name = "quattro"
-version = "0.1.120"
+version = "0.1.121"
 dependencies = [
  "aes",
  "anyhow",
@@ -3705,7 +3705,7 @@ dependencies = [
 
 [[package]]
 name = "quattro-gui"
-version = "0.1.120"
+version = "0.1.121"
 dependencies = [
  "block2",
  "objc2",
