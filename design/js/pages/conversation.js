@@ -9,7 +9,7 @@
   const expired = text("Sign-in for Antigravity has expired", "Antigravity 登录已过期");
   const more = text("More", "更多");
   const refund = Q.requests.push({
-    en, question,
+    en, question, recommended: 0,
     context: text("The bank keeps 0.30 each time.", "银行每次会收取 0.30 元。"),
     choices: [text("The shop pays it", "商店承担"), text("Take it off the refund", "从退款中扣除")],
   }) - 1;
@@ -99,7 +99,7 @@
   function heading(n, answer, local) {
     const { title } = threads[n];
     const search = text("Search in this chat", "在当前聊天中搜索");
-    const keys = navigator.platform.startsWith("Mac") ? "⌘ F" : "Ctrl F";
+    const keys = Q.modifier === "Meta" ? "⌘ F" : "Ctrl F";
     const items = [
       [search, "exampleFind", "search", "F", true],
       ...(local ? [[text("Open working folder", "打开工作目录"), "exampleFolder", "folder-open", "O"]] : []),

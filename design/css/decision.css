@@ -253,6 +253,8 @@
  * column. On small cards it follows the option on a separate line. */
 .decision-stack {
   --decision-option-h: var(--hit);
+
+  overflow-wrap: anywhere;
 }
 
 .decision-stack .decision-answers {
@@ -262,14 +264,25 @@
 .decision-stack .choice {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: center;
   row-gap: var(--u1);
   padding-inline: var(--u5);
+}
+
+.decision-stack .radio-dot {
+  margin-top: calc((var(--line-label) - var(--icon-row)) / 2);
+}
+
+.decision-stack .choice-letter {
+  line-height: var(--line-label);
 }
 
 .decision-stack .choice small {
   margin-left: var(--u4);
   text-align: end;
   font: var(--meta);
+  line-height: var(--line-label);
 }
 
 .decision-stack .decision-foot {
@@ -295,6 +308,7 @@
     grid-column: 3;
     margin-left: 0;
     text-align: start;
+    line-height: var(--line-meta);
   }
 }
 
