@@ -1,0 +1,93 @@
+/* Thread navigation. Keep both lines on the same left edge. The state belongs
+ * with the time so a question, failure or draft has a full line of its own. */
+.thread-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  height: var(--row-l);
+  min-height: var(--row-l);
+  color: var(--ink);
+}
+
+.thread-entry :is(.thread-subject, .thread-preview) {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+}
+
+.thread-entry .thread-subject {
+  font: var(--label);
+}
+
+.thread-entry:is(.unread, [aria-current="page"]) .thread-subject {
+  font-weight: var(--weight-medium);
+}
+
+.thread-entry time,
+.thread-entry .thread-preview {
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+}
+
+.thread-entry time,
+.thread-indicator {
+  flex: none;
+}
+
+.thread-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  font: var(--meta);
+}
+
+.thread-entry:is([data-state="ask"], [data-state="mention"]) .thread-indicator {
+  color: var(--warn);
+}
+
+.thread-entry:is([data-state="failed"], [data-state="blocked"]) .thread-indicator {
+  color: var(--bad);
+}
+
+.thread-entry:is(:hover, [aria-current="page"], .unread, [data-state="ask"], [data-state="mention"], [data-state="failed"], [data-state="blocked"]) .thread-preview {
+  color: var(--muted);
+}
+
+.thread-entry[aria-current="page"] {
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+}
+
+/* A single title, either a heading or the button that opens the same list. */
+.group-head .conversation-title {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.conversation-title > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: 100%;
+  min-height: var(--hit);
+  margin-inline-start: calc(-1 * var(--u4));
+  padding-inline: var(--u4);
+  border-radius: var(--r-row);
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.conversation-title > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--surface-hover);
+}
+
+.conversation-title > button:active {
+  background: var(--surface-press);
+}

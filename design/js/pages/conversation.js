@@ -1,0 +1,190 @@
+// A slice of the Shop project at the same scale as the app. Use ?locale=en or zh-CN.
+(() => {
+  const { $, all, av, esc, i, actions, tip } = Q;
+  const en = Q.prefs.locale === "en";
+  const text = (english, chinese) => en ? english : chinese;
+  const project = text("Shop", "商店");
+  const main = text("Main thread", "主线");
+  const question = text("Who pays the fee when an order is refunded?", "订单退款时，手续费由谁承担？");
+  const expired = text("Sign-in for Antigravity has expired", "Antigravity 登录已过期");
+  const more = text("More", "更多");
+  const states = {
+    ask: ["beacon", text("Waiting for you", "等你")],
+    mention: ["at", text("Waiting for you", "等你")],
+    failed: ["error", text("Failed", "失败")],
+    blocked: ["stage-blocked", text("Blocked", "受阻")],
+    working: ["", text("Working", "在做")],
+  };
+  const threads = [
+    { title: main, preview: text("6 at work", "6 人在做") },
+    {
+      title: text("Checkout on one page", "在一个页面完成结账"),
+      preview: question, state: "ask", time: text("7 min", "7 分钟"),
+    },
+    {
+      title: text("What do people search for and not find?", "顾客找不到什么商品？"),
+      preview: expired, state: "failed", time: text("3 hr", "3 小时"),
+    },
+    {
+      title: text("Returns by post", "邮寄退货"),
+      preview: text("The new return labels are ready to try.", "新的退货单可以试用了。"),
+      state: "mention", time: text("4 hr", "4 小时"),
+    },
+    {
+      title: text("Product pages load slowly", "商品页面打开太慢"),
+      preview: text("Bo is measuring the page on a phone.", "Bo 在手机上测量页面速度。"),
+      state: "working", time: text("2 min", "2 分钟"),
+    },
+    {
+      title: text("Search feels slow", "搜索响应有些慢"),
+      preview: text("Hao got it down to 180 ms.", "Hao 把响应时间降到了 180 毫秒。"),
+      state: "working", time: text("9 min", "9 分钟"),
+    },
+    {
+      title: text("Mails about late parcels", "包裹延误通知"),
+      preview: text("The parcel service has no tracking data yet.", "承运商还没有提供物流记录。"),
+      state: "blocked", time: text("1 hr", "1 小时"),
+    },
+    {
+      title: text("Shop in Dutch and German", "商店的荷兰语和德语版"),
+      preview: text("The cart is done. Help pages come next.", "购物车已经翻译好，接下来是帮助页面。"),
+      time: text("4 hr", "4 小时"),
+    },
+  ];
+
+  function row(n, active) {
+    const { title, preview, state, time } = threads[n];
+    const current = n === active ? 'aria-current="page"' : "";
+    const [icon, label] = states[state] || [];
+    const indicator = label
+      ? `<span class="thread-indicator${icon ? "" : " work-dot"}" role="img" aria-label="${label}" ${tip(label)}>${i(icon, 14)}</span>`
+      : "";
+    return `<button class="nav-row thread-entry" data-thread="${n}" data-state="${state || "idle"}" ${current}>
+      <span class="thread-subject"><span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
+      <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${preview}</span></span>
+    </button>`;
+  }
+
+  function threadList(active) {
+    const group = (label, ids) => `<section class="thread-example-group">
+      <h3>${label}<small>${ids.length}</small></h3>${ids.map((n) => row(n, active)).join("")}</section>`;
+    return `<nav class="thread-example-list" aria-label="${project}">
+      <div class="line thread-example-project"><span class="clip fill">${project}</span>
+        <button class="tool mini" aria-label="${text("New thread", "新的 thread")}">${i("plus")}</button>
+      </div>
+      <button class="nav-row thread-example-main" data-thread="0" ${active === 0 ? 'aria-current="page"' : ""}>
+        ${i("grid", 18)}<span class="stack">${main}<small>${threads[0].preview}</small></span>
+      </button>
+      <div class="thread-example-scroll">
+        ${group(text("Need you", "需要你"), [1, 2, 3])}
+        ${group(text("Open", "未关闭"), [4, 5, 6, 7])}
+        <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", 14)}</button>
+      </div>
+    </nav>`;
+  }
+
+  function heading(n) {
+    const { title } = threads[n];
+    return `<header class="group-head">
+      <h2 class="conversation-title"><span class="clip" ${tip(title)}>${title}</span>
+        <button popovertarget="thread-list" aria-label="${project} · ${title}" aria-expanded="false">
+          <span class="clip">${title}</span>${i("chevron-down", 14)}
+        </button>
+      </h2>
+      ${actions(more, [
+        [text("Find in chat", "在当前聊天中搜索"), "exampleFind", "search", "F"],
+        [text("Open working folder", "打开工作目录"), "exampleFolder", "folder", "O"],
+        ...(n ? [[text("Rename", "重命名"), "exampleRename", "edit", "R"], [text("Close thread", "关闭 thread"), "exampleClose", "close", "C"]] : []),
+      ], true)}
+      <button class="tool mini" aria-label="${text("Show panel", "显示右栏")}">${i("panel")}</button>
+      <div class="thread-pop" id="thread-list" popover="auto" tabindex="-1">${threadList(n)}</div>
+    </header>`;
+  }
+
+  const sender = (face, name, role, time, body) => `<article class="message">
+    ${av(face, 28)}<div class="message-in">
+      <div class="by line"><b>${name}</b><small class="sender-role">· ${role}</small><time>${time}</time></div>
+      ${body}
+    </div></article>`;
+
+  function history(n) {
+    const status = text(
+      "Address, delivery and payment now fit on one page. Mei is checking the decline message and Jun is testing the route back to the address on a phone.",
+      "地址、配送和付款都放在同一页了。Mei 正在检查拒付提示，Jun 在手机上测试如何返回修改地址。",
+    );
+    const lead = text("Lead", "负责人");
+    if (n === 0) return sender("lead", "Lin", lead, "09:44",
+      `<div class="text">${text("We’re testing checkout on phones. The shop still needs a decision on refund fees.", "我们正在手机上测试结账流程。退款手续费由谁承担，还需要你决定。")}</div>`);
+    if (n !== 1) return sender("lead", "Lin", lead, "09:41", `<div class="text">${threads[n].preview}</div>`);
+    return sender("lead", "Lin", lead, "09:41", `<div class="text">${status}</div>`) +
+      sender("mira", "Mei", text("Frontend", "前端"), "09:47",
+        `<div class="text">${text("The error stays under the total, where the customer can still see the amount.", "错误提示放在合计下方，顾客仍能看到金额。")}</div>`) +
+      sender("kai", "Xiaoyu", text("Payments", "支付"), "09:54", `<div class="text">${question}</div>`);
+  }
+
+  function conversation(n) {
+    const write = text("Write to this thread", "发消息到这个 thread");
+    return `<div class="conversation">
+      <div class="history"><div class="stream">${history(n)}</div></div>
+      <div class="dock"><div class="composer">
+        <textarea rows="1" aria-label="${write}" placeholder="${write}"></textarea>
+        <div class="line tools">
+          <button class="tool" aria-label="${text("Attach", "添加附件")}">${i("attach", 18)}</button>
+          <button class="tool" aria-label="${text("Mention", "提及成员")}">${i("at", 18)}</button>
+          <span class="fill"></span>
+          <button class="tool send" aria-label="${text("Send", "发送")}" disabled>${i("send", 18)}</button>
+        </div>
+      </div></div>
+    </div>`;
+  }
+
+  function mountConversation(container, key) {
+    container.innerHTML = `<div class="desktop thread-example" lang="${en ? "en" : "zh-CN"}" data-page="${key}"></div>`;
+    const app = $(".thread-example", container);
+    const drafts = new Map();
+    let current;
+    function show(n) {
+      if (current != null) drafts.set(current, $(".composer textarea", app).value);
+      current = n;
+      app.innerHTML = threadList(n) + heading(n) + conversation(n);
+      $(".composer textarea", app).value = drafts.get(n) || "";
+      const list = $(".thread-pop", app);
+      const trigger = $(".conversation-title > button", app);
+      list.addEventListener("beforetoggle", ({ newState }) => {
+        trigger.setAttribute("aria-expanded", newState === "open");
+        if (newState !== "open") return;
+        const { bottom, left } = trigger.getBoundingClientRect();
+        list.style.top = `${bottom + 4}px`;
+        list.style.left = `${Math.max(8, Math.min(left, innerWidth - 328))}px`;
+        list.style.maxHeight = `${innerHeight - bottom - 12}px`;
+      });
+      list.addEventListener("toggle", ({ newState }) => {
+        if (newState === "open") list.focus();
+      });
+      const scroller = $(".history", app);
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+    app.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-thread]");
+      if (!button) return;
+      const inMenu = !!button.closest(".thread-pop");
+      show(Number(button.dataset.thread));
+      $(inMenu ? ".conversation-title > button" : '[aria-current="page"]', app).focus({ preventScroll: true });
+    });
+    app.addEventListener("keydown", (event) => {
+      const list = event.target.closest(".thread-example-list, .thread-pop");
+      if (!list) return;
+      const rows = all("[data-thread]", list);
+      const from = rows.indexOf(event.target);
+      const next = { ArrowDown: from + 1, ArrowUp: from < 0 ? rows.length - 1 : from - 1, Home: 0, End: rows.length - 1 }[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      rows[Math.max(0, Math.min(next, rows.length - 1))].focus();
+    });
+    show(key === "threadMain" ? 0 : 1);
+    return app;
+  }
+
+  Q.conversationPages = { threadChat: "对话 · thread 列表与标题", threadMain: "对话 · 主线" };
+  Q.mountConversation = mountConversation;
+})();
