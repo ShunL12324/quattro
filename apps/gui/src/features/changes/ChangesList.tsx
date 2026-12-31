@@ -2,7 +2,7 @@
 // made for one thread's cards. First the ones being worked on, a row each that opens to its files (M/A/D/R/U), its
 // unmerged commits and the recent ones; those that only wait to be merged are behind one line. No human git actions.
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -13,6 +13,7 @@ import { branchWebUrl, webHostName } from "../../lib/gitWeb";
 import { isMac } from "../../lib/platform";
 import { openExternalUrl, reveal } from "../../lib/reveal";
 import { actions, EMPTY, groupChanges, type Teammate, useStore, useTeam } from "../../lib/store";
+import { mainOf } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
@@ -23,7 +24,16 @@ import { Unfold } from "../../ui/Unfold";
 import { type Step } from "../panel/DetailPage";
 import { useLoadedDetail } from "../panel/useLoadedDetail";
 import { DiffReader, FileCounts } from "./DiffReader";
-import { aheadCount, joinPath, type OpenDiff, splitPath, statusLetter, statusOf } from "./files";
+import {
+  aheadCount,
+  indexProjectCards,
+  joinPath,
+  type OpenDiff,
+  partitionChanges,
+  splitPath,
+  statusLetter,
+  statusOf,
+} from "./files";
 
 type ChangeFile = ChangeRoot["files"][number];
 
@@ -429,7 +439,13 @@ export function ChangesList({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["changes", "common"]);
   const api = useStore((s) => s.api)!;
 
-  const changes = useStore((s) => groupChanges(s, groupId));
+  const projectId = useStore((s) => mainOf(s.groups, groupId));
+  const activeId = useStore((s) =>
+    s.active !== null && mainOf(s.groups, s.active) === projectId ? s.active : projectId,
+  );
+  const inThread = activeId !== projectId;
+
+  const changes = useStore((s) => groupChanges(s, projectId));
   const roots = changes?.roots ?? EMPTY;
   const detail = useLoadedDetail((o: OpenDiff) => o.load());
   const open = detail.shown?.item ?? null;
@@ -437,6 +453,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
   const current = detail.asked;
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [waitingChoice, setWaitingChoice] = useState<boolean | null>(null);
+  const [restOpened, setRestOpened] = useState<Record<number, boolean>>({});
   const [roomy, setRoomy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [retrying, setRetrying] = useState(false);
@@ -449,24 +466,37 @@ export function ChangesList({ groupId }: { groupId: number }) {
     watch.observe(scroller);
     return () => watch.disconnect();
   }, []);
+  const groups = useStore((s) => s.groups);
   const allCards = useStore((s) => s.cards);
-  const cards: Card[] = Object.values(allCards).flat();
-  const members = useTeam(useStore((s) => s.active) ?? groupId);
+  const teamKey = useStore((s) => (s.members[activeId] ? activeId : projectId));
+  const members = useTeam(teamKey);
   const forms = useForms(members);
   const [rowMenu, setRowMenu] = useState<RowMenuState | null>(null);
 
   const show = detail.show;
   const retry = async () => {
     setRetrying(true);
-    await actions.readChanges(groupId);
+    await actions.readChanges(projectId);
     setRetrying(false);
   };
 
-  const working = roots.filter((r) => r.files.length > 0);
-  const waiting = roots.filter((r) => !r.files.length && r.ahead.length > 0);
+  const { cardById, threadCardIds } = useMemo(
+    () => indexProjectCards(groups, allCards, projectId, activeId, inThread),
+    [groups, allCards, projectId, activeId, inThread],
+  );
+  const memberByName = useMemo(() => new Map(members.map((m) => [m.name, m])), [members]);
+  const { working, waiting, ownRoots, restRoots, split, orderedRoots, defaultExpandedPath } = useMemo(
+    () => partitionChanges(roots, inThread, projectId, activeId, threadCardIds),
+    [roots, inThread, projectId, activeId, threadCardIds],
+  );
+
   const waitingOpen = waitingChoice ?? (roomy && working.length === 0);
+  const restOpen = restOpened[activeId] ?? false;
+  const hasRows = working.length > 0 || waiting.length > 0;
+  const showCommits = roots.length > 0 && !(changes?.partial && !hasRows);
+
   // every diff the list offers, in its order, for ← → in the open one
-  const openers = collectOpeners([...working, ...waiting], groupId, api);
+  const openers = useMemo(() => collectOpeners(orderedRoots, projectId, api), [orderedRoots, projectId, api]);
   const stepOf = (o: OpenDiff): Step | undefined => {
     const at = openers.findIndex((x) => x.key === o.key);
     if (at < 0) return undefined;
@@ -480,14 +510,14 @@ export function ChangesList({ groupId }: { groupId: number }) {
 
   const renderSection = (r: ChangeRoot) => {
     // the only place there is starts open: its files are what one came for
-    const isExpanded = opened[r.path] ?? (r === working[0] && working.length === 1);
-    const card = cards.find((c) => c.id === r.card);
-    const who = members.find((m) => m.name === card?.assignee);
+    const isExpanded = opened[r.path] ?? r.path === defaultExpandedPath;
+    const card = r.card !== undefined ? cardById.get(r.card) : undefined;
+    const who = card?.assignee ? memberByName.get(card.assignee) : undefined;
     return (
       <ChangeRootSection
         key={r.path}
         root={r}
-        groupId={groupId}
+        groupId={projectId}
         api={api}
         isExpanded={isExpanded}
         card={card}
@@ -504,21 +534,45 @@ export function ChangesList({ groupId }: { groupId: number }) {
   return (
     <>
       <div ref={listRef} className="changes-list">
-        {working.map(renderSection)}
-        {waiting.length > 0 && (
-          <section>
-            <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingChoice(!waitingOpen)}>
-              {t("waitingToMerge")}
-            </QuietLine>
-            <Unfold open={waitingOpen}>{waiting.map(renderSection)}</Unfold>
-          </section>
+        {split ? (
+          <>
+            <section className="changes-group">
+              <h3 className="line-head">{t("thisThread")}</h3>
+              {ownRoots.map(renderSection)}
+            </section>
+            {restRoots.length > 0 && (
+              <section className={`changes-section${restOpen ? " open" : ""}`}>
+                <QuietLine
+                  open={restOpen}
+                  count={restRoots.length}
+                  onClick={() => setRestOpened((prev) => ({ ...prev, [activeId]: !restOpen }))}
+                >
+                  {t("restOfProject")}
+                </QuietLine>
+                <Unfold open={restOpen}>{restRoots.map(renderSection)}</Unfold>
+              </section>
+            )}
+          </>
+        ) : (
+          <>
+            {working.map(renderSection)}
+            {waiting.length > 0 && (
+              <section className={`changes-section${waitingOpen ? " open" : ""}`}>
+                <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingChoice(!waitingOpen)}>
+                  {t("waitingToMerge")}
+                </QuietLine>
+                <Unfold open={waitingOpen}>{waiting.map(renderSection)}</Unfold>
+              </section>
+            )}
+          </>
         )}
-        <ChangesStatus
-          changes={changes}
-          retrying={retrying}
-          hasRows={working.length > 0 || waiting.length > 0}
-          onRetry={() => void retry()}
-        />
+        <ChangesStatus changes={changes} retrying={retrying} hasRows={hasRows} onRetry={() => void retry()} />
+        {showCommits && (
+          <button type="button" className="quiet-line changes-commits" onClick={() => actions.showTab("graph")}>
+            <span className="clip">{t("commits")}</span>
+            <Icon name="chevron-right" size={16} />
+          </button>
+        )}
       </div>
 
       {rowMenu && (
@@ -534,7 +588,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
         />
       )}
 
-      {open && <DiffReader groupId={groupId} back={t("back")} detail={detail} step={stepOf(detail.asked ?? open)} />}
+      {open && <DiffReader groupId={projectId} back={t("back")} detail={detail} step={stepOf(detail.asked ?? open)} />}
     </>
   );
 }
