@@ -20,6 +20,104 @@ interface AnsweredRecord {
   reply?: string;
 }
 
+interface InboxEntry {
+  g: Group;
+  groupName: string;
+  thread: string;
+  hostName: string | null;
+  m: Message;
+  open: boolean;
+}
+
+function membersFor(
+  g: Group,
+  groups: Group[],
+  membersByGroup: Record<number, { name: string; title?: string; is_lead: boolean }[]>,
+) {
+  const project = projectOf(g);
+  const direct = membersByGroup[g.id] ?? membersByGroup[project];
+  if (direct?.length) return direct;
+  const host = groupRef(project).host;
+  for (const sibling of groups) {
+    if (groupRef(sibling.id).host !== host || projectOf(sibling) !== project) continue;
+    const list = membersByGroup[sibling.id];
+    if (list?.length) return list;
+  }
+  return [];
+}
+
+function InboxRow({
+  entry,
+  groups,
+  membersByGroup,
+  record,
+  onJump,
+  onAnswered,
+}: {
+  entry: InboxEntry;
+  groups: Group[];
+  membersByGroup: Record<number, { name: string; title?: string; is_lead: boolean }[]>;
+  record?: AnsweredRecord;
+  onJump: (groupId: number, messageId: number) => void;
+  onAnswered: (choice?: string, reply?: string) => void;
+}) {
+  const { t } = useTranslation(["app", "common"]);
+  const { g, groupName, thread, hostName, m, open } = entry;
+  const groupId = g.id;
+  const roster = membersFor(g, groups, membersByGroup);
+  const names = new Set(roster.map((x) => x.name));
+  const sender = roster.find((x) => x.name === m.sender);
+  const displayName = shownName(m.sender);
+  const senderTitle = sender?.title || (sender?.is_lead ? t("common:role.lead") : "");
+  const senderLabel =
+    senderTitle && senderTitle.toLowerCase() !== displayName.toLowerCase()
+      ? `${displayName} · ${senderTitle}`
+      : displayName;
+  const parts = [groupName, thread].filter(Boolean);
+  const destination = hostName ? (parts.length ? `${parts.join(" / ")} · ${hostName}` : hostName) : parts.join(" / ");
+  const openLabel = t("inbox.openInGroup", { group: destination });
+
+  return (
+    <div className="inbox-item">
+      <div className="inbox-group-head inbox-source">
+        <button
+          type="button"
+          className="inbox-group-link"
+          aria-label={openLabel}
+          {...tip(openLabel)}
+          onClick={() => onJump(groupId, m.id)}
+        >
+          <GroupMark id={projectOf(g)} />
+          {groupName && <span className="clip">{groupName}</span>}
+          {groupName && thread && (
+            <span className="inbox-separator" aria-hidden="true">
+              /
+            </span>
+          )}
+          {thread && <span className="clip inbox-thread">{thread}</span>}
+          {hostName && <span className="inbox-host">{parts.length ? `· ${hostName}` : hostName}</span>}
+          <Icon name="arrow-right" size={14} />
+        </button>
+        <small className="inbox-meta" {...tip(fullTime(m.created_at))}>
+          {senderLabel} · <time>{hhmm(m.created_at)}</time>
+        </small>
+      </div>
+      <ChatGroup value={groupId}>
+        <Decision
+          m={m}
+          groupId={groupId}
+          waiting={open}
+          choice={record?.choice}
+          reply={record?.reply}
+          names={names}
+          heading="h2"
+          onAnswered={onAnswered}
+        />
+      </ChatGroup>
+    </div>
+  );
+}
+
 export function Inbox({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("app");
   const api = useStore((s) => s.api);
@@ -64,19 +162,21 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   // Build flat list of open decisions (plus any just answered during this inbox visit so their
   // collapse animation finishes smoothly in place).
   const items = useMemo(() => {
-    const out: { g: Group; groupName: string; thread: string; hostName: string | null; m: Message; open: boolean }[] =
-      [];
+    const out: InboxEntry[] = [];
     const seen = new Set<string>();
     // the project, and the thread where it has others beside it
     const namesOf = (g: Group) => ({
       g,
-      groupName: groups.find((x) => x.id === projectOf(g))?.name ?? g.name,
-      thread: several(groups, g.id) ? threadTitle(g) : "",
+      groupName: (groups.find((x) => x.id === projectOf(g))?.name ?? g.name).trim(),
+      thread: several(groups, g.id) ? threadTitle(g).trim() : "",
     });
+    const hostOf = (g: Group) => {
+      const hostId = groupRef(g.id).host;
+      return hostId !== null ? hostNames.get(hostId)?.trim() || null : null;
+    };
     for (const g of groups) {
       const list = storeAsks[g.id] ?? fetched[g.id] ?? [];
-      const hostId = groupRef(g.id).host;
-      const hostName = hostId !== null ? (hostNames.get(hostId) ?? null) : null;
+      const hostName = hostOf(g);
       for (const m of list) {
         const key = `${g.id}:${m.id}`;
         seen.add(key);
@@ -92,9 +192,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
       const g = groups.find((x) => x.id === gid);
       const m = fetched[gid]?.find((x) => x.id === mid);
       if (!g || !m) continue;
-      const hostId = groupRef(g.id).host;
-      const hostName = hostId !== null ? (hostNames.get(hostId) ?? null) : null;
-      out.push({ ...namesOf(g), hostName, m, open: false });
+      out.push({ ...namesOf(g), hostName: hostOf(g), m, open: false });
     }
     return out;
   }, [groups, storeAsks, fetched, hostNames, answered]);
@@ -120,50 +218,25 @@ export function Inbox({ onClose }: { onClose: () => void }) {
             <p>{t("inbox.emptyBody")}</p>
           </div>
         ) : (
-          items.map(({ g, groupName, thread, hostName, m, open }) => {
-            const groupId = g.id;
-            const key = `${groupId}:${m.id}`;
-            const rec = answered[key];
-            const names = new Set((membersByGroup[groupId] ?? []).map((x) => x.name));
+          items.map((entry) => {
+            const { g, m } = entry;
+            const key = `${g.id}:${m.id}`;
             return (
-              <div className="inbox-item" key={key}>
-                <div className="inbox-group-head">
-                  <button
-                    type="button"
-                    className="inbox-group-link"
-                    {...tip(t("inbox.openInGroup", { group: thread ? `${groupName} · ${thread}` : groupName }))}
-                    onClick={() => jumpTo(groupId, m.id)}
-                  >
-                    <GroupMark id={projectOf(g)} />
-                    <span className="clip">{groupName}</span>
-                    {thread && <span className="clip inbox-thread">{thread}</span>}
-                    {hostName && <span className="inbox-host">· {hostName}</span>}
-                  </button>
-                  <small className="inbox-meta" {...tip(fullTime(m.created_at))}>
-                    {shownName(m.sender)} · {hhmm(m.created_at)}
-                  </small>
-                </div>
-                <ChatGroup value={groupId}>
-                  <Decision
-                    m={m}
-                    groupId={groupId}
-                    waiting={open}
-                    choice={rec?.choice}
-                    reply={rec?.reply}
-                    names={names}
-                    heading="h2"
-                    onAnswered={(choice, reply) => {
-                      // Snapshot the message in `fetched` so the answered card can stay collapsed in place
-                      setFetched((prev) =>
-                        prev[groupId]?.some((x) => x.id === m.id)
-                          ? prev
-                          : { ...prev, [groupId]: [...(prev[groupId] ?? []), m] },
-                      );
-                      setAnswered((prev) => ({ ...prev, [key]: { choice, reply } }));
-                    }}
-                  />
-                </ChatGroup>
-              </div>
+              <InboxRow
+                key={key}
+                entry={entry}
+                groups={groups}
+                membersByGroup={membersByGroup}
+                record={answered[key]}
+                onJump={jumpTo}
+                onAnswered={(choice, reply) => {
+                  // Snapshot the message in `fetched` so the answered card can stay collapsed in place
+                  setFetched((prev) =>
+                    prev[g.id]?.some((x) => x.id === m.id) ? prev : { ...prev, [g.id]: [...(prev[g.id] ?? []), m] },
+                  );
+                  setAnswered((prev) => ({ ...prev, [key]: { choice, reply } }));
+                }}
+              />
             );
           })
         )}

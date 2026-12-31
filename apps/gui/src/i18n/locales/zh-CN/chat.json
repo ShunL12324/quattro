@@ -34,9 +34,12 @@
   "notice": {
     "log": "查看日志",
     "openLog": "打开日志",
-    "give": "交给别人",
+    "copyError": "复制错误信息",
+    "give": "交给其他人",
     "giveCard": "任务转给你选的人接着做",
     "giveThread": "以后由你选的人负责这件事",
+    "failed": "失败",
+    "failedDuration": "运行 {{time}} 后失败",
     "failedAfter": "{{name}} 做了 {{time}} 后失败",
     "failedNow": "{{name}} 本轮失败",
     "more": "显示完整备注",
@@ -176,15 +179,15 @@
     "waiting": "等你",
     "options": "选项",
     "recommended": "推荐",
-    "otherReply": "或自己写",
-    "confirm": "确认",
+    "otherReply": "或写下其他答复",
+    "confirm": "确认答复",
     "sending": "正在提交答复",
-    "reply": "回复",
+    "reply": "你的答复",
     "answered": "已答复",
     "answeredWith": "已答复 · {{choice}}",
     "yourAnswer": "你的答复",
     "more": "查看说明",
-    "confirmKey": "确认（{{key}} Enter，Enter 换行）"
+    "confirmKey": "确认答复（{{key}} Enter，Enter 换行）"
   },
   "find": {
     "label": "搜索当前 thread 消息",
