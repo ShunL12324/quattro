@@ -10,9 +10,8 @@
 }
 
 .thread-example .group-head {
-  padding-inline: var(--chat-inset);
+  padding-inline: 0;
   align-self: start;
-  gap: var(--u3);
 }
 
 .thread-example .history {

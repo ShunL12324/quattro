@@ -53,8 +53,8 @@ window.Q = (() => {
     stella: ["hare", "界面设计", "codex", "GPT-6.3 Astra"],
     tess: ["badger", "验收测试", "claude", "Sonnet 5.5"],
   };
-  const av = (name, size = 30) =>
-    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.portrait(team[name]?.[0] || name)}</span>`;
+  const av = (name, size = 30, label = name) =>
+    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${esc(label)}">${QAvatars.portrait(team[name]?.[0] || name)}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
   // Keep the user's choice separate from the palette currently on screen.

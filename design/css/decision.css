@@ -249,6 +249,54 @@
   }
 }
 
+/* One answer for the whole question. Keep the recommendation in its own
+ * column. On small cards it follows the option on a separate line. */
+.decision-stack {
+  --decision-option-h: var(--hit);
+}
+
+.decision-stack .decision-answers {
+  container: answers / inline-size;
+}
+
+.decision-stack .choice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  row-gap: var(--u1);
+  padding-inline: var(--u5);
+}
+
+.decision-stack .choice small {
+  margin-left: var(--u4);
+  text-align: end;
+  font: var(--meta);
+}
+
+.decision-stack .decision-foot {
+  flex-direction: column;
+}
+
+.decision-stack .decision-entry {
+  flex: none;
+  width: 100%;
+}
+
+.decision-stack .decision-reply {
+  padding-block: var(--u3);
+}
+
+@container answers (max-width: 340px) {
+  .decision-stack .choice {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .decision-stack .choice small {
+    grid-column: 3;
+    margin-left: 0;
+    text-align: start;
+  }
+}
+
 /* ------------------------------------------------------------------ answered decision */
 
 .decision.answered {

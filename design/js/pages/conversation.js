@@ -8,6 +8,11 @@
   const question = text("Who pays the fee when an order is refunded?", "订单退款时，手续费由谁承担？");
   const expired = text("Sign-in for Antigravity has expired", "Antigravity 登录已过期");
   const more = text("More", "更多");
+  const refund = Q.requests.push({
+    en, question,
+    context: text("The bank keeps 0.30 each time.", "银行每次会收取 0.30 元。"),
+    choices: [text("The shop pays it", "商店承担"), text("Take it off the refund", "从退款中扣除")],
+  }) - 1;
   const states = {
     ask: ["beacon", text("Waiting for you", "等你")],
     mention: ["at", text("Waiting for you", "等你")],
@@ -52,8 +57,10 @@
     },
   ];
 
-  function row(n, active) {
-    const { title, preview, state, time } = threads[n];
+  function row(n, active, answer) {
+    const { title, preview, state, time } = n === 1 && answer
+      ? { ...threads[n], state: "working", preview: answer }
+      : threads[n];
     const current = n === active ? 'aria-current="page"' : "";
     const [icon, label] = states[state] || [];
     const indicator = label
@@ -65,9 +72,9 @@
     </button>`;
   }
 
-  function threadList(active) {
+  function threadList(active, answer) {
     const group = (label, ids) => `<section class="thread-example-group">
-      <h3>${label}<small>${ids.length}</small></h3>${ids.map((n) => row(n, active)).join("")}</section>`;
+      <h3>${label}<small>${ids.length}</small></h3>${ids.map((n) => row(n, active, answer)).join("")}</section>`;
     return `<nav class="thread-example-list" aria-label="${project}">
       <div class="line thread-example-project"><span class="clip fill">${project}</span>
         <button class="tool mini" aria-label="${text("New thread", "新的 thread")}">${i("plus")}</button>
@@ -76,16 +83,16 @@
         ${i("grid", 18)}<span class="stack">${main}<small>${threads[0].preview}</small></span>
       </button>
       <div class="thread-example-scroll">
-        ${group(text("Need you", "需要你"), [1, 2, 3])}
-        ${group(text("Open", "未关闭"), [4, 5, 6, 7])}
+        ${group(text("Need you", "需要你"), answer ? [2, 3] : [1, 2, 3])}
+        ${group(text("Open", "未关闭"), answer ? [1, 4, 5, 6, 7] : [4, 5, 6, 7])}
         <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", 14)}</button>
       </div>
     </nav>`;
   }
 
-  function heading(n) {
+  function heading(n, answer) {
     const { title } = threads[n];
-    return `<header class="group-head">
+    return `<header class="group-head"><div class="heading-in">
       <h2 class="conversation-title"><span class="clip" ${tip(title)}>${title}</span>
         <button popovertarget="thread-list" aria-label="${project} · ${title}" aria-expanded="false">
           <span class="clip">${title}</span>${i("chevron-down", 14)}
@@ -94,20 +101,53 @@
       ${actions(more, [
         [text("Find in chat", "在当前聊天中搜索"), "exampleFind", "search", "F"],
         [text("Open working folder", "打开工作目录"), "exampleFolder", "folder", "O"],
-        ...(n ? [[text("Rename", "重命名"), "exampleRename", "edit", "R"], [text("Close thread", "关闭 thread"), "exampleClose", "close", "C"]] : []),
+        ...(n ? [
+          [text("Start a thread from here", "从这里分出 thread"), "exampleFork", "branch", "B"],
+          [text("Rename", "重命名"), "exampleRename", "edit", "F2"],
+          [text("Close thread", "关闭 thread"), "exampleClose", "done", "C"],
+        ] : []),
       ], true)}
       <button class="tool mini" aria-label="${text("Show panel", "显示右栏")}">${i("panel")}</button>
-      <div class="thread-pop" id="thread-list" popover="auto" tabindex="-1">${threadList(n)}</div>
-    </header>`;
+      <div class="thread-pop" id="thread-list" popover="auto" tabindex="-1">${threadList(n, answer)}</div>
+    </div></header>`;
   }
 
   const sender = (face, name, role, time, body) => `<article class="message">
-    ${av(face, 28)}<div class="message-in">
+    ${av(face, 28, name + " · " + role)}<div class="message-in">
       <div class="by line"><b>${name}</b><small class="sender-role">· ${role}</small><time>${time}</time></div>
       ${body}
     </div></article>`;
 
-  function history(n) {
+  function failure(active) {
+    const task = text("Send order mails again after the mail server was away", "邮件服务器恢复后重发订单邮件");
+    const retry = text("Retry", "重试");
+    const log = text("Open log", "打开日志");
+    const give = text("Give to someone else", "交给其他人");
+    return `<article class="failure-report" tabindex="-1">
+      <div class="failure-cause">
+        ${i("error")}<b>${expired}</b><time>09:45</time>
+      </div>
+      <div class="failure-detail">
+        <span>Dawei · ${text("Mail", "邮件")}</span>
+        <span class="failure-state">${text("Failed after 16m", "运行 16 分钟后失败")}</span>
+      </div>
+      <div class="failure-next">
+        ${active ? `<button class="failure-task" ${tip("#49 " + task)}>
+          <span>#49</span><span class="clip">${task}</span>${i("chevron-right", 14)}
+        </button>` : `<span class="clip fill">${threads[2].title}</span>`}
+        <div class="line">
+          <button class="btn mini">${active ? i("retry", 14) + retry : log}</button>
+          ${actions(more, [
+            ...(active ? [[retry, "exampleRetry", "retry", "R"], [give, "exampleGive", "people", "G"]] : []),
+            [log, "exampleLog", "run", "L"],
+            [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
+          ], true)}
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function history(n, answer) {
     const status = text(
       "Address, delivery and payment now fit on one page. Mei is checking the decline message and Jun is testing the route back to the address on a phone.",
       "地址、配送和付款都放在同一页了。Mei 正在检查拒付提示，Jun 在手机上测试如何返回修改地址。",
@@ -115,24 +155,26 @@
     const lead = text("Lead", "负责人");
     if (n === 0) return sender("lead", "Lin", lead, "09:44",
       `<div class="text">${text("We’re testing checkout on phones. The shop still needs a decision on refund fees.", "我们正在手机上测试结账流程。退款手续费由谁承担，还需要你决定。")}</div>`);
+    if (n === 2) return failure(false);
     if (n !== 1) return sender("lead", "Lin", lead, "09:41", `<div class="text">${threads[n].preview}</div>`);
     return sender("lead", "Lin", lead, "09:41", `<div class="text">${status}</div>`) +
+      failure(true) +
       sender("mira", "Mei", text("Frontend", "前端"), "09:47",
         `<div class="text">${text("The error stays under the total, where the customer can still see the amount.", "错误提示放在合计下方，顾客仍能看到金额。")}</div>`) +
-      sender("kai", "Xiaoyu", text("Payments", "支付"), "09:54", `<div class="text">${question}</div>`);
+      sender("kai", "Xiaoyu", text("Payments", "支付"), "09:54", Q.decision(answer ? "answered" : "open", refund, answer));
   }
 
-  function conversation(n) {
+  function conversation(n, answer) {
     const write = text("Write to this thread", "发消息到这个 thread");
     return `<div class="conversation">
-      <div class="history"><div class="stream">${history(n)}</div></div>
+      <div class="history"><div class="stream">${history(n, answer)}</div></div>
       <div class="dock"><div class="composer">
         <textarea rows="1" aria-label="${write}" placeholder="${write}"></textarea>
         <div class="line tools">
           <button class="tool" aria-label="${text("Attach", "添加附件")}">${i("attach", 18)}</button>
           <button class="tool" aria-label="${text("Mention", "提及成员")}">${i("at", 18)}</button>
-          <span class="fill"></span>
-          <button class="tool send" aria-label="${text("Send", "发送")}" disabled>${i("send", 18)}</button>
+          <span class="fill"></span><span class="target line meta clip"></span>
+          <button class="tool send" data-act="send" aria-label="${text("Send", "发送")}" disabled>${i("send", 18)}</button>
         </div>
       </div></div>
     </div>`;
@@ -142,12 +184,20 @@
     container.innerHTML = `<div class="desktop thread-example" lang="${en ? "en" : "zh-CN"}" data-page="${key}"></div>`;
     const app = $(".thread-example", container);
     const drafts = new Map();
+    const answers = new Map();
+    app.inbox = { answers };
     let current;
+    const answerText = () => esc(answers.get(refund) || "");
+    app.refreshDecisions = () => {
+      for (const list of all(".thread-example-list", app)) list.outerHTML = threadList(current, answerText());
+    };
     function show(n) {
       if (current != null) drafts.set(current, $(".composer textarea", app).value);
       current = n;
-      app.innerHTML = threadList(n) + heading(n) + conversation(n);
-      $(".composer textarea", app).value = drafts.get(n) || "";
+      app.innerHTML = threadList(n, answerText()) + heading(n, answerText()) + conversation(n, answers.get(refund));
+      const area = $(".composer textarea", app);
+      area.value = drafts.get(n) || "";
+      if (area.value) area.dispatchEvent(new Event("input", { bubbles: true }));
       const list = $(".thread-pop", app);
       const trigger = $(".conversation-title > button", app);
       list.addEventListener("beforetoggle", ({ newState }) => {
@@ -164,6 +214,12 @@
       const scroller = $(".history", app);
       scroller.scrollTop = scroller.scrollHeight;
     }
+    app.addEventListener("contextmenu", (event) => {
+      const report = event.target.closest(".failure-report");
+      if (!report) return;
+      event.preventDefault();
+      $('[data-act="actions"]', report).click();
+    });
     app.addEventListener("click", (event) => {
       const button = event.target.closest("[data-thread]");
       if (!button) return;

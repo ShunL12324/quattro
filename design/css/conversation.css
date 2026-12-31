@@ -91,3 +91,108 @@
 .conversation-title > button:active {
   background: var(--surface-press);
 }
+
+/* A failed turn. Its cause can wrap. Only a recorded task is a link. */
+.failure-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding: var(--u5) var(--u6);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
+  container: report / inline-size;
+}
+
+.failure-cause,
+.failure-detail,
+.failure-next,
+.failure-task {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+}
+
+.failure-cause {
+  align-items: baseline;
+  color: var(--ink);
+  font: var(--body);
+}
+
+.failure-cause b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-semibold);
+  user-select: text;
+}
+
+.failure-cause > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: var(--u1);
+  color: var(--bad);
+}
+
+.failure-cause time {
+  margin-left: auto;
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+}
+
+.failure-detail,
+.failure-next {
+  padding-inline-start: calc(var(--icon-row) + var(--u4));
+  color: var(--muted);
+  font: var(--meta);
+}
+
+.failure-detail {
+  flex-wrap: wrap;
+  row-gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.failure-state {
+  color: var(--bad);
+}
+
+.failure-next > .line {
+  flex: none;
+  margin-inline-start: auto;
+  gap: var(--u2);
+}
+
+.failure-task {
+  gap: var(--u2);
+  margin-inline-start: calc(-1 * var(--u4));
+  padding-inline: var(--u4);
+  min-height: var(--hit);
+  max-width: 100%;
+  border-radius: var(--r-row);
+  color: var(--ink);
+  font: var(--label);
+}
+
+.failure-task > :is(svg, :first-child) {
+  flex: none;
+  color: var(--muted);
+}
+
+.failure-task:hover {
+  background: var(--surface-hover);
+}
+
+.failure-task:active {
+  background: var(--surface-press);
+}
+
+@container report (max-width: 400px) {
+  .failure-next {
+    align-items: start;
+    flex-direction: column;
+    gap: var(--u2);
+  }
+}
