@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// What the list says about somebody who is held up, and where they stand in it: the same as the space over it.
+// What the list says about somebody who is held up, and where they stand in it: the same as on the map.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ import { initI18n } from "../../i18n";
 import type { Member } from "../../lib/api";
 import type { Read } from "../space/model";
 import { shop } from "../space/scenes";
-import { MemberList } from "./MemberList";
+import { MembersTab } from "./MembersTab";
 
 const store = vi.hoisted(() => ({ state: {} }));
 vi.mock("../../lib/store", async (load) => ({
@@ -16,6 +16,7 @@ vi.mock("../../lib/store", async (load) => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   useTeam: () => [],
+  actions: { loadOffice: async () => {} },
 }));
 
 beforeAll(async () => {
@@ -25,15 +26,11 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-function listed(active: number, read: Read = shop.read, expand = true) {
+function listed(active: number, read: Read = shop.read) {
   store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  act(() => root.render(<MemberList project={shop.project} active={active} />));
-  if (expand) {
-    const toggle = host.querySelector<HTMLButtonElement>(".quiet-line");
-    if (toggle) act(() => toggle.click());
-  }
+  act(() => root.render(<MembersTab project={shop.project} active={active} />));
   const rows = [...host.querySelectorAll<HTMLElement>(".member")].map((row) => [
     row.dataset.who,
     row.dataset.need ?? "",
@@ -66,7 +63,6 @@ it("says why a turn broke off", () => {
 });
 
 it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {
-  expect(listed(4, sam({}), false)).toEqual([]);
   const rows = listed(shop.project, sam({ waiting: null }));
   expect(rows.slice(0, 2).map(([who, need]) => [who, need])).toEqual([
     ["lead", "ask"],
@@ -90,10 +86,12 @@ it("marks the resting owner of the open thread", () => {
   store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  act(() => root.render(<MemberList project={shop.project} active={4} />));
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
   act(() => host.querySelector<HTMLButtonElement>(".quiet-line")!.click());
   const marked = [...host.querySelectorAll<HTMLElement>('.resting[data-owner="true"]')];
   expect(marked.map((x) => x.textContent)).toEqual(["ZoeOwner"]);
+  expect(host.querySelector(".team-part")?.textContent).toBe("In this thread");
+  expect(host.querySelector(".team-others .quiet-line")?.textContent).toContain("Elsewhere in the project");
   act(() => root.unmount());
   host.remove();
 });

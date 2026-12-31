@@ -1,12 +1,14 @@
 // Ordered navigation surfaces shared between the store, side panel and command palette.
 // Kept free of React, store and feature imports so every layer can derive exhaustive maps.
 
-/** The project's side-panel tabs in display order (`panel:tabs.<id>`). */
+/** The project's side-panel tabs in the command palette's order (`panel:tabs.<id>`). */
 export const PANEL_TABS = ["changes", "graph", "files", "library", "settings"] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];
 
 /** Shared rules for one project tab across the panel, store and command palette. */
 export interface PanelTabSpec {
+  /** Whether the tab stands in the panel's "…" menu, not in its row. */
+  inMenu: boolean;
   /** Whether the tab requires Git roots (`roots.length > 0`) to appear. */
   needsRepo: boolean;
   /** Whether the side panel still shows the tab after a failed first changes read so it can explain why. */
@@ -24,30 +26,35 @@ export interface PanelTabSpec {
 
 export const PANEL_TAB_SPECS: Record<PanelTab, PanelTabSpec> = {
   changes: {
+    inMenu: false,
     needsRepo: true,
     showOnReadError: true,
     refreshesChanges: true,
     palette: { key: "changes", icon: "diff", labelKey: "palette.changes", badgeKind: "panel" },
   },
   graph: {
+    inMenu: true,
     needsRepo: true,
     showOnReadError: false,
     refreshesChanges: true,
     palette: { key: "commits", icon: "commit", labelKey: "palette.commits", badgeKind: "panel" },
   },
   files: {
+    inMenu: false,
     needsRepo: false,
     showOnReadError: false,
     refreshesChanges: false,
     palette: { key: "files", icon: "folder", labelKey: "palette.files", badgeKind: "panel" },
   },
   library: {
+    inMenu: false,
     needsRepo: false,
     showOnReadError: false,
     refreshesChanges: false,
     palette: { key: "library", icon: "library", labelKey: "palette.library", badgeKind: "panel" },
   },
   settings: {
+    inMenu: true,
     needsRepo: false,
     showOnReadError: false,
     refreshesChanges: false,
@@ -67,6 +74,30 @@ export function visiblePanelTabs({
     const spec = PANEL_TAB_SPECS[id];
     return !spec.needsRepo || hasChanges || (spec.showOnReadError && firstChangesReadFailed);
   });
+}
+
+/** What the side panel can show, each by its tab: the open thread's tasks and members, then the project's tabs. */
+export type PanelPlace = "tasks" | "members" | PanelTab;
+
+/** The panel's tabs in their order: those with a place in the row, then those of its "…" menu. */
+export function panelPlaces(tabs: PanelTab[]): { row: PanelPlace[]; menu: PanelTab[] } {
+  return {
+    row: ["tasks", "members", ...tabs.filter((id) => !PANEL_TAB_SPECS[id].inMenu)],
+    menu: tabs.filter((id) => PANEL_TAB_SPECS[id].inMenu),
+  };
+}
+
+/** Which of the tabs have room in the row: what does not fit goes, from the right, but never one that is `chosen`.
+ *  `widths` are in the row's order, `room` is what the row has beside its menu. */
+export function fitPlaces<T extends string>(widths: [T, number][], chosen: T[], room: number, gap: number): T[] {
+  const kept = [...widths];
+  const need = () => kept.reduce((sum, [, w]) => sum + w + gap, -gap);
+  while (need() > room) {
+    const at = kept.map(([id]) => !chosen.includes(id)).lastIndexOf(true);
+    if (at < 0) break;
+    kept.splice(at, 1);
+  }
+  return kept.map(([id]) => id);
 }
 
 /** Tabs offered in the command palette, in order (both Git commands require roots). */

@@ -63,7 +63,7 @@ async function confirmPadding(page, found) {
   return out;
 }
 
-/** A view of the side panel (members, tasks, project): on. */
+/** A tab of the side panel is chosen. */
 const view = async (page, name) => {
   // (in a small window the panel may be folded away)
   const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
@@ -71,47 +71,47 @@ const view = async (page, name) => {
     await folded.click();
     await page.waitForTimeout(400);
   }
-  const button = page.locator(
-    `.view-switch:visible button:nth-of-type(${["members", "tasks", "project"].indexOf(name) + 1})`,
-  );
-  if ((await button.getAttribute("aria-pressed")) !== "true") {
-    await button.click();
-    await page.waitForTimeout(350);
-  }
+  await place(page, name);
 };
 
-/** The step with the whole panel for the members; after it the panel shows what it did before. */
-const membersAlone = (run) => async (on) => {
+/** A tab of the side panel by its id, from "…" when it does not fit. */
+const place = async (page, id) => {
+  const shown = page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  if (await shown.count()) await shown.first().click();
+  else {
+    await page.locator(".panel-tabs-row:visible > .tool").click();
+    await page.locator(`[role=menu]:popover-open [data-action-id="${id}"]`).first().click();
+  }
+  await page.waitForTimeout(350);
+};
+
+/** The tasks as "list" or as "map". */
+const tasksAs = async (page, what) => {
+  if (!(await page.locator(".tasks-tab:visible").count())) await view(page, "tasks");
+  await page.locator(`.tasks-head:visible [data-v="${what}"]`).click();
+  await page.waitForTimeout(350);
+};
+
+/** The step with the members under the tasks; after it the panel shows one view again. */
+const withMembers = (run) => async (on) => {
   const { page } = on;
-  const others = page.locator(".view-switch:visible button:not(:first-of-type)");
-  const flip = async (pressed) => {
-    for (let i = 0; i < (await others.count()); i++)
-      if ((await others.nth(i).getAttribute("aria-pressed")) === pressed) await others.nth(i).click();
-    await page.waitForTimeout(350);
-  };
-  await view(page, "members");
-  await flip("true");
+  await view(page, "tasks");
+  await page.locator(".panel-tabs-row:visible > .tool").click();
+  await page.locator('[role=menu]:popover-open [data-action-id="together"]').click();
+  await page.locator('[role=menu]:popover-open [data-action-id="members"]').last().click();
+  await page.waitForTimeout(350);
   try {
     return await run(on);
   } finally {
-    await flip("false");
+    await view(page, "tasks");
   }
 };
 
-/** The tasks, or a tab of the project, in the side panel. */
+const TABS = { 改动: "changes", 文件: "files", 知识: "library", 设置: "settings" };
+/** The list of the tasks, or a tab of the project, in the side panel. */
 const tab = async (page, label) => {
-  if (label === "任务") {
-    await view(page, "tasks");
-    // under a thread's map they are one line at first
-    const line = page.locator('.tasks-line > .quiet-line[aria-expanded="false"]:visible');
-    if (!(await line.count())) return;
-    await line.click();
-    await page.waitForTimeout(350);
-    return;
-  }
-  await view(page, "project");
-  await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
-  await page.waitForTimeout(350);
+  if (label === "任务") return tasksAs(page, "list");
+  await view(page, TABS[label]);
 };
 
 /**
@@ -140,7 +140,7 @@ async function narrowHeader({ page, snap }) {
           );
       const parts = [
         ...document.querySelectorAll(
-          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .view-switch .tool, .team-surface > .view-head .tool",
+          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .panel-tabs-row [role=tab], .panel-tabs-row > .tool",
         ),
       ].filter(L.visible);
       const out = [];
@@ -195,7 +195,7 @@ const openThread = (thread) => thread.press("Enter");
 const spaceNames = async ({ page, snap }) => {
   const out = [];
   const fail = (detail) => out.push({ check: "space", detail });
-  await view(page, "members");
+  await tasksAs(page, "map");
   const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
   await overview.waitFor();
   const threads = overview.locator("[data-flat-thread]:visible");
@@ -217,6 +217,8 @@ const spaceNames = async ({ page, snap }) => {
       "",
   );
   await openThread(firstThread);
+  await page.waitForTimeout(350);
+  await tasksAs(page, "map");
   const plan = page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first();
   await plan.waitFor();
   await page.waitForTimeout(350);
@@ -231,6 +233,8 @@ const spaceNames = async ({ page, snap }) => {
   const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
   if (await busy.count()) {
     await openThread(busy);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
@@ -247,6 +251,8 @@ const spaceNames = async ({ page, snap }) => {
   const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
   if (await long.count()) {
     await openThread(long);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
     const sum = await plan.locator("[data-flat-sum]").innerText();
@@ -261,6 +267,8 @@ const spaceNames = async ({ page, snap }) => {
   const large = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.large}"]:visible`).first();
   if (await large.count()) {
     await openThread(large);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".team-surface")))));
@@ -337,7 +345,7 @@ const spaceAtRest = async ({ page }) => {
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
   await motion("full");
-  await view(page, "members");
+  await tasksAs(page, "map");
   const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
   await overview.waitFor();
   for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
@@ -346,6 +354,8 @@ const spaceAtRest = async ({ page }) => {
   const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
   if (await idleRow.count()) {
     await openThread(idleRow);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
     for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
     await page.locator("[data-flat-back]:visible").first().click();
@@ -360,6 +370,8 @@ const spaceAtRest = async ({ page }) => {
       )
       .first(),
   );
+  await page.waitForTimeout(350);
+  await tasksAs(page, "map");
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
 
   await motion("reduce");
@@ -434,11 +446,11 @@ export const SCENARIOS = [
       return out;
     },
   },
-  // (as the panel stands at first, with all its views, and with the members alone)
-  { name: "members: the space", threads: "tasks", run: spaceNames },
-  { name: "members: the space, alone", threads: "tasks", run: membersAlone(spaceNames) },
-  { name: "members: still at rest", threads: "tasks", run: spaceAtRest },
-  { name: "members: still at rest, alone", threads: "tasks", run: membersAlone(spaceAtRest) },
+  // (at full height, and with the members under it)
+  { name: "tasks: the map", threads: "tasks", run: spaceNames },
+  { name: "tasks: the map, members under it", threads: "tasks", run: withMembers(spaceNames) },
+  { name: "tasks: the map at rest", threads: "tasks", run: spaceAtRest },
+  { name: "tasks: the map at rest, members under it", threads: "tasks", run: withMembers(spaceAtRest) },
   {
     // where a thread is the task: its goal, state, owner and steps over the chat, and a sentence moved away
     name: "threads: tasks",
@@ -731,7 +743,7 @@ export const SCENARIOS = [
         starts.push(
           await page.evaluate((label) => {
             const L = window.__layout;
-            const heads = label === "任务" ? ".tasks-view > .view-head" : ".panel-tabs";
+            const heads = ".panel-top";
             const strip = [...document.querySelectorAll(heads)].find(L.visible);
             const body = strip.parentElement;
             const s = strip.getBoundingClientRect();

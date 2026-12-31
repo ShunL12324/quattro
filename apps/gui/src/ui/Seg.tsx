@@ -11,6 +11,7 @@ export interface SegOption<T extends string> {
 export function Seg<T extends string>({
   options,
   value,
+  together,
   onChange,
   fill = false,
   small = false,
@@ -19,6 +20,8 @@ export function Seg<T extends string>({
 }: {
   options: SegOption<T>[];
   value: T;
+  /** Several are shown at once: each has the mark, and a press on any chooses it alone. */
+  together?: T[];
   onChange: (v: T) => void;
   fill?: boolean;
   small?: boolean;
@@ -67,6 +70,7 @@ export function Seg<T extends string>({
     run.onfinish = run.oncancel = arrive;
   }, [value]);
 
+  const isOn = (v: T) => (together ? together.includes(v) : v === value);
   return (
     // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA tablist container handles Arrow/Home/End bubbling from focused role="tab" buttons
     <div
@@ -86,7 +90,7 @@ export function Seg<T extends string>({
               : (from + (e.key === "ArrowRight" ? 1 : -1) + options.length) % options.length;
         e.preventDefault();
         buttons[i].focus();
-        if (options[i].value !== value) onChange(options[i].value);
+        if (together || options[i].value !== value) onChange(options[i].value);
       }}
     >
       {options.map((o) => (
@@ -94,16 +98,16 @@ export function Seg<T extends string>({
           key={o.value}
           type="button"
           data-v={o.value}
-          className={o.value === value ? "on" : ""}
-          aria-pressed={o.value === value}
+          className={isOn(o.value) ? "on" : ""}
+          aria-pressed={isOn(o.value)}
           role="tab"
           tabIndex={o.value === value ? 0 : -1}
-          aria-selected={o.value === value}
+          aria-selected={isOn(o.value)}
           onPointerDown={(e) => {
-            if (e.button === 0 && o.value !== value) onChange(o.value);
+            if (e.button === 0 && (together || o.value !== value)) onChange(o.value);
           }}
           onClick={() => {
-            if (o.value !== value) onChange(o.value);
+            if (together || o.value !== value) onChange(o.value);
           }}
         >
           {o.label}

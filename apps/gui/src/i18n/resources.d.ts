@@ -1024,8 +1024,10 @@ export interface Resources {
       "error": "Failed";
       "owner": "Owner";
       "stopped": "Stopped";
-      "others": "Others";
       "resting": "Resting";
+      "here": "In this thread";
+      "elsewhere": "Elsewhere in the project";
+      "nobody": "Nobody works in this thread yet.";
     };
     "waiting": {
       "card": "Waiting for #{{card}} {{what}}";
@@ -1348,13 +1350,14 @@ export interface Resources {
   };
   "panel": {
     "tabs": {
-      "label": "Project panel";
+      "label": "What the side panel shows";
       "tasks": "Tasks";
       "changes": "Changes";
       "graph": "Commits";
       "files": "Files";
       "library": "Knowledge";
-      "settings": "Settings";
+      "settings": "Project settings";
+      "members": "Members";
     };
     "settings": {
       "name": "Project name";
@@ -1378,12 +1381,21 @@ export interface Resources {
       "cwdRequired": "Working folder cannot be empty";
     };
     "views": {
-      "label": "Show or hide";
       "members": "Members";
       "tasks": "Tasks";
       "project": "Project";
     };
     "resizeViews": "Resize {{above}} and {{below}}";
+    "more": "More";
+    "together": "Show together";
+    "taskView": {
+      "label": "Tasks as";
+      "list": "List";
+      "map": "Map";
+    };
+    "done": "{{done}} of {{total}} done";
+    "threads_one": "{{count}} open thread";
+    "threads_other": "{{count}} open threads";
   };
   "settings": {
     "title": "Settings";
@@ -1703,7 +1715,7 @@ export interface Resources {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
-    "noneInThread": "No tasks in this thread yet.";
+    "noneYet": "No tasks yet";
     "back": "Tasks";
     "unassigned": "Unassigned";
     "leftTitle": "{{name}} has left the project";

@@ -17,7 +17,7 @@ import type {
   Schedule,
   UsageSettings,
 } from "../api";
-import type { PanelTab, SettingsSection } from "../model/navigation";
+import { PANEL_TABS, type PanelTab, type SettingsSection } from "../model/navigation";
 import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
 import { EMPTY, type Teammate } from "./selectors";
 
@@ -37,10 +37,10 @@ export interface State {
   member: { name: string; group: number } | null;
   /** The side panel's open tab. */
   panelTab: PanelTab;
-  /** Which views of the side panel are on (persisted): one at least; with none the panel itself is closed. */
+  /** Which views of the side panel are on (persisted, with the tab): one, or several under each other. */
   panelViews: Record<PanelView, boolean>;
-  /** The thread whose Tasks line under the map is unfolded. */
-  tasksOpenIn: number | null;
+  /** The tasks as a list or as the map (persisted). */
+  taskViews: Record<"main" | "thread", TaskView>;
   /** The card whose page was just left: scrolled to and briefly marked on the board. */
   openCard: number | null;
   /** Which stages of the board are unfolded (persisted). */
@@ -180,19 +180,26 @@ const loadStages = (): Record<OpenStage, boolean> => {
     doing: typeof raw.doing === "boolean" ? raw.doing : false,
   };
 };
-/** The views of the side panel, from the top down. */
-export const PANEL_VIEWS = ["members", "tasks", "project"] as const;
+/** The views of the side panel, from the top down: one at a time, or some of them together. */
+export const PANEL_VIEWS = ["tasks", "members", "project"] as const;
 export type PanelView = (typeof PANEL_VIEWS)[number];
-export const VIEWS_KEY = "quattro.panelViews";
-const loadViews = (): Record<PanelView, boolean> => {
-  const all = { members: true, tasks: true, project: true };
-  const raw = parseObject(localStorage.getItem(VIEWS_KEY));
-  const kept: Record<PanelView, boolean> = {
-    members: typeof raw.members === "boolean" ? raw.members : all.members,
-    tasks: typeof raw.tasks === "boolean" ? raw.tasks : all.tasks,
-    project: typeof raw.project === "boolean" ? raw.project : all.project,
+/** (under "quattro.panelViews" an older version kept which of its three were on: not taken over) */
+export const PANEL_KEY = "quattro.panel";
+const loadPanel = (): Pick<State, "panelViews" | "panelTab"> => {
+  const raw = parseObject(localStorage.getItem(PANEL_KEY));
+  const kept = { tasks: raw.tasks === true, members: raw.members === true, project: raw.project === true };
+  return {
+    panelViews: PANEL_VIEWS.some((v) => kept[v]) ? kept : { tasks: true, members: false, project: false },
+    panelTab: PANEL_TABS.find((tab) => tab === raw.tab) ?? "changes",
   };
-  return PANEL_VIEWS.some((v) => kept[v]) ? kept : all;
+};
+
+/** How the tasks are shown: chosen for the overview and for the threads, each by itself. */
+export type TaskView = "list" | "map";
+export const TASK_VIEWS_KEY = "quattro.taskViews";
+const loadTaskViews = (): State["taskViews"] => {
+  const raw = parseObject(localStorage.getItem(TASK_VIEWS_KEY));
+  return { main: raw.main === "list" ? "list" : "map", thread: raw.thread === "map" ? "map" : "list" };
 };
 
 const loadSeen = (): Record<number, number> => {
@@ -220,9 +227,8 @@ export let state: State = {
   groups: [],
   active: null,
   member: null,
-  panelTab: "changes",
-  panelViews: loadViews(),
-  tasksOpenIn: null,
+  ...loadPanel(),
+  taskViews: loadTaskViews(),
   openCard: null,
   taskDetail: null,
   stagesOpen: loadStages(),

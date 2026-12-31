@@ -1,0 +1,178 @@
+/* The side panel's tab row and the heads of its Tasks and Members tabs: one left edge and one right edge for all,
+ * those of the rows under them. */
+.panel-top {
+  flex: none;
+  padding-top: var(--caption);
+  container-type: inline-size;
+}
+
+/* Windows has its buttons in the panel's first row: the tabs stand under it, and the row drags the window */
+.desktop.has-caption .panel-top {
+  padding-top: var(--ledge);
+}
+
+.panel-tabs-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: calc(var(--hit) + 2 * var(--u4));
+  padding-inline: var(--u4);
+}
+
+.panel-tabs-row > .tool {
+  flex: none;
+  margin-left: auto;
+}
+
+.panel-tabs-measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: flex;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font: var(--label);
+}
+
+.panel-tabs-measure > .panel-tab-label {
+  flex: none;
+  padding-inline: var(--u4);
+}
+
+/* views that share the panel: each under its name */
+.panel-view-name {
+  flex: none;
+  margin: 0;
+  padding: var(--u4) var(--lg) 0;
+  color: var(--ink);
+  font: var(--item);
+}
+
+.tasks-tab,
+.members-tab {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.task-map {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tasks-head {
+  display: grid;
+  flex: none;
+  gap: var(--u4);
+  padding: var(--u4) var(--lg);
+  container-type: inline-size;
+}
+
+.tasks-goal {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font: var(--item);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tasks-sum,
+.members-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  min-width: 0;
+}
+
+.tasks-count,
+.team-counts {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-sum > :is(.btn, .seg) {
+  flex: none;
+}
+
+.tasks-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--r-bar);
+  background: var(--surface-track);
+}
+
+.tasks-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--good);
+}
+
+.members-head {
+  flex: none;
+  min-height: calc(var(--hit) + var(--u4));
+
+  /* the button's word ends where the rows end; its plate reaches further */
+  padding: 0 var(--u4) 0 var(--lg);
+}
+
+.members-head > .btn {
+  flex: none;
+}
+
+.team-counts > span + span::before {
+  margin: 0 var(--u2);
+  color: var(--off);
+  content: "·";
+}
+
+.team-counts > [data-tone="bad"] {
+  color: var(--bad);
+}
+
+.team-counts > [data-tone="warn"] {
+  color: var(--warn);
+}
+
+.team-part {
+  margin: 0;
+  padding: var(--u4) var(--row-pad) var(--u2);
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.team-nobody {
+  margin: 0;
+  padding: var(--u2) var(--row-pad) var(--u4);
+  color: var(--dim);
+  font: var(--meta);
+}
+
+.team-others {
+  margin-top: var(--u4);
+}
+
+/* the word of New task goes first where there is little room; the plus and its tip stay */
+@container (max-width: 270px) {
+  .tasks-new > span {
+    display: none;
+  }
+}
+
+/* over the conversation, the panel begins under the header and the window's buttons */
+@container viewport (max-width: 1180px) {
+  .desktop.threaded .side-dock .panel-top {
+    padding-top: 0;
+  }
+}
