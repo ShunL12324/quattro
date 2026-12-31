@@ -2,14 +2,17 @@
 // be repeated, left out or done elsewhere. Nothing is overwritten.
 import { createHash, randomUUID } from "node:crypto";
 import {
-  constants,
   copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
+  renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -19,6 +22,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import { LINE, refusal } from "../release-line.mjs";
+import { productVersion } from "./setup-version.mjs";
 import { signatureProblem } from "./signature.mjs";
 
 export const STEPS = [
@@ -121,6 +125,20 @@ export function release({ root, settings, version, macHost, run, log, env = proc
   const at = (name) => path.join(folder, "files", name);
   const ownerFile = path.join(folder, "owner.json");
   const checkedFile = path.join(folder, "mac-check.json");
+  const onMac = path.join(folder, "on-mac");
+  const unsigned = path.join(folder, "unsigned-updater.json");
+  const incoming = path.join(folder, "incoming");
+  const fetchedFile = path.join(incoming, "fetched.json");
+  const retired = path.join(folder, "source-removed");
+  /** All that these steps ever write, by folder; `clean` stops at anything else. */
+  const ours = {
+    // (the owner's mark goes last: until then `clean` can be repeated)
+    ".": ["files", "mac.sh", "source.tar.gz"].concat(
+      [checkedFile, onMac, unsigned, incoming, source, retired, ownerFile].map((p) => path.basename(p)),
+    ),
+    files: uploads.flatMap((name) => [name, `${name}.part`]),
+    incoming: [names.archive, names.dmg, path.basename(fetchedFile)],
+  };
   const git = (...args) => run("git", args).trim();
   const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
   const writeJson = (file, data, flag = "w") => writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, { flag });
@@ -136,18 +154,25 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     return { commit, pubkey, repo, endpoint: endpoints[0] };
   }
 
-  /** The same, and GitHub has this very tag, on the line that is released. */
+  /** The commit a tag or branch has in the repository on GitHub. */
+  function onGitHub(repo, ref) {
+    const ask = (what) => JSON.parse(run("gh", ["api", `repos/${repo}/git/${what}`])).object;
+    let object = ask(`ref/${ref}`);
+    while (object.type === "tag") object = ask(`tags/${object.sha}`); // an annotated one
+    return object.sha;
+  }
+
+  /**
+   * The same, and the repository that is published to has this very tag, on the line that is released.
+   * That repository is asked itself: `origin` may be a fork or a mirror with another tag of this name.
+   */
   function pushed() {
     const t = tagged();
-    const remote = git("ls-remote", "origin", `refs/tags/${tag}`, `refs/tags/${tag}^{}`).split("\n").filter(Boolean);
-    // (an annotated tag has a second line, `^{}`, with the commit)
-    if (remote.at(-1)?.split("\t")[0] !== t.commit) throw new Error(`${tag} on GitHub is not the tag here`);
-    git("fetch", "-q", "origin", LINE.branch);
-    try {
-      git("merge-base", "--is-ancestor", t.commit, `refs/remotes/origin/${LINE.branch}`);
-    } catch {
-      throw new Error(`${tag} is not on ${LINE.branch}`);
-    }
+    if (onGitHub(t.repo, `tags/${tag}`) !== t.commit) throw new Error(`${tag} in ${t.repo} is not the tag here`);
+    const line = onGitHub(t.repo, `heads/${LINE.branch}`);
+    const compared = `repos/${t.repo}/compare/${t.commit}...${line}?per_page=1`;
+    if (!["ahead", "identical"].includes(run("gh", ["api", compared, "--jq", ".status"]).trim()))
+      throw new Error(`${tag} is not on ${LINE.branch} of ${t.repo}`);
     return t;
   }
 
@@ -161,16 +186,41 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     return owner;
   }
 
+  /** The same, and its files belong to the commit the tag names now: a tag may have been set anew. */
+  function current(commit) {
+    const owner = owned();
+    if (owner.commit !== commit)
+      throw new Error(`the files of ${version} here are from another commit than ${tag}: \`clean --unpublished\` first`);
+    return owner;
+  }
+
+  /** Makes the folder if needed. `windows` and `mac` may start together: it appears complete or not at all. */
   function ownFolder(commit) {
     if (!existsSync(folder)) {
       mkdirSync(settings.work, { recursive: true });
-      mkdirSync(folder);
-      writeJson(ownerFile, { tool: OWNER, version, id: randomUUID(), commit }, "wx");
+      const fresh = mkdtempSync(path.join(settings.work, `.${version}-`));
+      mkdirSync(path.join(fresh, "files"));
+      writeJson(path.join(fresh, path.basename(ownerFile)), { tool: OWNER, version, id: randomUUID(), commit });
+      writeJson(path.join(fresh, path.basename(unsigned)), UNSIGNED);
+      try {
+        renameSync(fresh, folder);
+      } catch (e) {
+        rmSync(fresh, { recursive: true });
+        if (!existsSync(folder)) throw e; // else the other step was first
+      }
     }
-    const owner = owned();
-    if (owner.commit !== commit) throw new Error(`the folder of ${version} was made from another commit`);
-    mkdirSync(path.join(folder, "files"), { recursive: true });
-    return owner;
+    return current(commit);
+  }
+
+  /** Gives a file its place here: whole or not at all, and never over another. */
+  function place(from, name) {
+    const part = at(`${name}.part`);
+    copyFileSync(from, part);
+    try {
+      linkSync(part, at(name));
+    } finally {
+      rmSync(part);
+    }
   }
 
   function missing(wanted) {
@@ -189,8 +239,17 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     if (problem) throw new Error(`the signature of ${name} is refused: ${problem}`);
   }
 
-  function checkSignatures(pubkey) {
+  /** A file's name says nothing: the installer itself must be this version. (`mac-check` looks into the app.) */
+  function checkSetup(file = at(names.setup)) {
+    const found = productVersion(readFileSync(file));
+    if (found !== `${version}.0`)
+      throw new Error(`${path.basename(file)} is not the installer of ${version}: inside it says ${found ?? "nothing"}`);
+  }
+
+  function checkSignatures({ commit, pubkey }) {
+    current(commit);
     missing(signed.flatMap((name) => [name, `${name}.sig`]));
+    checkSetup();
     for (const name of signed) checkSignature(name, pubkey);
   }
 
@@ -210,11 +269,11 @@ export function release({ root, settings, version, macHost, run, log, env = proc
   }
 
   /** Everything that is uploaded is there and fits together. */
-  function checkAll({ pubkey, repo }) {
+  function checkAll(t) {
+    checkSignatures(t);
     missing(uploads);
-    checkSignatures(pubkey);
     checkNotarized();
-    checkFeed(readJson(at(names.feed)), repo);
+    checkFeed(readJson(at(names.feed)), t.repo);
   }
 
   const mac = {
@@ -251,7 +310,7 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     mine: (id) => `[ ! -L "$d" ] && [ "$(cat "$d/.owner" 2>/dev/null)" = ${id} ]`,
     /** Its folder there, with this version's mark; a folder of somebody else is left alone. */
     prepare(owner) {
-      if (!owner.mac) writeJson(ownerFile, { ...owner, mac: true });
+      writeFileSync(onMac, ""); // `clean` has something to remove there
       this.ssh(
         `d=${this.folder}; if [ -e "$d" ] || [ -L "$d" ]; then ${this.mine(owner.id)} || ` +
           `{ echo "$d on the Mac is not from these steps; not touched" >&2; exit 1; }; ` +
@@ -307,6 +366,41 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     }
   }
 
+  /**
+   * Whether Git knows the build's worktree. Refuses one that is not as the build made it: a commit made
+   * there is held by nothing else, and ignored files would go without a word.
+   */
+  function buildWorktree(commit) {
+    if (existsSync(source) && lstatSync(source).isSymbolicLink())
+      throw new Error("the build's worktree is a link; not touched");
+    const real = (p) => {
+      const dir = path.dirname(p);
+      return existsSync(dir) ? path.join(realpathSync.native(dir), path.basename(p)) : path.resolve(p);
+    };
+    const about = git("worktree", "list", "--porcelain")
+      .split(/\n\n/)
+      .map((block) => block.split("\n"))
+      .find(([first]) => real(first.replace(/^worktree /, "")) === real(source));
+    if (!about) {
+      if (existsSync(source)) throw new Error("the build's folder is not a worktree; not touched");
+      return false;
+    }
+    if (!about.includes(`HEAD ${commit}`) || !about.includes("detached"))
+      throw new Error("the build's worktree is not at the commit that was built: somebody worked there; not touched");
+    if (about.some((line) => /^locked\b/.test(line))) throw new Error("the build's worktree is locked; not touched");
+    if (existsSync(source)) {
+      const heads = run("git", ["log", "-g", "--format=%H", "HEAD"], { cwd: source }).split("\n").filter(Boolean);
+      if (heads.some((head) => head !== commit))
+        throw new Error("the build's worktree was at other commits too: somebody worked there; not touched");
+      const made = /^!! (.*\/)?(node_modules|target|apps\/gui\/(dist|src-tauri\/(gen|binaries)(\/.*)?))\/$|\.tsbuildinfo$/;
+      const changed = run("git", ["status", "--porcelain", "--ignored"], { cwd: source })
+        .split("\n")
+        .filter((line) => line && !made.test(line));
+      if (changed.length) throw new Error(`somebody changed files in the build's worktree; not touched: ${changed}`);
+    }
+    return true;
+  }
+
   const steps = {
     windows() {
       if (process.platform !== "win32") throw new Error("the Windows installer is built on Windows");
@@ -318,16 +412,16 @@ export function release({ root, settings, version, macHost, run, log, env = proc
       if (state("rev-parse", "HEAD") !== commit || state("status", "--porcelain"))
         throw new Error("the build's worktree is not the tag as it was committed");
       const gui = path.join(source, "apps", "gui");
-      const config = path.join(folder, "unsigned-updater.json");
-      writeJson(config, UNSIGNED);
       const how = { cwd: gui, env: buildEnv(env), show: true };
       // (pnpm is a .cmd file, which only a shell starts)
       run("pnpm install --frozen-lockfile", [], { ...how, shell: true });
       const cli = path.join("node_modules", "@tauri-apps", "cli", "tauri.js");
-      const configs = ["--config", "src-tauri/tauri.release.conf.json", "--config", config];
+      const configs = ["--config", "src-tauri/tauri.release.conf.json", "--config", unsigned];
       run(process.execPath, [cli, "build", "--target", WINDOWS, ...configs], how);
       const built = path.join(source, "target", WINDOWS, "release");
-      copyFileSync(path.join(built, "bundle", "nsis", names.setup), at(names.setup), constants.COPYFILE_EXCL);
+      const installer = path.join(built, "bundle", "nsis", names.setup);
+      checkSetup(installer);
+      place(installer, names.setup);
       log(`installer: ${at(names.setup)}\ndaemon:    ${path.join(built, "quattro.exe")}`);
     },
 
@@ -336,23 +430,28 @@ export function release({ root, settings, version, macHost, run, log, env = proc
       const macEnv = settings.mac?.env;
       if (!macEnv) throw new Error("settings: `mac.env` is missing");
       const owner = ownFolder(commit);
-      refuseExisting([names.archive, names.dmg]);
-      mac.prepare(owner);
-      // what no build reads stays here
-      const left = ["design/review", "docs", "ux"].map((p) => `:(exclude)${p}`);
-      const packed = path.join(folder, "source.tar.gz");
-      git("archive", "--format=tar.gz", "-o", packed, commit, "--", ".", ...left);
-      writeJson(path.join(folder, "unsigned-updater.json"), UNSIGNED);
-      mac.send(["source.tar.gz", "unsigned-updater.json"], "");
-      mac.ssh(`cd ${mac.folder} && tar -xzf source.tar.gz -C src && bash mac.sh build ${version} ${quoted(macEnv)}`);
-      const incoming = path.join(folder, "incoming");
-      mkdirSync(incoming, { recursive: true });
-      for (const name of [names.archive, names.dmg]) {
-        mac.fetch(name);
-        copyFileSync(path.join(incoming, name), at(name), constants.COPYFILE_EXCL);
+      const both = [names.archive, names.dmg];
+      // once both files came back whole, a repeated `mac` goes on from there
+      if (!existsSync(fetchedFile)) {
+        refuseExisting(both);
+        mac.prepare(owner);
+        // what no build reads stays here
+        const left = ["design/review", "docs", "ux"].map((p) => `:(exclude)${p}`);
+        const packed = path.join(folder, "source.tar.gz");
+        git("archive", "--format=tar.gz", "-o", packed, commit, "--", ".", ...left);
+        mac.send(["source.tar.gz", path.basename(unsigned)], "");
+        mac.ssh(`cd ${mac.folder} && tar -xzf source.tar.gz -C src && bash mac.sh build ${version} ${quoted(macEnv)}`);
+        mkdirSync(incoming, { recursive: true });
+        for (const name of both) mac.fetch(name);
+        writeJson(fetchedFile, Object.fromEntries(both.map((name) => [name, sha256(path.join(incoming, name))])));
       }
-      rmSync(incoming, { recursive: true });
+      const fetched = readJson(fetchedFile);
+      for (const name of both) {
+        if (!existsSync(at(name))) place(path.join(incoming, name), name);
+        if (sha256(at(name)) !== fetched[name]) throw new Error(`${name} here is not the file the Mac built`);
+      }
       steps["mac-check"]();
+      rmSync(incoming, { recursive: true });
     },
 
     add({ files }) {
@@ -361,7 +460,8 @@ export function release({ root, settings, version, macHost, run, log, env = proc
       const wrong = files.map((f) => path.basename(f)).filter((name) => !known.includes(name));
       if (wrong.length) throw new Error(`not a file of ${version}: ${wrong.join(", ")}`);
       refuseExisting(files.map((f) => path.basename(f)));
-      for (const file of files) copyFileSync(file, at(path.basename(file)), constants.COPYFILE_EXCL);
+      for (const file of files) if (path.basename(file) === names.setup) checkSetup(file);
+      for (const file of files) place(file, path.basename(file));
       log(`added: ${files.map((f) => path.basename(f)).join(", ")}`);
     },
 
@@ -379,8 +479,10 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     },
 
     sign() {
-      const { pubkey } = tagged();
+      const { commit, pubkey } = tagged();
+      current(commit);
       missing(signed);
+      checkSetup();
       checkNotarized();
       const open = signed.filter((name) => !existsSync(at(`${name}.sig`)));
       for (const name of signed) if (!open.includes(name)) checkSignature(name, pubkey);
@@ -415,13 +517,14 @@ export function release({ root, settings, version, macHost, run, log, env = proc
     },
 
     check() {
-      checkSignatures(tagged().pubkey);
+      checkSignatures(tagged());
       log("installed apps accept both signatures");
     },
 
     feed() {
-      const { pubkey, repo } = tagged();
-      checkSignatures(pubkey);
+      const t = tagged();
+      const { repo } = t;
+      checkSignatures(t);
       if (existsSync(at(names.feed))) {
         checkFeed(readJson(at(names.feed)), repo);
         log("latest.json was there and fits");
@@ -488,6 +591,7 @@ export function release({ root, settings, version, macHost, run, log, env = proc
         }
         for (const name of uploads.filter((n) => n !== names.feed))
           download(`https://github.com/${repo}/releases/download/${tag}/${name}`, got(name));
+        checkSetup(got(names.setup));
         const signatures = Object.fromEntries(signed.map((n) => [n, readFileSync(got(`${n}.sig`), "utf8").trim()]));
         for (const name of signed) checkSignature(name, pubkey, got(name), signatures[name]);
         const files = feedFiles(feed, { version, repo });
@@ -513,23 +617,30 @@ export function release({ root, settings, version, macHost, run, log, env = proc
       const owner = owned();
       if (!unpublished && releases(tagged().repo).every((r) => r.draft))
         throw new Error(`${tag} is not public: its files may still be needed (--unpublished removes them anyway)`);
-      if (existsSync(source)) {
-        // only the very worktree of this build, and only as it was checked out
-        if (lstatSync(source).isSymbolicLink()) throw new Error("the build's worktree is a link; not touched");
-        const top = run("git", ["rev-parse", "--show-toplevel"], { cwd: source }).trim();
-        if (realpathSync.native(top) !== realpathSync.native(source))
-          throw new Error("the build's folder is not a worktree; not touched");
-        if (run("git", ["status", "--porcelain"], { cwd: source }).trim())
-          throw new Error("somebody changed files in the build's worktree; not touched");
+      // everything is looked at before the first thing is removed
+      const strange = Object.entries(ours).flatMap(([dir, known]) =>
+        existsSync(path.join(folder, dir))
+          ? readdirSync(path.join(folder, dir))
+              .filter((name) => !known.includes(name))
+              .map((name) => path.join(folder, dir, name))
+          : [],
+      );
+      if (strange.length) throw new Error(`not from these steps, so nothing was removed: ${strange.join(", ")}`);
+      const registered = buildWorktree(owner.commit);
+      if (existsSync(onMac)) mac.remove(owner.id);
+
+      const remove = (dir) =>
+        rmSync(path.toNamespacedPath(dir), { recursive: true, force: true, maxRetries: 5 }); // also very long paths
+      // Node removes the links pnpm sets and does not follow them; `git worktree remove` would stop halfway at a
+      // path too long for it. Moved away first, the worktree is there or gone, never half of it.
+      remove(retired);
+      if (existsSync(source)) renameSync(source, retired);
+      if (registered) git("worktree", "remove", source);
+      remove(retired);
+      for (const dir of ["incoming", "files", "."]) {
+        for (const name of ours[dir]) if (name !== "files") rmSync(path.join(folder, dir, name), { force: true });
+        if (existsSync(path.join(folder, dir))) rmdirSync(path.join(folder, dir)); // (only when empty)
       }
-      if (owner.mac) mac.remove(owner.id);
-      if (existsSync(source)) {
-        // first what the build made: Node removes the links pnpm sets, and does not follow them
-        for (const made of ["apps/gui/node_modules", "target"])
-          rmSync(path.join(source, made), { recursive: true, force: true, maxRetries: 5 });
-        git("worktree", "remove", source);
-      }
-      rmSync(folder, { recursive: true, maxRetries: 5 });
       log(`CLEANED ${version}`);
     },
   };

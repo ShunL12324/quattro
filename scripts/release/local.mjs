@@ -15,6 +15,7 @@
 //   publish [--yes]      compare the draft with the files here and make it public, then `verify`
 //   verify               download what users get and check it; ends with VERIFIED
 //   clean [--unpublished]  remove the folders these steps made, here and on the Mac
+//                        (also what to do when the tag was set anew: files of another commit are refused)
 //
 // `mac`, `mac-check` and `clean` take --mac-host ADDRESS, for example the Mac's address at home when the
 // way ssh takes is slow; the Mac must still show the key known for its usual address.

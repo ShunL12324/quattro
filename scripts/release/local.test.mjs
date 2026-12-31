@@ -1,13 +1,15 @@
 // The release steps against a small repository and made-up keys: GitHub, the Mac and downloads are
 // played by this file, so nothing leaves the computer.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign as ed25519 } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
+import { productVersion } from "./setup-version.mjs";
 import { signatureProblem } from "./signature.mjs";
 import { buildEnv, feedFiles, fileNames, newer, release } from "./steps.mjs";
 
@@ -21,6 +23,36 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
 
 const base64 = (text) => Buffer.from(text).toString("base64");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/** The least of a Windows program that has a version inside. */
+function installer(version = V, more = "") {
+  const b = Buffer.alloc(0x300);
+  b.write("MZ");
+  b.writeUInt32LE(0x40, 0x3c);
+  b.write("PE", 0x40);
+  b.writeUInt16LE(1, 0x46); // one section
+  b.writeUInt16LE(0xe0, 0x54);
+  b.writeUInt16LE(0x10b, 0x58);
+  b.writeUInt32LE(0x1000, 0x58 + 96 + 16);
+  const section = 0x58 + 0xe0;
+  [0x100, 0x1000, 0x100, 0x200].forEach((n, i) => b.writeUInt32LE(n, section + 8 + i * 4));
+  // type 16, one name, one language, then where the information is
+  [16, 1, 1033].forEach((id, level) => {
+    const folder = 0x200 + level * 24;
+    b.writeUInt16LE(1, folder + 14);
+    b.writeUInt32LE(id, folder + 16);
+    b.writeUInt32LE(level < 2 ? 0x80000000 + (level + 1) * 24 : 72, folder + 20);
+  });
+  b.writeUInt32LE(0x1060, 0x248);
+  b.writeUInt32LE(0x60, 0x24c);
+  b.writeUInt32LE(0xfeef04bd, 0x268);
+  const [major, minor, patch] = version.split(".").map(Number);
+  b.writeUInt16LE(minor, 0x268 + 16);
+  b.writeUInt16LE(major, 0x268 + 18);
+  b.writeUInt16LE(patch, 0x268 + 22);
+  return Buffer.concat([b, Buffer.from(more)]);
+}
+const bytesOf = (name) => (name === names.setup ? installer() : Buffer.from(`bytes of ${name}`));
 
 /** A key pair and signatures in minisign's form, as Tauri writes them. */
 function maker(id) {
@@ -45,7 +77,10 @@ const comment = (file, version = V) => `timestamp:1\tfile:${file}\tversion:${ver
 const root = path.join(tmp, "repo");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 fs.mkdirSync(path.join(root, path.dirname(CONFIG)), { recursive: true });
-execFileSync("git", ["init", "-q", "--bare", path.join(tmp, "origin.git")]);
+// what is published to, and the maintainer's own `origin`
+const published = path.join(tmp, "published.git");
+const origin = path.join(tmp, "origin.git");
+for (const bare of [published, origin]) execFileSync("git", ["init", "-q", "--bare", bare]);
 git("init", "-q", "-b", "stable");
 for (const [key, value] of Object.entries({
   "user.name": "t",
@@ -65,12 +100,28 @@ fs.writeFileSync(path.join(root, ".gitignore"), "target\n");
 git("add", "-A");
 git("commit", "-qm", "release");
 git("tag", `v${V}`);
-git("remote", "add", "origin", path.join(tmp, "origin.git"));
-git("push", "-q", "origin", "stable", `v${V}`);
+git("remote", "add", "origin", origin);
+for (const bare of [published, origin]) git("push", "-q", bare, "stable", `v${V}`);
+const inPublished = (...args) => execFileSync("git", args, { cwd: published, encoding: "utf8" }).trim();
+
+/** What GitHub's API says about the tags, branches and commits of the repository. */
+function gitApi(url) {
+  const [, kind, ref] = url.match(/^repos\/someone\/thing\/(git\/ref|git\/tags|compare)\/([^?]+)/) ?? [];
+  if (kind === "git/ref") {
+    const sha = inPublished("rev-parse", `refs/${ref}`);
+    return JSON.stringify({ object: { sha, type: inPublished("cat-file", "-t", sha) } });
+  }
+  if (kind === "git/tags")
+    return JSON.stringify({ object: { sha: inPublished("rev-parse", `${ref}^{}`), type: "commit" } });
+  if (kind !== "compare") return null;
+  const [base, head] = ref.split("...");
+  if (base === head) return "identical\n";
+  return spawnSync("git", ["merge-base", "--is-ancestor", base, head], { cwd: published }).status ? "diverged\n" : "ahead\n";
+}
 
 let count = 0;
 /** A release in a folder of its own. `web`: what an address gives; `calls`: every program that was asked. */
-function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted, version = V, macHost } = {}) {
+function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted, version = V, macHost, scp = () => {}, build } = {}) {
   const work = path.join(tmp, `work${++count}`);
   const updaterKey = path.join(tmp, "old.key");
   fs.writeFileSync(updaterKey, "PRIVATE-KEY-TEXT");
@@ -84,11 +135,16 @@ function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted
     calls.push({ cmd, args, opts });
     if (cmd === "git") return execFileSync("git", args, { cwd: opts.cwd ?? root, encoding: "utf8" });
     if (cmd === "ssh") return args[0] === "-G" ? "user me\nhostname usual.example\n" : "";
-    if (cmd === "scp") return "";
+    if (cmd === "scp") return scp(args, opts) ?? "";
     if (cmd === "curl") {
       const url = args.at(-1);
       if (!web.has(url)) throw new Error(`404 ${url}`);
       fs.writeFileSync(args[args.indexOf("-o") + 1], web.get(url));
+      return "";
+    }
+    if (cmd.startsWith("pnpm ")) return "";
+    if (cmd === process.execPath && args.includes("build")) {
+      build(opts);
       return "";
     }
     if (cmd === process.execPath) {
@@ -112,6 +168,8 @@ function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted
       return "";
     }
     const url = args.find((a) => a.startsWith("repos/"));
+    const said = gitApi(url);
+    if (said !== null) return said;
     if (url.includes("/contents/")) return app(latest.slice(1), latestKey);
     if (url.endsWith("/latest")) return JSON.stringify({ tag_name: latest });
     if (url.endsWith("/5")) return JSON.stringify(github.releases[0]);
@@ -141,7 +199,7 @@ function setup({ latest = "v0.1.6", latestKey = trusted.pubkey, signer = trusted
 function built(dir = path.join(tmp, `built${++count}`)) {
   fs.mkdirSync(dir, { recursive: true });
   return [names.setup, names.archive, names.dmg].map((name) => {
-    fs.writeFileSync(path.join(dir, name), `bytes of ${name}`);
+    fs.writeFileSync(path.join(dir, name), bytesOf(name));
     return path.join(dir, name);
   });
 }
@@ -264,7 +322,7 @@ test("signatures made elsewhere need no key, and wrong ones stop", () => {
   const sigs = [names.setup, names.archive].map((name) => {
     // GitHub's build signs the archive under its first name
     const called = name === names.archive ? "Quattro.app.tar.gz" : name;
-    fs.writeFileSync(path.join(dir, `${name}.sig`), trusted.sign(`bytes of ${name}`, comment(called)));
+    fs.writeFileSync(path.join(dir, `${name}.sig`), trusted.sign(bytesOf(name), comment(called)));
     return path.join(dir, `${name}.sig`);
   });
   fs.rmSync(r.settings.updaterKey);
@@ -275,7 +333,7 @@ test("signatures made elsewhere need no key, and wrong ones stop", () => {
   assert.ok(!r.calls.some((c) => c.cmd === process.execPath));
   assert.throws(() => r.steps.add({ files: [sigs[0]] }), /not overwritten/);
 
-  fs.writeFileSync(r.file(`${names.setup}.sig`), other.sign(`bytes of ${names.setup}`, comment(names.setup)));
+  fs.writeFileSync(r.file(`${names.setup}.sig`), other.sign(bytesOf(names.setup), comment(names.setup)));
   assert.throws(() => r.steps.check(), /another key/);
   assert.throws(() => r.steps.sign(), /another key/);
   assert.throws(() => r.steps.feed(), /another key/);
@@ -397,19 +455,273 @@ test("clean removes its own folders only, and only when the version is public", 
   assert.ok(fs.existsSync(foreign.folder));
 });
 
-test("a tag GitHub has differently is not built or uploaded", () => {
-  const r = ready();
-  const bare = path.join(tmp, "origin.git");
+/** Another commit with the same app, reachable only from the branch `x` of a repository. */
+function otherCommit(bare) {
+  const made = git("commit-tree", git("rev-parse", `v${V}^{tree}`), "-m", `other ${++count}`);
+  git("push", "-q", "-f", bare, `${made}:refs/heads/x`);
+  return made;
+}
+const setTag = (bare, commit) => execFileSync("git", ["update-ref", `refs/tags/v${V}`, commit], { cwd: bare });
+
+test("tag and line are those of the repository that is published to, whatever origin has", async () => {
   const there = git("rev-parse", `v${V}`);
-  const blob = git("rev-parse", `v${V}^{tree}`);
-  const moved = git("commit-tree", blob, "-m", "other");
-  git("push", "-q", "origin", `${moved}:refs/heads/x`);
-  execFileSync("git", ["update-ref", `refs/tags/v${V}`, moved], { cwd: bare });
+  const r = ready();
   try {
+    setTag(published, otherCommit(published)); // origin still has the tag that is here
+    for (const step of ["mac", ...(process.platform === "win32" ? ["windows"] : [])])
+      assert.throws(() => r.steps[step](), /v0\.1\.7 in someone\/thing is not the tag here/);
     assert.throws(() => r.steps.draft({ notes }), /is not the tag here/);
-    assert.throws(() => r.steps.mac(), /is not the tag here/);
+    assert.equal(r.github.releases.length, 0);
+    setTag(published, there);
+    r.steps.draft({ notes });
+    setTag(published, otherCommit(published));
+    await assert.rejects(r.steps.publish({ yes: true }), /is not the tag here/);
+    assert.equal(r.github.releases[0].draft, true);
+
+    // the same tag, but on no released line there, while origin's line has it
+    const aside = otherCommit(published);
+    setTag(published, aside);
+    git("tag", "-f", `v${V}`, aside);
+    git("push", "-q", "-f", origin, `${aside}:refs/heads/stable`, `v${V}`);
+    assert.throws(() => setup().steps.mac(), /not on stable of someone\/thing/);
   } finally {
-    execFileSync("git", ["update-ref", `refs/tags/v${V}`, there], { cwd: bare });
+    setTag(published, there);
+    git("tag", "-f", `v${V}`, there);
+    git("push", "-q", "-f", origin, `${there}:refs/heads/stable`, `v${V}`);
+  }
+});
+
+test("an annotated tag counts as the commit it names", () => {
+  const there = git("rev-parse", `v${V}`);
+  git("tag", "-a", "-m", "x", "annotated", there);
+  git("push", "-q", published, "annotated");
+  try {
+    setTag(published, git("rev-parse", "refs/tags/annotated"));
+    ready().steps.draft({ notes });
+  } finally {
+    setTag(published, there);
+  }
+});
+
+test("after the tag was set anew, files of the old commit are not signed or uploaded", async () => {
+  const there = git("rev-parse", `v${V}`);
+  const drafted = ready();
+  drafted.steps.draft({ notes });
+  const r = ready();
+  const unsigned = setup();
+  unsigned.steps.add({ files: built() });
+  unsigned.steps["mac-check"]();
+  try {
+    // the new commit is on the line, with the same version and key
+    git("commit", "-q", "--allow-empty", "-m", "again");
+    git("tag", "-f", `v${V}`);
+    git("push", "-q", "-f", published, "stable", `v${V}`);
+    const old = /from another commit than v0\.1\.7/;
+    assert.throws(() => unsigned.steps.sign(), old);
+    for (const step of ["sign", "check", "feed", "mac", "mac-check"]) assert.throws(() => r.steps[step]({}), old, step);
+    assert.throws(() => r.steps.draft({ notes }), old);
+    assert.equal(r.github.releases.length, 0);
+    await assert.rejects(drafted.steps.publish({ yes: true }), old);
+    assert.equal(drafted.github.releases[0].draft, true);
+
+    r.steps.clean({ unpublished: true });
+    r.steps.add({ files: built() });
+    r.steps["mac-check"]();
+    r.steps.sign();
+    r.steps.feed();
+    r.steps.draft({ notes });
+  } finally {
+    git("reset", "-q", "--hard", there);
+    git("tag", "-f", `v${V}`, there);
+    git("push", "-q", "-f", published, "stable", `v${V}`);
+  }
+});
+
+test("clean keeps work done in the build's worktree, and files it does not know", () => {
+  const r = ready();
+  const source = path.join(r.folder, "source");
+  git("worktree", "add", "-q", "--detach", source, `v${V}`);
+  const there = (...args) => execFileSync("git", args, { cwd: source, encoding: "utf8" }).trim();
+  const refused = (why) => {
+    const before = r.calls.length;
+    assert.throws(() => r.steps.clean({ unpublished: true }), why);
+    assert.ok(fs.existsSync(path.join(source, CONFIG)) && fs.existsSync(r.file(names.setup)));
+    assert.ok(!r.calls.slice(before).some((c) => c.cmd === "ssh"), "nor on the Mac");
+  };
+  there("commit", "-q", "--allow-empty", "-m", "a repair");
+  const repair = there("rev-parse", "HEAD");
+  refused(/somebody worked there/);
+  there("checkout", "-q", "--detach", `v${V}`);
+  refused(/other commits too/);
+  git("branch", "kept", repair);
+  git("worktree", "remove", source);
+  git("worktree", "add", "-q", "-b", "mine", source, `v${V}`);
+  refused(/somebody worked there/);
+  there("checkout", "-q", "--detach");
+  git("worktree", "lock", source);
+  refused(/locked/);
+  git("worktree", "unlock", source);
+  fs.writeFileSync(path.join(root, ".git/info/exclude"), "node_modules\n*.env\n");
+  fs.writeFileSync(path.join(source, "my.env"), "x"); // ignored by Git
+  refused(/my\.env/);
+  fs.rmSync(path.join(source, "my.env"));
+  for (const mine of [path.join(r.folder, "notes.md"), r.file("notes.md")]) {
+    fs.writeFileSync(mine, "my notes");
+    refused(/notes\.md/);
+    assert.equal(fs.readFileSync(mine, "utf8"), "my notes");
+    fs.rmSync(mine);
+  }
+  r.steps.clean({ unpublished: true });
+  assert.ok(!fs.existsSync(r.folder));
+
+  const plain = ready();
+  fs.mkdirSync(path.join(plain.folder, "source"));
+  assert.throws(() => plain.steps.clean({ unpublished: true }), /not a worktree/);
+});
+
+test("clean removes very long paths, not what a link there leads to, and can be repeated", () => {
+  const r = ready();
+  const source = path.join(r.folder, "source");
+  git("worktree", "add", "-q", "--detach", source, `v${V}`);
+  const long = path.join(source, "target", ...Array(8).fill("d".repeat(50)));
+  fs.mkdirSync(path.toNamespacedPath(long), { recursive: true });
+  fs.writeFileSync(path.toNamespacedPath(path.join(long, "file")), "x");
+  const outside = path.join(tmp, "outside");
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, "keep"), "x");
+  const modules = path.join(source, "apps/gui/node_modules");
+  fs.mkdirSync(modules);
+  fs.symlinkSync(outside, path.join(modules, "linked"), "junction");
+  // as if it had been stopped after the worktree was moved away
+  fs.renameSync(source, path.join(r.folder, "source-removed"));
+  r.steps.clean({ unpublished: true });
+  assert.ok(!fs.existsSync(r.folder));
+  assert.ok(!git("worktree", "list").includes("source"));
+  assert.ok(fs.existsSync(path.join(outside, "keep")));
+});
+
+test("mac can be repeated after a dropped transfer, and after it stopped between the two files", () => {
+  let dropped = names.dmg;
+  let builds = 0;
+  const scp = (args, { cwd }) => {
+    const name = path.posix.basename(args.at(-2));
+    if (args.at(-1) !== "incoming/") return;
+    if (name === dropped) throw new Error("connection lost");
+    fs.writeFileSync(path.join(cwd, "incoming", name), `build ${builds} of ${name}`);
+  };
+  const r = setup({ scp });
+  const asked = (what) => r.calls.filter((c) => c.cmd === "ssh" && c.args.at(-1).includes(what)).length;
+  builds++;
+  assert.throws(() => r.steps.mac(), /connection lost/);
+  assert.ok(!fs.existsSync(r.file(names.archive)), "one alone is not taken");
+  builds++;
+  dropped = null;
+  r.steps.mac();
+  for (const name of [names.archive, names.dmg])
+    assert.equal(fs.readFileSync(r.file(name), "utf8"), `build 2 of ${name}`);
+  assert.equal(asked("mac.sh build"), 2);
+  assert.throws(() => r.steps.mac(), /not overwritten/);
+
+  // both came back, only the first got its place
+  const incoming = path.join(r.folder, "incoming");
+  const stopped = () => {
+    fs.mkdirSync(incoming);
+    const both = [names.archive, names.dmg];
+    for (const name of both) fs.copyFileSync(r.file(name), path.join(incoming, name));
+    const hashes = both.map((name) => [name, sha256(fs.readFileSync(r.file(name)))]);
+    fs.writeFileSync(path.join(incoming, "fetched.json"), JSON.stringify(Object.fromEntries(hashes)));
+    fs.rmSync(r.file(names.dmg));
+  };
+  stopped();
+  r.steps.mac();
+  assert.equal(asked("mac.sh build"), 2, "not built again");
+  assert.equal(fs.readFileSync(r.file(names.dmg), "utf8"), `build 2 of ${names.dmg}`);
+  assert.ok(!fs.existsSync(incoming));
+  stopped();
+  fs.writeFileSync(r.file(names.archive), "another");
+  assert.throws(() => r.steps.mac(), /is not the file the Mac built/);
+  assert.equal(fs.readFileSync(r.file(names.archive), "utf8"), "another");
+});
+
+test("an installer of another version is not taken, signed or uploaded under this name", async () => {
+  assert.equal(productVersion(installer("0.1.7")), "0.1.7.0");
+  for (const bytes of ["", "MZ", "no program", installer().subarray(0, 0x260)])
+    assert.equal(productVersion(Buffer.from(bytes)), null);
+
+  const files = built();
+  fs.writeFileSync(files[0], installer("0.1.6"));
+  const wrong = /not the installer of 0\.1\.7: inside it says 0\.1\.6\.0/;
+  const r = setup();
+  assert.throws(() => r.steps.add({ files }), wrong);
+  assert.ok(!fs.existsSync(r.file(names.archive)), "none of them is taken");
+
+  // even with a good signature that names this version
+  const old = ready();
+  fs.writeFileSync(old.file(names.setup), installer("0.1.6"));
+  fs.rmSync(old.file(`${names.setup}.sig`));
+  assert.throws(() => old.steps.sign(), wrong);
+  assert.ok(!fs.existsSync(old.file(`${names.setup}.sig`)));
+  fs.writeFileSync(old.file(`${names.setup}.sig`), trusted.sign(installer("0.1.6"), comment(names.setup)));
+  for (const step of ["check", "feed"]) assert.throws(() => old.steps[step](), wrong);
+  assert.throws(() => old.steps.draft({ notes }), wrong);
+  online(old);
+  await assert.rejects(old.steps.verify(), wrong);
+});
+
+test("the Windows build takes its place only as this version", { skip: process.platform !== "win32" }, () => {
+  let version = "0.1.6";
+  const build = ({ cwd }) => {
+    const dir = path.join(cwd, "../../target/x86_64-pc-windows-msvc/release/bundle/nsis");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, names.setup), installer(version));
+  };
+  const r = setup({ build });
+  assert.throws(() => r.steps.windows(), /inside it says 0\.1\.6/);
+  assert.ok(!fs.existsSync(r.file(names.setup)));
+  version = V;
+  r.steps.windows();
+  assert.deepEqual(fs.readFileSync(r.file(names.setup)), installer());
+  assert.throws(() => r.steps.windows(), /not overwritten/);
+  r.steps.clean({ unpublished: true });
+  assert.ok(!fs.existsSync(r.folder));
+});
+
+test("steps started together share one folder", async () => {
+  const files = built();
+  for (const name of [names.setup, names.archive]) {
+    files.push(path.join(path.dirname(files[0]), `${name}.sig`));
+    fs.writeFileSync(files.at(-1), "x");
+  }
+  const child = path.join(tmp, "child.mjs");
+  fs.writeFileSync(
+    child,
+    `const { steps, root, work, version, app, file } = JSON.parse(process.argv[2]);
+    const { release } = await import(steps);
+    const run = (_, [what]) => (what === "show" ? app : "c0");
+    const r = release({ root, settings: { work }, version, run, log() {} });
+    process.stdout.write("ready");
+    process.stdin.once("data", () => {
+      r.add({ files: [file] });
+      process.exit(0);
+    });`,
+  );
+  const steps = new URL("./steps.mjs", import.meta.url).href;
+  for (let round = 0; round < 4; round++) {
+    const work = path.join(tmp, `together${round}`);
+    fs.mkdirSync(work);
+    const about = { steps, root, work, version: V, app: app(V, trusted.pubkey) };
+    const all = files.map((file) => spawn(process.execPath, [child, JSON.stringify({ ...about, file })]));
+    const ends = all.map(async (p) => {
+      let said = "";
+      p.stderr.on("data", (d) => (said += d));
+      const [code] = await once(p, "exit");
+      return code === 0 ? "" : said;
+    });
+    await Promise.all(all.map((p) => once(p.stdout, "data")));
+    for (const p of all) p.stdin.write("go");
+    assert.deepEqual(await Promise.all(ends), files.map(() => ""));
+    assert.deepEqual(fs.readdirSync(work), [V], "and nothing half made is left");
+    assert.deepEqual(fs.readdirSync(path.join(work, V, "files")).sort(), files.map((f) => path.basename(f)).sort());
   }
 });
 
