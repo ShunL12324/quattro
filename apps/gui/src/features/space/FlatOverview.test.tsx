@@ -5,8 +5,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { firstTasks } from "./flat-plan-helpers";
 import { FlatOverview } from "./FlatOverview";
 import { type Model, modelOf } from "./model";
+import { splitOverviewZones } from "./overview";
 import { many, SCENES } from "./scenes";
 
 const mocks = vi.hoisted(() => ({
@@ -47,6 +49,8 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement("div"));
 });
 
+const openResting = () => act(async () => host.querySelector<HTMLButtonElement>(".quiet-line")?.click());
+
 afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
@@ -74,6 +78,11 @@ describe("FlatOverview", () => {
     );
 
     expect(host.querySelector('.flat-overview[data-flat-view="overview"]')).not.toBeNull();
+    // What rests is behind one line, and unfolds in place.
+    const { active, resting } = splitOverviewZones(model.zones);
+    expect(resting.length).toBeGreaterThan(0);
+    expect(host.querySelectorAll("[data-flat-thread]")).toHaveLength(active.length);
+    await openResting();
     const rows = [...host.querySelectorAll<HTMLElement>("[data-flat-thread]")];
     expect(rows.length).toBe(model.zones.length);
 
@@ -119,38 +128,39 @@ describe("FlatOverview", () => {
     act(() => root.unmount());
   });
 
-  it.each(Object.entries(SCENES))("counts as many questions on top as the threads show: %s", async (_, scene) => {
-    const model = modelOf(scene.read, scene.project, {}, null);
-    const root = createRoot(host);
-    await act(async () =>
-      root.render(
-        <FlatOverview
-          model={model}
-          project={scene.project}
-          known
-          now={{}}
-          answered={null}
-          asking={null}
-          onAsk={vi.fn()}
-        />,
-      ),
-    );
-    const shown = [...host.querySelectorAll("[data-ov-row]")].filter((row) => row.querySelector("[data-flat-ask]"));
-    const questions = shown.map((row) => {
-      const word = row.querySelector(".flat-ov-standing b")!.textContent;
-      return word === "flatPlan.status.ask" ? 1 : Number(/"count":(\d+)/.exec(word)![1]);
-    });
-    const top = host.querySelector(".flat-ov-sum .is-ask, .flat-ov-counts .is-ask")?.textContent;
-    // each thread with work left has its tree, with every task that is not finished
-    for (const zone of model.zones) {
-      const row = host.querySelector(`[data-ov-row="${zone.id}"]`)!;
-      const open = zone.steps.filter((step) => step.state !== "done").length;
-      expect(row.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(open);
-      expect(row.querySelectorAll(".flat-ov-map-goal")).toHaveLength(open ? 1 : 0);
-    }
-    expect(questions.reduce((all, n) => all + n, 0)).toBe(top ? Number(/"count":(\d+)/.exec(top)![1]) : 0);
-    act(() => root.unmount());
-  });
+  it.each(Object.entries(SCENES))(
+    "says how many questions each thread has, and draws its tree: %s",
+    async (_, scene) => {
+      const model = modelOf(scene.read, scene.project, {}, null);
+      const root = createRoot(host);
+      await act(async () =>
+        root.render(
+          <FlatOverview
+            model={model}
+            project={scene.project}
+            known
+            now={{}}
+            answered={null}
+            asking={null}
+            onAsk={vi.fn()}
+          />,
+        ),
+      );
+      await openResting();
+      // each thread with work left has its tree, with every task that is not finished
+      for (const zone of model.zones) {
+        const row = host.querySelector(`[data-ov-row="${zone.id}"]`)!;
+        const open = zone.steps.filter((step) => step.state !== "done").length;
+        expect(row.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(open);
+        expect(row.querySelectorAll(".flat-ov-map-goal")).toHaveLength(open ? 1 : 0);
+        if (!row.querySelector("[data-flat-ask]")) continue;
+        const { asks } = firstTasks(zone);
+        const word = asks > 1 ? `flatPlan.countAsk:{"count":${asks}}` : "flatPlan.status.ask";
+        expect(row.querySelector(".flat-ov-standing b")!.textContent).toBe(word);
+      }
+      act(() => root.unmount());
+    },
+  );
 
   it("draws no bar in the goal of a thread that counts no task yet", async () => {
     const root = createRoot(host);

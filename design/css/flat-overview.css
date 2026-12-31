@@ -1,8 +1,6 @@
-/* The project's threads side by side on one canvas (Members panel), each with its own map in small. The header and the
-   zoom buttons are those of a thread's map (flat-plan.css). */
+/* The project's threads in one column (panel of the Main thread), each with its own map in small. */
 
 .flat-overview {
-  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -19,96 +17,32 @@
   color: var(--text-3);
 }
 
-/* ---- Header */
-.flat-ov-counts {
-  gap: var(--u6);
-  justify-content: flex-end;
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.flat-ov-counts .is-ask {
-  color: var(--warn);
-}
-
-.flat-ov-counts .is-bad {
-  color: var(--bad);
-}
-
-.flat-ov-counts .is-run {
-  color: var(--working);
-}
-
-.flat-ov-sum {
-  display: flex;
-  gap: var(--u3);
-  align-items: center;
-  min-height: 28px;
-  margin-top: var(--u2);
-  font: var(--label);
-  color: var(--muted);
-}
-
-/* (one line, so the canvas below stays where it is when "Back to now" comes) */
-.flat-ov-sum p {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.flat-ov-sum b {
-  font-weight: var(--weight-semibold);
-  color: var(--ink);
-}
-
-.flat-ov-sum .fp-zoom {
-  position: static;
-  flex: none;
-  margin: 0 calc(-1 * var(--u4)) 0 0;
-  white-space: nowrap;
-}
-
-/* ---- Canvas */
-.flat-ov-viewport {
-  flex: 1 1 0;
-  width: 100%;
+/* It scrolls like every list; enlarged, it can also be dragged. */
+.flat-ov-scroll {
+  flex: 1;
   min-height: 0;
-  mask-image: linear-gradient(
-    transparent,
-    #000 var(--u4),
-    #000 calc(100% - var(--u7)),
-    transparent 100%
-  );
+  overflow: auto;
+  scrollbar-width: thin;
+  user-select: none;
 }
 
 .flat-ov-world {
   box-sizing: border-box;
-  padding: var(--u5) var(--u6) var(--u8);
+  margin-inline: auto;
+  padding: var(--u3) var(--panel-pad) var(--u7);
 }
 
-.flat-ov-section {
+/* (the words stand on the line of every other list of the panel) */
+.flat-ov-list {
   display: flex;
-  gap: 14px;
-}
-
-.flat-ov-column {
-  display: flex;
-  flex: none;
   flex-direction: column;
-  gap: 26px;
+  gap: var(--u8);
+  margin: 0 var(--panel-inset) var(--u7);
 }
 
-.flat-ov-section.is-resting .flat-ov-column {
-  gap: 18px;
-}
-
-.flat-ov-label {
-  margin: 26px 0 var(--u4);
-  font: var(--meta);
-  color: var(--dim);
+.flat-ov-list.is-resting {
+  gap: var(--u6);
+  margin-top: var(--u4);
 }
 
 /* ---- One thread */
@@ -117,7 +51,9 @@
 }
 
 .flat-ov-main {
-  display: block;
+  display: flex;
+  gap: var(--u5);
+  align-items: baseline;
   width: 100%;
   padding: 0;
   border: 0;
@@ -131,7 +67,7 @@
 .flat-ov-thread.is-navigable .flat-ov-main::after {
   content: "";
   position: absolute;
-  inset: calc(-1 * var(--u3));
+  inset: calc(-1 * var(--u4)) calc(-1 * var(--panel-inset));
   border-radius: var(--r-row);
   cursor: pointer;
 }
@@ -153,6 +89,8 @@
 
 .flat-ov-title {
   display: -webkit-box;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -162,21 +100,46 @@
   overflow-wrap: anywhere;
 }
 
-.flat-ov-standing {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 7px;
+.flat-ov-count {
+  display: inline-flex;
+  flex: none;
+  gap: var(--u1);
   align-items: center;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.flat-ov-count svg {
+  color: var(--good);
+}
+
+.flat-ov-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 1lh;
   margin-top: var(--u1);
   font: var(--meta);
+}
+
+.flat-ov-row:not(:has(.flat-ov-standing > *)) {
+  display: none;
+}
+
+.flat-ov-standing {
+  display: flex;
+  gap: var(--u3);
+  min-width: 0;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .flat-ov-standing b {
+  flex: none;
   font-weight: var(--weight-medium);
 }
 
-.flat-ov-standing :is(.is-ask) {
+.flat-ov-standing .is-ask {
   color: var(--warn);
 }
 
@@ -188,41 +151,10 @@
   color: var(--working);
 }
 
-.flat-ov-tick {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  margin-right: -2px;
-  border-radius: 50%;
-  background: var(--dot-good);
-  color: var(--well);
-}
-
 .flat-ov-line {
-  display: -webkit-box;
+  min-width: 0;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  margin-top: var(--u1);
-  font: var(--meta);
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.flat-ov-line.is-live {
-  -webkit-line-clamp: 1;
-  word-break: break-all;
-}
-
-.flat-ov-line.is-urgent {
-  -webkit-line-clamp: 3;
-  color: var(--ink);
-}
-
-.flat-ov-line.is-bad {
-  color: var(--bad);
+  text-overflow: ellipsis;
 }
 
 .flat-ov-line.is-good {
@@ -230,44 +162,15 @@
 }
 
 .flat-ov-thread.is-quiet .flat-ov-title {
-  font: var(--meta);
   font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
-.flat-ov-thread.is-quiet :is(.flat-ov-standing, .flat-ov-line) {
-  margin-top: 0;
-}
-
+/* (its word ends on the right edge, and its height moves no line) */
 .flat-ov-ask {
   position: relative;
-  display: inline-flex;
-  gap: var(--u1);
-  align-items: center;
-  min-height: var(--hit-s);
-  margin: var(--u1) 0 0 calc(-1 * var(--u3));
-  padding: 0 var(--u3);
-  border: 0;
-  border-radius: var(--r-button);
-  background: none;
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--warn);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.flat-ov-ask:hover {
-  background: var(--surface-signal-hover);
-}
-
-.flat-ov-ask:active {
-  background: var(--surface-press);
-}
-
-.flat-ov-ask:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: -1px;
+  margin: calc((1lh - var(--hit)) / 2) calc(-1 * var(--panel-inset))
+    calc((1lh - var(--hit)) / 2) 0;
 }
 
 /* ---- Its map */

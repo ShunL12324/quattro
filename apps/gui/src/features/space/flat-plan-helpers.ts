@@ -86,34 +86,15 @@ const ORDER: Record<JobKind, number> = { wait: 0, ready: 0, done: 1, run: 2, han
 
 export const lineOrder = (a: { kind: JobKind }, b: { kind: JobKind }): number => ORDER[a.kind] - ORDER[b.kind];
 
-/** Header action counts and first target task ID for ask, blocked, and working states. */
-export function headerCounts(zone: Zone): {
-  asks: number;
-  blocked: number;
-  running: number;
-  firstAskId: number | null;
-  firstBadId: number | null;
-  firstRunId: number | null;
-} {
-  let asks = 0;
-  let blocked = 0;
-  let running = 0;
-  let firstAskId: number | null = null;
-  let firstBadId: number | null = null;
-  let firstRunId: number | null = null;
-  for (const step of zone.steps) {
-    if (step.state === "ask") {
-      asks++;
-      if (firstAskId === null) firstAskId = step.id;
-    } else if (step.state === "bad") {
-      blocked++;
-      if (firstBadId === null) firstBadId = step.id;
-    } else if (step.state === "run") {
-      running++;
-      if (firstRunId === null) firstRunId = step.id;
-    }
-  }
-  // (not every question has a place on the map: those of the Main thread that name no task have none)
-  if (zone.held?.is === "ask") asks = Math.max(asks, zone.held.more + 1);
-  return { asks, blocked, running, firstAskId, firstBadId, firstRunId };
+/** How many questions wait for the boss, and the first task of each state that needs or has somebody. */
+export function firstTasks(zone: Zone) {
+  const first = (state: Job["state"]) => zone.steps.find((step) => step.state === state)?.id ?? null;
+  const asks = zone.steps.filter((step) => step.state === "ask").length;
+  return {
+    // (not every question has a place on the map: those of the Main thread that name no task have none)
+    asks: zone.held?.is === "ask" ? Math.max(asks, zone.held.more + 1) : asks,
+    firstAskId: first("ask"),
+    firstBadId: first("bad"),
+    firstRunId: first("run"),
+  };
 }

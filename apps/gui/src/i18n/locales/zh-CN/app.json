@@ -286,8 +286,6 @@
     "emptySub": "新建任务或在聊天中说明需求即可开始。",
     "restingOwner": "{{name}} 休息中",
     "countAsk_other": "{{count}} 项等你",
-    "countBad_other": "{{count}} 项受阻",
-    "countRun_other": "{{count}} 项在做",
     "startedNewTask": "{{name}} 开始了新任务",
     "newTaskAdded": "开始了新任务",
     "show": "查看",
@@ -324,17 +322,21 @@
     "sumLeft": "还剩 {{count}}",
     "sumAll": "{{count}} 个全部完成",
     "needsMore": "还等 {{count}} 个",
-    "heldBrokeOff": "{{name}} 的上一次运行中断了"
+    "heldBrokeOff": "{{name}} 的上一次运行中断了",
+    "jump": {
+      "label": "跳到",
+      "ask": "第一个问题",
+      "bad": "第一个受阻的任务",
+      "run": "第一个在做的任务"
+    }
   },
   "flatOverview": {
-    "comma": "，",
-    "sum_other": "{{count}} 个 thread",
-    "sumResting_other": "{{count}} 个在休息",
-    "sumFinished_other": "其中 {{count}} 个已全部完成",
+    "fitWidth": "适合宽度",
     "label": "所有 thread",
     "resting": "休息中",
     "answer": "回答",
-    "openMember": "查看 {{name}}"
+    "openMember": "查看 {{name}}",
+    "count": "{{done}}/{{total}}"
   },
   "schedules": {
     "title": "定时任务",

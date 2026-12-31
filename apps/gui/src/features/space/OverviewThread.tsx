@@ -1,5 +1,5 @@
 // One thread among the others: its name, how it stands, the line that matters, and its own map in small.
-import { type ReactNode, useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -7,7 +7,7 @@ import { headOf } from "../../design/figures";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
-import { figureForName, headerCounts } from "./flat-plan-helpers";
+import { figureForName, firstTasks } from "./flat-plan-helpers";
 import { type Job, type Link, type Now, personKey, type Zone } from "./model";
 import {
   type ActiveHead,
@@ -16,6 +16,7 @@ import {
   mainTargetCard,
   restingNameOf,
   zoneRelations,
+  type ZoneState,
   zoneStateOf,
 } from "./overview";
 import { smallTree } from "./small-tree";
@@ -49,20 +50,28 @@ export function OverviewThread(props: OverviewThreadProps) {
   const { heads, more } = activeHeadsOf(zone, seated);
   const state = answered ? null : zoneStateOf(zone);
 
+  const allDone = isZoneAllDone(zone);
   const words = (
     <>
       <span className="flat-ov-title" {...tip(zone.name, { clipped: true })}>
         {zone.name}
       </span>
-      <Standing zone={zone} state={state} />
-      {answered ? (
-        <span className="flat-ov-line is-good">{t("office.answered", { name: shownName(answered) })}</span>
-      ) : (
-        <Lines {...props} />
+      {zone.total > 0 && (
+        <span className="flat-ov-count">
+          {allDone && <Icon name="check" size={12} />}
+          {t("flatOverview.count", { done: zone.done, total: zone.total })}
+        </span>
       )}
     </>
   );
-  const same = { "data-flat-thread": "", "data-thread-id": zone.id, "data-full-title": zone.name };
+  const line = useLine(props);
+  const standing = useId();
+  const same = {
+    "aria-describedby": standing,
+    "data-flat-thread": "",
+    "data-thread-id": zone.id,
+    "data-full-title": zone.name,
+  };
 
   return (
     <div
@@ -86,22 +95,35 @@ export function OverviewThread(props: OverviewThreadProps) {
           {words}
         </div>
       )}
-      {state === "ask" && (
-        <button
-          type="button"
-          className="flat-ov-ask"
-          data-flat-ask=""
-          aria-expanded={asking}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            // (the question its line shows, not just the first one)
-            onAsk(zone.id, { x: r.left, y: r.bottom }, zone.held?.askId ?? undefined);
-          }}
-        >
-          {t("flatOverview.answer")}
-          <Icon name="next" size={12} />
-        </button>
-      )}
+      <div className="flat-ov-row">
+        <span id={standing} className="flat-ov-standing">
+          {state && (
+            <b className={`is-${state}`}>
+              <StateWord zone={zone} state={state} />
+            </b>
+          )}
+          {answered ? (
+            <span className="flat-ov-line is-good">{t("office.answered", { name: shownName(answered) })}</span>
+          ) : (
+            line && <span className="flat-ov-line">{line}</span>
+          )}
+        </span>
+        {state === "ask" && (
+          <button
+            type="button"
+            className="row-word flat-ov-ask"
+            data-flat-ask=""
+            aria-expanded={asking}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              // (the question its line shows, not just the first one)
+              onAsk(zone.id, { x: r.left, y: r.bottom }, zone.held?.askId ?? undefined);
+            }}
+          >
+            {t("flatOverview.answer")}
+          </button>
+        )}
+      </div>
       {heads.length > 0 && (
         <div className="flat-ov-heads">
           {heads.map(({ one, mark }) => (
@@ -129,136 +151,39 @@ export function OverviewThread(props: OverviewThreadProps) {
   );
 }
 
-function Standing({ zone, state }: { zone: Zone; state: ReturnType<typeof zoneStateOf> }) {
+function StateWord({ zone, state }: { zone: Zone; state: ZoneState }) {
   const { t } = useTranslation("app");
-  // (the header adds these up, so its number is the one the threads show)
-  const { asks } = headerCounts(zone);
-  const word =
-    state === "failed"
-      ? t("threads.failed")
-      : state === "stopped"
-        ? t("threads.stopped")
-        : state === "ask" && asks > 1
-          ? t("flatPlan.countAsk", { count: asks })
-          : state && t(`flatPlan.status.${state}`);
-  const allDone = zone.total > 0 && zone.done === zone.total;
-  const count = zone.total
-    ? t(allDone ? "flatPlan.sumAll" : "flatPlan.sumDone", { done: zone.done, count: zone.total })
-    : zone.goal === null || state
-      ? ""
-      : t("flatPlan.emptyTitle");
-  if (!word && !count) return null;
-  return (
-    <span className="flat-ov-standing">
-      {word && <b className={`is-${state}`}>{word}</b>}
-      {allDone && (
-        <span className="flat-ov-tick" aria-hidden="true">
-          <Icon name="check" size={9} />
-        </span>
-      )}
-      {count && <span>{count}</span>}
-    </span>
-  );
+  if (state === "failed") return t("threads.failed");
+  if (state === "stopped") return t("threads.stopped");
+  const { asks } = firstTasks(zone);
+  return state === "ask" && asks > 1 ? t("flatPlan.countAsk", { count: asks }) : t(`flatPlan.status.${state}`);
 }
 
-/** Who works here, and on what. */
-const workerLines = (zone: Zone, now: Record<string, Now>, said: (who: string, text: string) => string) =>
-  zone.people
-    .filter((p) => p.one.does === "work")
-    .map(({ one, at }) => {
-      const task = at === null ? "" : (zone.steps.find((s) => s.id === at)?.title ?? "");
-      const live = now[personKey(zone.id, one.name)]?.words ?? "";
-      // (what somebody does this second changes all the time: it stays one line, so nothing below it moves)
-      return (
-        <span key={one.name} className={task ? "flat-ov-line" : "flat-ov-line is-live"}>
-          {said(one.name, task || live)}
-        </span>
-      );
-    });
-
-/** Of a thread with work left where nobody goes on. */
-const stillLines = (zone: Zone, quiet: boolean, text: string) =>
-  zone.standing === "quiet" && !quiet
-    ? [
-        <span key="still" className="flat-ov-line">
-          {text}
-        </span>,
-      ]
-    : [];
-
-function Lines({ zone, zones, links, now, quiet }: OverviewThreadProps) {
+/** The one line that matters most: what holds the thread up, else what is done in it, else who answers for it. */
+function useLine({ zone, zones, links, now, quiet }: OverviewThreadProps): string {
   const { t } = useTranslation("app");
   const said = (who: string, text: string) =>
     who && text ? t("threads.line", { who: shownName(who), text }) : text || (who && shownName(who));
 
   const { held } = zone;
+  if (held?.over) return t("flatPlan.heldBrokeOff", { name: shownName(held.who) });
+  if (held?.is === "ask" || held?.is === "bad" || held?.is === "failed")
+    return said(held.who, held.says) || (zone.goal ?? "");
+  if (held?.is === "waits") return t("threads.waitsOn", { threads: held.says });
+  // (work is left, and nobody goes on)
+  if (zone.standing === "quiet" && !quiet) return t("threads.stoppedLine");
   const { waitsOn, shares } = zoneRelations(zone, links, zones);
-  const workers = workerLines(zone, now, said);
-  const owner = restingNameOf(zone);
-  const lines: ReactNode[] = [];
-
-  if (held?.over)
-    lines.push(
-      <span key="held" className="flat-ov-line">
-        {t("flatPlan.heldBrokeOff", { name: shownName(held.who) })}
-      </span>,
-    );
-  else if (held?.is === "ask" || held?.is === "bad" || held?.is === "failed") {
-    lines.push(
-      <span key="held" className="flat-ov-line is-urgent">
-        {said(held.who, held.says) || zone.goal}
-      </span>,
-    );
-    const blocked = held.is === "ask" ? zone.steps.filter((s) => s.state === "bad").length : 0;
-    if (blocked)
-      lines.push(
-        <span key="blocked" className="flat-ov-line is-bad">
-          {t("flatPlan.countBad", { count: blocked })}
-        </span>,
-      );
-    else lines.push(...workers.slice(0, 1));
-  } else if (held?.is === "waits")
-    lines.push(
-      <span key="held" className="flat-ov-line">
-        {t("threads.waitsOn", { threads: held.says })}
-      </span>,
-    );
-  else {
-    lines.push(...stillLines(zone, quiet, t("threads.stoppedLine")));
-    if (waitsOn.length)
-      lines.push(
-        <span key="waits" className="flat-ov-line">
-          {t("threads.waitsOn", { threads: waitsOn.join(", ") })}
-        </span>,
-      );
-    if (held?.who)
-      lines.push(
-        <span key="held" className="flat-ov-line">
-          {shownName(held.who)}
-        </span>,
-      );
-    lines.push(...workers.slice(0, 2));
+  if (waitsOn.length) return t("threads.waitsOn", { threads: waitsOn.join(", ") });
+  if (held?.who) return shownName(held.who);
+  const worker = zone.people.find((p) => p.one.does === "work");
+  if (worker) {
+    const task = zone.steps.find((step) => step.id === worker.at)?.title;
+    return said(worker.one.name, task || (now[personKey(zone.id, worker.one.name)]?.words ?? ""));
   }
-  if (shares.length)
-    lines.push(
-      <span key="shares" className="flat-ov-line">
-        {t("space.shares", { count: shares[0].count, thread: shares[0].thread })}
-      </span>,
-    );
-  // who answers for it, where nobody else is named
-  if (owner && !workers.length && !held?.who)
-    lines.push(
-      <span key="owner" className="flat-ov-line">
-        {shownName(owner)}
-      </span>,
-    );
-  if (!lines.length && !quiet && !isZoneAllDone(zone))
-    lines.push(
-      <span key="rest" className="flat-ov-line">
-        {t("threads.still")}
-      </span>,
-    );
-  return lines;
+  if (shares.length) return t("space.shares", { count: shares[0].count, thread: shares[0].thread });
+  const owner = restingNameOf(zone);
+  if (owner) return shownName(owner);
+  return quiet || isZoneAllDone(zone) ? "" : t("threads.still");
 }
 
 function SeatedHead({ zone, job, does }: { zone: Zone; job: Job; does?: string }) {

@@ -121,14 +121,3 @@ export function shownInMapNames(model: Model, active: number, project: number): 
 
 /** A map is shown while there is work left. */
 export const hasMap = (zone: Zone) => zone.steps.some((step) => step.state !== "done");
-
-/** Side by side: each goes, in order, where the most room is left. */
-export function inColumns<T>(items: readonly T[], count: number, height: (item: T) => number): T[][] {
-  const columns = Array.from({ length: count }, () => ({ items: [] as T[], height: 0 }));
-  for (const item of items) {
-    const least = columns.reduce((a, b) => (b.height < a.height ? b : a));
-    least.items.push(item);
-    least.height += height(item);
-  }
-  return columns.map((column) => column.items);
-}

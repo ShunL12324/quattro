@@ -73,6 +73,24 @@ describe("the map of a thread", () => {
     expect(top).toBeLessThan(250);
   });
 
+  it.each([360, 389])("cuts no task somebody is at, %i px wide, on a map wider than that", (width) => {
+    // Six ways of three tasks, with somebody at the first of two neighbours.
+    const jobs = Array.from({ length: 18 }, (_, i) =>
+      job(i + 1, i % 3 ? [i] : [], i === 0 ? { state: "ask", askId: 1 } : i === 3 ? { state: "run" } : {}),
+    );
+    const map = buildTreeMap(jobs, width, WORDS);
+    expect(width / map.width).toBeLessThan(0.8);
+    const home = treeHome(map, space(map, width));
+    for (const node of map.nodes.filter(({ id }) => id === 1 || id === 4)) {
+      const left = home.x + node.x * home.scale;
+      const right = left + node.width * home.scale;
+      const top = home.y + node.y * home.scale;
+      const seen = right > 0 && left < width && top < 500 && top + node.height * home.scale > 0;
+      if (node.id === 1) expect(seen).toBe(true);
+      if (seen) expect([left >= 0, right <= width]).toEqual([true, true]);
+    }
+  });
+
   it("opens with the task that waits for the boss in view, whole, also far below the first work", () => {
     const jobs = Array.from({ length: 24 }, (_, i) =>
       job(i + 1, i ? [i] : [], i === 0 ? { state: "bad" } : i === 14 ? { state: "ask", askId: 1 } : {}),
