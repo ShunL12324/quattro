@@ -5,10 +5,15 @@ import type { MapCamera, MapRenderer, MapScene } from "./contract";
 
 export type Theme = "dark" | "light";
 
+/** One opening of a map. Going back to a thread is another one: its old picture may be gone, or stand elsewhere. */
+export interface Opening {
+  shows: string;
+}
+
 /** Who shows the canvas now. */
 interface StageUser {
-  /** A usable picture of what was asked for last is on the canvas. */
-  ready(): void;
+  /** A usable picture of what was asked for last is on the canvas; `opening` came with it. */
+  ready(opening: Opening): void;
   /** The map cannot be drawn: show the plain one. */
   unavailable(): void;
 }
@@ -19,6 +24,7 @@ interface Size {
   dpr: number;
 }
 interface Wanted {
+  opening: Opening;
   scene: MapScene;
   camera: MapCamera;
   theme: Theme;
@@ -47,7 +53,7 @@ class Stage {
     const on = {
       ready: () => {
         worked = true;
-        this.user?.ready();
+        if (this.wanted) this.user?.ready(this.wanted.opening);
       },
       unavailable: (_: string, passing: boolean) => this.fail(passing),
     };
@@ -96,17 +102,18 @@ class Stage {
     this.renderer?.resize(size.width, size.height, size.dpr);
   }
 
-  update(given: MapScene, camera: MapCamera, theme: Theme) {
+  update(given: MapScene, camera: MapCamera, theme: Theme, opening: Opening) {
     if (this.scene?.given !== given) {
       const text = JSON.stringify(given);
       this.scene = { given, text, kept: this.scene?.text === text ? this.scene.kept : given };
     }
+    const anew = this.wanted?.opening !== opening;
     // (another thread changed, and this one says the same: its picture stays)
     const said = JSON.stringify([camera, theme]);
-    if (this.wanted?.scene === this.scene.kept && this.said === said) return;
+    if (!anew && this.wanted?.scene === this.scene.kept && this.said === said) return;
     this.said = said;
-    this.wanted = { scene: this.scene.kept, camera, theme };
-    this.renderer?.update(this.scene.kept, camera, theme);
+    this.wanted = { scene: this.scene.kept, camera, theme, opening };
+    this.renderer?.update(this.scene.kept, camera, theme, anew);
   }
 }
 
