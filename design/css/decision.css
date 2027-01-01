@@ -549,9 +549,10 @@ div.answer-given > small {
   overflow: visible;
 }
 
-/* an option is as light as the window: a line gives it its shape */
+/* an option as light as the window would not show: it has the answer field's quiet tone */
 .inbox-dialog .choices .choice {
-  box-shadow: var(--edge-choice-flat);
+  background: var(--surface-field);
+  box-shadow: none;
 }
 
 /* The destination is one button. Only the question needs the reader's
