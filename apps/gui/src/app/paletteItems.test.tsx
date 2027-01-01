@@ -4,6 +4,8 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import type { Card, Group, Message } from "../lib/api";
+import { goTo } from "../lib/focus";
+import { actions } from "../lib/store";
 import { buildPaletteSections } from "./paletteItems";
 
 vi.mock("../design", () => ({
@@ -11,9 +13,11 @@ vi.mock("../design", () => ({
   GroupMark: () => null,
   Icon: () => null,
 }));
+vi.mock("../lib/focus", () => ({ goTo: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("../lib/store", () => ({
   EMPTY: [],
-  actions: {},
+  actions: { openCard: vi.fn(), open: vi.fn() },
+  getState: () => ({ active: 1 }),
   threadToOpen: (id: number) => id,
 }));
 
@@ -30,7 +34,7 @@ function goItems(term: string, t: TFunction<["app", "common", "tasks"]>) {
     groups,
     members: [],
     forms: {},
-    cards: [],
+    cards: {},
     messages: [],
     found: null,
     libDocs: null,
@@ -151,7 +155,7 @@ it("shows task states with matching tones and capitalizes people names in tasks 
     groups,
     members: [],
     forms: {},
-    cards,
+    cards: { 10: cards },
     messages,
     found: null,
     libDocs: null,
@@ -163,32 +167,32 @@ it("shows task states with matching tones and capitalizes people names in tasks 
   });
   const enTasks = enSections.find((s) => s.key === "tasks")!.items;
   expect(enTasks.find((i) => i.key === "c4")).toMatchObject({
-    detail: "Xiaoyu",
+    detail: "Xiaoyu · Checkout",
     badge: "Blocked",
     badgeTone: "bad",
   });
   expect(enTasks.find((i) => i.key === "c5")).toMatchObject({
-    detail: "Mei",
+    detail: "Mei · Checkout",
     badge: "Waiting for you",
     badgeTone: "warn",
   });
   expect(enTasks.find((i) => i.key === "c6")).toMatchObject({
-    detail: "Priya",
+    detail: "Priya · Checkout",
     badge: "In progress",
     badgeTone: "info",
   });
   expect(enTasks.find((i) => i.key === "c7")).toMatchObject({
-    detail: undefined,
+    detail: "Checkout",
     badge: "To do",
     badgeTone: undefined,
   });
   expect(enTasks.find((i) => i.key === "c8")).toMatchObject({
-    detail: "Kai",
+    detail: "Kai · Checkout",
     badge: "Finished",
     badgeTone: "good",
   });
   expect(enTasks.find((i) => i.key === "c9")).toMatchObject({
-    detail: "Kai",
+    detail: "Kai · Checkout",
     badge: "Dropped",
     badgeTone: undefined,
   });
@@ -208,7 +212,7 @@ it("shows task states with matching tones and capitalizes people names in tasks 
     groups,
     members: [],
     forms: {},
-    cards,
+    cards: { 10: cards },
     messages,
     found: null,
     libDocs: null,
@@ -228,7 +232,7 @@ it("shows task states with matching tones and capitalizes people names in tasks 
     groups,
     members: [],
     forms: {},
-    cards,
+    cards: { 10: cards },
     messages,
     found: null,
     libDocs: null,
@@ -239,8 +243,59 @@ it("shows task states with matching tones and capitalizes people names in tasks 
     t: tZh,
   });
   expect(zhSections[0]?.items.find((i) => i.key === "c4")).toMatchObject({
-    detail: "Xiaoyu",
+    detail: "Xiaoyu · Checkout",
     badge: "受阻", // i18n-ignore: verifying zh-CN translation
     badgeTone: "bad",
   });
+});
+
+it("finds the tasks of every thread, names the thread and opens the task there", async () => {
+  await i18n.changeLanguage("en");
+  const card = (id: number, title: string, over: Partial<Card> = {}) =>
+    ({ id, title, status: "todo", assignee: "mei", flags: [], ...over }) as Card;
+  const all: Group[] = [
+    ...groups,
+    { id: 11, project: 1, name: "Shop 11", title: "Prices", closed_at: "2026-12-31T10:00:00Z" } as Group,
+  ];
+  const tasksFor = (term: string, active: number) =>
+    buildPaletteSections({
+      term,
+      cat: "tasks",
+      groups: all,
+      members: [],
+      forms: {},
+      cards: {
+        1: [card(3, "Ask the bank about VAT")],
+        2: [card(4, "VAT in another project")],
+        10: [card(5, "VAT for 12 countries", { flags: ["blocked"] }), card(6, "Address form")],
+        11: [card(7, "Show VAT", { status: "done" })],
+      },
+      messages: [],
+      found: null,
+      libDocs: null,
+      libFound: null,
+      active,
+      hasChanges: false,
+      onNew: () => {},
+      t: i18n.getFixedT("en", ["app", "common", "tasks"] as const),
+    })[0]?.items ?? [];
+
+  // the open chat's first; another project's never
+  expect(tasksFor("vat", 1).map((i) => [i.key, i.detail, i.badge])).toEqual([
+    ["c3", "Mei · Main thread", "To do"],
+    ["c5", "Mei · Checkout", "Blocked"],
+    ["c7", "Mei · Prices", "Finished"],
+  ]);
+  expect(tasksFor("vat", 10).map((i) => i.key)).toEqual(["c5", "c3", "c7"]);
+  // nothing typed: the open chat's only; a thread's title does not find all its tasks
+  expect(tasksFor("", 1).map((i) => i.key)).toEqual(["c3"]);
+  expect(tasksFor("checkout", 1)).toEqual([]);
+
+  const [here, there] = tasksFor("vat", 1);
+  here.run();
+  expect(goTo).not.toHaveBeenCalled();
+  expect(actions.openCard).toHaveBeenLastCalledWith(3);
+  there.run();
+  expect(goTo).toHaveBeenCalledExactlyOnceWith(10);
+  await vi.waitFor(() => expect(actions.openCard).toHaveBeenLastCalledWith(5));
 });

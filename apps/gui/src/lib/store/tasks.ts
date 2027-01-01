@@ -1,4 +1,4 @@
-import { type Card, errorText, groupRef } from "../api";
+import { type Api, type Card, errorText, groupRef } from "../api";
 import { pruneDecisionDrafts } from "../decisionDrafts";
 import { keepBodies, upsert } from "./merge";
 import { failReading, set, state } from "./state";
@@ -63,6 +63,14 @@ export function withChanges(chat: number, read: Card[], changes: Change[]): Card
     .reduce((list, c) => (c.chat === chat ? upsert(list, c.card) : list.filter((card) => card.id !== c.card.id)), read);
 }
 
+/** The chats whose tasks were read as a whole. An event for one that was not leaves a list with only that task. */
+const readWhole = new WeakMap<Api, Set<number>>();
+export function cardsRead(api: Api, chat: number) {
+  const chats = readWhole.get(api);
+  if (chats) chats.add(chat);
+  else readWhole.set(api, new Set([chat]));
+}
+
 async function loadCards(ids: number[]) {
   const { api, cards: before } = state;
   if (!api || !ids.length) return;
@@ -75,6 +83,7 @@ async function loadCards(ids: number[]) {
       const list = read[i];
       // (a chat removed meanwhile stays removed; a list another read brought meanwhile is newer)
       if (list.status === "rejected" || !s.groups.some((g) => g.id === id)) return;
+      cardsRead(api, id);
       if (s.cards[id] !== before[id] && !changes.length) return;
       cards[id] = keepBodies(s.cards[id], withChanges(id, list.value, changes));
     });
@@ -100,8 +109,9 @@ export async function loadAsks(ids: number[]) {
 
 /** The tasks of the project's closed threads, once: nothing changes there. */
 export async function loadClosedCards(project: number) {
+  const read = state.api && readWhole.get(state.api);
   await loadCards(
-    state.groups.filter((g) => g.project === project && g.closed_at && !state.cards[g.id]).map((g) => g.id),
+    state.groups.filter((g) => g.project === project && g.closed_at && !read?.has(g.id)).map((g) => g.id),
   );
 }
 

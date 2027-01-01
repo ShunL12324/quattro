@@ -6,14 +6,21 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import type { Api, LibraryDoc, LibrarySearchHit } from "../lib/api";
-import { EMPTY, getState, groupChanges, useStore } from "../lib/store";
-import { mainOf, threadsOf } from "../lib/threads";
+import { actions, EMPTY, getState, groupChanges, useStore } from "../lib/store";
+import { mainOf } from "../lib/threads";
 import { useForms } from "../lib/useForms";
 import { DialogLayer } from "../ui/Dialog";
 import { Key } from "../ui/Key";
 import { PaneState } from "../ui/PaneState";
 import { useScrollEdges } from "../ui/scrollEdges";
-import { buildPaletteSections, type Category, FOUND, type PaletteSection, type Said } from "./paletteItems";
+import {
+  buildPaletteSections,
+  type Category,
+  FOUND,
+  type PaletteSection,
+  type Said,
+  searchedChats,
+} from "./paletteItems";
 
 const CATEGORIES: Category[] = ["all", "groups", "members", "tasks", "messages", "library"];
 /** How long typing pauses before the whole history and library are searched (ms). */
@@ -75,10 +82,7 @@ function usePaletteRemoteSearch(active: number | null, api: Api | null, term: st
     if (!term || active === null || !api) return;
     let stale = false;
     const timer = window.setTimeout(() => {
-      // all of the project's threads: where a thing was said is what one forgets
-      const { groups } = getState();
-      const project = mainOf(groups, active);
-      const chats = [project, ...threadsOf(groups, project).flatMap((g) => (g.draft ? [] : [g.id]))];
+      const chats = searchedChats(getState().groups, active);
       const read = async (chat: number) =>
         (await api.messages(chat, { q: term, limit: FOUND }).catch(() => [])).map((m) => ({ chat, m }));
       void Promise.all(chats.map(read)).then((lists) => {
@@ -98,6 +102,17 @@ function usePaletteRemoteSearch(active: number | null, api: Api | null, term: st
   }, [term, active, api]);
 
   return { found, libDocs, libFound };
+}
+
+/** Reads the tasks of all the project's threads, once something is searched for. */
+function useProjectTasks(active: number | null, searching: boolean) {
+  const connected = useStore((s) => s.connected);
+  useEffect(() => {
+    if (!searching || active === null || connected === false) return;
+    const project = mainOf(getState().groups, active);
+    void actions.loadProjectCards(project);
+    void actions.loadClosedCards(project);
+  }, [active, searching, connected]);
 }
 
 /** Measures palette label width so hits past a long title's ellipsis stay visible. */
@@ -240,7 +255,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const active = useStore((s) => s.active);
   const hasChanges = useStore((s) => !!groupChanges(s, s.active)?.roots.length);
   const members = useStore((s) => (s.active !== null ? (s.members[s.active] ?? EMPTY) : EMPTY));
-  const cards = useStore((s) => (s.active !== null ? (s.cards[s.active] ?? EMPTY) : EMPTY));
+  const cards = useStore((s) => s.cards);
   const messages = useStore((s) => (s.active !== null ? (s.messages[s.active] ?? EMPTY) : EMPTY));
   const api = useStore((s) => s.api);
   const forms = useForms(members);
@@ -253,6 +268,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
   const term = q.trim().toLowerCase();
 
   const { found, libDocs, libFound } = usePaletteRemoteSearch(active, api, term);
+  useProjectTasks(active, !!term);
   const sections = useMemo(
     () =>
       buildPaletteSections({
