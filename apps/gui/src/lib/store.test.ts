@@ -777,6 +777,7 @@ it("keeps a new result in its place while the boss is in its thread, and knows w
     holders: [],
     waiting_on: [],
     after: [],
+    steps: { done: 1, total: 1 },
     reached,
   } as unknown as Group["work"];
   Object.assign(api, { closeThread: vi.fn(async () => undefined) });
