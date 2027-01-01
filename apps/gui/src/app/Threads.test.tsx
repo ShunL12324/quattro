@@ -10,6 +10,7 @@ import { ChatMenu, ThreadHeading, ThreadList } from "./Threads";
 const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} }));
 const findOpen = vi.hoisted(() => vi.fn());
 const slimMatch = vi.hoisted((): { value: boolean } => ({ value: false }));
+const lastRun = vi.hoisted((): { value: { error?: string } | undefined } => ({ value: undefined }));
 
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
@@ -20,7 +21,7 @@ vi.mock("../lib/store", () => ({
 vi.mock("../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
-vi.mock("../features/runs/format", () => ({ useLastRun: () => undefined }));
+vi.mock("../features/runs/format", () => ({ useLastRun: () => lastRun.value }));
 vi.mock("../features/chat/chatFind", () => ({ chatFind: { open: findOpen } }));
 vi.mock("../ui/useMediaQuery", () => ({
   NO_THREAD_COLUMN: "(max-width: 840px)",
@@ -40,6 +41,7 @@ beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   findOpen.mockReset();
   slimMatch.value = false;
+  lastRun.value = undefined;
   await i18n.changeLanguage("en");
   const openPopovers = new WeakSet<Element>();
   const proto = HTMLElement.prototype as HTMLElement & { showPopover: () => void; hidePopover: () => void };
@@ -215,4 +217,13 @@ it("shows a direct search button when search is the only chat action, and a menu
   const more = host.querySelector<HTMLButtonElement>(".head-more > button")!;
   expect(more.getAttribute("aria-haspopup")).toBe("menu");
   expect(more.getAttribute("aria-label")).toBe("More");
+});
+
+it("shows clean failure text without raw backticks in the thread list", () => {
+  lastRun.value = { error: "Sign-in for Codex has expired. Run `codex login` on this computer, then try again." };
+  const failed = has(2, { ...work, owner: "ravi" }, { failed: ["ravi"] });
+  show([failed]);
+  const line = host.querySelector('.thread-row[data-group="2"] .thread-preview')?.textContent ?? "";
+  expect(line).toBe("Sign-in for Codex has expired. Run codex login on this computer, then try again.");
+  expect(line).not.toContain("`");
 });

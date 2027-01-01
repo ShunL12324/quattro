@@ -577,6 +577,7 @@ export interface Resources {
       "giveThread": "The one you choose answers for this thread from now on";
       "failed": "Failed";
       "failedDuration": "Failed after {{time}}";
+      "retrying": "Trying again";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";

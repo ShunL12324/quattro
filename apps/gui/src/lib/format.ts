@@ -198,8 +198,14 @@ export function toolKind(tool: string): ToolKind {
 /** What the daemon writes on a run (and its member) a restart cut short: crate::model::INTERRUPTED. */
 const INTERRUPTED = "interrupted: the daemon stopped";
 
-/** A run's error as shown: a restart in the app's language, an engine's own words as they are. */
-export const runError = (error: string) => (error === INTERRUPTED ? i18n.t("activity:interrupted") : error);
+/** A run's error as shown: a restart in the app's language, engine words without raw backtick marks. */
+export const runError = (error: string) =>
+  error === INTERRUPTED
+    ? i18n.t("activity:interrupted")
+    : error
+        .replace(/```[^\n]*\n?([\s\S]*?)```/g, "$1")
+        .replace(/`+([^`\n]+)`+/g, "$1")
+        .replace(/`/g, "");
 
 /** What a member is doing, from the engine's last step. A tool call shows as the engine names it
  *  ("Bash: cargo test", "mcp__playwright__browser_click"); the states around it in the app's language. */

@@ -12,6 +12,7 @@ import {
 import { atWindow, requestAttention, whenBack } from "../attention";
 import { pruneDecisionDrafts } from "../decisionDrafts";
 import { alertsBoss, countsAsUnread, updatesLastLine } from "../model/messages";
+import { noticeOf } from "../notice";
 import { initialPrefs, shouldNotifyMessage } from "../prefs";
 import { renamed } from "../rename";
 import { chatName, mainOf } from "../threads";
@@ -22,8 +23,14 @@ import { olderInFlight, rememberTails, unjoined } from "./history";
 import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, withName, withRun } from "./merge";
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
-import { fail, failReading, forgetFailedRead, SEEN_KEY, set, state } from "./state";
+import { fail, failReading, forgetFailedRead, type RetryingMember, SEEN_KEY, set, state } from "./state";
 import { cardChanged, refreshAsks } from "./tasks";
+
+function withoutRetrying(retrying: Record<string, RetryingMember>, key: string): Record<string, RetryingMember> {
+  if (!(key in retrying)) return retrying;
+  const { [key]: _gone, ...rest } = retrying;
+  return rest;
+}
 
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
@@ -83,6 +90,7 @@ function applyGroupRemoved(groupId: number) {
       librarySeq,
       preparedChats: s.preparedChats.filter((id) => id !== groupId),
       liveRuns: Object.fromEntries(Object.entries(s.liveRuns).filter(([, run]) => run.group_id !== groupId)),
+      retrying: Object.fromEntries(Object.entries(s.retrying).filter(([key]) => !key.startsWith(`${groupId}:`))),
       groups: s.groups.filter((g) => g.id !== groupId),
       active: next,
       member: wasActive || s.member?.group === groupId ? null : s.member,
@@ -122,8 +130,20 @@ function applyMessage(groupId: number, m: Message) {
     // one sent from here, whose answer is still on its way
     const mine = m.sender === "boss" ? s.sending[groupId]?.find((x) => x.text === m.text) : undefined;
     const fresh = m.id > (s.groups.find((g) => g.id === groupId)?.last_message_id ?? 0);
+    let retrying = s.retrying;
+    if (m.kind === "system") {
+      const n = noticeOf(m);
+      if (n?.code === "turn_failed") {
+        const key = liveKey(groupId, n.params.member);
+        if (retrying[key] && retrying[key].messageId !== m.id) retrying = withoutRetrying(retrying, key);
+      }
+    } else if (m.sender !== "boss") {
+      const key = liveKey(groupId, m.sender);
+      if (retrying[key]?.accepted) retrying = withoutRetrying(retrying, key);
+    }
     return {
       ...arrived(s, groupId, m, mine),
+      retrying,
       unread:
         fresh && countsAsUnread(m)
           ? { ...s.unread, [groupId]: Math.min((s.unread[groupId] ?? 0) + 1, UNREAD_CAP) }
@@ -150,21 +170,31 @@ function applyMessage(groupId: number, m: Message) {
 }
 
 function applyMember(groupId: number, member: Member) {
-  set((s) => ({
-    members: { ...s.members, [groupId]: sortMembers(upsert(s.members[groupId], member)) },
-    groups: listed(s.groups, groupId, (g) => ({
-      at_work: withName(g.at_work, member.name, member.status === "working"),
-      waited_for: withName(g.waited_for, member.name, waitsOn(member)),
-      failed: withName(g.failed, member.name, member.status === "error"),
-      stopped: withName(g.stopped, member.name, member.status === "stopped"),
-    })),
-  }));
+  set((s) => {
+    const key = liveKey(groupId, member.name);
+    const entry = s.retrying[key];
+    const clearRetry =
+      !!entry &&
+      (member.status === "working" || (entry.accepted && (member.status === "error" || member.status === "stopped")));
+    return {
+      members: { ...s.members, [groupId]: sortMembers(upsert(s.members[groupId], member)) },
+      retrying: clearRetry ? withoutRetrying(s.retrying, key) : s.retrying,
+      groups: listed(s.groups, groupId, (g) => ({
+        at_work: withName(g.at_work, member.name, member.status === "working"),
+        waited_for: withName(g.waited_for, member.name, waitsOn(member)),
+        failed: withName(g.failed, member.name, member.status === "error"),
+        stopped: withName(g.stopped, member.name, member.status === "stopped"),
+      })),
+    };
+  });
 }
 
 function applyMemberRemoved(groupId: number, name: string) {
-  const { [liveKey(groupId, name)]: _run, ...liveRuns } = state.liveRuns;
+  const key = liveKey(groupId, name);
+  const { [key]: _run, ...liveRuns } = state.liveRuns;
   set((s) => ({
     liveRuns,
+    retrying: withoutRetrying(s.retrying, key),
     schedules: s.schedules.filter((w) => !(w.group_id === groupId && w.member === name)),
     members: { ...s.members, [groupId]: (s.members[groupId] ?? []).filter((m) => m.name !== name) },
     groups: listed(s.groups, groupId, (g) => ({
@@ -201,8 +231,15 @@ function applyCard(groupId: number, event: Card) {
 function applyRun(e: Extract<DaemonEvent, { kind: "run" }>) {
   if (e.run.ended_at && inProject(mainOf(state.groups, e.group_id))) void refreshChanges(e.group_id);
   set((s) => {
-    const goesOn = e.run.status === "running" && s.liveRuns[liveKey(e.group_id, e.run.member)]?.id === e.run.id;
-    return { runSeq: goesOn ? s.runSeq : s.runSeq + 1, liveRuns: withRun(s.liveRuns, e.run) };
+    const key = liveKey(e.group_id, e.run.member);
+    const entry = s.retrying[key];
+    const clearRetry = !!entry && (e.run.status === "running" || e.run.id !== entry.runId);
+    const goesOn = e.run.status === "running" && s.liveRuns[key]?.id === e.run.id;
+    return {
+      runSeq: goesOn ? s.runSeq : s.runSeq + 1,
+      liveRuns: withRun(s.liveRuns, e.run),
+      retrying: clearRetry ? withoutRetrying(s.retrying, key) : s.retrying,
+    };
   });
 }
 
@@ -285,7 +322,15 @@ function hostsChanged(hosts: RemoteHost[]) {
     const keep = Object.entries(state.liveRuns).filter(
       ([, run]) => !back.some((h) => h.id === groupRef(run.group_id).host),
     );
-    set({ liveRuns: Object.fromEntries(keep), runSeq: state.runSeq + 1 });
+    const keepRetrying = Object.entries(state.retrying).filter(([key]) => {
+      const gid = Number(key.slice(0, key.indexOf(":")));
+      return !back.some((h) => h.id === groupRef(gid).host);
+    });
+    set({
+      liveRuns: Object.fromEntries(keep),
+      retrying: Object.fromEntries(keepRetrying),
+      runSeq: state.runSeq + 1,
+    });
     void reload().catch((err) => fail(errorText(err)));
   }
 }

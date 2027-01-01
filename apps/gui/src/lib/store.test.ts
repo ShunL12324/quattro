@@ -55,6 +55,9 @@ async function start() {
     groups: vi.fn(async (_host: number | null) => [group(1), group(2)]),
     changes: vi.fn(async () => ({ roots: [] })),
     remoteHosts: vi.fn(async (): Promise<RemoteHost[]> => []),
+    memberAction: vi.fn(
+      async (_group: number, name: string) => ({ id: 1, group_id: 2, name, status: "idle" }) as Member,
+    ),
     conversation: vi.fn(async (id: number) => ({
       group: group(id),
       messages: lines[id] ?? [],
@@ -658,4 +661,53 @@ it("falls back cleanly when persisted localStorage values are null, arrays, or w
   localStorage.removeItem("quattro.seen");
   localStorage.removeItem("quattro.panel");
   localStorage.removeItem("quattro.taskViews");
+});
+
+it("keeps retrying while queued and clears it once the new turn starts, ends, or fails", async () => {
+  const { actions, getState, emit, api } = await start();
+  const pending = deferred<Member>();
+  api.memberAction.mockReturnValueOnce(pending.promise);
+
+  const call = actions.retryMember(2, "ravi", { messageId: 9, runId: 71 });
+  expect(getState().retrying["2:ravi"]).toMatchObject({ messageId: 9, runId: 71, accepted: false });
+
+  // Stale error member event arriving before retry resolves does not clear retrying
+  emit({ kind: "member", group_id: 2, member: { id: 1, group_id: 2, name: "ravi", status: "error" } as Member });
+  expect(getState().retrying["2:ravi"]).toBeDefined();
+
+  // Daemon accepts retry and sets member idle while turn stays queued
+  pending.resolve({ id: 1, group_id: 2, name: "ravi", status: "idle" } as Member);
+  await call;
+  emit({ kind: "member", group_id: 2, member: { id: 1, group_id: 2, name: "ravi", status: "idle" } as Member });
+  expect(getState().retrying["2:ravi"]).toMatchObject({ messageId: 9, runId: 71, accepted: true });
+
+  // A stray event for the old failed run does not clear retrying
+  emit({
+    kind: "run",
+    group_id: 2,
+    run: { id: 71, group_id: 2, member: "ravi", status: "failed", ended_at: "2027-01-01T00:00:00Z" } as Run,
+  });
+  expect(getState().retrying["2:ravi"]).toBeDefined();
+
+  // When a new turn starts, retrying clears (batched after the preceding member event)
+  emit({
+    kind: "run",
+    group_id: 2,
+    run: { id: 72, group_id: 2, member: "ravi", status: "running" } as Run,
+  });
+  await vi.waitFor(() => expect(getState().retrying["2:ravi"]).toBeUndefined());
+
+  // Also clears when a new turn ends directly without a running event, or when retry fails
+  await actions.retryMember(2, "ravi", { messageId: 10, runId: 72 });
+  expect(getState().retrying["2:ravi"]?.accepted).toBe(true);
+  emit({
+    kind: "run",
+    group_id: 2,
+    run: { id: 73, group_id: 2, member: "ravi", status: "ok", ended_at: "2027-01-01T00:01:00Z" } as Run,
+  });
+  expect(getState().retrying["2:ravi"]).toBeUndefined();
+
+  api.memberAction.mockRejectedValueOnce(new Error("offline"));
+  await actions.retryMember(2, "ravi", { messageId: 11, runId: 73 });
+  expect(getState().retrying["2:ravi"]).toBeUndefined();
 });
