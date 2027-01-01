@@ -40,6 +40,10 @@
   margin: 0 var(--panel-inset) var(--u7);
 }
 
+.flat-ov-world > .quiet-line {
+  padding-inline: var(--panel-inset);
+}
+
 .flat-ov-list.is-resting {
   gap: var(--u6);
   margin-top: var(--u4);
