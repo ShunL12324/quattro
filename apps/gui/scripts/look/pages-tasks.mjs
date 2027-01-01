@@ -15,8 +15,17 @@ async function panel(w) {
   }
   await taskList(w);
 }
+/** The stages start folded: the one with this task is opened before the task is. */
+async function unfold(w, title) {
+  const stages = w.page.locator('.board-stage-title[aria-expanded="false"]:visible');
+  while (!(await row(w, title).count()) && (await stages.count())) {
+    await w.click(stages.first());
+    await w.run(0.4);
+  }
+}
 const open = (title, then) => async (w) => {
   await panel(w);
+  await unfold(w, title);
   await w.click(row(w, title));
   await w.run(0.6);
   await then?.(w);

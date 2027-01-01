@@ -225,7 +225,7 @@
 }
 .own-row > .av {
   --s: var(--avatar-chat);
-  margin-top: var(--u1);
+  margin-top: calc(var(--u4) + (var(--line-chat) - var(--avatar-chat)) / 2);
 }
 .own-content {
   display: flex;

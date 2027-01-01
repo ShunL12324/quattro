@@ -46,13 +46,14 @@ interface Asking {
 }
 
 export function TaskList({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "app"]);
   const all = useStore((s) => s.cards);
   const groups = useStore((s) => s.groups);
   const everyAsk = useStore((s) => s.asks);
   const members = useTeam(groupId);
   const forms = useForms(members);
-  const isThread = useMemo(() => groups.find((g) => g.id === groupId)?.project != null, [groups, groupId]);
+  const group = groups.find((g) => g.id === groupId);
+  const isThread = group?.project != null;
   const cards = useMemo(() => projectCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const finished = useMemo(() => finishedCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const dropped = useMemo(() => stageCards(cards, "dropped"), [cards]);
@@ -161,7 +162,7 @@ export function TaskList({ groupId }: { groupId: number }) {
         </Section>
       ))}
       {quiet && ((!isThread && finished.length > 0) || (!finished.length && !dropped.length)) && (
-        <PaneState text={t(finished.length ? "allDone" : "note")} />
+        <PaneState text={group?.closed_at ? t("app:flatPlan.closedTitle") : t(finished.length ? "allDone" : "note")} />
       )}
       {(rows.length > 0 || dropped.length > 0) && (
         <div className="task-rest">

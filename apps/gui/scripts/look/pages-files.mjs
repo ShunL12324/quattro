@@ -399,7 +399,7 @@ export const FILES_SCREENS = [
     await open(w, "Changes");
     await w.click(at(w, ".change-head"));
     await w.run(0.6);
-    await w.click(w.page.locator(".change-row:visible", { hasText: "not yet merged" }).first());
+    await w.click(w.page.locator(".change-row:visible", { hasText: /not yet merged|未合并|尚未合/ }).first());
   }),
   screen("changes diff loading", { "/diff": "wait" }, async (w) => {
     await open(w, "Changes");
