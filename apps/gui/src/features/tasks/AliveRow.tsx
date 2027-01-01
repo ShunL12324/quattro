@@ -1,5 +1,5 @@
 // A task that is alive, in the list of open work: the face of who is at it, its title, and under that what they do now
-// (or what it is held up by). One not begun is a single line that says what it waits for.
+// (or what it is held up by). One not begun is a single line, with the task it waits for under it.
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +8,7 @@ import { type Card, type Member } from "../../lib/api";
 import { cardStanding } from "../../lib/cards";
 import { shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
-import { actions, liveKey, type Teammate, useStore } from "../../lib/store";
+import { actions, findCard, liveKey, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
 import { currentAction, waitingText } from "../runs/format";
@@ -92,6 +92,13 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
   );
 }
 
+/** The tasks it waits for, by name: the first in the row, all of them on hover. */
+function useWaits(card: Card): string[] {
+  const ids = card.waiting_on ?? [];
+  const names = useStore((s) => JSON.stringify(ids.map((id) => findCard(s, id, card.group_id)?.title ?? `#${id}`)));
+  return JSON.parse(names) as string[];
+}
+
 /** The words of a row. */
 function Copy(props: {
   card: Card;
@@ -103,15 +110,24 @@ function Copy(props: {
   who: string;
   /** `who` is a thread's name, which gives way to the reason. */
   clips: boolean;
+  waits: string[];
 }) {
-  const { card, next, sole, done, all, why, who, clips } = props;
+  const { card, next, sole, done, all, why, who, clips, waits } = props;
   const { t } = useTranslation("tasks");
-  const waits = card.waiting_on?.length ?? 0;
   if (next)
     return (
       <>
-        <span className="task-title clip">{card.title}</span>
-        {waits > 0 && <small className="task-after">{t("afterTasks", { count: waits })}</small>}
+        {waits.length > 0 ? (
+          <span className="task-copy">
+            <span className="task-title clip">{card.title}</span>
+            <small className="task-now">
+              <span className="clip">{t("waitsOn", { ids: waits[0] })}</span>
+              {waits.length > 1 && <span className="task-more-waits">+{waits.length - 1}</span>}
+            </small>
+          </span>
+        ) : (
+          <span className="task-title clip">{card.title}</span>
+        )}
         {all > 0 && (
           <small className="task-count">
             {done}/{all}
@@ -178,14 +194,14 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
   );
   // among subtasks every row has a face, so that their titles stand in line
   const face = !next || child;
-  const waits = card.waiting_on ?? [];
+  const waits = useWaits(card);
   const owner = card.assignee ? shownName(card.assignee) : t("unassigned");
   const hint = [
     `#${card.id} ${card.title}`,
     where,
     owner,
     why,
-    waits.length > 0 && t("waitsOnTitle", { ids: waits.map((id) => `#${id}`).join(t("common:listSeparator")) }),
+    waits.length > 0 && t("waitsOnTitle", { ids: waits.join(t("common:listSeparator")) }),
   ];
 
   return (
@@ -198,7 +214,7 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
     >
       {child && <TreeJoint span={13} />}
       {form ?? (
-        <div className={`task-line ${next ? "" : "two"}`}>
+        <div className={`task-line ${next && !waits.length ? "" : "two"}`}>
           {face && (
             <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
           )}
@@ -220,6 +236,7 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
               why={why}
               who={where ?? owner}
               clips={!!where}
+              waits={waits}
             />
           </button>
         </div>

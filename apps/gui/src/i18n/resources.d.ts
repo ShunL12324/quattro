@@ -1761,8 +1761,6 @@ export interface Resources {
     "waitsOn": "waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
-    "afterTasks_one": "after {{count}} task";
-    "afterTasks_other": "after {{count}} tasks";
     "saidOpen": "{{what}}: {{text}}";
     "answer": "Answer";
     "openInChat": "View in chat";

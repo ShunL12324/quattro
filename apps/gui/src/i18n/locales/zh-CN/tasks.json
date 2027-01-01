@@ -34,7 +34,6 @@
   "waitsOn": "等待 {{ids}}",
   "waitsOnTitle": "{{ids}} 做完后才能开始",
   "waitsFor": "等待",
-  "afterTasks_other": "等 {{count}} 个任务",
   "saidOpen": "{{what}}：{{text}}",
   "answer": "回答",
   "openInChat": "在对话中查看",

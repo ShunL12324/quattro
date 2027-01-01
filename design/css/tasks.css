@@ -787,7 +787,6 @@ button.task-face:hover {
   font-weight: var(--weight-medium);
 }
 .task-copy > small,
-.task-after,
 .task-line .elapsed {
   font: var(--meta);
   color: var(--muted);
@@ -822,9 +821,9 @@ button.task-face:hover {
   font-variant-numeric: var(--numbers);
   color: var(--dim);
 }
-.task-after {
+.task-more-waits {
   flex: none;
-  color: var(--dim);
+  margin-left: var(--u4);
 }
 .task-line .task-count {
   margin-left: auto;
