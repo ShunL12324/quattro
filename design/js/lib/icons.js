@@ -41,7 +41,6 @@ const drawings = {
   check:['已选','','m4.5 12 5 5 10-11','tick',2],
   done:['完成','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z','m8 12 3 3 5-6','tick'],
   seen:['已读','m2 12 5 5L17 6','m12 16 1 1 9-10','tick'],
-  choice:['决定','M12 15v-2q0-6 7-6h1m-3.5-3.5L20 7l-3.5 3.5M12 15l3.3 3.3-3.3 3.2-3.3-3.2Z','M12 13q0-6-7-6H4m3.5-3.5L4 7l3.5 3.5','fork',1.75],
   history:['历史记录','M3 11a9 9 0 1 1 1 6M3 6v5h5','M12 7v5l4 2','clock'],
   run:['运行步骤','M6.4 4.6h11.2q3.9 0 3.9 3.9v7q0 3.9-3.9 3.9H6.4q-3.9 0-3.9-3.9v-7q0-3.9 3.9-3.9Z','M7.2 9.2 10 12l-2.8 2.8m5.8 0h3.8','right'],
   clock:['时间','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM6 12h.1M18 12h.1M12 18v.1','M12 6v6l3 2.8','clock'],
@@ -123,7 +122,7 @@ Object.assign(drawings,{
 const lens='M18 11a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z';
 const transferTrayFace='M3 16v2q0 2 2 2h14q2 0 2-2v-2Z';
 const facesInRelief={
-  done:'both',error:'both',info:'both',warning:'both',heart:'both',applaud:'both',command:'both',list:'both',max:'both',
+  done:'both',error:'both',question:'both',info:'both',warning:'both',heart:'both',applaud:'both',command:'both',list:'both',max:'both',
   zoomIn:lens,zoomOut:lens,download:transferTrayFace,upload:transferTrayFace,split:'M4 6q0-2 2-2h6v16H6q-2 0-2-2Z',
   moon:'both',sun:'both',language:'M3 12a9 9 0 0 0 18 0Z',
   reply:'M7 9q11-1 13 10-6-5-13-4Z',forward:'M17 9Q6 8 4 19q6-5 13-4Z',
@@ -133,7 +132,7 @@ const facesInRelief={
   search:'M3 9.9a6.9 6.9 0 0 1 13.7-.8L12 16.4a6.9 6.9 0 0 1-9-6.5Z',
   leftPanel:'M3 7q0-3 3-3h4v16H6q-3 0-3-3Z',rightPanel:'M21 7q0-3-3-3h-4v16h4q3 0 3-3Z',
   remote:'M3 13h7v4H5q-2 0-2-2Z',gear:'M12 2.5 21 8v8l-9 5.5L3 16V8Zm0 5.5a4 4 0 1 0 .01 0Z',
-  branch:'M6 15l3.5 3.5L6 22l-3.5-3.5Z',choice:'M12 15l3.3 3.3-3.3 3.2-3.3-3.2Z',
+  branch:'M6 15l3.5 3.5L6 22l-3.5-3.5Z',
   book:'M3 4.5q5-.3 9 2.2v13.5Q6 17 3 18Z',
   tasks:'M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2Z',
   invite:'M2.4 18.6q.5-4.7 5.8-4.7 5.2 0 6.2 4.4.3 1.7-1.4 1.7H3.8q-1.5 0-1.4-1.4Z',
@@ -180,6 +179,7 @@ Object.assign(drawings, {
   queued: ['待处理', circle, '', 'turn', 1.68, 'stroke-dasharray="2.6 3.3"'],
   active: ['进行中', circle, 'M12 3a9 9 0 0 1 9 9', 'spin', 2.2, 'opacity=".3"'],
   review: ['待评审', circle, 'M14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z', 'pulse'],
+  question: ['提问', circle, 'M9.5 9.7a2.6 2.6 0 1 1 3.9 2.2q-1.4.8-1.4 2.1M12 17v.1', 'up'],
   blocked: ['受阻', circle, 'M8.2 15.8 15.8 8.2', 'glint'],
   think: ['思考', 'M9.5 18h5M10.5 21h3', 'M12 3a6 6 0 0 0-3.6 10.8q.6.5.6 1.2v.5h6V15q0-.7.6-1.2A6 6 0 0 0 12 3Z', 'glint'],
   arrow: ['前往', 'M4 12h14', 'm13 6 6 6-6 6', 'right'],
@@ -196,7 +196,7 @@ cutFace.add('review');
 const alias = {
   plus: 'add', 'chevron-down': 'down', 'chevron-right': 'next', 'arrow-right': 'arrow', library: 'book',
   panel: 'rightPanel', sidebar: 'leftPanel', team: 'people', recruit: 'invite', tokens: 'token', steps: 'run',
-  dial: 'gear', beacon: 'choice', wake: 'timer', process: 'activity', lamp: 'think',
+  dial: 'gear', beacon: 'question', wake: 'timer', process: 'activity', lamp: 'think',
   'stage-queued': 'queued', 'stage-active': 'active', 'stage-review': 'review', 'stage-done': 'done',
   'stage-blocked': 'blocked', 'folder-open': 'folderOpen',
   'win-min': 'captionMin', 'win-max': 'captionMax', 'win-restore': 'captionRestore', 'win-close': 'captionClose',

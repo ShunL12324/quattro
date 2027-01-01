@@ -525,8 +525,8 @@ button.fp-figure:not(:disabled):is(:hover, :active) {
 .fp-controls > button {
   display: grid;
   place-items: center;
-  min-width: var(--hit);
-  min-height: var(--hit);
+  min-width: var(--hit-s);
+  min-height: var(--hit-s);
   padding: 0 var(--u3);
   border: 0;
   border-radius: var(--r-button);

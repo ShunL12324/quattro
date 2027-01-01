@@ -120,6 +120,7 @@
 }
 
 .members-head {
+  container-type: inline-size;
   flex: none;
   min-height: calc(var(--hit) + var(--u4));
 
@@ -135,11 +136,16 @@
 .team-counts {
   display: flex;
   flex-wrap: wrap;
+  margin-left: calc(-1 * var(--u5));
+  clip-path: inset(0 0 0 var(--u5));
 }
 
-.team-counts > span:not(:last-child)::after {
-  margin: 0 var(--u2);
+/* (each dot stands before its word: at the beginning of a line it falls into the strip that is cut off) */
+.team-counts > span::before {
+  display: inline-block;
+  width: var(--u5);
   color: var(--off);
+  text-align: center;
   content: "·";
 }
 
@@ -169,9 +175,9 @@
   margin-top: var(--u4);
 }
 
-/* the word of New task goes first where there is little room; the plus and its tip stay */
+/* the words of New task and Add member go first where there is little room; the plus and its tip stay */
 @container (max-width: 270px) {
-  .tasks-new > span:not(.svgbox) {
+  :is(.tasks-new, .members-new) > span:not(.svgbox) {
     display: none;
   }
 }

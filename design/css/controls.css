@@ -832,7 +832,7 @@ summary .ic-chevron-right {
   background: var(--surface-hover);
 }
 
-/* Select: raised tactile trigger (Silver .select-box); its listbox floats in top layer */
+/* Select: a field like the text inputs, with a chevron; its listbox floats in top layer */
 .select {
   min-width: 0;
   position: relative;
@@ -846,23 +846,21 @@ summary .ic-chevron-right {
   gap: var(--u3);
   justify-content: space-between;
   padding: 0 var(--u4);
-  border-radius: var(--r-button);
+  border-radius: var(--r-field);
   font: var(--label);
   color: var(--ink);
   text-align: left;
-  background: var(--surface-control);
-  box-shadow: var(--depth-control);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
   transition:
     background-color var(--fade) var(--ease),
     box-shadow var(--fade) var(--ease);
 }
 .select-trigger:not(:disabled):hover {
-  background: var(--surface-control-hover);
-  box-shadow: var(--depth-control);
+  box-shadow: var(--edge-field-hover);
 }
 .select-trigger:not(:disabled):active {
-  background: var(--surface-control-press);
-  box-shadow: var(--depth-control-press);
+  background: var(--surface-press);
   transition-duration: var(--touch);
 }
 .select-trigger[aria-expanded="true"]:not(:disabled),

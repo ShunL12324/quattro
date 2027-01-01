@@ -190,7 +190,7 @@ function EnginesBreakdown({ engines }: { engines: TokenStats["engines"] }) {
           return (
             <div key={e.engine} className="stats-bar-row" {...tip(detail)}>
               <span className="stats-name clip">
-                <EngineMark id={e.engine} size={14} color />
+                <EngineMark id={e.engine} color />
                 <span className="clip">{engineFacts(e.engine).name}</span>
               </span>
               {allUnreported ? (
@@ -255,7 +255,7 @@ function ModelsBreakdown({
               {...tip(usageTip(m.total, t))}
             >
               <span className={`stats-name clip ${unknown ? "is-muted" : ""}`}>
-                <EngineMark id={m.engine} size={14} color />
+                <EngineMark id={m.engine} color />
                 <span className="clip">
                   {unknown ? t("stats.modelNotKept", { engine: engineFacts(m.engine).name }) : m.model}
                 </span>

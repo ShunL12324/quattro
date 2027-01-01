@@ -4,7 +4,7 @@ import { Activity, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import type { ThreadWork } from "../../lib/api";
+import type { Group, ThreadWork } from "../../lib/api";
 import { leafCards } from "../../lib/cards";
 import { plain } from "../../lib/format";
 import { actions, EMPTY, finishedCards, projectCards, type TaskView, useStore } from "../../lib/store";
@@ -21,7 +21,7 @@ const goalOf = (work: ThreadWork | null | undefined) => {
 };
 
 /** The words alone, to tell whether two lines say the same. */
-const bare = (text: string) =>
+const wordsOf = (text: string) =>
   text
     .replace(/[`*.。\s]+/g, " ")
     .trim()
@@ -30,10 +30,21 @@ const bare = (text: string) =>
 /** `list`: the open thread's tasks (App keeps those of the last threads). */
 export function TasksTab({ project, active, list }: { project: number; active: number; list: ReactNode }) {
   const place = active === project ? "main" : "thread";
-  const view = useStore((s) => s.taskViews[place]);
+  // (a closed thread without tasks has nothing to choose between)
+  const bare = useStore(
+    (s) => active !== project && !!s.groups.find((g) => g.id === active)?.closed_at && s.cards[active]?.length === 0,
+  );
+  const chosen = useStore((s) => s.taskViews[place]);
+  const view = bare ? "list" : chosen;
   return (
     <section className="tasks-tab">
-      <TasksHead project={project} active={active} view={view} onView={(v) => actions.setTaskView(place, v)} />
+      <TasksHead
+        project={project}
+        active={active}
+        view={view}
+        bare={bare}
+        onView={(v) => actions.setTaskView(place, v)}
+      />
       {view === "map" && (
         <div className="task-map">
           <SpaceView project={project} active={active} />
@@ -44,15 +55,25 @@ export function TasksTab({ project, active, list }: { project: number; active: n
   );
 }
 
+/** What a thread is for, or how it ended; nothing where that only repeats the title over the chat. */
+function aimOf(thread?: Group): string {
+  if (!thread) return "";
+  const ended = thread.closed_at && thread.result ? plain(thread.result) : "";
+  const aim = ended || goalOf(thread.work);
+  return wordsOf(aim) === wordsOf(threadTitle(thread)) ? "" : aim;
+}
+
 function TasksHead({
   project,
   active,
   view,
+  bare,
   onView,
 }: {
   project: number;
   active: number;
   view: TaskView;
+  bare: boolean;
   onView: (view: TaskView) => void;
 }) {
   const { t } = useTranslation(["panel", "tasks"]);
@@ -60,12 +81,7 @@ function TasksHead({
   const cards = useStore((s) => s.cards[active] ?? EMPTY);
   const inThread = active !== project;
   // (the map says it itself, where its branches lead)
-  const group = groups.find((g) => g.id === active);
-  // (a closed thread says how it ended)
-  const ended = group?.closed_at && group.result ? plain(group.result) : "";
-  const aim = inThread && view === "list" ? ended || goalOf(group?.work) : "";
-  // (over the chat stands the title: the same words again say nothing)
-  const goal = group && bare(aim) === bare(threadTitle(group)) ? "" : aim;
+  const goal = inThread && view === "list" ? aimOf(groups.find((g) => g.id === active)) : "";
   const threads = groups.filter((g) => g.project === project && !g.closed_at && !g.draft).length;
   const every = useStore((s) => s.cards);
   const { open, hasMain } = useMemo(() => {
@@ -77,7 +93,7 @@ function TasksHead({
       hasMain: all.length > 0 || finished.length > 0,
     };
   }, [inThread, groups, every, active]);
-  const showSwitch = inThread || hasMain || threads > 0;
+  const showSwitch = inThread ? !bare : hasMain || threads > 0;
   const sum = view === "map" ? threads > 0 && t("threads", { count: threads }) : open > 0 && t("open", { count: open });
   // the same tasks as on the map: a parent that only groups its subtasks is none
   const { done, total } = useMemo(() => {
@@ -86,6 +102,8 @@ function TasksHead({
   }, [cards]);
   // the thread the dialog was opened for: it is gone after a switch
   const [creating, setCreating] = useState<number | null>(null);
+  const mayAdd = takesWork(groups, active);
+  if (bare && !goal && !mayAdd) return null;
   return (
     <header className="tasks-head">
       {goal && (
@@ -93,9 +111,9 @@ function TasksHead({
           {goal}
         </p>
       )}
-      <div className="tasks-sum">
+      <div className="tasks-sum" hidden={bare && !mayAdd}>
         <span className="tasks-count">{inThread ? total > 0 && t("done", { done, total }) : sum}</span>
-        {takesWork(groups, active) && (
+        {mayAdd && (
           <button
             type="button"
             className="btn ghost mini tasks-new"

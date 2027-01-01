@@ -38,7 +38,6 @@
     lift: [partPose({ y: -2 })],
     down: [partPose({ y: 2 })],
     left: [partPose({ x: -2 })],
-    fork: [partPose({ x: -2 })],
     right: [partPose({ x: 2 })],
     pin: [partPose({ x: 1, y: -1 })],
     open: [partPose({ x: 1, y: -1 })],

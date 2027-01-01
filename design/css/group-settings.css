@@ -40,29 +40,14 @@
   color: var(--ink);
 }
 
-/* One field surface and height across text inputs and the channel select. */
+/* One field surface and height across the text inputs; a select has them of itself. */
 .group-settings .input,
-.group-settings .input-wrap,
-.group-settings .select-trigger {
+.group-settings .input-wrap {
   height: var(--hit);
   min-height: var(--hit);
   border-radius: var(--r-field);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
-}
-
-.group-settings .select-trigger:not(:disabled):hover {
-  background: var(--surface-field);
-  box-shadow: var(--edge-field-hover);
-}
-
-.group-settings .select-trigger:not(:disabled):active {
-  background: var(--surface-press);
-}
-
-.group-settings .select-trigger[aria-expanded="true"]:not(:disabled),
-.group-settings .select-trigger:not(:disabled):focus-visible {
-  box-shadow: var(--edge-field-focus);
 }
 
 .group-settings .input--mono,

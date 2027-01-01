@@ -95,9 +95,15 @@ export function MembersTab({ project, active }: { project: number; active: numbe
         <div className="team-counts">
           <Counts project={project} active={active} failed={failed} blocked={blocked} />
         </div>
-        <button type="button" className="btn ghost mini" {...tip(t("list.add"))} onClick={() => setAdding(true)}>
+        <button
+          type="button"
+          className="btn ghost mini members-new"
+          {...tip(t("list.add"))}
+          aria-label={t("recruit.title")}
+          onClick={() => setAdding(true)}
+        >
           <Icon name="invite" size={16} />
-          {t("recruit.title")}
+          <span>{t("recruit.title")}</span>
         </button>
       </header>
       <Pane label={t("list.title")}>

@@ -36,11 +36,15 @@ export function GroupMark({ id }: { id: number | string }) {
   return <span className="group-icon" style={style as CSSProperties} />;
 }
 
-export function EngineMark({ id, size = 14, color = false }: { id: string; size?: number; color?: boolean }) {
+/** An engine's sign: 16 px wherever it stands. */
+export function EngineMark({ id, color = false }: { id: string; color?: boolean }) {
   const html = useMemo(
     () =>
-      (lib("QEngines").engineMark as (i: string, o: object) => string)(id, { size, mode: color ? "color" : "mono" }),
-    [id, size, color],
+      (lib("QEngines").engineMark as (i: string, o: object) => string)(id, {
+        size: 16,
+        mode: color ? "color" : "mono",
+      }),
+    [id, color],
   );
   return <Svg html={html} />;
 }
