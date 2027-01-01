@@ -7,7 +7,7 @@
 // Notices written before codes existed carry only their Chinese text: the known ones are recognised
 // by their exact wording, anything else is shown as written.
 import i18n from "../i18n";
-import type { Message } from "./api";
+import type { MemberRetry, Message } from "./api";
 
 /** The values each notice carries (crate::coded::Notice). */
 export interface NoticeParams {
@@ -36,13 +36,15 @@ export interface NoticeParams {
   member_rejoined: { by: string; member: string; memory: boolean };
   chain_paused: { count: number };
   resume_turn: { member: string; since: string; seconds: number; paused: boolean; command: string | null };
-  /** (`run`, `seconds` and `card`, the task it was on: not from an older daemon) */
+  /** (`run`, `seconds`, `card`, `retry` and `tries`: not from an older daemon) */
   turn_failed: {
     member: string;
     error: string;
     run?: number;
     seconds?: number | null;
     card?: { id: number; title: string } | null;
+    retry?: MemberRetry | null;
+    tries?: number | null;
   };
   /** (`dropped`: `done` was given up, not finished; not from an older daemon) */
   card_ready: { done: number; dropped?: boolean; card: number; title: string; member: string | null };

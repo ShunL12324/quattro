@@ -227,3 +227,21 @@ it("shows clean failure text without raw backticks in the thread list", () => {
   expect(line).toBe("Sign-in for Codex has expired. Run codex login on this computer, then try again.");
   expect(line).not.toContain("`");
 });
+
+it("keeps a thread with an auto-retrying member under Open in ordinary grey, not Need you", () => {
+  const today = new Date();
+  today.setHours(14, 35, 0, 0);
+  const at = today.toISOString();
+  const ownerWaiting = has(2, { ...work, owner: "kai" }, { failed: [], retrying: [{ name: "kai", at }] });
+  const helperWaiting = has(3, { ...work, owner: "kai" }, { failed: [], retrying: [{ name: "mira", at }] });
+  expect(show([ownerWaiting, helperWaiting])).toBe(" | 3 2 | 0");
+
+  const row2 = host.querySelector<HTMLElement>('.thread-row[data-group="2"]')!;
+  expect(row2.dataset.state).toBe("idle");
+  expect(row2.querySelector('.thread-indicator [data-icon="error"]')).toBeNull();
+  expect(row2.querySelector(".thread-preview")?.textContent).toBe("Tries again at 14:35");
+
+  const row3 = host.querySelector<HTMLElement>('.thread-row[data-group="3"]')!;
+  expect(row3.dataset.state).toBe("idle");
+  expect(row3.querySelector(".thread-preview")?.textContent).toBe("Mira: Tries again at 14:35");
+});

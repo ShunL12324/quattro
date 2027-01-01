@@ -274,6 +274,11 @@
   min-width: 0;
 }
 
+.failure-tries {
+  flex: none;
+  white-space: nowrap;
+}
+
 .failure-actions {
   display: flex;
   flex: none;

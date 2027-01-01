@@ -72,3 +72,21 @@ it("drops from failedTasks and reports retryingCard while a retry is queued or s
   expect(isRetrying(running, 1, "iris")).toBe(false);
   expect(retryingCard(running, 1, "iris")).toBeUndefined();
 });
+
+it("carries live member.retry and final tries count on failedTasks", () => {
+  const retry = { n: 2, of: 5, at: "2027-01-01T14:35:00Z" };
+  const waiting = { ...iris, retry };
+  const withRetry = failedTasks(
+    { members: { 1: [waiting] }, cards: { 1: [card(1)] }, messages: { 1: [failure(1)] } },
+    1,
+  );
+  expect(withRetry[0]?.retry).toEqual(retry);
+
+  const finalMsg = {
+    ...failure(1),
+    meta: { code: "turn_failed", params: { member: "iris", error: "502", tries: 5, card: { id: 1, title: "" } } },
+  } as unknown as Message;
+  const finalFailed = failedTasks({ members: { 1: [iris] }, cards: { 1: [card(1)] }, messages: { 1: [finalMsg] } }, 1);
+  expect(finalFailed[0]?.retry).toBeNull();
+  expect(finalFailed[0]?.tries).toBe(5);
+});

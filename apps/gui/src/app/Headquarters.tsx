@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { plain } from "../lib/format";
+import { plain, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, useStore } from "../lib/store";
-import { atWork, threadTitle } from "../lib/threads";
+import { atWork, retryingOf, threadTitle } from "../lib/threads";
 import { ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
@@ -30,6 +30,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
   if (!g) return null;
   const items = folderActions(g, t);
   const failed = g.waiting ? [] : (g.failed ?? []);
+  const retrying = g.waiting || failed.length ? undefined : retryingOf(g);
   const line = g.waiting
     ? question
       ? plain(question)
@@ -40,7 +41,9 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
         ? t("threads.line", { who: t("threads.draft"), text: draft })
         : working
           ? t("office.nowWorking", { count: working })
-          : t("office.allFree");
+          : retrying
+            ? t("threads.line", { who: shownName(retrying.name), text: triesAgainText(retrying.at) })
+            : t("office.allFree");
   return (
     <div className="hq">
       <button

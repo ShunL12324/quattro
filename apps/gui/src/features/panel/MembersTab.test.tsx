@@ -176,3 +176,29 @@ it("marks the resting owner of the open thread", () => {
   act(() => root.unmount());
   host.remove();
 });
+
+it("shows a member waiting for an automatic retry in ordinary grey and leaves them out of failed counts", () => {
+  const today = new Date();
+  today.setHours(14, 35, 0, 0);
+  const waiting = sam({
+    status: "error",
+    waiting: null,
+    activity: "API Error: 502",
+    retry: { n: 2, of: 5, at: today.toISOString() },
+  });
+  store.state = { ...waiting, connected: true, api: { runs: async () => [] }, quota: {}, member: null, retrying: {} };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
+  const row = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
+  expect(row.dataset.need).toBeUndefined();
+  expect(row.classList.contains("waiting")).toBe(true);
+  const whyEl = row.querySelector<HTMLElement>(".member-why")!;
+  expect(whyEl.textContent).toBe("Tries again at 14:35");
+  expect(whyEl.classList.contains("alert")).toBe(false);
+  const retryBtn = row.querySelector<HTMLButtonElement>(".member-act")!;
+  expect(retryBtn.classList.contains("ghost")).toBe(true);
+  expect([...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent)).not.toContain("1 failed");
+  act(() => root.unmount());
+  host.remove();
+});

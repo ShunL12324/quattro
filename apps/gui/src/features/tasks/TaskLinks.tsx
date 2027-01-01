@@ -63,6 +63,7 @@ export function CardLink({
   cards,
   busy,
   failed,
+  autoRetry,
   retrying,
 }: {
   id: number;
@@ -72,6 +73,8 @@ export function CardLink({
   busy?: Set<string>;
   /** Its last turn failed (lib/failed.ts). */
   failed?: boolean;
+  /** When its next automatic retry runs (ISO timestamp). */
+  autoRetry?: string;
   /** Its failed turn is being retried. */
   retrying?: boolean;
 }) {
@@ -103,7 +106,14 @@ export function CardLink({
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
       {card && stageOf(card) === "dropped" && <small className="task-flag dim">{t("common:stage.dropped")}</small>}
       {card && !kind && (
-        <TaskFlags card={card} failed={failed} retrying={retrying} waiting={card.waiting_on ?? []} cards={cards} />
+        <TaskFlags
+          card={card}
+          failed={failed}
+          autoRetry={autoRetry}
+          retrying={retrying}
+          waiting={card.waiting_on ?? []}
+          cards={cards}
+        />
       )}
       {card && kind && <span className="task-id">#{id}</span>}
     </button>

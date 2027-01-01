@@ -50,4 +50,13 @@ describe("the member list", () => {
       expect(names(rows.busy)).toEqual(["theo", "noor", "mira", "kai"]);
     expect(names(projectRows(team, seats, stuck).rest)).toEqual(["lead"]);
   });
+
+  it("ranks a member waiting for an automatic retry with waiting members, not with failed ones", () => {
+    const seats = [
+      at("mira", { status: "working" }),
+      at("kai", { status: "error", retry: { n: 1, of: 5, at: "2027-01-01T14:35:00Z" } }),
+      at("noor", { status: "error", retry: null }),
+    ];
+    expect(names(threadRows(team, seats, nobody).busy)).toEqual(["noor", "mira", "kai"]);
+  });
 });

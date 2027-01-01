@@ -1,4 +1,4 @@
-import type { Card, Group, Member, Message, Run } from "../api";
+import type { Card, Group, GroupRetrying, Member, Message, Run } from "../api";
 import { updatesLastAt } from "../model/messages";
 import type { State } from "./state";
 
@@ -102,6 +102,13 @@ export const lineOf = (m: Message, g: Group): Partial<Group> => ({
 });
 export const withName = (list: string[] = [], name: string, on: boolean) =>
   list.includes(name) === on ? list : on ? [...list, name] : list.filter((n) => n !== name);
+
+export function withRetrying(list: GroupRetrying[] = [], name: string, at: string | null): GroupRetrying[] {
+  const i = list.findIndex((r) => r.name === name);
+  if (at === null) return i < 0 ? list : list.filter((r) => r.name !== name);
+  if (i >= 0) return list[i].at === at ? list : list.map((r) => (r.name === name ? { name, at } : r));
+  return [...list, { name, at }];
+}
 
 /** Waits for something other than the boss (what waits for the boss is counted on its own). */
 export const waitsOn = (m: Member) => m.status !== "working" && !!m.waiting && m.waiting.kind !== "boss";

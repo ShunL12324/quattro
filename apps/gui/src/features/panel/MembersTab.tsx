@@ -83,9 +83,9 @@ export function MembersTab({ project, active }: { project: number; active: numbe
         ))}
       </div>
     );
-  const failed = here.busy.filter((m) => m.status === "error" && !memberRetrying(m)).length;
+  const failed = here.busy.filter((m) => m.status === "error" && !m.retry && !memberRetrying(m)).length;
   const blocked = here.busy.filter(
-    (m) => m.status !== "error" && !memberRetrying(m) && personKey(m.group_id, m.name) in stuck,
+    (m) => (m.status !== "error" || !!m.retry) && !memberRetrying(m) && personKey(m.group_id, m.name) in stuck,
   ).length;
   const others = elsewhere.busy.length + elsewhere.rest.length;
   const othersWorking = elsewhere.busy.filter((m) => m.status === "working").length;

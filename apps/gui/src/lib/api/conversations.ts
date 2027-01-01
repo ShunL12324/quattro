@@ -59,8 +59,10 @@ export interface Group {
   last_at?: string | null;
   at_work?: string[];
   waited_for?: string[];
-  /** Kept the same way: whose last turn failed, and whom somebody stopped (absent from an older daemon). */
+  /** Kept the same way: whose last turn failed, who waits for an automatic retry, and whom somebody stopped
+   *  (absent from an older daemon). */
   failed?: string[];
+  retrying?: GroupRetrying[];
   stopped?: string[];
   /** On a project: here a thread is the task, and its cards are steps. Off, or absent
    *  from an older daemon: threads and cards as they were. */
@@ -154,6 +156,8 @@ export interface Member {
   action?: Action | null;
   /** What an idle member ended its turn waiting for; null when it waits for nothing (or is not idle). */
   waiting?: Waiting | null;
+  /** The planned automatic retry after a passing connection failure; null when none is planned. */
+  retry?: MemberRetry | null;
   cursor: number;
   created_at: string;
   /** The tokens of all its finished turns (the running one's come with the live run); null when none
@@ -161,6 +165,17 @@ export interface Member {
   tokens_total?: number | null;
   /** When it last worked in this thread; null when never, absent from an older daemon. */
   last_turn_at?: string | null;
+}
+
+export interface MemberRetry {
+  n: number;
+  of: number;
+  at: string;
+}
+
+export interface GroupRetrying {
+  name: string;
+  at: string | null;
 }
 
 /** What an idle member waits for. Priority when several apply: wake-up > card > process.
