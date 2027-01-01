@@ -10,7 +10,16 @@ import { fail, getState, set, state, together } from "./state";
 
 export function start(api: Api) {
   rememberTails();
-  set({ api, changes: {}, connected: null, error: null, liveRuns: {}, schedules: [], schedulesLoaded: false });
+  set({
+    api,
+    changes: {},
+    connected: null,
+    error: null,
+    liveRuns: {},
+    retrying: {},
+    schedules: [],
+    schedulesLoaded: false,
+  });
   followAppLanguage(getState);
   const refresh = () => {
     void reload().catch((e) => fail(errorText(e)));
@@ -53,7 +62,7 @@ export function start(api: Api) {
         groupReads.delete(api);
       }
       // A final run event may have been missed. Open logs must read the latest status again.
-      set({ connected, ...(reconnect && { liveRuns: {}, runSeq: state.runSeq + 1 }) });
+      set({ connected, ...(reconnect && { liveRuns: {}, retrying: {}, runSeq: state.runSeq + 1 }) });
       if (reconnect) refresh();
     },
   );

@@ -813,6 +813,9 @@
 .member-why.alert > svg {
   color: var(--bad);
 }
+.member-why.retrying {
+  color: var(--working);
+}
 .member-stamp {
   /* Keep the pulse in place when the elapsed time first appears at ten minutes. */
   margin-left: auto;

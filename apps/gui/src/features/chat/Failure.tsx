@@ -9,7 +9,7 @@ import { retryTurn } from "../../lib/failed";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
-import { actions, getState, useStore, useTeam } from "../../lib/store";
+import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";
@@ -19,12 +19,18 @@ import { useDuration } from "../runs/format";
 
 const orFail = (p: Promise<unknown> | undefined) => void p?.catch((e: unknown) => actions.fail(errorText(e)));
 
-function useFailureTarget(groupId: number, m: Message, failed: NoticeParams["turn_failed"], stands: boolean) {
+function useFailureTarget(
+  groupId: number,
+  m: Message,
+  failed: NoticeParams["turn_failed"],
+  stands: boolean,
+  hasRetry: boolean,
+) {
   const { member, card } = failed;
   // what the member failed at after this: trying again is about the last failure, giving a task away about the last
   // one of that task; what is behind it keeps just its log
   const later = useStore((s) => {
-    if (!stands) return "";
+    if (!stands && !hasRetry) return "";
     const next = (s.messages[groupId] ?? []).flatMap((x) => {
       const n = x.id > m.id ? noticeOf(x) : null;
       return n?.code === "turn_failed" && n.params.member === member ? [n.params.card?.id] : [];
@@ -43,7 +49,7 @@ function useFailureTarget(groupId: number, m: Message, failed: NoticeParams["tur
     const g = s.groups.find((x) => x.id === groupId);
     return !card && g?.work?.owner === member && !g.closed_at && threadTasks(s.groups, groupId) ? "thread" : null;
   });
-  return { retries: stands && !later, thread, gives };
+  return { later, retries: stands && !later, thread, gives };
 }
 
 function FailureCard({
@@ -55,6 +61,7 @@ function FailureCard({
   whoLabel,
   thread,
   retries,
+  retrying,
   items,
   menu,
   onRetry,
@@ -69,6 +76,7 @@ function FailureCard({
   whoLabel: string;
   thread: string;
   retries: boolean;
+  retrying: boolean;
   items: Action[];
   menu: { x: number; y: number } | null;
   onRetry: () => void;
@@ -88,8 +96,12 @@ function FailureCard({
       </div>
       <div className="failure-detail">
         <span>{whoLabel}</span>
-        <span className="failure-state">
-          {seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) })}
+        <span className={retrying ? "failure-state retrying" : "failure-state"}>
+          {retrying
+            ? t("notice.retrying")
+            : seconds == null
+              ? t("notice.failed")
+              : t("notice.failedDuration", { time: duration(seconds) })}
         </span>
       </div>
       <div className="failure-next">
@@ -143,7 +155,13 @@ export function Failure({
   const forms = useForms(team);
   const who = team.find((x) => x.name === member);
   const stands = who?.status === "error";
-  const { retries, thread, gives } = useFailureTarget(groupId, m, failed, stands);
+  const retryEntry = useStore((s) => s.retrying?.[liveKey(groupId, member)]);
+  const { later, retries: canRetry, thread, gives } = useFailureTarget(groupId, m, failed, stands, !!retryEntry);
+  const retrying =
+    who?.status !== "working" &&
+    !!retryEntry &&
+    (retryEntry.messageId === undefined ? !later : retryEntry.messageId === m.id);
+  const retries = canRetry && !retrying;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   const error = runError(failed.error);
@@ -169,7 +187,7 @@ export function Failure({
       leading: <Avatar form={forms[x.name]} seed={`${groupId}:${x.name}`} size="sm" />,
       onSelect: () => give(x.name),
     }));
-  const retry = () => retryTurn(groupId, member);
+  const retry = () => void retryTurn(groupId, member, { messageId: m.id, runId: run, cardId: card?.id });
   const log = () => actions.showMemberLog(member, run);
 
   const items: Action[] = [];
@@ -214,6 +232,7 @@ export function Failure({
         whoLabel={whoLabel}
         thread={thread}
         retries={retries}
+        retrying={retrying}
         items={items}
         menu={menu}
         onRetry={retry}

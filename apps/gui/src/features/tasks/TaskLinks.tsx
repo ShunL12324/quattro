@@ -63,6 +63,7 @@ export function CardLink({
   cards,
   busy,
   failed,
+  retrying,
 }: {
   id: number;
   kind?: string;
@@ -71,6 +72,8 @@ export function CardLink({
   busy?: Set<string>;
   /** Its last turn failed (lib/failed.ts). */
   failed?: boolean;
+  /** Its failed turn is being retried. */
+  retrying?: boolean;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const done = card?.status === "done";
@@ -92,14 +95,16 @@ export function CardLink({
           <TaskRing
             size={16}
             percent={card.status === "doing" ? 50 : 0}
-            tone={failed ? "bad" : toneOf(card)}
+            tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
             waiting={cardStanding(card) === "boss"}
-            running={running}
+            running={running || retrying}
           />
         ))}
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>
       {card && stageOf(card) === "dropped" && <small className="task-flag dim">{t("common:stage.dropped")}</small>}
-      {card && !kind && <TaskFlags card={card} failed={failed} waiting={card.waiting_on ?? []} cards={cards} />}
+      {card && !kind && (
+        <TaskFlags card={card} failed={failed} retrying={retrying} waiting={card.waiting_on ?? []} cards={cards} />
+      )}
       {card && kind && <span className="task-id">#{id}</span>}
     </button>
   );
