@@ -7,10 +7,10 @@ import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { errorText, type Message } from "../../lib/api";
+import { errorText, type Member, type Message } from "../../lib/api";
 import { retryTurn } from "../../lib/failed";
 import { chatMessageId } from "../../lib/focus";
-import { fullTime, hhmm, runError, shownName } from "../../lib/format";
+import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
@@ -59,10 +59,12 @@ function FailureOwner({
   whoLabel,
   card,
   thread,
+  tries,
 }: {
   whoLabel: string;
   card?: NoticeParams["turn_failed"]["card"];
   thread: string;
+  tries?: string;
 }) {
   return (
     <div className="failure-owner">
@@ -86,6 +88,12 @@ function FailureOwner({
           <span className="clip">{thread}</span>
         </>
       ) : null}
+      {tries && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="failure-tries">{tries}</span>
+        </>
+      )}
     </div>
   );
 }
@@ -94,14 +102,18 @@ function FailureNotice({
   m,
   failed,
   cause,
+  summary,
   error,
   line,
   displayName,
   whoLabel,
   thread,
-  retries,
+  compact,
+  canRetryNow,
   retrying,
+  autoRetry,
   quietState,
+  triesLabel,
   open,
   items,
   menu,
@@ -113,14 +125,18 @@ function FailureNotice({
   m: Message;
   failed: NoticeParams["turn_failed"];
   cause: string;
+  summary: string;
   error: string;
   line: string;
   displayName: string;
   whoLabel: string;
   thread: string;
-  retries: boolean;
+  compact: boolean;
+  canRetryNow: boolean;
   retrying: boolean;
+  autoRetry: boolean;
   quietState: string;
+  triesLabel?: string;
   open: boolean;
   items: Action[];
   menu: { x: number; y: number } | null;
@@ -133,16 +149,18 @@ function FailureNotice({
   const duration = useDuration();
   const { seconds, card } = failed;
   const durationLabel = seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) });
-  const causeTip = tip(error || cause, { clipped: !error || error === line });
+  const footState = [durationLabel, triesLabel].filter(Boolean).join(" · ");
+  const causeTip =
+    summary !== cause ? (error ? tip(error) : {}) : tip(error || cause, { clipped: !error || error === line });
 
-  if (!retries) {
+  if (!compact) {
     return (
       <article className="failure-report failure-quiet">
         <button type="button" className="failure-line" aria-expanded={open} onClick={onToggle}>
-          <Icon name={retrying ? "retry" : "error"} size={16} />
+          <Icon name={retrying || autoRetry ? "retry" : "error"} size={16} />
           <b>{displayName}</b>
           <span className="failure-summary clip" {...causeTip}>
-            {cause}
+            {summary}
           </span>
           <span className={retrying ? "failure-state retrying" : "failure-state"}>{quietState}</span>
           <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
@@ -152,9 +170,15 @@ function FailureNotice({
             <p className="failure-full">{error || cause}</p>
             <FailureOwner whoLabel={whoLabel} card={card} thread={thread} />
             <div className="failure-record-foot">
-              <span className="failure-state">{durationLabel}</span>
+              <span className="failure-state">{footState}</span>
               <div className="line">
-                <button type="button" className="btn mini" onClick={onOpenLog}>
+                {canRetryNow && (
+                  <button type="button" className="btn mini" onClick={onRetry}>
+                    <Icon name="retry" size={14} />
+                    {t("common:action.retry")}
+                  </button>
+                )}
+                <button type="button" className={canRetryNow ? "btn ghost mini" : "btn mini"} onClick={onOpenLog}>
                   {t("notice.openLog")}
                 </button>
                 <Actions label={t("app:header.more")} items={items} compact />
@@ -177,7 +201,7 @@ function FailureNotice({
           </b>
           <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
         </button>
-        <FailureOwner whoLabel={whoLabel} card={card} thread={thread} />
+        <FailureOwner whoLabel={whoLabel} card={card} thread={thread} tries={triesLabel} />
       </div>
       <div className="failure-actions">
         <button type="button" className="btn mini" onClick={onRetry}>
@@ -190,7 +214,7 @@ function FailureNotice({
         <div className="failure-record">
           {error && error !== line && <p className="failure-full">{error}</p>}
           <div className="failure-record-foot">
-            <span className="failure-state">{durationLabel}</span>
+            <span className="failure-state">{footState}</span>
             <div className="line">
               <button type="button" className="btn mini" onClick={onOpenLog}>
                 {t("notice.openLog")}
@@ -202,6 +226,41 @@ function FailureNotice({
       {menu && <ContextMenu label={t("message.actions")} items={items} pos={menu} onClose={onCloseMenu} />}
     </article>
   );
+}
+
+function quietStatus({
+  retrying,
+  autoRetry,
+  later,
+  status,
+  t,
+}: {
+  retrying: boolean;
+  autoRetry: Member["retry"] | null;
+  later: string;
+  status?: string;
+  t: (key: string) => string;
+}) {
+  if (retrying) return t("notice.retrying");
+  if (autoRetry) return triesAgainText(autoRetry.at, autoRetry);
+  if (!later && (status === "idle" || status === "working")) return t("notice.recovered");
+  return t("notice.failed");
+}
+
+function memberWhoLabel(member: string, who: { title?: string; is_lead?: boolean } | undefined, leadWord: string) {
+  const displayName = shownName(member);
+  const title = who?.title || (who?.is_lead ? leadWord : "");
+  return title && title.toLowerCase() !== displayName.toLowerCase() ? `${displayName} · ${title}` : displayName;
+}
+
+function isRetryingNotice(
+  status: string | undefined,
+  retryEntry: { messageId?: number } | undefined,
+  messageId: number,
+  later: string,
+) {
+  if (status === "working" || !retryEntry) return false;
+  return retryEntry.messageId === undefined ? !later : retryEntry.messageId === messageId;
 }
 
 export function Failure({
@@ -223,26 +282,22 @@ export function Failure({
   const stands = who?.status === "error";
   const retryEntry = useStore((s) => s.retrying?.[liveKey(groupId, member)]);
   const { later, retries: canRetry, thread, gives } = useFailureTarget(groupId, m, failed, stands, !!retryEntry);
-  const retrying =
-    who?.status !== "working" &&
-    !!retryEntry &&
-    (retryEntry.messageId === undefined ? !later : retryEntry.messageId === m.id);
-  const retries = canRetry && !retrying;
+  const retrying = isRetryingNotice(who?.status, retryEntry, m.id, later);
+  // read member.retry live (never the message's params), and only on the member's newest failure notice
+  const autoRetry = canRetry && !retrying && who?.retry ? who.retry : null;
+  const canRetryNow = canRetry && !retrying;
+  const compact = canRetryNow && !autoRetry;
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   const error = runError(failed.error);
   const line = error.split("\n").find((l) => l.trim()) ?? "";
-  const cause = line || t("notice.failedNow", { name: shownName(member) });
   const displayName = shownName(member);
-  const title = who?.title || (who?.is_lead ? t("common:role.lead") : "");
-  const whoLabel =
-    title && title.toLowerCase() !== displayName.toLowerCase() ? `${displayName} · ${title}` : displayName;
-  const quietState = retrying
-    ? t("notice.retrying")
-    : !later && (who?.status === "idle" || who?.status === "working")
-      ? t("notice.recovered")
-      : t("notice.failed");
+  const cause = line || t("notice.failedNow", { name: displayName });
+  const summary = autoRetry || (retrying && (who?.retry || failed.retry)) ? t("notice.connectionLost") : cause;
+  const whoLabel = memberWhoLabel(member, who, t("common:role.lead"));
+  const quietState = quietStatus({ retrying, autoRetry, later, status: who?.status, t: (k) => t(k as never) });
+  const triesLabel = failed.tries != null ? t("notice.triedTimes", { count: failed.tries }) : undefined;
 
   const give = (to: string) => {
     const api = getState().api;
@@ -266,7 +321,7 @@ export function Failure({
   const log = () => actions.showMemberLog(member, run);
 
   const items: Action[] = [];
-  if (retries) items.push({ id: "retry", label: t("common:action.retry"), icon: "retry", onSelect: retry });
+  if (canRetryNow) items.push({ id: "retry", label: t("common:action.retry"), icon: "retry", onSelect: retry });
   if (gives && others.length > 0) {
     items.push({ id: "give", label: t("notice.give"), icon: "people", children: others });
   }
@@ -307,14 +362,18 @@ export function Failure({
         m={m}
         failed={failed}
         cause={cause}
+        summary={summary}
         error={error}
         line={line}
         displayName={displayName}
         whoLabel={whoLabel}
         thread={thread}
-        retries={retries}
+        compact={compact}
+        canRetryNow={canRetryNow}
         retrying={retrying}
+        autoRetry={!!autoRetry}
         quietState={quietState}
+        triesLabel={triesLabel}
         open={open}
         items={items}
         menu={menu}

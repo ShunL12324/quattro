@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { type Card } from "../../lib/api";
 import { cardStanding, stageOf, subtasks } from "../../lib/cards";
-import { shownName } from "../../lib/format";
+import { shownName, triesAgainText } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
@@ -21,6 +21,7 @@ export function TaskRow({
   forms,
   busy,
   failed,
+  autoRetry,
   retrying,
 }: {
   card: Card;
@@ -31,6 +32,8 @@ export function TaskRow({
   busy: Set<string>;
   /** Its last turn failed. */
   failed?: boolean;
+  /** When its next automatic retry runs (ISO timestamp). */
+  autoRetry?: string;
   /** Its failed turn is being retried. */
   retrying?: boolean;
 }) {
@@ -87,6 +90,7 @@ export function TaskRow({
           <TaskFlags
             card={card}
             failed={failed}
+            autoRetry={autoRetry}
             retrying={retrying}
             waiting={done ? [] : (card.waiting_on ?? [])}
             cards={cards}
@@ -113,12 +117,14 @@ export function TaskFlags({
   waiting,
   cards,
   failed,
+  autoRetry,
   retrying,
 }: {
   card: Card;
   waiting: number[];
   cards?: Card[];
   failed?: boolean;
+  autoRetry?: string;
   retrying?: boolean;
 }) {
   const { t } = useTranslation(["tasks", "common", "chat"]);
@@ -135,6 +141,7 @@ export function TaskFlags({
     <>
       {cardStanding(card) === "boss" && <small className="task-flag warn">{t("common:flag.needs")}</small>}
       {failed && <small className="task-flag bad">{t("common:flag.failed")}</small>}
+      {autoRetry && !done && !retrying && <small className="task-flag dim">{triesAgainText(autoRetry)}</small>}
       {retrying && !done && <small className="task-flag doing">{t("chat:notice.retrying")}</small>}
       {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
       {card.open && !done && !(hasBlocked && card.open.kind === "problem") && (

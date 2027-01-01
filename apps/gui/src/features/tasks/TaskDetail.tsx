@@ -10,7 +10,7 @@ import { type Card, type CardStatus, errorText, type Message } from "../../lib/a
 import { stageOf, subtasks } from "../../lib/cards";
 import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
-import { nameAndTitle, shownName } from "../../lib/format";
+import { nameAndTitle, shownName, triesAgainText } from "../../lib/format";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { type Action, Actions } from "../../ui/Actions";
@@ -224,18 +224,22 @@ function TaskSubtasksSection({ kids, cards, members, forms, busy, failures, retr
   const [doneOpen, setDoneOpen] = useState(false);
   const [droppedOpen, setDroppedOpen] = useState(false);
 
-  const kidRow = (k: Card) => (
-    <TaskRow
-      key={k.id}
-      card={k}
-      cards={cards}
-      members={members}
-      forms={forms}
-      busy={busy}
-      failed={failures.some((f) => f.card === k.id)}
-      retrying={retrying.has(k.id)}
-    />
-  );
+  const kidRow = (k: Card) => {
+    const f = failures.find((x) => x.card === k.id);
+    return (
+      <TaskRow
+        key={k.id}
+        card={k}
+        cards={cards}
+        members={members}
+        forms={forms}
+        busy={busy}
+        failed={!!f && !f.retry}
+        autoRetry={f?.retry?.at}
+        retrying={retrying.has(k.id)}
+      />
+    );
+  };
 
   return (
     <section className="subtask-sec">
@@ -369,17 +373,33 @@ function useStateWord(
   card: Card,
   {
     retrying,
+    failedTurn,
     flag,
     openKind,
     tone,
-  }: { retrying: boolean } & Pick<ReturnType<typeof taskPresentation>, "flag" | "openKind" | "tone">,
+  }: { retrying: boolean } & Pick<ReturnType<typeof taskPresentation>, "failedTurn" | "flag" | "openKind" | "tone">,
 ) {
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const stage = stageOf(card);
   if (retrying) return { runs: false, state: t("chat:notice.retrying"), stateTone: "doing" };
+  if (failedTurn?.retry) return { runs: false, state: triesAgainText(failedTurn.retry.at), stateTone: "" };
   if (flag) return { runs: false, state: t(`common:flag.${flag}`), stateTone: tone };
   if (openKind) return { runs: false, state: t(`open.${openKind}`), stateTone: tone };
   return { runs: stage === "doing", state: t(`common:stage.${stage}`), stateTone: tone };
+}
+
+function useTaskEditorState(card: Card) {
+  const [edit, setEdit] = useKept<TaskEdit | null>(`card:${card.group_id}:${card.id}`, null);
+  const write = (part: Partial<TaskEdit>) => {
+    const next = { ...edit!, ...part };
+    setEdit(next, changed(next));
+  };
+  const stopEdit = () => setEdit(null, false);
+  const startEdit = () => {
+    const { title, body } = card;
+    setEdit({ title, body, from: { title, body } }, false);
+  };
+  return { edit, write, stopEdit, startEdit };
 }
 
 export function TaskDetail({ card }: { card: Card }) {
@@ -402,18 +422,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const owner = members.find((m) => m.name === card.assignee);
 
   const [addingSub, setAddingSub] = useState(false);
-
-  // Inline edit state for title + body (PATCH /cards/{id})
-  const [edit, setEdit] = useKept<TaskEdit | null>(`card:${card.group_id}:${card.id}`, null);
-  const write = (part: Partial<TaskEdit>) => {
-    const next = { ...edit!, ...part };
-    setEdit(next, changed(next));
-  };
-  const stopEdit = () => setEdit(null, false);
-  const startEdit = () => {
-    const { title, body } = card;
-    setEdit({ title, body, from: { title, body } }, false);
-  };
+  const { edit, write, stopEdit, startEdit } = useTaskEditorState(card);
 
   const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
   const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
@@ -455,7 +464,13 @@ export function TaskDetail({ card }: { card: Card }) {
   });
 
   const sole = useMemo(() => solesOf(cards).has(card.id), [cards, card.id]);
-  const { runs, state, stateTone } = useStateWord(card, { retrying: retrying && !done, flag, openKind, tone });
+  const { runs, state, stateTone } = useStateWord(card, {
+    retrying: retrying && !done,
+    failedTurn: presentation.failedTurn,
+    flag,
+    openKind,
+    tone,
+  });
 
   return (
     <DetailPage

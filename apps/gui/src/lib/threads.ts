@@ -48,6 +48,18 @@ export const stateOf = (g: Group): ThreadState =>
 export const failedOf = (g: Group) =>
   [g.work?.owner ?? "", ...(g.work?.holders ?? [])].find((name) => g.failed?.includes(name));
 
+/** A member waiting for an automatic retry in this thread: owner or open-step holder first, else earliest. */
+export function retryingOf(g: Group): { name: string; at: string } | undefined {
+  const list = (g.retrying ?? []).filter((r): r is { name: string; at: string } => !!r.at);
+  if (!list.length) return undefined;
+  const preferred = [g.work?.owner ?? "", ...(g.work?.holders ?? [])];
+  for (const name of preferred) {
+    const hit = name ? list.find((r) => r.name === name) : undefined;
+    if (hit) return hit;
+  }
+  return list.reduce((best, r) => ((Date.parse(r.at) || 0) < (Date.parse(best.at) || 0) ? r : best));
+}
+
 /** How a thread stands for the boss, by one rule for the list and the side panel: it failed when its owner's last
  *  turn did, or a helper's with a step there while nobody is at work, and is stopped only when somebody stopped the
  *  owner. `quiet`: nobody goes on, or the boss has not read the last word to them yet, so it waits for the boss.
@@ -120,6 +132,7 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   at_work: [],
   waited_for: [],
   failed: [],
+  retrying: [],
   stopped: [],
 });
 

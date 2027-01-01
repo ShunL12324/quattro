@@ -12,8 +12,9 @@ type Stuck = (m: Member) => boolean;
 /** Who needs the boss first, then who is stuck, those at work (or trying again), those at rest last. */
 function rankOf(m: Member, stuck: Stuck, retrying?: Stuck) {
   if (retrying?.(m)) return 2;
-  if (m.status === "error" || stuck(m)) return 1;
+  if ((m.status === "error" && !m.retry) || stuck(m)) return 1;
   if (m.status === "working") return 2;
+  if (m.status === "error" && m.retry) return 3;
   if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? 0 : 3;
   return REST;
 }

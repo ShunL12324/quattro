@@ -20,7 +20,19 @@ import { inProject, refreshChanges } from "./changes";
 import { lastSent } from "./composer";
 import { loadGroup, lookedAt, markSeen, reading, select } from "./conversations";
 import { olderInFlight, rememberTails, unjoined } from "./history";
-import { arrived, lineOf, listed, liveKey, sortMembers, upsert, waitsOn, whole, withName, withRun } from "./merge";
+import {
+  arrived,
+  lineOf,
+  listed,
+  liveKey,
+  sortMembers,
+  upsert,
+  waitsOn,
+  whole,
+  withName,
+  withRetrying,
+  withRun,
+} from "./merge";
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
 import { fail, failReading, forgetFailedRead, type RetryingMember, SEEN_KEY, set, state } from "./state";
@@ -182,7 +194,12 @@ function applyMember(groupId: number, member: Member) {
       groups: listed(s.groups, groupId, (g) => ({
         at_work: withName(g.at_work, member.name, member.status === "working"),
         waited_for: withName(g.waited_for, member.name, waitsOn(member)),
-        failed: withName(g.failed, member.name, member.status === "error"),
+        failed: withName(g.failed, member.name, member.status === "error" && !member.retry),
+        retrying: withRetrying(
+          g.retrying,
+          member.name,
+          member.status === "error" && member.retry ? member.retry.at : null,
+        ),
         stopped: withName(g.stopped, member.name, member.status === "stopped"),
       })),
     };
@@ -201,6 +218,7 @@ function applyMemberRemoved(groupId: number, name: string) {
       at_work: withName(g.at_work, name, false),
       waited_for: withName(g.waited_for, name, false),
       failed: withName(g.failed, name, false),
+      retrying: withRetrying(g.retrying, name, null),
       stopped: withName(g.stopped, name, false),
     })),
   }));

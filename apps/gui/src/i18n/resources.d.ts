@@ -573,6 +573,11 @@ export interface Resources {
       "giveThread": "The one you choose answers for this thread from now on";
       "failed": "Failed";
       "failedDuration": "Failed after {{time}}";
+      "connectionLost": "Connection lost";
+      "triesAgain": "Tries again at {{time}}";
+      "triesAgainCount": "Tries again at {{time}} ({{n}} of {{of}})";
+      "triedTimes_one": "Tried {{count}} time";
+      "triedTimes_other": "Tried {{count}} times";
       "retrying": "Trying again";
       "recovered": "Recovered";
       "failedAfter": "{{name}}'s turn failed after {{time}}";

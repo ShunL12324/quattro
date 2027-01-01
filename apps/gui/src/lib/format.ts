@@ -61,6 +61,22 @@ export const namedWhen = (iso: string) => {
   return d.toDateString() === new Date().toDateString() ? fmt().hhmm.format(d) : fmt().named.format(d);
 };
 
+/** When a next automatic try comes: HH:MM today, or a named local date with HH:MM on another day. */
+const retryTime = (iso: string) => {
+  const d = valid(iso);
+  if (!d) return hhmm(iso);
+  const f = fmt();
+  return d.toDateString() === new Date().toDateString() ? f.hhmm.format(d) : `${f.named.format(d)} ${f.hhmm.format(d)}`;
+};
+
+/** "Tries again at 14:35" (or with "(2 of 5)" when `count` is given). */
+export const triesAgainText = (at: string, count?: { n: number; of: number } | null) => {
+  const time = retryTime(at);
+  return count
+    ? i18n.t("chat:notice.triesAgainCount", { time, n: count.n, of: count.of })
+    : i18n.t("chat:notice.triesAgain", { time });
+};
+
 /** A timestamp's local day ("2026-12-5"), for telling days apart without formatting them. Kept per
  *  timestamp: a long chat compares every row with the one before it on each render. Without a limit, as
  *  the messages are held as long: one smaller than the chat was emptied and filled again on every pass. */

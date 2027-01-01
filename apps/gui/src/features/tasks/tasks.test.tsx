@@ -1287,4 +1287,79 @@ describe("Silver D6 tasks", () => {
     expect(controls.map((c) => c.tagName)).toEqual(["INPUT", "BUTTON", "BUTTON", "BUTTON", "TEXTAREA"]);
     expect(controls[4].getAttribute("rows")).toBe("3");
   });
+
+  it("shows a neutral auto-retry box on the task page and a red Tried N times box after the last try", () => {
+    const today = new Date();
+    today.setHours(14, 35, 0, 0);
+    const at = today.toISOString();
+    const { status, activity, retry } = MEMBERS[2];
+    onTestFinished(() => void Object.assign(MEMBERS[2], { status, activity, retry }));
+    onTestFinished(() => void Object.assign(CARDS[1], { flags: ["blocked"] }));
+
+    Object.assign(CARDS[1], { flags: [] });
+    STORE_STATE.asks = { 1: [] };
+    STORE_STATE.messages = {
+      1: [
+        {
+          id: 605,
+          group_id: 1,
+          sender: "system",
+          text: "",
+          kind: "system",
+          created_at: "2026-12-15T10:20:00Z",
+          meta: {
+            code: "turn_failed",
+            params: { member: "mira", error: "API Error: 502 Bad Gateway", run: 88, card: { id: 11 } },
+          },
+        } as unknown as Message,
+      ],
+    };
+    Object.assign(MEMBERS[2], {
+      status: "error",
+      activity: "API Error: 502 Bad Gateway",
+      retry: { n: 2, of: 5, at },
+    });
+
+    render(<TaskDetail card={CARDS[1]} />);
+    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.className).not.toContain("bad");
+    expect(page.querySelector(".task-hold.bad")).toBeNull();
+    const retryHold = page.querySelector<HTMLElement>(".task-hold")!;
+    expect(retryHold.querySelector<HTMLElement>("[data-icon]")?.dataset.icon).toBe("retry");
+    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.textContent).toBe("chat:notice.connectionLost");
+    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.hasAttribute("data-tip")).toBe(true);
+    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.getAttribute("aria-description")).toBe(
+      "API Error: 502 Bad Gateway",
+    );
+    expect(retryHold.querySelector(".task-hold-label")?.textContent).toContain("14:35");
+    expect(retryHold.querySelector(".task-hold-label")?.textContent).toContain("2");
+    const retryButtons = [...retryHold.querySelectorAll<HTMLButtonElement>("button")];
+    act(() => retryButtons[retryButtons.length - 1].click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+
+    // after the fifth failed try: red failure hold with Tried 5 times
+    act(() => root!.unmount());
+    STORE_STATE.messages = {
+      1: [
+        {
+          id: 606,
+          group_id: 1,
+          sender: "system",
+          text: "",
+          kind: "system",
+          created_at: "2026-12-15T10:30:00Z",
+          meta: {
+            code: "turn_failed",
+            params: { member: "mira", error: "API Error: 502 Bad Gateway", run: 89, tries: 5, card: { id: 11 } },
+          },
+        } as unknown as Message,
+      ],
+    };
+    Object.assign(MEMBERS[2], { status: "error", activity: "API Error: 502 Bad Gateway", retry: null });
+    render(<TaskDetail card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    const badHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
+    expect(badHold).toBeTruthy();
+    expect(badHold.querySelector(".task-hold-meta")?.textContent).toContain("chat:notice.triedTimes");
+  });
 });
