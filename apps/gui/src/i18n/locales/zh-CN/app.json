@@ -301,6 +301,7 @@
   "flatPlan": {
     "crystal": {
       "moreDone_other": "还有 {{count}} 个已完成",
+      "moreOpen_other": "还有 {{count}} 个未完成",
       "moreTodo_other": "还有 {{count}} 个没开始",
       "tasksDone_other": "完成 {{done}} / {{count}} 个任务",
       "seeWhy": "失败，看原因",

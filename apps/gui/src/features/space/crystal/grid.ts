@@ -3,6 +3,7 @@ import { checkpointCount } from "../flat-plan-helpers";
 import type { Job } from "../model";
 import { distances, isLive, type Needs, reduced, type TreeId, without, withoutRings } from "../task-graph";
 import type { MapState } from "./contract";
+import { lastOf } from "./measures";
 
 const MOST_STEPS = 8;
 const MOST = 24;
@@ -102,31 +103,39 @@ function levels(needs: Needs): (id: TreeId) => number {
 const RANK: Record<MapState, number> = { done: 0, now: 1, bad: 1, ask: 1, todo: 2 };
 const byProgress = (a: Job, b: Job) => RANK[stateOf(a)] - RANK[stateOf(b)];
 
-function groupsOf(steps: readonly Job[], drawn: ReadonlySet<number>, level: (id: TreeId) => number) {
-  const parts = new Map<string, Job[]>();
+const partOf = (job: Job) => job.partId ?? job.part ?? "";
+const urgencyOf = (job: Job) => URGENT[job.state] ?? 3;
+
+function groupsOf(steps: readonly Job[], drawn: ReadonlySet<number>, level: (id: TreeId) => number, narrow: boolean) {
+  const parts = new Map<number | string, Job[]>();
   for (const job of steps) {
-    const part = job.part ?? "";
+    const part = partOf(job);
     if (!parts.has(part)) parts.set(part, []);
     parts.get(part)!.push(job);
   }
-  const groups = [...parts].map(([name, jobs]) => {
+  const groups = [...parts.values()].map((jobs) => {
     const seen = jobs.filter((job) => drawn.has(job.id));
     return {
-      name,
+      name: jobs[0].part ?? "",
       jobs,
       seen,
-      live: seen.some((job) => isLive(job)),
+      // (a question or a failure is never left out for a platform with more on it)
+      urgent: Math.min(...seen.map(urgencyOf)),
       first: Math.min(...seen.map((job) => level(job.id))),
       last: Math.max(...seen.map((job) => level(job.id))),
     };
   });
   const shown = groups
     .filter(({ seen }) => seen.length > 0)
-    .sort((a, b) => Number(b.live) - Number(a.live) || b.seen.length - a.seen.length)
+    .sort((a, b) => a.urgent - b.urgent || b.seen.length - a.seen.length)
     .slice(0, MOST_TIERS);
   const kept = new Set(shown);
   return {
-    shown: groups.filter((group) => kept.has(group)).sort((a, b) => a.first - b.first || a.last - b.last),
+    shown: groups
+      .filter((group) => kept.has(group))
+      .sort((a, b) =>
+        narrow && Math.min(a.urgent, b.urgent) < 3 ? a.urgent - b.urgent : a.first - b.first || a.last - b.last,
+      ),
     left: groups.filter((group) => !kept.has(group)).flatMap(({ jobs }) => jobs),
   };
 }
@@ -142,15 +151,17 @@ function gridOf(steps: readonly Job[], all: Needs, drawn: ReadonlySet<number>, n
   const hidden = new Set<TreeId>(steps.filter((job) => !drawn.has(job.id)).map((job) => job.id));
   const needs = reduced(without(all, hidden));
   const level = levels(needs);
-  const { shown, left } = groupsOf(steps, drawn, level);
+  const { shown, left } = groupsOf(steps, drawn, level, narrow);
   const placed = new Map<TreeId, Cell>();
   const rowsMost = narrow ? across : shown.length > 2 ? 2 : shown.length === 2 ? 3 : 4;
   // (wide: every level begins at the same column on all platforms)
   const widths = new Map<number, number>();
   const levelsOf = (jobs: Job[]) => {
     const by = new Map<number, Job[]>();
-    for (const job of jobs) by.set(level(job.id), [...(by.get(level(job.id)) ?? []), job]);
-    for (const list of by.values()) list.sort(byProgress);
+    // (narrow: what is going on comes before all levels)
+    const at = (job: Job) => (narrow && isLive(job) ? -1 : level(job.id));
+    for (const job of jobs) by.set(at(job), [...(by.get(at(job)) ?? []), job]);
+    for (const [key, list] of by) list.sort(key < 0 ? (a, b) => urgencyOf(a) - urgencyOf(b) : byProgress);
     return [...by].sort(([a], [b]) => a - b);
   };
   const plans = shown.map(({ seen }) => levelsOf(seen));
@@ -199,14 +210,31 @@ function gridOf(steps: readonly Job[], all: Needs, drawn: ReadonlySet<number>, n
   };
 }
 
+/** A narrow map shows first what is going on, in all its platforms: no finished task stands before that, and no coming
+ *  one between two platforms that are at work. With nothing going on, one row of finished ones shows the way there. */
+function forNarrow(steps: readonly Job[], order: readonly Job[], across: number): Job[] {
+  if (order.every((job) => job.state === "done")) return [...order];
+  const urgent = new Map<number | string, number>();
+  for (const job of steps)
+    if (isLive(job)) urgent.set(partOf(job), Math.min(urgencyOf(job), urgent.get(partOf(job)) ?? 3));
+  if (!urgent.size) {
+    const kept = new Set(order.filter((job) => job.state === "done").slice(0, across));
+    return order.filter((job) => job.state !== "done" || kept.has(job));
+  }
+  const most = Math.max(...urgent.values());
+  const last = lastOf([...urgent].filter(([, at]) => at === most))[0];
+  return order.filter((job) => isLive(job) || (job.state === "" && (partOf(job) === last || !urgent.has(partOf(job)))));
+}
+
 /** As many of the tasks as there is room for, those that matter first. */
 export function choose(input: CrystalInput, narrow: boolean, across: number): Grid {
   const { steps } = input;
   const all = withoutRings(new Map<TreeId, TreeId[]>(steps.map((job) => [job.id, job.after])));
-  const order = byWeight(steps, all);
+  const weighed = byWeight(steps, all);
+  const order = narrow ? forNarrow(steps, weighed, across) : weighed;
   const live = steps.filter((job) => isLive(job)).length;
   const least = Math.max(1, Math.min(live, MOST));
-  for (let count = Math.min(steps.length, narrow ? MOST_NARROW : MOST); ; count--) {
+  for (let count = Math.min(order.length, narrow ? MOST_NARROW : MOST); ; count--) {
     const drawn = new Set(order.slice(0, Math.max(count, Math.min(least, count))).map((job) => job.id));
     const grid = gridOf(steps, all, drawn, narrow, across);
     if (narrow || grid.cols <= across || count <= least) return grid;

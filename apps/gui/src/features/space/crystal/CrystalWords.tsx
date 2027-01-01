@@ -6,22 +6,16 @@ import { goToFailure } from "../../../lib/failed";
 import { goTo } from "../../../lib/focus";
 import { shownName } from "../../../lib/format";
 import { rough } from "../../../lib/span";
-import { actions, getState } from "../../../lib/store";
+import { actions } from "../../../lib/store";
 import { tip } from "../../../ui/tooltip";
 import { useNow } from "../../chat/runs";
 import { checkpointCount, figureForName, type JobKind, jobKind, statusKey, stepHeading } from "../flat-plan-helpers";
 import type { Job, Zone } from "../model";
 import { isAnswerable } from "../tree-map";
-import type { Box, CrystalLayout, TaskPlace, TierPlace } from "./layout";
+import type { Box, CrystalLayout, Hidden, TaskPlace, TierPlace } from "./layout";
 import { openJob } from "./open-job";
 
 const placeOf = ({ x, y, width, height }: Box) => ({ left: x, top: y, width, height });
-
-/** To the list of the open chat, where all tasks are. */
-function openList() {
-  const { groups, active } = getState();
-  actions.setTaskView(groups.find((g) => g.id === active)?.project == null ? "main" : "thread", "list");
-}
 
 function Face({ zone, project, who, job }: { zone: Zone; project: number; who: string; job?: number }) {
   const { t } = useTranslation("app");
@@ -143,22 +137,36 @@ function TaskWords({ zone, project, place, job, byId, faint, onHover }: TaskWord
   );
 }
 
-/** How many tasks are not drawn; the list has them all. */
-function More({ done, todo }: { done: number; todo: number }) {
+interface MoreProps {
+  done: number;
+  todo: number;
+  hidden: Hidden;
+  /** Opens the list at this task. */
+  onOpen: (id: number) => void;
+}
+
+/** How many tasks are not drawn; each count leads to its tasks in the list. */
+function More({ done, todo, hidden, onOpen }: MoreProps) {
   const { t } = useTranslation("app");
   if (!done && !todo) return null;
-  const words = [
-    done ? t("flatPlan.crystal.moreDone", { count: done }) : "",
-    todo ? t("flatPlan.crystal.moreTodo", { count: todo }) : "",
-  ];
   return (
-    <button type="button" className="cm-more" onClick={openList}>
-      {words.filter(Boolean).join(" · ")}
-    </button>
+    <span className="cm-more">
+      {hidden.done !== undefined && (
+        <button type="button" onClick={() => onOpen(hidden.done!)}>
+          {t("flatPlan.crystal.moreDone", { count: done })}
+        </button>
+      )}
+      {done > 0 && todo > 0 && " · "}
+      {hidden.todo !== undefined && (
+        <button type="button" onClick={() => onOpen(hidden.todo!)}>
+          {t(hidden.live ? "flatPlan.crystal.moreOpen" : "flatPlan.crystal.moreTodo", { count: todo })}
+        </button>
+      )}
+    </span>
   );
 }
 
-function TierWords({ tier }: { tier: TierPlace }) {
+function TierWords({ tier, onOpen }: { tier: TierPlace; onOpen: MoreProps["onOpen"] }) {
   return (
     <div className="cm-tier" style={placeOf(tier.label)}>
       {Boolean(tier.name) && (
@@ -169,7 +177,7 @@ function TierWords({ tier }: { tier: TierPlace }) {
           </span>
         </span>
       )}
-      <More done={tier.hiddenDone} todo={tier.hiddenTodo} />
+      <More done={tier.hiddenDone} todo={tier.hiddenTodo} hidden={tier.hidden} onOpen={onOpen} />
     </div>
   );
 }
@@ -227,12 +235,13 @@ export interface CrystalWordsProps extends GoalProps {
 
 export function CrystalWords({ layout, byId, trace, onHover, ...goal }: CrystalWordsProps) {
   const { zone, project } = goal;
+  const onOpen = (id: number) => openJob(zone, byId.get(id)!);
   const sizes = { width: layout.width, height: layout.height };
   return (
     <div className={`cm-world${layout.narrow ? " is-narrow" : ""}${layout.stacked ? " is-stacked" : ""}`} style={sizes}>
       <GoalWords {...goal} place={layout.goal.label} />
       {layout.tiers.map((tier) => (
-        <TierWords key={tier.id} tier={tier} />
+        <TierWords key={tier.id} tier={tier} onOpen={onOpen} />
       ))}
       {layout.tasks.map((place) => (
         <TaskWords
@@ -244,7 +253,7 @@ export function CrystalWords({ layout, byId, trace, onHover, ...goal }: CrystalW
       ))}
       {layout.rest && (
         <div className="cm-tier" style={placeOf(layout.rest.label)}>
-          <More done={layout.rest.done} todo={layout.rest.todo} />
+          <More done={layout.rest.done} todo={layout.rest.todo} hidden={layout.rest.hidden} onOpen={onOpen} />
         </div>
       )}
     </div>

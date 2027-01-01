@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   openCard: vi.fn(),
   setTaskView: vi.fn(),
   /** What the graphics card does. */
-  card: { starts: true, breaks: false, lost: () => {} },
+  card: { starts: true, asked: 0, breaks: false, lost: () => {} },
 }));
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -33,7 +33,7 @@ vi.mock("../../../lib/store", () => {
     actions: { openMember: mocks.openMember, openCard: mocks.openCard, setTaskView: mocks.setTaskView },
   };
 });
-vi.mock("./stage", () => ({ crystalStage: () => (mocks.card.starts ? {} : null) }));
+vi.mock("./stage", () => ({ crystalStage: () => (mocks.card.asked++, mocks.card.starts ? {} : null) }));
 vi.mock("./CrystalPicture", () => ({
   CrystalPicture: ({ onUnavailable }: { onUnavailable: () => void }) => {
     if (mocks.card.breaks) throw new Error("the picture broke");
@@ -78,7 +78,7 @@ describe("the task map of a thread", () => {
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-    Object.assign(mocks.card, { starts: true, breaks: false });
+    Object.assign(mocks.card, { starts: true, asked: 0, breaks: false });
     place = document.body.appendChild(document.createElement("div"));
     root = createRoot(place);
   });
@@ -118,11 +118,34 @@ describe("the task map of a thread", () => {
     expect(mocks.openCard).not.toHaveBeenCalled();
   });
 
-  it("opens the list for the tasks that are not drawn", () => {
+  it("opens the list at the finished and at the coming tasks that are not drawn", () => {
     show(Array.from({ length: 60 }, (_, i) => job(i + 1, { state: i < 30 ? "done" : "" })));
     expect(place.querySelectorAll(".cm-task").length).toBeLessThanOrEqual(24);
-    click(".cm-more");
-    expect(mocks.setTaskView).toHaveBeenCalledWith("thread", "list");
+    for (const [at, isOne] of [(id: number) => id <= 30, (id: number) => id > 30].entries()) {
+      act(() => place.querySelectorAll<HTMLElement>(".cm-more button")[at].click());
+      const [id] = mocks.openCard.mock.lastCall as [number];
+      expect(isOne(id)).toBe(true);
+      expect(place.querySelector(`[data-card-id='${id}']`)).toBeNull();
+    }
+  });
+
+  it("opens a new task that is not drawn in the list", () => {
+    const running = Array.from({ length: 24 }, (_, i) => job(i + 1, { state: "run" }));
+    show(running);
+    act(() => {
+      const viewport = place.querySelector<HTMLElement>(".fp-viewport")!;
+      viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true, cancelable: true }));
+    });
+    show([...running, job(25, {})]);
+    expect(place.querySelector("[data-card-id='25']")).toBeNull();
+    click("[data-flat-pill]");
+    expect(mocks.openCard).toHaveBeenCalledWith(25);
+  });
+
+  it("leaves the graphics card alone in a thread without tasks", () => {
+    show([]);
+    expect(look()).toBe("plain");
+    expect(mocks.card.asked).toBe(0);
   });
 
   it("is the plain map where the crystal one cannot start", () => {

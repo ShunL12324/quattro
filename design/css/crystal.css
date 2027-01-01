@@ -202,7 +202,7 @@
 }
 
 .cm-world .cm-go:hover,
-.cm-world .cm-more:hover {
+.cm-more button:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -298,11 +298,15 @@
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   color: var(--ink);
   font: var(--weight-semibold) var(--ui-size) / var(--cm-name) var(--font-sans);
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.is-narrow .cm-goal:has(.cm-rest) .cm-goal-name {
+  -webkit-line-clamp: 2;
 }
 
 .cm-rest {

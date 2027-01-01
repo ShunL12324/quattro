@@ -85,16 +85,20 @@ export function wideRoutes(spots: Map<number, Spot>, grid: Grid, ground: Ground,
   const top = (spot: Spot) => ground.tiers[spot.cell.tier].top;
   const isOrdered = ({ cell }: Spot) => needed.has(cell.job.id) || grid.needs.get(cell.job.id)!.length > 0;
   const [collectIn, collectOut] = [ground.x0 - RAMP - 0.35, ground.x1 + RAMP + 0.35];
-  for (const spot of all) {
+  const starts = all.filter(
+    (spot) => isOrdered(spot) && !grid.needs.get(spot.cell.job.id)!.length && !taken(spot, ground.x0, into(spot)),
+  );
+  // (one alone leads straight in; several part from one place)
+  const begin = starts.length === 1 ? starts[0].z : goal[1];
+  for (const spot of starts) {
     const { job } = spot.cell;
-    if (!isOrdered(spot) || grid.needs.get(job.id)!.length || taken(spot, ground.x0, into(spot))) continue;
     const state = stateOfRoute(null, job);
     const y = LIFT[state];
     add(
       `start-${job.id}`,
       [
-        [collectIn - 0.8, FLOOR + y, goal[1]],
-        [collectIn, FLOOR + y, goal[1]],
+        [collectIn - 0.8, FLOOR + y, begin],
+        [collectIn, FLOOR + y, begin],
         [collectIn, FLOOR + y, spot.z],
         [ground.x0 - RAMP, FLOOR + y, spot.z],
         [ground.x0, top(spot) + y, spot.z],

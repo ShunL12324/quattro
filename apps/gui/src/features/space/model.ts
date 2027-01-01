@@ -30,6 +30,8 @@ export interface Job {
   after: number[];
   /** The task it is a part of. */
   part?: string;
+  /** The number of that task: two can have the same title. */
+  partId?: number;
   /** What is there when it is finished, in one line. */
   outcome?: string;
   /** The points on the way there. */
@@ -372,14 +374,14 @@ function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job
       const works = !!personAt(people, c, "work");
       const state = failed ? "bad" : STATES[cardStanding(c)];
       const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
-      const part = parts.get(c.parent ?? NaN)?.title;
+      const part = parts.get(c.parent ?? NaN);
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
         ...{ state, says: says(c, state, failed), after: comes(c) },
         ...(state === "ask" && { askId: askId ?? null }),
         ...(state === "run" && !works && { idle: true }),
         ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),
-        ...(part && { part }),
+        ...(part && { part: part.title, partId: part.id }),
         ...(state === "done" && { finished: c.result?.at ?? c.updated_at }),
         ...toldOf(c),
       };

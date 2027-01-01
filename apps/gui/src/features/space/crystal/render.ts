@@ -71,6 +71,7 @@ class CrystalRenderer implements MapRenderer {
   private owed = false;
 
   private over = false;
+  private paused = false;
   private timer = 0;
   private frame = 0;
 
@@ -101,6 +102,18 @@ class CrystalRenderer implements MapRenderer {
     this.go();
   }
 
+  pause(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (!paused) return this.go();
+    clearTimeout(this.timer);
+    cancelAnimationFrame(this.frame);
+    this.timer = this.frame = 0;
+    // (the time until it goes on says nothing about the card)
+    if (this.piece) this.gpu.gl.deleteSync(this.piece.fence);
+    this.piece = null;
+  }
+
   dispose(): void {
     this.stop();
     this.canvas.removeEventListener("webglcontextlost", this.lost);
@@ -129,7 +142,7 @@ class CrystalRenderer implements MapRenderer {
 
   // ---- the clock: one piece of work at a time, and the next only when the card has finished it
   private go(ms = 0): void {
-    if (!this.timer && !this.frame && !this.over) this.timer = window.setTimeout(this.step, ms);
+    if (!this.timer && !this.frame && !this.over && !this.paused) this.timer = window.setTimeout(this.step, ms);
   }
 
   private readonly step = () => {
@@ -383,5 +396,10 @@ export function createMapRenderer(canvas: HTMLCanvasElement, on: MapEvents): Map
   if (gl) return new CrystalRenderer(canvas, gl, on);
   // Later, because the caller does not hold the renderer yet.
   const timer = setTimeout(() => on.unavailable("no WebGL2 with a graphics card"));
-  return { update: () => undefined, resize: () => undefined, dispose: () => clearTimeout(timer) };
+  return {
+    update: () => undefined,
+    resize: () => undefined,
+    pause: () => undefined,
+    dispose: () => clearTimeout(timer),
+  };
 }
