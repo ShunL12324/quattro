@@ -67,6 +67,14 @@ export const FOUND = 50;
 
 const icon = (name: string) => <Icon name={name} size={18} />;
 
+/** True when a row's visible title or detail already names its kind (e.g. "Settings" / "Settings"). */
+function badgeRedundant(label: string, detail: string | undefined, badge: string): boolean {
+  const needle = badge.trim().toLowerCase();
+  if (!needle) return false;
+  const has = (text: string | undefined) => !!text && text.toLowerCase().includes(needle);
+  return has(label) || has(detail);
+}
+
 function buildGoItems(opts: {
   groups: Group[];
   active: number | null;
@@ -76,17 +84,23 @@ function buildGoItems(opts: {
   t: TFunction<["app", "common"]>;
 }): PaletteItem[] {
   const { groups, active, hasChanges, onNew, kind, t } = opts;
+  const settingsLabel = t("palette.settings");
   return [
     ...groups
       .filter((g) => g.project === undefined)
-      .map((g) => ({
-        key: `g${g.id}`,
-        icon: <GroupMark id={g.id} />,
-        label: g.name,
-        detail: groups.some((x) => x.id === active && projectOf(x) === g.id) ? t("palette.currentGroup") : undefined,
-        badge: kind.group,
-        run: () => actions.open(threadToOpen(g.id)),
-      })),
+      .map((g) => {
+        const current = groups.some((x) => x.id === active && projectOf(x) === g.id);
+        const detail = current ? t("palette.currentGroup") : undefined;
+        return {
+          key: `g${g.id}`,
+          icon: <GroupMark id={g.id} />,
+          label: g.name,
+          detail,
+          badge: kind.group,
+          showBadge: !current,
+          run: () => actions.open(threadToOpen(g.id)),
+        };
+      }),
     { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
     {
       key: "schedules",
@@ -98,8 +112,9 @@ function buildGoItems(opts: {
     {
       key: "settings",
       icon: icon("dial"),
-      label: t("palette.settings"),
+      label: settingsLabel,
       badge: kind.settings,
+      showBadge: !badgeRedundant(settingsLabel, undefined, kind.settings),
       run: () => actions.appSettings(true),
     },
     ...(active !== null
@@ -116,11 +131,14 @@ function buildGoItems(opts: {
           },
           ...visiblePaletteTabs(hasChanges).map((id) => {
             const { palette } = PANEL_TAB_SPECS[id];
+            const label = t(palette.labelKey);
+            const badge = kind[palette.badgeKind];
             return {
               key: palette.key,
               icon: icon(palette.icon),
-              label: t(palette.labelKey),
-              badge: kind[palette.badgeKind],
+              label,
+              badge,
+              showBadge: !badgeRedundant(label, undefined, badge),
               run: PANEL_TAB_ACTIONS[id],
             };
           }),

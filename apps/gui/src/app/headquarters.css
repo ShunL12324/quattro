@@ -3,18 +3,18 @@
   /* ---------------------------------------------------------------- Headquarters, above the threads */
   .hq {
     flex: none;
-    padding: 0 var(--u4) var(--u3);
+    padding: 0 var(--u3) var(--u3);
   }
 
   .hq-card {
     display: flex;
     align-items: center;
-    gap: var(--u4);
+    gap: var(--u3);
     width: 100%;
     height: var(--row-l);
     padding: 0 var(--nav-pad);
-    border-radius: var(--r-card);
-    background: var(--surface-card);
+    border-radius: var(--r-row);
+    background: transparent;
     color: var(--ink);
     text-align: left;
     transition: background-color var(--touch);
@@ -22,6 +22,10 @@
 
   .hq-card:not(.selected):is(:hover, .menu-open) {
     background: var(--surface-hover);
+  }
+
+  .hq-card:not(.selected):active {
+    background: var(--surface-press);
   }
 
   /* (over every button's hover, controls.css) */
@@ -66,42 +70,6 @@
   }
 
   /* ---------------------------------------------------------------- the header */
-  .hq-back {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--u2);
-    height: var(--hit-s);
-    padding: 0 var(--u2) 0 var(--u3);
-    margin-left: calc(-1 * var(--u3));
-    border-radius: var(--r-button);
-    color: var(--dim);
-    font: var(--title);
-    font-weight: var(--weight-regular);
-    letter-spacing: -0.02em;
-    transition:
-      background-color var(--touch),
-      color var(--touch);
-  }
-
-  .hq-back > svg {
-    color: var(--off);
-    transition: color var(--touch);
-  }
-
-  .hq-back:not(:disabled):hover {
-    background: var(--surface-hover);
-    color: var(--ink);
-  }
-
-  .hq-back:not(:disabled):hover > svg {
-    color: var(--muted);
-  }
-
-  .hq-back:not(:disabled):active {
-    background: var(--surface-press);
-    color: var(--ink);
-  }
 
   /* its buttons end beside the panel's, as wide as the pane is */
   .chat-pane > .group-head > .heading-in:has(.head-more) {
@@ -118,7 +86,7 @@
   }
 
   /* three dots have less ink than the drawing beside them */
-  .head-more > .ib g[stroke-width] {
+  .head-more > .ib[aria-haspopup="menu"] g[stroke-width] {
     stroke-width: 3.2;
   }
 
@@ -133,10 +101,6 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
-  }
-
-  .thread-pop .hq-card:not(.selected, :hover) {
-    background: none;
   }
 
   .thread-pop > .hq {

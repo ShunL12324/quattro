@@ -46,6 +46,7 @@ export interface Resources {
       "decisions": "Waiting for you · {{count}}";
       "decisionList": "Questions waiting for you";
       "find": "Search in this chat";
+      "findKeys": "Search in this chat ({{keys}})";
       "more": "More";
       "openFolder": "Open working folder";
       "folderActions": "Working folder actions";
@@ -106,7 +107,7 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search projects, threads, members, tasks, messages and knowledge";
+      "placeholder": "Search Quattro";
       "noMatch": "No matches";
       "currentGroup": "Current project";
       "settings": "Settings";
@@ -121,7 +122,7 @@ export interface Resources {
       "categories": {
         "label": "Search categories";
         "all": "All";
-        "groups": "Projects";
+        "groups": "Go to";
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
@@ -209,7 +210,7 @@ export interface Resources {
       "loading": "Loading pending decisions…";
       "emptyTitle": "All caught up";
       "emptyBody": "New decisions from any project will appear here.";
-      "openInGroup": "Open {{group}} for context";
+      "openInGroup": "Open in chat · {{group}}";
     };
     "threads": {
       "list": "Threads of {{project}}";
@@ -224,7 +225,7 @@ export interface Resources {
       "draft": "Draft";
       "split": "Split off “{{thread}}”";
       "splitAt": "Split off “{{thread}}”; open the message it started from";
-      "fork": "Split off a copy";
+      "fork": "Start a thread from this chat";
       "atWork": "{{names}} at work";
       "new": "New thread";
       "begin": "New thread";
@@ -382,6 +383,10 @@ export interface Resources {
         "next": "Next";
         "lastRun": "Last run";
       };
+      "field": {
+        "next": "Next";
+        "lastRun": "Last run";
+      };
       "stop": "Stop";
       "stopping": "Stopping…";
       "stopFailed": "Could not stop schedule: {{error}}";
@@ -534,7 +539,7 @@ export interface Resources {
     "message": {
       "actions": "Message actions";
       "reply": "Reply";
-      "fork": "Split off a thread here";
+      "fork": "Start a thread from this message";
       "copy": "Copy";
       "copied": "Copied";
       "copyFailed": "Couldn't copy";
@@ -561,9 +566,12 @@ export interface Resources {
     "notice": {
       "log": "View log";
       "openLog": "Open log";
+      "copyError": "Copy error";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
+      "failed": "Failed";
+      "failedDuration": "Failed after {{time}}";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
@@ -712,15 +720,15 @@ export interface Resources {
       "waiting": "Waiting for you";
       "options": "Options";
       "recommended": "Recommended";
-      "otherReply": "Or write your own";
-      "confirm": "Confirm";
+      "otherReply": "Or write your own answer";
+      "confirm": "Confirm answer";
       "sending": "Sending your answer";
-      "reply": "Reply";
+      "reply": "Your answer";
       "answered": "Answered";
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
-      "confirmKey": "Confirm ({{key}} Enter, Enter starts a new line)";
+      "confirmKey": "Confirm answer ({{key}} Enter, Enter starts a new line)";
     };
     "find": {
       "label": "Search this thread";
@@ -1460,10 +1468,12 @@ export interface Resources {
       "unavailable": "Unavailable";
       "recheck": "Check again";
       "more": "More for {{name}}";
+      "hideEditor": "Hide editor";
+      "hideEditorLabel": "Hide editor · {{editor}}";
     };
     "launch": {
       "title": "Launch command";
-      "edit": "Launch command";
+      "edit": "Edit launch command";
       "program": "Program";
       "programDefault": "Default: {{name}}";
       "args": "Extra arguments";
@@ -1510,7 +1520,8 @@ export interface Resources {
       };
     };
     "usage": {
-      "edit": "Usage script";
+      "title": "Usage script";
+      "edit": "Edit usage script";
       "script": "Script";
       "none": "None: {{engine}} does not report its usage";
       "builtIn": "None: the engine's own report is used";
@@ -1613,7 +1624,7 @@ export interface Resources {
         "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
         "loading": "Checking remote control…";
         "loadFailed": "Could not read remote control status";
-        "title": "This computer";
+        "title": "Share this computer's projects";
       };
       "guest": {
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
@@ -1641,7 +1652,7 @@ export interface Resources {
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi‑Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
-        "title": "Other computers";
+        "title": "Use projects on other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";

@@ -278,12 +278,15 @@ function ScheduleRow({
   const next = s.due_at ? formatNextRun(s.due_at, now, paused) : null;
   const last = formatLastRun(s, now);
 
+  const rowDetail = last.tone === "failed" || !!s.last_skipped_at ? last.detail : undefined;
+
   return (
     <div className="sched-row">
       <button
         type="button"
         className="sched-open"
         aria-label={`${s.note} · ${t("schedules.openThread", { thread: threadLabel })}`}
+        {...tip(rowDetail)}
         onClick={() => void actions.open(s.group_id)}
       >
         <span className="sched-main">
@@ -305,18 +308,22 @@ function ScheduleRow({
         </span>
 
         <span
-          className={`sched-next clip${next?.overdue ? " is-overdue" : ""}`}
+          className={`sched-next${next?.overdue ? " is-overdue" : ""}`}
           {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
         >
-          {next?.text ?? "—"}
+          <span className="sched-field-label">{t("schedules.field.next")}</span>
+          <span className="sched-next-value clip">{next?.text ?? "—"}</span>
         </span>
 
         <span
           className={`sched-last is-${last.tone}`}
           {...(last.detail ? tip(last.detail) : tip(last.text, { clipped: true }))}
         >
-          {(last.tone === "running" || last.tone === "failed") && <span className="sched-dot" aria-hidden="true" />}
-          <span className="clip">{last.text}</span>
+          <span className="sched-field-label">{t("schedules.field.lastRun")}</span>
+          <span className="sched-last-value">
+            {(last.tone === "running" || last.tone === "failed") && <span className="sched-dot" aria-hidden="true" />}
+            <span className={last.tone === "failed" ? "sched-last-text" : "sched-last-text clip"}>{last.text}</span>
+          </span>
         </span>
       </button>
 
