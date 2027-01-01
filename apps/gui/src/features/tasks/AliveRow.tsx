@@ -1,6 +1,6 @@
 // A task that is alive, in the list of open work: the face of who is at it, its title, and under that what they do now
 // (or what it is held up by). One not begun is a single line that says what it waits for.
-import { memo, type ReactNode } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -48,6 +48,20 @@ export function Face({ name, thread, form }: { name: string | null; thread: numb
 const memberOf = (s: { members: Record<number, Member[]> }, card: Card) =>
   card.assignee ? s.members[card.group_id]?.find((m) => m.name === card.assignee) : undefined;
 
+/** How a task nobody is at right now stands, in words: its open point, else how far it is, else what its member
+ *  waits for. */
+function useStanding(card: Card, sole: boolean, progress: string, m: Member | undefined): string {
+  const { t } = useTranslation("tasks");
+  const held = card.open && card.open.kind !== "problem" ? card.open : null;
+  if (held) {
+    const what = t(`open.${held.kind}`);
+    const said = held.kind === "question" ? line(held.text ?? "") : "";
+    return said ? t("saidOpen", { what, text: said }) : what;
+  }
+  if (progress) return progress;
+  return m?.status !== "working" && m?.waiting && sole ? waitingText(m.waiting, true) : "";
+}
+
 /** Under the title: who, and what they do at it right now, else how it stands; at the right, since when. It reads the
  *  one member itself, so that a step of theirs draws nothing but this. */
 function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: string }) {
@@ -58,13 +72,7 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
   const who = card.assignee ? shownName(card.assignee) : t("unassigned");
   // (with several tasks in progress only the turn says which one they are at)
   const here = m?.status === "working" && how !== "handed" && (run?.card_id != null ? run.card_id === card.id : sole);
-  const held = card.open && card.open.kind !== "problem" ? card.open : null;
-  const said = held?.kind === "question" ? line(held.text ?? "") : "";
-  const rest = held
-    ? said
-      ? t("saidOpen", { what: t(`open.${held.kind}`), text: said })
-      : t(`open.${held.kind}`)
-    : progress || (m?.status !== "working" && m?.waiting && sole ? waitingText(m.waiting, true) : "");
+  const rest = useStanding(card, sole, progress, m);
   return (
     <>
       <span className="task-copy">
@@ -82,6 +90,46 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
         ))}
     </>
   );
+}
+
+/** The words of a row. */
+function Copy(props: {
+  card: Card;
+  next: boolean;
+  sole: boolean;
+  done: number;
+  all: number;
+  why?: string;
+  who: string;
+  /** `who` is a thread's name, which gives way to the reason. */
+  clips: boolean;
+}) {
+  const { card, next, sole, done, all, why, who, clips } = props;
+  const { t } = useTranslation("tasks");
+  const waits = card.waiting_on?.length ?? 0;
+  if (next)
+    return (
+      <>
+        <span className="task-title clip">{card.title}</span>
+        {waits > 0 && <small className="task-after">{t("afterTasks", { count: waits })}</small>}
+        {all > 0 && (
+          <small className="task-count">
+            {done}/{all}
+          </small>
+        )}
+      </>
+    );
+  if (why !== undefined)
+    return (
+      <span className="task-copy">
+        <span className="task-title clip">{card.title}</span>
+        <small className="task-now">
+          <span className={clips ? "task-who clip" : "task-who"}>{who}</span>
+          {why && <span className="task-held clip">{why}</span>}
+        </small>
+      </span>
+    );
+  return <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} />;
 }
 
 interface AliveRowProps {
@@ -122,7 +170,12 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
   const [shown, more] = usePart(kids, SUBTASKS);
   const next = why === undefined && isNext({ card, kids });
   // (its subtasks are not listed yet: it answers for them)
-  const row = useTaskRow(card, members, forms, next ? kids : NONE);
+  const { ref, button, marked, form, menu, onContextMenu, onKeyDown } = useTaskRow(
+    card,
+    members,
+    forms,
+    next ? kids : NONE,
+  );
   // among subtasks every row has a face, so that their titles stand in line
   const face = !next || child;
   const waits = card.waiting_on ?? [];
@@ -135,58 +188,39 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
     waits.length > 0 && t("waitsOnTitle", { ids: waits.map((id) => `#${id}`).join(t("common:listSeparator")) }),
   ];
 
-  let copy: ReactNode;
-  if (next)
-    copy = (
-      <>
-        <span className="task-title clip">{card.title}</span>
-        {waits.length > 0 && <small className="task-after">{t("afterTasks", { count: waits.length })}</small>}
-        {all > 0 && (
-          <small className="task-count">
-            {done}/{all}
-          </small>
-        )}
-      </>
-    );
-  else if (why !== undefined)
-    copy = (
-      <span className="task-copy">
-        <span className="task-title clip">{card.title}</span>
-        <small className="task-now">
-          <span className={where ? "task-who clip" : "task-who"}>{where ?? owner}</span>
-          {why && <span className="task-held clip">{why}</span>}
-        </small>
-      </span>
-    );
-  else
-    copy = (
-      <Doing card={card} sole={soles.has(card.id)} progress={all > 0 ? t("progress", { done, total: all }) : ""} />
-    );
-
   return (
     <article
-      ref={row.ref}
+      ref={ref}
       id={`task-${card.id}`}
       data-task={card.id}
-      className={`task-card ${child ? "child" : ""} ${row.marked ? "marked" : ""}`}
-      onContextMenu={row.onContextMenu}
+      className={`task-card ${child ? "child" : ""} ${marked ? "marked" : ""}`}
+      onContextMenu={onContextMenu}
     >
       {child && <TreeJoint span={13} />}
-      {row.form ?? (
+      {form ?? (
         <div className={`task-line ${next ? "" : "two"}`}>
           {face && (
             <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
           )}
           <button
-            ref={row.button}
+            ref={button}
             type="button"
             className="task-body"
             aria-current={selected ? "page" : undefined}
             onClick={() => actions.openCard(card.id)}
-            onKeyDown={row.onKeyDown}
+            onKeyDown={onKeyDown}
             {...tip(hint.filter(Boolean).join(" · "))}
           >
-            {copy}
+            <Copy
+              card={card}
+              next={next}
+              sole={soles.has(card.id)}
+              done={done}
+              all={all}
+              why={why}
+              who={where ?? owner}
+              clips={!!where}
+            />
           </button>
         </div>
       )}
@@ -198,7 +232,7 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
         </div>
       )}
       {!next && more}
-      {row.menu}
+      {menu}
     </article>
   );
 }, same);

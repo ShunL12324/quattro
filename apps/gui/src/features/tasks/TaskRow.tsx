@@ -29,7 +29,7 @@ export function TaskRow({
 }) {
   const { t } = useTranslation("tasks");
   const isSelected = useStore((s) => s.taskDetail === card.id);
-  const row = useTaskRow(card, members, forms);
+  const { ref, button, marked, form, menu, onContextMenu, onKeyDown } = useTaskRow(card, members, forms);
   const done = card.status === "done";
   const dropped = stageOf(card) === "dropped";
   const kids = useMemo(() => subtasks(card, cards), [cards, card]);
@@ -40,20 +40,20 @@ export function TaskRow({
 
   return (
     <article
-      ref={row.ref}
+      ref={ref}
       id={`task-${card.id}`}
       data-task={card.id}
-      className={`task-card ${done ? "done" : ""} ${row.marked ? "marked" : ""}`}
-      onContextMenu={row.onContextMenu}
+      className={`task-card ${done ? "done" : ""} ${marked ? "marked" : ""}`}
+      onContextMenu={onContextMenu}
     >
-      {row.form ?? (
+      {form ?? (
         <button
-          ref={row.button}
+          ref={button}
           type="button"
           className={`task-body ${dropped ? "two" : ""}`}
           aria-current={isSelected ? "page" : undefined}
           onClick={() => actions.openCard(card.id)}
-          onKeyDown={row.onKeyDown}
+          onKeyDown={onKeyDown}
           {...tip(`#${card.id} ${card.title} · ${owner}`)}
         >
           <span className="task-ring-box" aria-hidden="true">
@@ -89,7 +89,7 @@ export function TaskRow({
           </span>
         </button>
       )}
-      {row.menu}
+      {menu}
     </article>
   );
 }

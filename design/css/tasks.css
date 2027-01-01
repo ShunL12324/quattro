@@ -855,9 +855,8 @@
 .task-face .av {
   --s: var(--avatar-md);
 }
-button.task-face:hover .av {
-  outline: 2px solid var(--surface-press);
-  outline-offset: 1px;
+button.task-face:hover {
+  background: var(--surface-press);
 }
 .task-copy {
   display: flex;

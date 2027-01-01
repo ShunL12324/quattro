@@ -9,7 +9,7 @@ export interface Asked {
   ask?: Message;
   card?: Card;
 }
-export interface Stuck {
+interface Stuck {
   card: Card;
   /** The turn of whoever is at it broke off, and that is all that is wrong with the task. */
   broke: boolean;
@@ -22,7 +22,7 @@ export interface Entry {
   done: number;
   all: number;
 }
-export interface Part {
+interface Part {
   thread: number;
   doing: Entry[];
   todo: Entry[];
