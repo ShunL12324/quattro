@@ -319,12 +319,8 @@ export interface Resources {
       "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.";
       "emptySub": "Add a task or write in chat to get started.";
       "restingOwner": "{{name}} is resting";
-      "countAsk_one": "{{count}} needs you";
-      "countAsk_other": "{{count}} need you";
-      "countBad_one": "{{count}} blocked";
-      "countBad_other": "{{count}} blocked";
-      "countRun_one": "{{count}} working";
-      "countRun_other": "{{count}} working";
+      "countAsk_one": "{{count}} waiting for you";
+      "countAsk_other": "{{count}} waiting for you";
       "startedNewTask": "{{name}} started a new task";
       "newTaskAdded": "A new task started";
       "show": "Show";
@@ -342,7 +338,7 @@ export interface Resources {
       "heldStopped": "Stopped until you write";
       "heldFailed": "A turn failed";
       "status": {
-        "ask": "Needs you";
+        "ask": "Waiting for you";
         "bad": "Blocked";
         "question": "Question";
         "run": "Working";
@@ -362,19 +358,20 @@ export interface Resources {
       "sumAll": "All {{count}} done";
       "needsMore": "needs {{count}} more";
       "heldBrokeOff": "{{name}}'s last turn broke off";
+      "jump": {
+        "label": "Go to";
+        "ask": "First question";
+        "bad": "First blocked task";
+        "run": "First task in work";
+      };
     };
     "flatOverview": {
-      "comma": ", ";
-      "sum_one": "{{count}} thread";
-      "sum_other": "{{count}} threads";
-      "sumResting_one": "{{count}} resting";
-      "sumResting_other": "{{count}} resting";
-      "sumFinished_one": "{{count}} of them all done";
-      "sumFinished_other": "{{count}} of them all done";
+      "fitWidth": "Fit width";
       "label": "All threads";
       "resting": "Resting";
       "answer": "Answer";
       "openMember": "Open {{name}}";
+      "count": "{{done}} of {{total}}";
     };
     "schedules": {
       "title": "Schedules";

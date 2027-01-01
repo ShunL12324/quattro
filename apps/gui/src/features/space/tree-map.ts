@@ -51,7 +51,7 @@ export const FIGURE = 46;
 export const TREE_HEAD = Math.round(FIGURE * 0.8);
 
 /** Below this the whole map is too small to read, so it opens on the work of now, at `scale` at least. */
-const HOME = { scale: 0.92, above: 104 };
+const HOME = { least: 0.92, most: 1.15, above: 104 };
 
 /** A browser may break a line a hair sooner than the measure says. */
 const SLACK = 1;
@@ -160,16 +160,54 @@ export function sameLayout(a: readonly Job[], b: readonly Job[]): boolean {
   return a === b || (a.length === b.length && a.every((job, i) => job === b[i] || facts(job) === facts(b[i])));
 }
 
-/** Where the map opens: whole when that can be read, else on the task that waits for the boss, or that somebody is at. */
-export function treeHome({ width, focus }: TreeMap, space: ViewportSpace): ViewportTransform {
+/** Where the map opens: whole when that can be read, else on the task that waits for the boss, or that somebody is at.
+ *  A map wider than the view opens on whole columns, so that no task somebody is at is cut at a side. */
+export function treeHome({ width, nodes, focus }: TreeMap, space: ViewportSpace): ViewportTransform {
   const whole = fitTransform(space);
   if (whole.scale >= MIN_WHOLE_SCALE || !focus) return whole;
-  const scale = Math.max(HOME.scale, Math.min(1, space.viewport.width / width));
-  const x = width * scale <= space.viewport.width ? (space.viewport.width - width * scale) / 2 : 0;
   const { task, top } = focus;
-  const middle = space.viewport.width / 2 - (task.x + task.width / 2) * scale;
-  const onWork = clampTransform({ x: x || middle, y: -(top - HOME.above) * scale, scale }, space);
-  return revealWorldRect(onWork, task, space);
+  const room = space.viewport.width;
+  const show = (x: number, scale: number) =>
+    revealWorldRect(clampTransform({ x, y: -(top - HOME.above) * scale, scale }, space), task, space);
+  const middle = (left: number, right: number, scale: number) => show(room / 2 - ((left + right) / 2) * scale, scale);
+  if (room / width >= MIN_WHOLE_SCALE) return middle(0, width, Math.min(1, room / width));
+
+  const high = space.viewport.height - (space.bottomInset ?? 0);
+  const boxes = nodes.map(({ x, y, width: wide, height, node }) => {
+    return { left: x, right: x + wide, y, height, live: Boolean(node.job && isLive(node.job)) };
+  });
+  const cost = (view: ViewportTransform) => {
+    let sum = 0;
+    for (const { left, right, y, height, live } of boxes) {
+      if ((y + height) * view.scale + view.y < 0 || y * view.scale + view.y > high) continue;
+      const [from, to] = [left * view.scale + view.x, right * view.scale + view.x];
+      if (from >= 0 && to <= room) sum -= live ? 10 : 1;
+      else if (from < room && to > 0) sum += live ? 1000 : 1;
+    }
+    return sum;
+  };
+  const lefts = [...new Set(boxes.map(({ left }) => left))].filter((left) => left <= task.x);
+  const rights = [...new Set(boxes.map(({ right }) => right))].filter((right) => right >= task.x + task.width);
+  let best = middle(task.x, task.x + task.width, HOME.least);
+  let least = cost(best);
+  for (const left of lefts)
+    for (const right of rights) {
+      // (the columns beside it stay out of sight where there is room for the gaps, else they are cut)
+      for (const beside of [TREE.gap, TREE.edge]) {
+        const scale = Math.min(HOME.most, room / (right - left + 2 * beside));
+        if (scale < HOME.least) continue;
+        const views = [
+          middle(left, right, scale),
+          show(-(left - beside) * scale, scale),
+          show(room - (right + beside) * scale, scale),
+        ];
+        for (const view of views) {
+          const now = cost(view);
+          if (now < least) [best, least] = [view, now];
+        }
+      }
+    }
+  return best;
 }
 
 export interface TreeTrace {

@@ -188,7 +188,14 @@ export function GoalNode({
         </>
       )}
       {rests && (
-        <span className="fp-figure" data-flat-rest="">
+        <button
+          type="button"
+          className="fp-figure"
+          data-flat-rest=""
+          aria-label={t("flatPlan.viewMember", { name: shownName(rests.name) })}
+          {...tip(t("flatPlan.restingOwner", { name: shownName(rests.name) }))}
+          onClick={() => actions.openMember(rests.name, zone.id)}
+        >
           <TaskActor
             figure={figureForName(zone, rests.name)}
             seed={`${project}:${rests.name}`}
@@ -199,7 +206,7 @@ export function GoalNode({
             animated={false}
             observerRoot={observerRoot}
           />
-        </span>
+        </button>
       )}
     </div>
   );

@@ -188,8 +188,14 @@ const openTalk = async (page, wanted) => {
   }
 };
 
-/** Opens a thread from the overview. By keyboard: the canvas may keep it out of sight until it has the focus. */
+/** Opens a thread from the overview. By keyboard: it may be scrolled out of sight. */
 const openThread = (thread) => thread.press("Enter");
+
+/** Back to the overview: the Main thread's row over the threads, or in the list under the title. */
+const openMain = async (page) => {
+  if (!(await page.locator(".thread-pane:visible").count())) await page.locator(".thread-heading > button").click();
+  await page.locator(":is(.thread-pane, .thread-pop) .hq-card:visible").first().click();
+};
 
 /** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
 const spaceNames = async ({ page, snap }) => {
@@ -226,8 +232,8 @@ const spaceNames = async ({ page, snap }) => {
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
   out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
 
-  // Return to overview via Back button, then open the busy 12-task thread.
-  await plan.locator("[data-flat-back]:visible").first().click();
+  // Return to overview via the Main thread, then open the busy 12-task thread.
+  await openMain(page);
   await overview.waitFor();
   await page.waitForTimeout(250);
   const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
@@ -243,7 +249,7 @@ const spaceNames = async ({ page, snap }) => {
     const shown = await plan.locator("[data-flat-task]").count();
     if (!(done > 0) || total !== 12 || shown !== total - done)
       fail(`the busy thread shows ${shown} tasks, with ${done} of ${total} done`);
-    await plan.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -259,7 +265,7 @@ const spaceNames = async ({ page, snap }) => {
     if (!/6.*19.*13/s.test(sum)) fail(`the long thread says "${sum}"`);
     if (!(await plan.locator("[data-flat-goal]").count())) fail("the long thread has no goal");
     out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
-    await plan.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -314,7 +320,7 @@ const spaceNames = async ({ page, snap }) => {
       if (await plan.locator("[data-flat-detail]:visible").count())
         fail("dragging on a task card accidentally opened task details");
     }
-    await plan.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -351,6 +357,7 @@ const spaceAtRest = async ({ page }) => {
   for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
 
   // All-done idle thread has no live actors and must stay completely still at full motion.
+  await overview.locator(".quiet-line").click();
   const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
   if (await idleRow.count()) {
     await openThread(idleRow);
@@ -358,7 +365,7 @@ const spaceAtRest = async ({ page }) => {
     await tasksAs(page, "map");
     await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
     for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
-    await page.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
