@@ -39,5 +39,5 @@
   },
   "done": "已完成 {{done}} / {{total}}",
   "open_other": "{{count}} 个未完成的任务",
-  "threads_other": "{{count}} 个进行中的 thread"
+  "threads_other": "{{count}} 个未关闭 thread"
 }

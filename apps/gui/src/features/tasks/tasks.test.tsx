@@ -120,7 +120,10 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (k: string, p?: Record<string, unknown>) => (k === "saidOpen" && p ? `${String(p.what)}: ${String(p.text)}` : k),
+    t: (k: string, p?: Record<string, unknown>) => {
+      if (k === "saidOpen" && p) return `${String(p.what)}: ${String(p.text)}`;
+      return k === "waitsOn" && p ? `waitsOn ${String(p.ids)}` : k;
+    },
   }),
   initReactI18next: { type: "3rdParty", init() {} },
 }));
@@ -549,6 +552,13 @@ describe("Silver D6 tasks", () => {
     const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.dropped");
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
+  });
+
+  it("names the first task a subtask waits for and counts the others", () => {
+    const card = { ...CARDS[1], waiting_on: [12, 99] } as Card;
+    const el = render(<TaskRow card={card} cards={CARDS} members={MEMBERS} forms={{}} busy={new Set()} />);
+    expect(el.querySelector(".task-waits-on .clip")?.textContent).toBe(`waitsOn ${CARDS[2].title}`);
+    expect(el.querySelector(".task-more-waits")?.textContent).toBe("+1");
   });
 
   it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders subtasks before the description", async () => {

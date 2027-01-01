@@ -768,7 +768,6 @@
   --edge-decision: none;
   --edge-bubble: none;
   --edge-choice: var(--drop-small);
-  --edge-choice-flat: inset 0 0 0 var(--stroke) var(--edge);
   --edge-choice-hover: none;
   --edge-choice-on: none;
   --edge-selected: none;

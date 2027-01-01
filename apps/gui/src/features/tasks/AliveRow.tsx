@@ -8,7 +8,7 @@ import { type Card, type Member } from "../../lib/api";
 import { retryingCard, retryTurn } from "../../lib/failed";
 import { shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
-import { actions, findCard, type Teammate, useStore } from "../../lib/store";
+import { actions, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -20,6 +20,7 @@ import { useAtTask } from "./atTask";
 import { TreeJoint } from "./TaskRing";
 import { usePart } from "./usePart";
 import { useTaskRow } from "./useTaskRow";
+import { useWaits } from "./useWaits";
 
 /** A row lists this many open subtasks at a time. */
 const SUBTASKS = 20;
@@ -93,13 +94,6 @@ function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; 
         ))}
     </>
   );
-}
-
-/** The tasks it waits for, by name: the first in the row, all of them on hover. */
-function useWaits(card: Card): string[] {
-  const ids = card.waiting_on ?? [];
-  const names = useStore((s) => JSON.stringify(ids.map((id) => findCard(s, id, card.group_id)?.title ?? `#${id}`)));
-  return JSON.parse(names) as string[];
 }
 
 /** The words of a row. */
