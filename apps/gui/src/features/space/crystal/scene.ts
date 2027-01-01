@@ -14,7 +14,18 @@ const enum Kind {
 }
 type Vec = [number, number, number];
 /** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. `rim`: see `Glass`. */
-interface Box { c: Vec; h: Vec; kind: Kind; color: Rgb; glow: Rgb; round: number; turn: number; blue?: boolean; lead?: Vec; rim?: number }
+interface Box {
+  c: Vec;
+  h: Vec;
+  kind: Kind;
+  color: Rgb;
+  glow: Rgb;
+  round: number;
+  turn: number;
+  blue?: boolean;
+  lead?: Vec;
+  rim?: number;
+}
 
 /** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`, a crystal: `rim`). */
 export const BOX_ROWS = 9;
@@ -37,7 +48,15 @@ const ROUTE_H = 0.014;
 const LIFT = 0.016;
 
 const NONE: Rgb = [0, 0, 0];
-const metalBox = (c: Vec, h: Vec, round: number, theme: Theme): Box => ({ c, h, kind: Kind.Metal, color: METAL[theme], glow: NONE, round, turn: 0 });
+const metalBox = (c: Vec, h: Vec, round: number, theme: Theme): Box => ({
+  c,
+  h,
+  kind: Kind.Metal,
+  color: METAL[theme],
+  glow: NONE,
+  round,
+  turn: 0,
+});
 
 function tierBox(t: MapScene["tiers"][number], theme: Theme): Box {
   const h = Math.max(0.01, (t.top - FLOOR) / 2);
@@ -64,7 +83,8 @@ function taskBoxes(t: MapScene["tasks"][number], theme: Theme): Box[] {
       h: [w / 2, h, TASK_DEPTH / 2],
       kind: Kind.Glass,
       color: look.tint,
-      glow: look.glow, rim: look.rim,
+      glow: look.glow,
+      rim: look.rim,
       round: Math.min(0.035, w * 0.2),
       turn: 0,
       blue: working,
@@ -113,7 +133,16 @@ function startBoxes(routes: MapScene["routes"], theme: Theme): Box[] {
       places.set(`${first[0].toFixed(2)} ${first[2].toFixed(2)}`, [first[0] - 0.3, FLOOR + 0.17, first[2]]);
   }
   const look = startLook(theme);
-  return [...places.values()].map((c) => ({ c, h: [0.3, 0.165, 0.3], kind: Kind.Glass, color: look.tint, glow: look.glow, rim: look.rim, round: 0.05, turn: 0 }));
+  return [...places.values()].map((c) => ({
+    c,
+    h: [0.3, 0.165, 0.3],
+    kind: Kind.Glass,
+    color: look.tint,
+    glow: look.glow,
+    rim: look.rim,
+    round: 0.05,
+    turn: 0,
+  }));
 }
 
 function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme: Theme): Box[] {
@@ -121,7 +150,16 @@ function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme:
   for (let i = 0; i < plates; i++) {
     const look = plateLook(i < done, theme);
     const c: Vec = [x, FLOOR + 0.331 + i * 0.148, z];
-    boxes.push({ c, h: [0.875, 0.031, 0.72], kind: Kind.Glass, color: look.tint, glow: look.glow, rim: look.rim, round: 0.022, turn: 0 });
+    boxes.push({
+      c,
+      h: [0.875, 0.031, 0.72],
+      kind: Kind.Glass,
+      color: look.tint,
+      glow: look.glow,
+      rim: look.rim,
+      round: 0.022,
+      turn: 0,
+    });
   }
   return boxes;
 }
@@ -236,7 +274,14 @@ const SIDES = [
   [2, -1, 0, 1],
 ] as const;
 
-interface Face { box: number; side: number; w: number; h: number; x: number; y: number }
+interface Face {
+  box: number;
+  side: number;
+  w: number;
+  h: number;
+  x: number;
+  y: number;
+}
 
 /** Gives each face a rectangle; coarser when they do not all fit. */
 function place(boxes: Box[]): { faces: Face[]; rows: number } {
@@ -291,7 +336,14 @@ export function pack(scene: MapScene, theme: Theme): Packed {
     const [axis, sign, u, v] = SIDES[f.side];
     // Texel middles lie on the edges of the face, so that neighbours do not bleed in.
     put(f.box, 4 + f.side, [f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1]);
-    for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+    for (const [s, t] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+      [1, 1],
+      [0, 1],
+    ]) {
       const p: Vec = [0, 0, 0];
       const normal: Vec = [0, 0, 0];
       const across = (k: number, size: number) => ((k * size - 0.5) / (size - 1)) * 2 - 1;
@@ -315,5 +367,13 @@ export function pack(scene: MapScene, theme: Theme): Packed {
       at += 12;
     }
   }
-  return { boxes: data, boxCount: n, ...tree(boxes), faces: vertices, faceVertices: faces.length * 6, atlasRows: rows, content };
+  return {
+    boxes: data,
+    boxCount: n,
+    ...tree(boxes),
+    faces: vertices,
+    faceVertices: faces.length * 6,
+    atlasRows: rows,
+    content,
+  };
 }

@@ -33,15 +33,14 @@ const DONE: Record<Theme, number> = { dark: 0.15, light: 0.02 };
 const NONE: Rgb = [0, 0, 0];
 
 /** `rim`: how bright the cut edges are in the dark theme. */
-export interface Glass { tint: Rgb; glow: Rgb; rim?: number }
+export interface Glass {
+  tint: Rgb;
+  glow: Rgb;
+  rim?: number;
+}
 
 /** One block of a task. `full`: this step is done; `current`: the one being worked on. */
-export function blockLook(
-  state: MapState,
-  full: boolean,
-  current: boolean,
-  theme: Theme,
-): Glass & { height: number } {
+export function blockLook(state: MapState, full: boolean, current: boolean, theme: Theme): Glass & { height: number } {
   const height = 0.13 + (full ? 0.31 : 0) + (current ? 0.13 : 0);
   if (state === "now" && (full || current))
     return {
@@ -57,7 +56,9 @@ export function blockLook(
 }
 
 export const plateLook = (done: boolean, theme: Theme): Glass =>
-  done ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) } : { tint: PLATE[theme], glow: theme === "dark" ? scale(LIGHT.white, 0.012) : NONE, rim: 0.07 };
+  done
+    ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) }
+    : { tint: PLATE[theme], glow: theme === "dark" ? scale(LIGHT.white, 0.012) : NONE, rim: 0.07 };
 
 export const startLook = (theme: Theme): Glass => ({ tint: CLEAR[theme], glow: scale(LIGHT.white, DONE[theme]) });
 
