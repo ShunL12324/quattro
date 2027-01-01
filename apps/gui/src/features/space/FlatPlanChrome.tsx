@@ -51,10 +51,24 @@ export function ThreadNotice({
   );
 }
 
-export function EmptyThread({ zone, project, owner }: { zone: Zone; project: number; owner: string }) {
+export function EmptyThread({
+  zone,
+  project,
+  owner,
+  closed,
+  result,
+}: {
+  zone: Zone;
+  project: number;
+  owner: string;
+  closed: boolean;
+  /** How a closed thread ended, as its owner said it. */
+  result: string;
+}) {
   const { t } = useTranslation("app");
   const ownerLabel = owner ? shownName(owner) : "";
   const figure = owner ? figureForName(zone, owner) : "";
+  const waits = ownerLabel ? t("flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("flatPlan.emptySub");
 
   return (
     <div className="fp-empty-view" data-flat-empty="">
@@ -69,10 +83,8 @@ export function EmptyThread({ zone, project, owner }: { zone: Zone; project: num
           <TaskActor figure={figure} act="stand" size={76} animated={false} seed={`${project}:${owner}`} />
         </button>
       )}
-      <h2 className="fp-empty-title">{t("flatPlan.emptyTitle")}</h2>
-      <p className="fp-empty-sub">
-        {ownerLabel ? t("flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("flatPlan.emptySub")}
-      </p>
+      <h2 className="fp-empty-title">{t(closed ? "flatPlan.closedTitle" : "flatPlan.emptyTitle")}</h2>
+      {(!closed || result) && <p className="fp-empty-sub">{closed ? result : waits}</p>}
     </div>
   );
 }

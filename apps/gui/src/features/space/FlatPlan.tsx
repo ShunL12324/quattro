@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { reduced } from "../../design/motion";
 import type { Group } from "../../lib/api";
+import { plain } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { overviewStep } from "./canvas-viewport-math";
@@ -264,6 +265,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const session = usePlanSession(zone.id);
   const { setSelectedKey } = session;
   const groups = useStore((s) => s.groups) ?? EMPTY_GROUPS;
+  const closedGroup = groups.find((g) => g.id === zone.id && g.closed_at);
   const { owner: threadOwner, resting: ownerResting } = useMemo(() => threadOwnerState(zone, groups), [zone, groups]);
 
   const clearSelected = useCallback(() => setSelectedKey(null), [setSelectedKey]);
@@ -353,7 +355,13 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             onClearSelected={clearSelected}
           />
         ) : (
-          <EmptyThread zone={zone} project={project} owner={threadOwner} />
+          <EmptyThread
+            zone={zone}
+            project={project}
+            owner={threadOwner}
+            closed={closedGroup !== undefined}
+            result={closedGroup?.result ? plain(closedGroup.result) : ""}
+          />
         )}
 
         {pill !== null && <FocusPill pill={pill} aboveDetail={selectedJob !== null} onShow={focus.showCurrentWork} />}

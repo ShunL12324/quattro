@@ -317,6 +317,7 @@ export interface Resources {
     "flatPlan": {
       "label": "Task map";
       "emptyTitle": "Nothing planned yet";
+      "closedTitle": "This thread is closed";
       "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.";
       "emptySub": "Add a task or write in chat to get started.";
       "restingOwner": "{{name}} is resting";

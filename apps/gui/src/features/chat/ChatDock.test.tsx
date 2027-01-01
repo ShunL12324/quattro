@@ -82,6 +82,14 @@ const render = (groupId: number, groups: Group[]) => {
 const buttons = () => [...host.querySelectorAll<HTMLButtonElement>(".closed-thread button")];
 
 describe("ChatComposer closed thread line", () => {
+  it("says first how the thread ended, then that it is closed", () => {
+    render(2, [
+      group(1, { threads: true }),
+      group(2, { project: 1, title: "Buttons", closed_at: "2026-12-30T01:00:00Z", result: "Live since Monday" }),
+    ]);
+    expect(host.querySelector(".closed-thread > .fill")?.textContent).toBe("Live since MondayclosedThread.text");
+  });
+
   it("names the thread a merged thread goes on in, opens it on click, and hides Reopen", () => {
     render(2, [
       group(1, { threads: true }),

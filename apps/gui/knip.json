@@ -4,6 +4,7 @@
     "eslint.scripts.config.mjs",
     "scripts/check-knip.mjs",
     "scripts/layout/checks.js",
+    "scripts/layout/lines.js",
     "scripts/look/standin.js",
     "scripts/portraits.mjs",
     "scripts/sidecar.mjs"

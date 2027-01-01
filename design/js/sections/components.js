@@ -215,7 +215,7 @@ Q.sections.components = (el) => {
             <span class="tick" aria-hidden="true">${i("check", 14)}</span>协作约定.md</button>`),
         ) +
         pair(
-          sample("危险确认", `<div class="confirm stack"><div class="line modal-title-lead"><span class="danger-sign center">${i("warning", 20)}</span><h2>移出成员？</h2></div><p>成员将停止接收新消息，已有记录保留。</p><div class="form-foot">${btn("取消", "sample", "", "ghost")}${btn("移出", "sample", "", "danger")}</div></div>`),
+          sample("危险确认", `<div class="confirm stack"><h2>移出成员？</h2><p>成员将停止接收新消息，已有记录保留。</p><div class="form-foot">${btn("取消", "sample", "", "ghost")}${btn("移出", "sample", "", "danger")}</div></div>`),
           sample("通知与提示", `<div class="stack">
             <div class="notice good" role="status">${i("done", 16)}<span class="fill">已保存更改</span></div>
             <div class="notice warn" role="status">${i("warning", 16)}<span class="fill">连接不稳定，已保留草稿</span></div>
