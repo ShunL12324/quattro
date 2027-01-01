@@ -365,7 +365,7 @@ export const SCREENS = [
       await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
-      await w.click(at(w, ".page-tools button"));
+      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
       await w.run(0.4);
       await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"));
       await w.run(0.6);
@@ -873,7 +873,7 @@ export const MOMENTS = [
       await tasks(w);
       await w.click(task(w, "Checkout on one page"));
       await w.run(0.6);
-      await w.click(at(w, ".page-tools button"));
+      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
       await w.run(0.4);
     },
     async go(w) {
@@ -895,7 +895,7 @@ export const MOMENTS = [
       await w.run(0.6);
     },
     async go(w) {
-      await w.click(at(w, ".page-tools button"));
+      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
       await w.run(0.4);
       await w.point(w.page.locator("[role=menu]:popover-open [aria-haspopup=menu]").first(), 0.3);
       await w.run(0.5);

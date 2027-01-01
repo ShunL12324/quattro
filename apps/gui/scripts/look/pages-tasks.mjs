@@ -151,6 +151,17 @@ export const TASK_SCREENS = [
     },
   },
   {
+    name: "tasks board blocked headquarters",
+    async go(w) {
+      await panel(w);
+      await change(w, 47, PROBLEM);
+      await w.click(at(w, ".hq-card"));
+      await w.run(0.5);
+      await panel(w);
+      await w.run(0.4);
+    },
+  },
+  {
     name: "tasks board headquarters",
     async go(w) {
       await panel(w);
