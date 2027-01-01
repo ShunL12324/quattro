@@ -195,6 +195,8 @@ const FIT_MARGIN = 12;
 const FIT_TOP = 8;
 /** Maps shown whole at this scale or above are still as good to read as at full size. */
 export const MIN_WHOLE_SCALE = 0.8;
+/** The map opens as small as this when that is what it takes to show all of it, or to cut no card in half. */
+export const MIN_HOME_SCALE = 0.74;
 
 /** Camera that shows the whole map. */
 export function fitTransform(space: ViewportSpace): ViewportTransform {
@@ -212,14 +214,14 @@ export function fitTransform(space: ViewportSpace): ViewportTransform {
 export function overviewStep(view: ViewportTransform, space: ViewportSpace): "all" | "back" | null {
   if (!validSize(space.world) || !validSize(space.viewport)) return null;
   const fit = fitTransform(space).scale;
-  if (Math.abs(view.scale - fit) < 0.01 && view.scale < MIN_WHOLE_SCALE) return "back";
+  if (Math.abs(view.scale - fit) < 0.01 && view.scale < MIN_HOME_SCALE) return "back";
   const viewH = usableHeight(space.viewport, space.bottomInset);
   const whole =
     view.x >= -1 &&
     view.y >= -1 &&
     view.x + space.world.width * view.scale <= space.viewport.width + 1 &&
     view.y + space.world.height * view.scale <= viewH + 1;
-  return whole && view.scale > MIN_WHOLE_SCALE && view.scale < 1.01 ? null : "all";
+  return whole && view.scale >= MIN_HOME_SCALE && view.scale < 1.01 ? null : "all";
 }
 
 /** Zooms to `nextScale` while keeping the world point under `anchor` (viewport-local px) fixed. */
@@ -332,13 +334,19 @@ export function isWorldRectInView(
   return inX && inY;
 }
 
-/** Whether the scaled world extends past the top or bottom of the usable viewport (for scroll-edge fades). */
-export function verticalOverflow(view: ViewportTransform, space: ViewportSpace): { top: boolean; bottom: boolean } {
-  if (!validSize(space.world) || !validSize(space.viewport)) return { top: false, bottom: false };
+/** The sides at which the scaled world goes on beyond the usable viewport (for the fades at its edges). */
+export function overflowOf(
+  view: ViewportTransform,
+  space: ViewportSpace,
+): Record<"top" | "bottom" | "left" | "right", boolean> {
+  if (!validSize(space.world) || !validSize(space.viewport))
+    return { top: false, bottom: false, left: false, right: false };
   const viewH = usableHeight(space.viewport, space.bottomInset);
   return {
     top: view.y < -1,
     bottom: view.y + space.world.height * view.scale > viewH + 1,
+    left: view.x < -1,
+    right: view.x + space.world.width * view.scale > space.viewport.width + 1,
   };
 }
 

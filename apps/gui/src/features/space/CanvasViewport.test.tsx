@@ -605,6 +605,7 @@ describe("CanvasViewport", () => {
     expect(ref.current!.getTransform().x).toBe(0);
     expect(ref.current!.getTransform().scale).toBeGreaterThanOrEqual(0.72);
     expect(vp.style.getPropertyValue("--ft")).toBe("0px");
+    expect(vp.style.getPropertyValue("--fl")).toBe("0px");
     expect(vp.style.getPropertyValue("--fb")).toBe("16px");
     expect(onUserInteract).not.toHaveBeenCalled();
 
