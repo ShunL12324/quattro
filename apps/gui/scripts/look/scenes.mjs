@@ -199,7 +199,7 @@ export const SCREENS = [
     name: "finished tasks",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
-      await panel(w);
+      await tasks(w);
       await w.click(at(w, ".task-tab .quiet-line"));
     },
   },

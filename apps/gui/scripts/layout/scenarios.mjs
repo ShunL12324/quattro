@@ -124,7 +124,7 @@ async function narrowHeader({ page, snap }) {
   for (const width of [1400, 1181, 1180, 1000, 841, 840, 800]) {
     await page.setViewportSize({ width, height: was.height });
     await page.waitForTimeout(500);
-    if (!(await page.locator(".team-surface:visible").count())) {
+    if (!(await page.locator(".side-dock .panel:visible").count())) {
       await page.locator(".dock-toggle").click();
       await page.waitForTimeout(400);
     }
@@ -201,7 +201,7 @@ const spaceNames = async ({ page, snap }) => {
   const threads = overview.locator("[data-flat-thread]:visible");
   await threads.first().waitFor();
   await page.waitForTimeout(350);
-  out.push(...(await snap(await checks(page, all(".team-surface")))));
+  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
 
   // Click a real thread row (not Main thread) and verify the chat header and 2D thread plan match.
   const firstThread = overview
@@ -224,7 +224,7 @@ const spaceNames = async ({ page, snap }) => {
   await page.waitForTimeout(350);
   const head = await page.locator(".group-head:visible h2").innerText();
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
-  out.push(...(await snap(await checks(page, all(".team-surface")))));
+  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
 
   // Return to overview via Back button, then open the busy 12-task thread.
   await plan.locator("[data-flat-back]:visible").first().click();
@@ -237,7 +237,7 @@ const spaceNames = async ({ page, snap }) => {
     await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
     // Finished tasks are not on the map: only the goal counts them.
     const [done, total] = (await plan.locator("[data-flat-sum]").innerText()).match(/\d+/g).map(Number);
     const shown = await plan.locator("[data-flat-task]").count();
@@ -258,7 +258,7 @@ const spaceNames = async ({ page, snap }) => {
     const sum = await plan.locator("[data-flat-sum]").innerText();
     if (!/6.*19.*13/s.test(sum)) fail(`the long thread says "${sum}"`);
     if (!(await plan.locator("[data-flat-goal]").count())) fail("the long thread has no goal");
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
     await plan.locator("[data-flat-back]:visible").first().click();
     await overview.waitFor();
   }
@@ -271,7 +271,7 @@ const spaceNames = async ({ page, snap }) => {
     await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
     // Zoom in once so the large map exceeds the viewport in both normal and tall members-alone layouts before testing drag-on-task panning.
     const largeVp = plan.locator("[data-canvas-viewport]").first();
     await largeVp.focus();
@@ -337,7 +337,7 @@ const spaceNames = async ({ page, snap }) => {
 /** Overview, idle plans, reduced motion, and hidden panel draw zero ongoing animations or rAF loops. */
 const spaceAtRest = async ({ page }) => {
   const out = [];
-  const root = ".team-surface";
+  const root = ".side-dock .panel";
   const fail = async (detail) => {
     const shown = page.locator(`${root}:visible`);
     const box = (await shown.count()) ? await shown.first().boundingBox() : null;
@@ -631,7 +631,7 @@ export const SCENARIOS = [
           const L = window.__layout;
           const on = (sel) => ([...document.querySelectorAll(sel)].some(L.visible) ? 1 : 0);
           const chat = [...document.querySelectorAll(".conversation")].find(L.visible).getBoundingClientRect().width;
-          return { state: [on(".desktop.compact"), on(".team-surface"), on(".thread-pane")].join(), chat };
+          return { state: [on(".desktop.compact"), on(".side-dock .panel"), on(".thread-pane")].join(), chat };
         });
         const want = [icons, panel, column].join();
         if (got.state !== want)
@@ -708,7 +708,7 @@ export const SCENARIOS = [
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
       const out = await checks(page, [
-        ...all(".team-surface"),
+        ...all(".side-dock .panel"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
@@ -725,7 +725,7 @@ export const SCENARIOS = [
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
       return checks(page, [
-        ...all(".team-surface"),
+        ...all(".side-dock .panel"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
