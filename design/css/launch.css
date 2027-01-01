@@ -109,6 +109,10 @@
 }
 
 .boot-reason .svgbox {
+  color: var(--bad);
+}
+
+.boot-reason svg {
   flex: none;
   color: var(--bad);
   margin-top: var(--u1);

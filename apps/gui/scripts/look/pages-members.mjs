@@ -368,6 +368,14 @@ const RUN_LOG_HISTORY = [
 
 export const MEMBER_SCREENS = [
   { name: "member at work", go: (w) => member(w, "Mei") },
+  {
+    name: "member at work unfolded",
+    go: async (w) => {
+      await member(w, "Mei");
+      await w.click(at(w, ".profile-fold"));
+      await w.run(0.6);
+    },
+  },
   { name: "member resting", go: (w) => member(w, "Fang") },
   { name: "member asking", go: (w) => member(w, "Xiaoyu") },
   { name: "member failed", go: (w) => member(w, "Dawei") },

@@ -48,11 +48,18 @@ it("takes a stuck subtask out from under its parent, which stays in progress", (
   expect(parts[0].doing.map((e) => [e.card.id, e.kids.map((k) => k.id), e.all])).toEqual([[10, [12], 2]]);
 });
 
-it("holds a broken turn against the one task its member was last at", () => {
-  const cards = [card(10, { assignee: "iris" }), card(11, { assignee: "iris" }), card(12, { assignee: "june" })];
-  const { stuck, parts } = arrange(1, cards, {}, new Set(["1:iris"]));
-  expect(stuck.map((s) => [s.card.id, s.broke])).toEqual([[11, true]]);
-  expect(ids(parts[0].doing)).toEqual([12, 10]);
+it("sets a task whose last turn failed apart from one that is marked as blocked", () => {
+  const cards = [
+    card(10, { assignee: "iris" }),
+    card(11, { assignee: "iris", flags: ["blocked"] }),
+    card(12, { assignee: "june", flags: ["blocked"] }),
+  ];
+  const { stuck, parts } = arrange(1, cards, {}, new Set([11]));
+  expect(stuck.map((s) => [s.card.id, s.failed])).toEqual([
+    [12, false],
+    [11, true],
+  ]);
+  expect(ids(parts[0].doing)).toEqual([10]);
 });
 
 it("keeps the Main thread's own tasks first, then each thread's, those with work in progress before the others", () => {

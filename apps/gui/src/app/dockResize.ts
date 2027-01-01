@@ -31,9 +31,12 @@ export function beginDockResize(
   const columnsEl = app?.querySelector<HTMLElement>(":scope > .columns");
   const toggleEl = app?.querySelector<HTMLElement>(":scope > .dock-toggle");
   const railEl = app?.querySelector<HTMLElement>(".rail");
+  const threadEl = app?.querySelector<HTMLElement>(".thread-pane");
   const targets = [columnsEl, toggleEl, el].filter((node): node is HTMLElement => node !== null);
   const railW = railEl ? railEl.getBoundingClientRect().width : railCompact ? 60 : 216;
-  const maxW = Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.floor(window.innerWidth - railW - 494)));
+  const threadW = threadEl ? threadEl.getBoundingClientRect().width : 0;
+  const reserve = threadW > 0 ? threadW + 400 : 494;
+  const maxW = Math.max(DOCK_MIN, Math.min(DOCK_MAX, Math.floor(window.innerWidth - railW - reserve)));
   const startX = e.clientX;
   const startW = dockEl ? dockEl.getBoundingClientRect().width : (dockWidth ?? 320);
   const clampWidth = (clientX: number) => Math.max(DOCK_MIN, Math.min(maxW, Math.round(startW + (startX - clientX))));

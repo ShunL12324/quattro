@@ -1344,7 +1344,12 @@
   font: var(--meta);
   color: var(--muted);
 }
+/* the hover plate grows outwards so the label stays on the line of its neighbours */
 .launch-searched > summary {
+  width: fit-content;
+  max-width: calc(100% + 2 * var(--u3));
+  margin: calc(-1 * var(--u1)) calc(-1 * var(--u3));
+  padding: var(--u1) var(--u3);
   cursor: pointer;
 }
 .launch-searched > code {

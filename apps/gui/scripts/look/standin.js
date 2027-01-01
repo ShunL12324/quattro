@@ -72,6 +72,9 @@
     seat(11, "Chen", "agy", "Languages"),
     seat(12, "Tao", "agy", "Docs"),
   ];
+  // (the others keep the engine's default)
+  const SET = { Lin: ["large", "high"], Mei: ["small", "high"], Xiaoyu: ["large", "low"] };
+  for (const m of TEAM) if (SET[m.name]) [m.model, m.effort] = SET[m.name];
   // (a small team, or a large one with more threads: `--members 3`, `--members 40`)
   const size = window.lookMembers ?? TEAM.length;
   // (these three are part of what is told below)

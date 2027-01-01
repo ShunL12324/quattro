@@ -135,6 +135,10 @@
     "modelsFrom": "来自 {{engine}}",
     "reload": "重新读取",
     "default": "默认",
+    "byDefault": "{{value}}（默认）",
+    "defaultModel": "默认模型",
+    "defaultEffort": "推理强度 默认",
+    "effortIs": "推理强度 {{level}}",
     "noEffort": "这个模型没有推理强度选项",
     "effortFieldHelp": "越高越仔细，也越慢；不确定就用默认"
   },

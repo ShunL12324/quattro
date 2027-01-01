@@ -304,6 +304,14 @@ function buildStats7d() {
 }
 
 const STATS_7D = buildStats7d();
+// long and short numbers under each other, as after some months
+const STATS_LARGE = {
+  ...STATS_7D,
+  models: STATS_7D.models.map((m, i) => ({
+    ...m,
+    total: Object.fromEntries(Object.entries(m.total).map(([k, n]) => [k, n * ([137, 23][i] ?? 1)])),
+  })),
+};
 
 /** Patch window.fetch responses by pathname (falls back to standin.js). */
 function patchFetch(routes) {
@@ -489,6 +497,19 @@ export const SETTINGS_SCREENS = [
       await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_7D });
       await openSettings(w, "statistics");
       await w.run(0.6);
+    },
+  },
+  {
+    name: "st-statistics-large",
+    async go(w) {
+      await reloadWith(w, patchFetch, { "/api/stats/tokens": STATS_LARGE });
+      await openSettings(w, "statistics");
+      await w.run(0.6);
+      await w.page
+        .locator(".stats-list")
+        .nth(1)
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await w.run(0.2);
     },
   },
   {

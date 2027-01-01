@@ -260,10 +260,21 @@
     font: inherit;
   }
 
+  /* the hover plate grows outwards so the words stay aligned with the message edge and time */
+  .moved:not(.where) > button {
+    margin: calc(-1 * var(--u1)) calc(-1 * var(--u2));
+    padding: var(--u1) var(--u2);
+    border-radius: var(--r-inline);
+  }
+
   .moved > .moved-link {
     flex: 0 1 auto;
     max-width: 240px;
     color: var(--info);
+  }
+
+  .moved:not(.where) > .moved-link {
+    max-width: calc(240px + 2 * var(--u2));
   }
 
   .moved > button:hover:not(:disabled) {
@@ -359,9 +370,18 @@
     flex: none;
   }
 
+  /* Keep at least 400 px for chat beside the 272 px thread column when the user saved a wide dock. */
+  .desktop.threaded[style*="--dock-size"] {
+    --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail) - 672px)));
+  }
+
+  .desktop.threaded.compact[style*="--dock-size"] {
+    --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail-compact) - 672px)));
+  }
+
   /* ---------------------------------------------------------------- no room for the side panel: it lies over
    * the conversation, under the header; its button stays at the edge */
-  @container viewport (max-width: 1180px) {
+  @container viewport (max-width: 1040px) {
     .desktop.threaded .columns {
       grid-template-columns: var(--rail) minmax(0, 1fr);
     }
