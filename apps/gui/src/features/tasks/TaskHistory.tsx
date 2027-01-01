@@ -86,7 +86,7 @@ export function TaskRelated({
 }
 
 /** Unfolding task record: token usage summary and created/updated timestamps. */
-export function TaskRecord({ card, done, dropped }: { card: Card; done: boolean; dropped: boolean }) {
+export function TaskRecord({ card }: { card: Card }) {
   const { t } = useTranslation("tasks");
   const [recordOpen, setRecordOpen] = useState(false);
   const totalTokens = card.usage
@@ -122,7 +122,7 @@ export function TaskRecord({ card, done, dropped }: { card: Card; done: boolean;
             {" · "}
             {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
             <span className="task-time" tabIndex={0} {...tip(fullTime(card.updated_at))}>
-              {done && !dropped ? t("facts.finished") : t("facts.updated")} {namedWhen(card.updated_at)}
+              {t("facts.updated")} {namedWhen(card.updated_at)}
             </span>
           </small>
         </div>

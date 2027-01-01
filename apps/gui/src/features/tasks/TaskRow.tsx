@@ -10,12 +10,14 @@ import { shownName, triesAgainText } from "../../lib/format";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
+import { TaskShell } from "./TaskShell";
 import { toneOf } from "./tone";
-import { useTaskRow } from "./useTaskRow";
+
 import { useWaits } from "./useWaits";
 
 export function TaskRow({
   card,
+  from,
   cards,
   members,
   forms,
@@ -25,6 +27,8 @@ export function TaskRow({
   retrying,
 }: {
   card: Card;
+  /** The unfolded task in whose row it stands: a click leads to its own row, and that leads back. */
+  from?: number;
   cards: Card[];
   members: Teammate[];
   forms: Record<string, string>;
@@ -38,8 +42,6 @@ export function TaskRow({
   retrying?: boolean;
 }) {
   const { t } = useTranslation("tasks");
-  const isSelected = useStore((s) => s.taskDetail === card.id);
-  const { ref, button, marked, form, menu, onContextMenu, onKeyDown } = useTaskRow(card, members, forms);
   const done = card.status === "done";
   const dropped = stageOf(card) === "dropped";
   const kids = useMemo(() => subtasks(card, cards), [cards, card]);
@@ -49,65 +51,54 @@ export function TaskRow({
   const owner = card.assignee ? shownName(card.assignee) : t("nobody");
 
   return (
-    <article
-      ref={ref}
-      id={`task-${card.id}`}
-      data-task={card.id}
-      className={`task-card ${done ? "done" : ""} ${marked ? "marked" : ""}`}
-      onContextMenu={onContextMenu}
+    <TaskShell
+      card={card}
+      members={members}
+      forms={forms}
+      face={false}
+      className={`${done ? "done" : ""} ${from ? "" : "lined"}`}
+      hint={`#${card.id} ${card.title} · ${owner}`}
+      onPick={from ? () => actions.openCard(card.id, from) : undefined}
     >
-      {form ?? (
-        <button
-          ref={button}
-          type="button"
-          className={`task-body ${dropped ? "two" : ""}`}
-          aria-current={isSelected ? "page" : undefined}
-          onClick={() => actions.openCard(card.id)}
-          onKeyDown={onKeyDown}
-          {...tip(`#${card.id} ${card.title} · ${owner}`)}
-        >
-          <span className="task-ring-box" aria-hidden="true">
-            {done ? (
-              <Icon name={dropped ? "close" : "done"} size={16} />
-            ) : (
-              <TaskRing
-                percent={kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0}
-                size={16}
-                tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
-                waiting={cardStanding(card) === "boss"}
-                running={isRunning || retrying}
-              />
-            )}
-          </span>
-          {dropped ? (
-            <span className="finished-copy">
-              <span className="task-title clip">{card.title}</span>
-              <small className="clip">{card.dropped}</small>
-            </span>
-          ) : (
-            <span className="task-title clip fill">{card.title}</span>
-          )}
-          <TaskFlags
-            card={card}
-            failed={failed}
-            autoRetry={autoRetry}
-            retrying={retrying}
-            waiting={done ? [] : (card.waiting_on ?? [])}
-            cards={cards}
+      <span className="task-ring-box" aria-hidden="true">
+        {done ? (
+          <Icon name={dropped ? "close" : "done"} size={16} />
+        ) : (
+          <TaskRing
+            percent={kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0}
+            size={16}
+            tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
+            waiting={cardStanding(card) === "boss"}
+            running={isRunning || retrying}
           />
-          {kidsAll > 0 && (
-            <small className="task-count">
-              {kidsDone}/{kidsAll}
-            </small>
-          )}
-          <span className="task-owner">
-            {card.assignee && <small>{shownName(card.assignee)}</small>}
-            {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
-          </span>
-        </button>
+        )}
+      </span>
+      {dropped ? (
+        <span className="finished-copy">
+          <span className="task-title clip">{card.title}</span>
+          <small className="clip">{card.dropped}</small>
+        </span>
+      ) : (
+        <span className="task-title clip fill">{card.title}</span>
       )}
-      {menu}
-    </article>
+      <TaskFlags
+        card={card}
+        failed={failed}
+        autoRetry={autoRetry}
+        retrying={retrying}
+        waiting={done ? [] : (card.waiting_on ?? [])}
+        cards={cards}
+      />
+      {kidsAll > 0 && (
+        <small className="task-count">
+          {kidsDone}/{kidsAll}
+        </small>
+      )}
+      <span className="task-owner">
+        {card.assignee && <small>{shownName(card.assignee)}</small>}
+        {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
+      </span>
+    </TaskShell>
   );
 }
 

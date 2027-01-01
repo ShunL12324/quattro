@@ -1,5 +1,6 @@
 import { reduced } from "../design/motion";
 import { errorText } from "./api";
+import { PANEL_LIES_OVER } from "../ui/useMediaQuery";
 import { actions, getState } from "./store";
 
 // Moves the caret to the conversation's composer (unless a dialog is open).
@@ -60,11 +61,13 @@ export function registerPageCloser(close: () => boolean): () => void {
   };
 }
 
-function closeDetailPages(): boolean {
+/** Takes away what lies over the chat. */
+function uncoverChat(): boolean {
   const closedPage = closeOpenPages?.() ?? false;
-  const hadTask = getState().taskDetail !== null;
-  if (hadTask) actions.closeTask();
-  return closedPage || hadTask;
+  // where the panel lies over the chat, a link in it would lead to what it covers
+  const covers = getState().panelOpen && !!document.querySelector(".desktop.threaded") && matchMedia(PANEL_LIES_OVER).matches;
+  if (covers) actions.togglePanel();
+  return closedPage || covers;
 }
 
 const nextFrame = () =>
@@ -76,7 +79,7 @@ const nextFrame = () =>
 /** Opens a chat, at a message of it if one is named. Returns whether the jump completed without being superseded. */
 export async function goTo(groupId: number, message: number | null = null): Promise<boolean> {
   const seq = ++jumpSeq;
-  const closed = closeDetailPages();
+  const closed = uncoverChat();
   // (Schedules stands in place of the open chat, which is drawn anew after it)
   const switched = getState().active !== groupId || getState().schedulesOpen;
   if (switched) await actions.open(groupId);
@@ -91,7 +94,7 @@ export async function goTo(groupId: number, message: number | null = null): Prom
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */
 export async function jumpToMessage(groupId: number, id: number, wait = false) {
   const seq = ++jumpSeq;
-  const closed = closeDetailPages();
+  const closed = uncoverChat();
   // Let closing detail pages and dialogs unmount so the chat is visible before scrolling and focusing it.
   if (closed || wait || document.querySelector("dialog[open]")) await nextFrame();
   if (seq !== jumpSeq || getState().active !== groupId) return;

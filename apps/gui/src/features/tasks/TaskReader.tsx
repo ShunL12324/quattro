@@ -1,17 +1,19 @@
-// Reading view of a task page: active holds, dropped reason, structured facts, and foldable Markdown description.
+// What an unfolded task says: what holds it up, why it was dropped, its facts, the start of its description, and the way
+// to its question or failure in the chat.
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
-import { type Card, type Message } from "../../lib/api";
-import { isConnectionLost, retryTurn } from "../../lib/failed";
-import { fullTime, nameAndTitle, namedWhen, runError, shownName, triesAgainText } from "../../lib/format";
+import { type Card } from "../../lib/api";
+import { goToFailure, isConnectionLost } from "../../lib/failed";
+import { goTo } from "../../lib/focus";
+import { fullTime, nameAndTitle, namedWhen, runError, shownName } from "../../lib/format";
 import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
-import { Decision } from "../chat/Decision";
 import { MarkdownBody } from "../chat/Markdown";
+import { ChatLink } from "./ChatLink";
 import { type TaskPresentation } from "./presentation";
 import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 
@@ -19,20 +21,10 @@ import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 const FOLD_H = 180;
 const FOLD_SLACK = 48;
 
-interface AnsweredAsk {
-  key: string;
-  message: Message;
-  choice?: string;
-  reply?: string;
-}
-
 export function TaskReader({
   card,
   cards,
   members,
-  messages,
-  asks,
-  asksLoaded,
   names,
   presentation,
   state,
@@ -40,17 +32,11 @@ export function TaskReader({
   bodyMissing,
   bodyErr,
   retryBody,
-  hasOtherContent,
   editing,
-  onJumpToMessage,
-  children,
 }: {
   card: Card;
   cards: Card[];
   members: Teammate[];
-  messages: Message[];
-  asks: Message[];
-  asksLoaded: boolean;
   names: Set<string>;
   presentation: TaskPresentation;
   state: string;
@@ -58,36 +44,16 @@ export function TaskReader({
   bodyMissing: boolean;
   bodyErr: unknown;
   retryBody: () => void;
-  hasOtherContent: boolean;
   editing: boolean;
-  onJumpToMessage: (messageId: number, chat?: number) => void;
-  /** How far it is, before the long description: its subtasks. */
-  children?: ReactNode;
 }) {
-  const { t } = useTranslation(["tasks", "common"]);
-  const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts, hasHolds } = presentation;
-  const cardKey = `${card.group_id}:${card.id}`;
-  const [answered, setAnswered] = useState<AnsweredAsk | null>(null);
-  const keptAnswer = answered?.key === cardKey ? answered : null;
+  const { t } = useTranslation("tasks");
+  const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts } = presentation;
+  const openMessage = (message: number, chat = card.group_id) => void goTo(chat, message);
+  const result = <TaskResult result={shownResult} onOpenMessage={openMessage} />;
 
   return (
     <>
-      {(hasHolds || !!keptAnswer) && (
-        <TaskHolds
-          card={card}
-          cards={cards}
-          members={members}
-          messages={messages}
-          asks={asks}
-          asksLoaded={asksLoaded}
-          names={names}
-          presentation={presentation}
-          state={state}
-          keptAnswer={keptAnswer}
-          onAnswered={(message, choice, reply) => setAnswered({ key: cardKey, message, choice, reply })}
-          onJumpToMessage={onJumpToMessage}
-        />
-      )}
+      <TaskHolds card={card} cards={cards} members={members} presentation={presentation} state={state} />
 
       {card.dropped && dropped && (
         <section className="task-history">
@@ -98,16 +64,14 @@ export function TaskReader({
 
       {!editing && hasFacts && (
         <div className="task-facts">
-          {resultFirst && <TaskResult result={shownResult} onOpenMessage={onJumpToMessage} />}
+          {resultFirst && result}
           <TaskOutcome outcome={shownOutcome} />
           <TaskCheckpoints checkpoints={shownCheckpoints} names={names} />
-          {!resultFirst && <TaskResult result={shownResult} onOpenMessage={onJumpToMessage} />}
+          {!resultFirst && result}
         </div>
       )}
 
-      {children}
-
-      {!editing && (displayBody.trim() || bodyMissing || !hasOtherContent) && (
+      {!editing && (displayBody.trim() || bodyMissing) && (
         <div className="task-summary">
           {displayBody.trim() ? (
             <Fold>
@@ -115,225 +79,81 @@ export function TaskReader({
                 <MarkdownBody text={displayBody} names={names} />
               </div>
             </Fold>
-          ) : bodyMissing ? (
-            bodyErr ? (
-              <PaneState text={t("bodyFailed")} error={bodyErr} onRetry={retryBody} />
-            ) : (
-              <PaneState loading text={t("bodyLoading")} />
-            )
+          ) : bodyErr ? (
+            <PaneState text={t("bodyFailed")} error={bodyErr} onRetry={retryBody} />
           ) : (
-            <p className="quiet">{t("noBody")}</p>
+            <PaneState loading text={t("bodyLoading")} />
           )}
         </div>
+      )}
+
+      <TaskInChat card={card} presentation={presentation} />
+    </>
+  );
+}
+
+/** Where the boss answers or has it tried again: the question or the failure in the chat. */
+function TaskInChat({ card, presentation }: { card: Card; presentation: TaskPresentation }) {
+  const { t } = useTranslation(["tasks", "chat"]);
+  const { askHold, failedTurn, flag } = presentation;
+  return (
+    <>
+      {flag === "needs" && (
+        <ChatLink tone="warn" onClick={() => void goTo(card.group_id, askHold?.id ?? card.asks ?? card.open?.message ?? null)}>
+          {t("seeQuestion")}
+        </ChatLink>
+      )}
+      {failedTurn && (
+        <ChatLink
+          tone={failedTurn.retry ? "" : "bad"}
+          wraps
+          onClick={() => void goToFailure(card.group_id, failedTurn.member)}
+        >
+          {(isConnectionLost(failedTurn) && t("chat:notice.connectionLost")) ||
+            runError(failedTurn.error) ||
+            t("seeFailure")}
+        </ChatLink>
       )}
     </>
   );
 }
 
-/** Open boss decision rendered right on the task page using the chat's Decision card. */
-function TaskDecisionHold({
-  card,
-  askHold,
-  messages,
-  asks,
-  asksLoaded,
-  names,
-  state,
-  keptAnswer,
-  onAnswered,
-}: {
-  card: Card;
-  askHold: Message | undefined;
-  messages: Message[];
-  asks: Message[];
-  asksLoaded: boolean;
-  names: Set<string>;
-  state: string;
-  keptAnswer: AnsweredAsk | null;
-  onAnswered: (message: Message, choice?: string, reply?: string) => void;
-}) {
-  const { t } = useTranslation("common");
-  const decisionMessage = askHold ?? keptAnswer?.message;
-  if (!decisionMessage) return null;
-  const localAnswer = keptAnswer?.message.id === decisionMessage.id ? keptAnswer : null;
-  const inAsks = asks.some((a) => a.id === decisionMessage.id);
-  const replyMsg =
-    !inAsks && !localAnswer
-      ? messages.find(
-          (m) => m.answer?.ask === decisionMessage.id || (m.reply_to === decisionMessage.id && m.sender === "boss"),
-        )
-      : undefined;
-  const stillWaiting = !!askHold && !localAnswer && (inAsks || (!asksLoaded && !replyMsg));
-
-  return (
-    <div className="task-hold-decision" data-repeat-state={state === t("flag.needs") ? "" : undefined}>
-      <Decision
-        m={decisionMessage}
-        groupId={card.group_id}
-        waiting={stillWaiting}
-        choice={localAnswer ? localAnswer.choice : replyMsg?.answer?.choice}
-        reply={localAnswer ? localAnswer.reply : replyMsg?.text}
-        names={names}
-        onAnswered={(choice, reply) => onAnswered(decisionMessage, choice, reply)}
-      />
-    </div>
-  );
-}
-
-function FailedTurnHold({
-  card,
-  failedTurn,
-  state,
-  sender,
-}: {
-  card: Card;
-  failedTurn: NonNullable<TaskPresentation["failedTurn"]>;
-  state: string;
-  sender: string | null;
-}) {
-  const { t } = useTranslation(["tasks", "common", "chat"]);
-  const failedError = runError(failedTurn.error);
-  const retry = failedTurn.retry;
-  const lost = isConnectionLost(failedTurn);
-  const failedTries =
-    !retry && failedTurn.tries != null ? t("chat:notice.triedTimes", { count: failedTurn.tries }) : undefined;
-
-  return (
-    <HoldCard
-      tone={retry ? "" : "bad"}
-      icon={retry ? "retry" : "error"}
-      lead={lost ? t("chat:notice.connectionLost") : failedError}
-      leadTip={lost && failedError ? failedError : undefined}
-      fallback={t("common:flag.failed")}
-      label={retry ? triesAgainText(retry.at, retry) : t("common:flag.failed")}
-      detail={failedTries}
-      state={state}
-      sender={sender}
-      at={failedTurn.at}
-      selectableClass={retry ? "text" : "failure-text"}
-      action={
-        <>
-          {failedTurn.run !== undefined && (
-            <button
-              type="button"
-              className="btn ghost mini"
-              onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
-            >
-              {t("openLog")}
-            </button>
-          )}
-          {lost && failedError && (
-            <button
-              type="button"
-              className="btn ghost mini"
-              onClick={() =>
-                void navigator.clipboard.writeText(failedError).catch(() => actions.fail(t("chat:message.copyFailed")))
-              }
-            >
-              {t("chat:notice.copyError")}
-            </button>
-          )}
-          <button
-            type="button"
-            className={retry ? "btn ghost mini" : "btn mini"}
-            onClick={() => void retryTurn(card.group_id, failedTurn.member, { runId: failedTurn.run, cardId: card.id })}
-          >
-            <Icon name="retry" size={14} />
-            {t("common:action.retry")}
-          </button>
-        </>
-      }
-    />
-  );
-}
-
-/** Active reasons why a task stands still: open boss ask, open report, failed turn, or unmet prerequisites. */
+/** What else holds it up: an open report or question of a member, and the tasks it waits for. */
 function TaskHolds({
   card,
   cards,
   members,
-  messages,
-  asks,
-  asksLoaded,
-  names,
   presentation,
   state,
-  keptAnswer,
-  onAnswered,
-  onJumpToMessage,
 }: {
   card: Card;
   cards: Card[];
   members: Teammate[];
-  messages: Message[];
-  asks: Message[];
-  asksLoaded: boolean;
-  names: Set<string>;
   presentation: TaskPresentation;
   state: string;
-  keptAnswer: AnsweredAsk | null;
-  onAnswered: (message: Message, choice?: string, reply?: string) => void;
-  onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
-  const { t } = useTranslation(["tasks", "common", "chat"]);
-  const { waiting, askHold, openHold, failedTurn } = presentation;
-  // only show the sender (with job) below when different from the owner named above
-  const otherSender = (name?: string | null) => {
+  const { t } = useTranslation("tasks");
+  const { waiting, openHold } = presentation;
+  if (!openHold && !waiting.length) return null;
+  // (who has the task is named over it)
+  const sender = (name?: string | null) => {
     if (!name || name === card.assignee) return null;
     const m = members.find((x) => x.name === name);
     return m ? nameAndTitle(m) : shownName(name);
   };
-  const shownOpenHold = openHold && openHold.message !== keptAnswer?.message.id ? openHold : undefined;
 
   return (
     <div className="task-holds">
-      <TaskDecisionHold
-        card={card}
-        askHold={askHold}
-        messages={messages}
-        asks={asks}
-        asksLoaded={asksLoaded}
-        names={names}
-        state={state}
-        keptAnswer={keptAnswer}
-        onAnswered={onAnswered}
-      />
-
-      {shownOpenHold &&
-        (shownOpenHold.kind === "question" ? (
-          <HoldCard
-            tone="warn"
-            icon="chat"
-            lead={shownOpenHold.text ?? ""}
-            fallback={t("open.question")}
-            label={t("open.question")}
-            state={state}
-            sender={otherSender(shownOpenHold.by)}
-            at={shownOpenHold.at}
-            action={
-              <button
-                type="button"
-                className="btn mini"
-                onClick={() => onJumpToMessage(shownOpenHold.message, shownOpenHold.group_id)}
-              >
-                {t("openInChat")}
-              </button>
-            }
-          />
-        ) : (
-          <QuietHold
-            lead={shownOpenHold.text ?? ""}
-            fallback={t(`open.${shownOpenHold.kind}`)}
-            label={t(`open.${shownOpenHold.kind}`)}
-            state={state}
-            sender={otherSender(shownOpenHold.by)}
-            at={shownOpenHold.at}
-            onOpenInChat={() => onJumpToMessage(shownOpenHold.message, shownOpenHold.group_id)}
-          />
-        ))}
-
-      {failedTurn && (
-        <FailedTurnHold card={card} failedTurn={failedTurn} state={state} sender={otherSender(failedTurn.member)} />
+      {openHold && (
+        <QuietHold
+          lead={openHold.text ?? ""}
+          fallback={t(`open.${openHold.kind}`)}
+          label={t(`open.${openHold.kind}`)}
+          state={state}
+          sender={sender(openHold.by)}
+          at={openHold.at}
+          onOpenInChat={() => void goTo(openHold.group_id ?? card.group_id, openHold.message)}
+        />
       )}
 
       {waiting.length > 0 && (
@@ -341,11 +161,10 @@ function TaskHolds({
           {waiting.map((wid) => {
             const target = cards.find((c) => c.id === wid);
             return (
-              <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid)}>
+              <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid, card.id)}>
                 <Icon name="clock" size={14} />
                 <span className="waiting-label">{t("waitsFor")}</span>
-                <span className="waiting-title clip">{target ? target.title : `#${wid}`}</span>
-                {target && <span className="task-id">#{wid}</span>}
+                <span className="waiting-title">{target ? target.title : `#${wid}`}</span>
               </button>
             );
           })}
@@ -410,73 +229,9 @@ function QuietHold({
   );
 }
 
-/** One active hold: leads with the reason and its action, then optional distinct state, other sender with job, and local date. */
-function HoldCard({
-  tone,
-  icon,
-  lead,
-  leadTip,
-  fallback,
-  label,
-  detail,
-  state,
-  sender,
-  at,
-  action,
-  selectableClass = "text",
-}: {
-  tone: "" | "warn" | "bad";
-  icon: string;
-  lead: string;
-  leadTip?: string;
-  fallback: string;
-  label: string;
-  detail?: string;
-  state: string;
-  sender: string | null;
-  at?: string;
-  action?: ReactNode;
-  selectableClass?: "text" | "failure-text";
-}) {
-  const trimmed = lead.trim();
-  const main = trimmed || fallback;
-  // a card under the title says its state only when the line above the title says another one (and not already used as fallback)
-  const showLabel = !!trimmed && label !== state;
-  const meta = [detail, sender].filter(Boolean).join(" · ");
-  const hasFoot = showLabel || Boolean(meta);
-
-  return (
-    <div className={`task-hold${tone ? ` ${tone}` : ""}`}>
-      <div className="task-hold-main">
-        <span className="task-hold-sign" aria-hidden="true">
-          <Icon name={icon} size={14} />
-        </span>
-        <p className="task-hold-body">
-          <span className={`task-hold-text ${selectableClass}`} {...(leadTip ? tip(leadTip) : {})}>
-            {main}
-          </span>
-          {at && (
-            // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip
-            <time className="task-time task-hold-time" tabIndex={0} dateTime={at} {...tip(fullTime(at))}>
-              {namedWhen(at)}
-            </time>
-          )}
-        </p>
-        {Boolean(action) && <span className="task-hold-actions">{action}</span>}
-      </div>
-      {hasFoot && (
-        <div className="task-hold-foot">
-          {showLabel && <span className="task-hold-label">{label}</span>}
-          {meta && <span className="task-hold-meta">{meta}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /** Long text folded to its first lines, fading out at the bottom; a click unfolds it, and it folds again. */
 function Fold({ children }: { children: ReactNode }) {
-  const { t } = useTranslation("common");
+  const { t } = useTranslation("tasks");
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(0);
@@ -510,7 +265,7 @@ function Fold({ children }: { children: ReactNode }) {
       {tall && (
         <button type="button" className="fold-toggle" aria-expanded={open} onClick={toggle}>
           <Icon name="chevron-down" size={16} />
-          {open ? t("action.collapse") : t("action.expand")}
+          {open ? t("showLess") : t("readBrief")}
         </button>
       )}
     </div>

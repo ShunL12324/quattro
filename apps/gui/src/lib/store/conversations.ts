@@ -126,6 +126,7 @@ export async function select(id: number) {
     preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
     openCard: null,
     taskDetail: null,
+    taskFrom: null,
   });
   try {
     await loadGroup(id);

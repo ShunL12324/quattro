@@ -25,6 +25,9 @@ export const CACHED_VIEWS = 4;
 // eslint-disable-next-line @eslint-react/naming-convention-context-name -- exported as ChatGroup across features; renaming touches folders outside this task
 export const ChatGroup = createContext<number | null>(null);
 
+/** The unfolded task whose row something stands in: a link to another task leads back to it. */
+export const InTask = createContext<number | null>(null);
+
 export interface State {
   api: Api | null;
   error: string | null;
@@ -40,12 +43,14 @@ export interface State {
   panelViews: Record<PanelView, boolean>;
   /** The tasks as a list or as the map (persisted). */
   taskViews: Record<"main" | "thread", TaskView>;
-  /** The card whose page was just left: scrolled to and briefly marked in the list. */
+  /** The card just pointed at: scrolled to and briefly marked in the list. */
   openCard: number | null;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
-  /** The card whose page is open. */
+  /** The card whose row is unfolded in the list. */
   taskDetail: number | null;
+  /** The card a link in its row led from to the unfolded one. */
+  taskFrom: number | null;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). `error`: why the last read failed; what was there stays. */
   changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean; error?: unknown }>;
@@ -231,6 +236,7 @@ export let state: State = {
   taskViews: loadTaskViews(),
   openCard: null,
   taskDetail: null,
+  taskFrom: null,
   changes: {},
   changesSeq: 0,
   runToOpen: null,

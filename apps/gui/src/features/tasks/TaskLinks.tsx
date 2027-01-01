@@ -43,6 +43,7 @@ export function CardLinks({
             <CardLink
               key={`${kind}:${id}`}
               id={id}
+              from={card.id}
               kind={t(`links.${kind}`)}
               card={cards.find((c) => c.id === id)}
               cards={cards}
@@ -58,6 +59,7 @@ export function CardLinks({
 /** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
 export function CardLink({
   id,
+  from,
   kind,
   card,
   cards,
@@ -67,6 +69,8 @@ export function CardLink({
   retrying,
 }: {
   id: number;
+  /** The unfolded task in whose row it stands. */
+  from?: number;
   kind?: string;
   card?: Card;
   cards?: Card[];
@@ -88,7 +92,7 @@ export function CardLink({
       className={`task-link ${done ? "done" : ""}`}
       disabled={!card}
       {...tip(card ? t("links.open") : undefined)}
-      onClick={() => actions.openCard(id)}
+      onClick={() => actions.openCard(id, from)}
     >
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&

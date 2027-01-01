@@ -2,8 +2,9 @@
 import i18n from "../i18n";
 import { type Card, type Member, type MemberRetry, type Message } from "./api";
 import { cardStanding, leafCards } from "./cards";
+import { goTo, jumpToMessage } from "./focus";
 import { noticeOf } from "./notice";
-import { actions, liveKey } from "./store";
+import { actions, getState, liveKey } from "./store";
 import type { RetryingMember } from "./store/state";
 
 export interface FailedTask {
@@ -46,6 +47,7 @@ function lastFailure(messages: Message[], member: string) {
     const n = noticeOf(messages[i]);
     if (n?.code === "turn_failed" && n.params.member === member) {
       return {
+        message: messages[i].id,
         card: n.params.card?.id,
         run: n.params.run,
         at: messages[i].created_at,
@@ -121,3 +123,10 @@ export const retryTurn = (
   member: string,
   opts?: { messageId?: number; runId?: number; cardId?: number },
 ) => actions.retryMember(thread, member, opts);
+
+/** Opens the chat at the failure of `member`, where Retry is. Its thread may not have been read before. */
+export async function goToFailure(thread: number, member: string) {
+  if (!(await goTo(thread))) return;
+  const message = lastFailure(getState().messages[thread] ?? [], member)?.message;
+  if (message !== undefined) await jumpToMessage(thread, message, true);
+}

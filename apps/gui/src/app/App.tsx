@@ -249,9 +249,7 @@ function AppOverlays({
     const list = s.members[s.member.group];
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
-  // every detail is a page: a task's here; a file's, a diff's, a document's and the project overview
-  // from their tab. A member's is a window over whatever is shown
-  const taskCard = useStore((s) => findCard(s, s.taskDetail));
+  // a file's, a diff's, a document's detail and the project overview are pages, from their tab. A member's is a window over whatever is shown
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
@@ -261,11 +259,6 @@ function AppOverlays({
       {inboxOpen && <Inbox onClose={onCloseInbox} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {showChat && taskCard && (
-        <ChatGroup value={taskCard.group_id}>
-          <TaskDetail key={taskCard.id} card={taskCard} />
-        </ChatGroup>
-      )}
       {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
