@@ -1,5 +1,5 @@
 import { SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
-import { showTab } from "./panel";
+import { showTab, showTasks } from "./panel";
 import { findCard } from "./selectors";
 import { set, type State, state, TASK_VIEWS_KEY, type TaskView, type ViewerImage } from "./state";
 
@@ -15,24 +15,24 @@ export function setTaskView(place: keyof State["taskViews"], view: TaskView) {
   set({ taskViews });
 }
 
-/** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. It lies
- *  over the chat, and the side panel is there beside it where there is room. */
-export function openCard(id: number) {
+/** How long a row that was pointed at stays marked. */
+const MARK_MS = 1800;
+
+/** Unfolds a task in the list of the open chat and brings its row into view: from a link, the palette, the map. `from`:
+ *  the task whose row the link stood in, which the row offers as the way back. */
+export function openCard(id: number, from: number | null = null) {
   if (!findCard(state, id)) return;
-  set((s) => ({ member: null, taskDetail: id, schedulesOpen: false, panelOpen: s.panelOpen || !s.panelOver }));
+  showTasks();
+  setTaskView(state.groups.find((g) => g.id === state.active)?.project == null ? "main" : "thread", "list");
+  set({ member: null, taskDetail: id, taskFrom: from === id ? null : from, openCard: id });
+  setTimeout(() => {
+    if (state.openCard === id) set({ openCard: null });
+  }, MARK_MS);
 }
 
-/** Leaves a card's page; its row on the board comes into view, briefly marked. */
-export function closeTask() {
-  const card = findCard(state, state.taskDetail);
-  if (!card) return set({ taskDetail: null });
-  // a finished subtask is not in the list, its parent is (the finished tasks have a window of their own)
-  const left = card.status === "done" ? findCard(state, card.parent ?? null) : card;
-  if (!left || left.status === "done") return set({ taskDetail: null });
-  set({ taskDetail: null, openCard: left.id });
-  setTimeout(() => {
-    if (state.openCard === left.id) set({ openCard: null });
-  }, 1800);
+/** A click on a task's row: unfolds it in place, or folds it again. One is unfolded at a time. */
+export function toggleCard(id: number) {
+  set({ taskDetail: state.taskDetail === id ? null : id, taskFrom: null });
 }
 
 export function openSettings() {

@@ -1,14 +1,14 @@
-// How a card hangs together with others, in its detail: the cards it waits on (already finished or
+// How a card hangs together with others, where it is unfolded: the cards it waits on (already finished or
 // not shown above) and the cards waiting on it; deleted cards show dimmed.
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
 import { cardStanding, stageOf } from "../../lib/cards";
-import { actions } from "../../lib/store";
+import { goToTask } from "../../lib/focus";
 import { tip } from "../../ui/tooltip";
+import { TaskFlags } from "./TaskFlags";
 import { TaskRing } from "./TaskRing";
-import { TaskFlags } from "./TaskRow";
 import { toneOf } from "./tone";
 
 const NO_OMIT: number[] = [];
@@ -21,7 +21,7 @@ export function CardLinks({
 }: {
   card: Card;
   cards: Card[];
-  /** Prerequisite IDs already shown at the top of the page. */
+  /** Prerequisite IDs already shown above. */
   omitWaiting?: number[];
   /** Members working now (`<group>:<name>`). */
   busy?: Set<string>;
@@ -43,6 +43,7 @@ export function CardLinks({
             <CardLink
               key={`${kind}:${id}`}
               id={id}
+              from={card.id}
               kind={t(`links.${kind}`)}
               card={cards.find((c) => c.id === id)}
               cards={cards}
@@ -58,6 +59,7 @@ export function CardLinks({
 /** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
 export function CardLink({
   id,
+  from,
   kind,
   card,
   cards,
@@ -67,6 +69,8 @@ export function CardLink({
   retrying,
 }: {
   id: number;
+  /** The unfolded task in whose row it stands. */
+  from?: number;
   kind?: string;
   card?: Card;
   cards?: Card[];
@@ -88,7 +92,7 @@ export function CardLink({
       className={`task-link ${done ? "done" : ""}`}
       disabled={!card}
       {...tip(card ? t("links.open") : undefined)}
-      onClick={() => actions.openCard(id)}
+      onClick={() => void goToTask(id, from)}
     >
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&

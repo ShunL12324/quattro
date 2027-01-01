@@ -22,18 +22,18 @@ import { MachineContext, prefetchModels } from "../features/members/models";
 import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
-import { TaskDetail } from "../features/tasks/TaskDetail";
 import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri, type RemoteHost } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
+import { PANEL_LIES_OVER } from "../lib/model/navigation";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, ChatGroup, findCard, useStore } from "../lib/store";
+import { actions, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
-import { NO_THREAD_COLUMN, PANEL_LIES_OVER, useMediaQuery } from "../ui/useMediaQuery";
+import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { usePanelMotion, useRailMotion } from "./appMotion";
 import { followClicks } from "./clicked";
 import { beginDockResize, DOCK_MAX, DOCK_MIN, loadDockWidth, persistDockWidth } from "./dockResize";
@@ -242,9 +242,8 @@ function AppOverlays({
     const list = s.members[s.member.group];
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
-  // every detail is a page: a task's here; a file's, a diff's, a document's and the project overview
-  // from their tab. A member's is a window over whatever is shown
-  const taskCard = useStore((s) => findCard(s, s.taskDetail));
+  // a file, a diff, a document and the project overview are pages, from their tab. A member's is a window over whatever
+  // is shown
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
@@ -254,11 +253,6 @@ function AppOverlays({
       {inboxOpen && <Inbox onClose={onCloseInbox} />}
       {/* the open detail pages */}
       <div className="page-host" />
-      {showChat && taskCard && (
-        <ChatGroup value={taskCard.group_id}>
-          <TaskDetail key={taskCard.id} card={taskCard} />
-        </ChatGroup>
-      )}
       {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />

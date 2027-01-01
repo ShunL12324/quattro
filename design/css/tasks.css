@@ -570,7 +570,7 @@
   );
 }
 
-/* The window of what is finished: tasks, threads (ui/Finished.tsx) */
+/* What is finished, with its search: tasks in their list, threads in a window (ui/Finished.tsx) */
 .finished-find {
   display: flex;
   flex: none;
@@ -603,10 +603,15 @@
 /* as high as what is in it; ui/Finished.tsx holds that height while a search leaves fewer */
 .finished-list {
   min-height: var(--row-l);
+}
+.sheet-dialog[data-dialog="finished"] .finished-list {
   max-height: min(56vh, 560px);
   overflow: hidden auto;
   scrollbar-width: thin;
   --list-inset: var(--u5);
+}
+.task-rest .finished-find {
+  margin: var(--u2) var(--row-pad);
 }
 .finished-none {
   display: grid;
@@ -616,6 +621,11 @@
   margin: 0;
   font: var(--label);
   color: var(--dim);
+}
+/* Under the field in the list: its words stay in view whatever height the list keeps */
+.task-rest .finished-none {
+  place-content: start;
+  padding: var(--u2) var(--row-pad);
 }
 .finished-row {
   display: flex;
@@ -648,16 +658,6 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
-}
-.finished-thread {
-  flex: 0 1 auto;
-  max-width: 34%;
-}
-.finished-who {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
 }
 .finished-row time {
   flex: none;
@@ -724,14 +724,10 @@
 .task-body:active {
   background: var(--surface-press);
 }
-.task-body[aria-current="page"],
 .task-card.marked > .task-body {
   background: var(--surface-current);
   box-shadow: var(--edge-selected);
   color: var(--ink);
-}
-.task-body[aria-current="page"] .task-title {
-  font-weight: var(--strong);
 }
 /* A row of the open work: the face opens its member, the rest of it the task. They lie on one surface. */
 .task-line {
@@ -746,7 +742,6 @@
 .task-line:has(> .task-body:active) {
   background: var(--surface-press);
 }
-.task-line:has(> .task-body[aria-current="page"]),
 .task-card.marked > .task-line {
   background: var(--surface-current);
   box-shadow: var(--edge-selected);
@@ -835,9 +830,55 @@ button.task-face:hover {
 .task-line .task-count {
   margin-left: auto;
 }
-.task-answer {
+/* A task that needs the boss: its name, and under it the way to its question or failure. The name's button covers the
+   row; the way and the face lie on it. */
+.task-line.linked {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  min-height: var(--row-l);
+  padding-block: var(--u2);
+}
+.task-line.linked > .task-face {
+  grid-row: 1 / span 2;
+}
+.task-line.linked > :is(.task-face, .task-under) {
+  z-index: 1;
+}
+.task-line.linked > .task-body {
+  position: static;
+  height: auto;
+}
+.task-line.linked > .task-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.task-line.linked .task-title {
+  overflow-wrap: anywhere;
+}
+.task-under {
+  display: flex;
+  gap: var(--u2);
+  min-width: 0;
+  padding: 0 var(--row-pad) 0 var(--u4);
+  font: var(--meta);
+  color: var(--muted);
+  pointer-events: none;
+}
+.task-under > span {
   flex: none;
-  margin-right: var(--row-pad);
+}
+.task-under.two {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.task-under small {
+  font: inherit;
+  overflow-wrap: anywhere;
 }
 /* From a task to what the chat says of it */
 .chat-link {
@@ -914,9 +955,33 @@ button.task-face:hover {
   min-width: 0;
   max-width: 50%;
 }
-/* On the task page, the subtask's own title gets space first; the prerequisite name yields first. */
-.subtask-sec .task-body > .task-title {
-  flex: 1 1 auto;
+/* A subtask in its parent's row: its whole name, and under it how it stands and what it waits for. */
+.subtask-sec .task-body {
+  height: auto;
+  min-height: 34px;
+  padding-block: var(--u2);
+}
+.subtask-sec .finished-copy .task-title {
+  overflow-wrap: anywhere;
+}
+.task-flags {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--u4);
+  font: var(--meta);
+  color: var(--muted);
+}
+.task-flags:empty {
+  display: none;
+}
+.task-flags > .task-flag {
+  font: inherit;
+}
+.task-flags > .task-waits-on {
+  max-width: 100%;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .task-count {
   flex: none;
@@ -937,16 +1002,6 @@ button.task-face:hover {
 }
 .task-owner .av {
   --s: var(--avatar-md);
-}
-.task-owner small {
-  display: none;
-  font: var(--micro);
-  color: var(--dim);
-}
-@container (min-width: 410px) {
-  .task-owner small {
-    display: inline;
-  }
 }
 
 /* Progress ring primitive */
@@ -1022,6 +1077,16 @@ button.task-face:hover {
 .task-card.child:last-child > .tree-joint .trunk {
   height: calc(50% + var(--above) - var(--u3));
 }
+/* an unfolded one is joined at its face, not at its middle */
+.task-card.child.is-open > .tree-joint {
+  --joint: calc(var(--u2) + var(--avatar-md) / 2);
+}
+.task-card.child.is-open > .tree-joint .elbow {
+  top: var(--joint);
+}
+.task-card.child.is-open:last-child > .tree-joint .trunk {
+  height: calc(var(--joint) + var(--above));
+}
 /* Inline rename form (Silver editing.css) */
 .rename {
   display: flex;
@@ -1061,35 +1126,51 @@ button.task-face:hover {
   color: var(--bad);
 }
 
-/* Empty board state */
-.task-empty {
-  display: flex;
-  flex-direction: column;
+/* A task unfolded in its row: one surface holds its name and all of it. */
+.task-card.is-open {
+  margin-block: var(--u1);
+  padding-block: var(--u3);
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+}
+.task-card.is-open > .task-line {
   align-items: flex-start;
-  gap: var(--u4);
-  padding: var(--u2) var(--row-pad);
+  padding-right: var(--u3);
+  background: none;
+  box-shadow: none;
 }
-
-/* Task detail in main-area reader */
-.task-reader-detail .pdetail-sub {
-  order: -1;
-  margin-top: 0;
+.task-card.is-open > .task-line > .task-face {
+  align-self: flex-start;
+  padding-top: var(--u2);
 }
-.task-reader-detail.is-editing .pdetail-title {
-  display: none;
+.task-card.is-open > .task-line > .task-body {
+  height: auto;
 }
-.task-meta-line {
-  display: flex;
+.task-card.is-open > .task-line .task-title {
+  overflow-wrap: anywhere;
+}
+.task-copy > .task-open-meta {
+  overflow-wrap: anywhere;
+}
+.task-open-meta > .state-word {
+  font: inherit;
+}
+/* Back to the task the link stood in */
+.task-way-back {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--u3);
+  align-self: flex-start;
+  gap: var(--u2);
+  max-width: 100%;
+  margin-left: calc(-1 * var(--u2));
+  padding: var(--u1) var(--u3) var(--u1) var(--u1);
+  border-radius: var(--r-inline);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
-.task-meta-line .task-id {
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
+.task-way-back:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+  color: var(--ink);
 }
 /* how it stands: a word in its colour, the same on every page */
 .state-word {
@@ -1121,50 +1202,13 @@ button.task-face:hover {
 .task-step > .action {
   min-width: 0;
 }
-.task-parent-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  max-width: 100%;
-  padding: var(--u1) var(--u3);
-  border-radius: var(--r-inline);
-  font: var(--meta);
-  color: var(--muted);
-}
-.task-parent-chip:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.task-owner-line {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u3);
-  margin-left: auto;
-  color: var(--muted);
-  font: var(--label);
-}
-button.task-owner-line {
-  padding: var(--u1) var(--u3);
-  margin-right: calc(-1 * var(--u3));
-  border-radius: var(--r-row);
-}
-button.task-owner-line:is(:hover, :focus-visible) {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-button.task-owner-line:active {
-  background: var(--surface-press);
-}
-.task-owner-line .av {
-  --s: var(--avatar-md);
-}
-.task-owner-line .none {
-  color: var(--dim);
-}
+/* (its words begin under its name) */
 .task-view {
   display: flex;
   flex-direction: column;
-  gap: var(--u6);
+  gap: var(--u4);
+  margin: var(--u3) var(--row-pad) 0
+    calc(var(--row-pad) + var(--avatar-md) + var(--u4));
   font: var(--label);
   color: var(--body-ink);
 }
@@ -1188,126 +1232,12 @@ button.task-owner-line:active {
   flex-direction: column;
   gap: var(--u3);
 }
-.task-hold-decision .decision {
-  margin-top: 0;
-  max-width: 100%;
-}
 /* The task header above already states "Waiting for you"; keep the optional Details toggle when long context folds. */
-.task-hold-decision[data-repeat-state] .decision-stack .decision-status,
-.task-hold-decision[data-repeat-state]
-  .decision-stack
-  .decision-heading:not(:has(.decision-explain)) {
-  display: none;
-}
-.task-hold-decision[data-repeat-state] .decision-stack .decision-heading {
-  justify-content: end;
-}
-.task-hold-decision[data-repeat-state]
-  .decision-stack:not(:has(.decision-explain))
-  > :is(h2, h3, .decision-text) {
-  margin-top: 0;
-}
-.task-hold {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u2);
-  padding: var(--u4) var(--u5);
-  border-radius: var(--r-row);
-  background: var(--surface-decision);
-}
-.task-hold.bad {
-  background: var(--surface-danger-soft);
-}
-.task-hold-main {
-  --hold-line: max(var(--hit-s), var(--line-label));
-  display: flex;
-  align-items: flex-start;
-  gap: var(--u3);
-  min-width: 0;
-}
-.task-hold-sign {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--icon-inline);
-  height: var(--hold-line);
-  color: var(--muted);
-}
-.task-hold-main > svg,
-.task-hold-main > .svgbox > svg {
-  flex: none;
-  margin-top: calc((var(--hold-line) - var(--icon-inline)) / 2);
-  color: var(--muted);
-}
-.task-hold.warn .task-hold-sign,
-.task-hold.warn .task-hold-main > svg,
-.task-hold.warn .task-hold-main > .svgbox > svg,
-.task-hold.warn .task-hold-label {
-  color: var(--warn);
-}
-.task-hold.bad .task-hold-sign,
-.task-hold.bad .task-hold-main > svg,
-.task-hold.bad .task-hold-main > .svgbox > svg,
-.task-hold.bad .task-hold-label {
-  color: var(--bad);
-}
-.task-hold-body {
-  flex: 1;
-  min-width: 0;
-  margin: calc((var(--hold-line) - var(--line-label)) / 2) 0;
-  font: var(--label);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.task-hold-body:has(.failure-text) {
-  max-height: 30vh;
-  overflow: auto;
-}
 .task-hold-text {
   margin: 0;
   font: inherit;
   color: inherit;
   overflow-wrap: anywhere;
-}
-.task-hold-time {
-  margin-left: var(--u4);
-  font: var(--meta);
-  color: var(--dim);
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-}
-.task-hold-actions {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  min-height: var(--hold-line);
-  margin-left: auto;
-}
-.task-hold-main > .btn {
-  flex: none;
-  margin-left: auto;
-}
-.task-hold-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--u2) var(--u3);
-  padding-left: calc(var(--icon-inline) + var(--u3));
-  min-width: 0;
-}
-.task-hold-label {
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-.task-hold-meta {
-  flex: 1;
-  min-width: 0;
-  font: var(--meta);
-  color: var(--dim);
-  font-variant-numeric: var(--numbers);
 }
 .task-hold-quiet {
   margin: 0;
@@ -1417,9 +1347,13 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   font-weight: var(--weight-medium);
   color: var(--good);
 }
+/* Who and when stay on one line; where the row is narrow the button goes below them */
 .task-fact-meta {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: var(--meta);
   color: var(--dim);
   font-variant-numeric: var(--numbers);
@@ -1515,7 +1449,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   resize: vertical;
 }
 
-/* Inline title + body editor inside task detail */
+/* Title and text of a task while they are changed in its row */
 .task-editor {
   display: flex;
   flex-direction: column;
@@ -1534,7 +1468,8 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   width: 100%;
   height: auto;
   padding: var(--u2) var(--u4);
-  font: var(--display);
+  font: var(--label);
+  font-weight: var(--weight-medium);
   color: var(--ink);
 }
 textarea.task-edit-body {
@@ -1554,7 +1489,7 @@ textarea.task-edit-body {
   gap: var(--u3);
 }
 
-/* The page's lists: the subtasks, the record */
+/* The lists in an unfolded row: the subtasks, the record */
 .subtask-sec,
 .task-history {
   display: flex;
@@ -1689,11 +1624,12 @@ textarea.task-edit-body {
   display: inline-flex;
   align-items: center;
   gap: var(--u2);
-  padding: var(--u2) var(--u4);
-  margin-left: calc(-1 * var(--u4));
+  padding: var(--u1) var(--u3);
+  margin-left: calc(-1 * var(--u3));
   border-radius: var(--r-button);
   font: var(--meta);
-  color: var(--muted);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
 }
 .fold-toggle:hover {
   background: var(--surface-hover);
@@ -1706,7 +1642,7 @@ textarea.task-edit-body {
   transition: rotate var(--step) var(--ease);
 }
 .fold.is-open .fold-toggle svg {
-  rotate: 180deg;
+  rotate: 90deg;
 }
 
 .panel-content {
@@ -1727,7 +1663,7 @@ textarea.task-edit-body {
   --fade-bottom: var(--section);
 }
 
-/* rows in a page: their plate reaches out of the text's edge */
+/* rows in an unfolded row: their plate reaches out of the text's edge */
 .task-view
   :is(.subtask-sec, .task-history)
   :is(.line-head, .quiet-line, .task-card) {

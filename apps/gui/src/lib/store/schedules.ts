@@ -44,7 +44,7 @@ export async function stopSchedule(groupId: number, id: number) {
 }
 
 export function openSchedules() {
-  set({ schedulesOpen: true, member: null, taskDetail: null });
+  set({ schedulesOpen: true, member: null });
   void refreshSchedules();
 }
 

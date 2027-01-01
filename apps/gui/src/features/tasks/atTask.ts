@@ -1,4 +1,4 @@
-// Whether the member of a task is at it right now: one rule for the list and for the task's page.
+// Whether the member of a task is at it right now: one rule for the row, folded and unfolded.
 import { type Card, type Member } from "../../lib/api";
 import { cardStanding, leafCards } from "../../lib/cards";
 import { liveKey, useStore } from "../../lib/store";

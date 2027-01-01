@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { initI18n } from "../../i18n";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import type * as Failed from "../../lib/failed";
 import { AliveRow } from "./AliveRow";
+import { solesOf } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
-import { TaskDetail } from "./TaskDetail";
 import { TaskRow } from "./TaskRow";
+import { TaskShell } from "./TaskShell";
 import { toneOf } from "./tone";
 
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
@@ -20,12 +22,13 @@ const postSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const asksSpy = vi.fn<(...args: unknown[]) => Promise<Message[]>>();
 const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
-const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
+const toggleCardSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 const openMemberSpy = vi.fn<(...args: unknown[]) => void>();
 const showMemberLogSpy = vi.fn<(...args: unknown[]) => void>();
 const openGroupSpy = vi.fn<(id: number) => Promise<void>>();
 const draftSpy = vi.fn<(...args: unknown[]) => void>();
+const goToFailureSpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 const loadThroughSpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 
 // the fixtures are hoisted with the vi.mock factories that read them
@@ -136,6 +139,11 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
+vi.mock("../../lib/failed", async (original) => ({
+  ...(await original<typeof Failed>()),
+  goToFailure: (...args: unknown[]) => goToFailureSpy(...args),
+}));
+
 vi.mock("../../lib/useForms", () => ({
   useForms: () => ({ lead: "knot", iris: "band", mira: "petals" }),
 }));
@@ -144,7 +152,8 @@ vi.mock("../chat/Markdown", () => ({
   MarkdownBody: ({ text }: { text: string }) => <p>{text}</p>,
 }));
 
-vi.mock("../../lib/store", () => {
+vi.mock("../../lib/store", async () => {
+  const { createContext } = await import("react");
   const api = {
     createCard: (...args: unknown[]) => createCardSpy(...args),
     updateCard: (...args: unknown[]) => updateCardSpy(...args),
@@ -179,6 +188,8 @@ vi.mock("../../lib/store", () => {
   return {
     useTeam: () => MEMBERS,
     EMPTY: [],
+    ChatGroup: createContext(null),
+    InTaskContext: createContext(null),
     liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
@@ -186,7 +197,7 @@ vi.mock("../../lib/store", () => {
     actions: {
       open: (id: number) => openGroupSpy(id),
       openCard: (...args: unknown[]) => openCardSpy(...args),
-      closeTask: (...args: unknown[]) => closeTaskSpy(...args),
+      toggleCard: (...args: unknown[]) => toggleCardSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
       loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
@@ -212,7 +223,8 @@ beforeEach(() => {
   asksSpy.mockReset().mockResolvedValue([]);
   memberActionSpy.mockReset().mockResolvedValue(undefined);
   openCardSpy.mockReset();
-  closeTaskSpy.mockReset();
+  toggleCardSpy.mockReset();
+  goToFailureSpy.mockReset().mockResolvedValue(undefined);
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
   openMemberSpy.mockReset();
   showMemberLogSpy.mockReset();
@@ -265,6 +277,17 @@ afterEach(() => {
   host = null;
 });
 
+/** A task unfolded in its row. */
+function OpenTask({ card }: { card: Card }) {
+  // eslint-disable-next-line react-hooks/immutability -- the made-up store, set before the row reads it
+  STORE_STATE.taskDetail = card.id;
+  return (
+    <TaskShell card={card} members={MEMBERS} forms={{}} soles={solesOf(CARDS)} hint="">
+      {null}
+    </TaskShell>
+  );
+}
+
 function render(ui: React.ReactNode) {
   host = document.createElement("div");
   document.body.append(host);
@@ -295,6 +318,7 @@ describe("Silver D6 tasks", () => {
   });
 
   it("renames a board task row inline on F2 and renders SVG tree joints for open subtasks", async () => {
+    STORE_STATE.taskDetail = null;
     const el = render(
       <AliveRow
         card={CARDS[0]}
@@ -326,27 +350,38 @@ describe("Silver D6 tasks", () => {
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
   });
 
-  it("reads the body the list left out, and does not offer to edit before it is there", async () => {
-    const editItem = (el: HTMLElement) => {
-      const tools = el.querySelector<HTMLElement>(".page-tools")!;
-      if (!tools.querySelector('[data-action-id="edit"]'))
-        act(() => tools.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
-      return tools.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!;
-    };
+  it("reads the body the list left out, and opens the editor only once it is there", async () => {
     const card = { ...CARDS[2], body_left_out: true };
-    render(<TaskDetail card={card} />);
-    const dialog = document.querySelector<HTMLElement>(".detail-page")!;
+    render(<OpenTask card={card} />);
+    const row = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(loadCardBodySpy).toHaveBeenCalledWith(1, 12);
-    expect(dialog.textContent).not.toContain("noBody");
-    expect(editItem(dialog).disabled).toBe(true);
-    await act(async () => root!.render(<TaskDetail card={{ ...card, body: "Full text", body_left_out: false }} />));
-    expect(dialog.textContent).toContain("Full text");
-    expect(editItem(dialog).disabled).toBe(false);
+    expect(row.textContent).toContain("bodyLoading");
+    act(() => row.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!.click());
+    act(() => row.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
+    expect(row.querySelector(".task-editor")).toBeNull();
+    await act(async () => root!.render(<OpenTask card={{ ...card, body: "Full text", body_left_out: false }} />));
+    expect(row.querySelector<HTMLTextAreaElement>(".task-editor textarea")!.value).toBe("Full text");
+    act(() => row.querySelector<HTMLButtonElement>(".task-editor-foot button")!.click());
+    expect(row.querySelector(".task-summary")?.textContent).toContain("Full text");
   });
 
-  it("lists subtasks, edits title/body, and hands over via TaskDetail on its page", async () => {
-    render(<TaskDetail card={CARDS[0]} />);
-    const dialog = document.querySelector<HTMLElement>(".detail-page")!;
+  it("folds on Escape and on a second click, and keeps the focus on its row", () => {
+    const el = render(<OpenTask card={CARDS[0]} />);
+    const button = el.querySelector<HTMLButtonElement>(".task-body")!;
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    act(() => button.click());
+    expect(toggleCardSpy).toHaveBeenCalledExactlyOnceWith(10);
+    // from anywhere in what is unfolded
+    const inside = el.querySelector<HTMLButtonElement>(".task-view .quiet-line")!;
+    inside.focus();
+    act(() => void inside.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(toggleCardSpy).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("lists subtasks, edits title/body, and hands over", async () => {
+    render(<OpenTask card={CARDS[0]} />);
+    const dialog = document.querySelector<HTMLElement>(".task-card.is-open")!;
 
     // The subtasks are the board's rows; the finished ones are behind one line
     const rows = () => [...dialog.querySelectorAll(".subtask-sec .task-card")].map((n) => n.getAttribute("data-task"));
@@ -354,8 +389,8 @@ describe("Silver D6 tasks", () => {
     await act(async () => dialog.querySelector<HTMLButtonElement>(".subtask-sec .quiet-line")!.click());
     expect(rows()).toEqual(["11", "12"]);
 
-    // The page's tools: Edit and the Hand over submenu
-    const toolsHost = dialog.querySelector<HTMLElement>(".page-tools")!;
+    // Behind the row's "…": Edit and the Hand over submenu
+    const toolsHost = dialog.querySelector<HTMLElement>(".task-line")!;
     const moreBtn = toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
     act(() => moreBtn.click());
     const handOverItem = toolsHost.querySelector<HTMLButtonElement>('[data-action-id="handover"]')!;
@@ -364,9 +399,9 @@ describe("Silver D6 tasks", () => {
     await act(async () => miraItem.click());
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { assignee: "mira" });
 
-    // Re-render TaskDetail with updated title/body (e.g. F2 rename or agent edit) before opening Edit
+    // The row is drawn again with updated title/body (e.g. F2 rename or agent edit) before opening Edit
     const updatedCard: Card = { ...CARDS[0], title: "Fresh title", body: "Fresh body" };
-    act(() => root!.render(<TaskDetail card={updatedCard} />));
+    act(() => root!.render(<OpenTask card={updatedCard} />));
 
     // Open Edit task from Actions menu: verify fresh values and changed-only PATCH
     updateCardSpy.mockClear();
@@ -393,12 +428,12 @@ describe("Silver D6 tasks", () => {
   it("keeps what is written in a task for the next time, until it is saved or cancelled", async () => {
     const open = (card: Card) => {
       if (root) act(() => root!.unmount());
-      render(<TaskDetail card={card} />);
-      return document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      render(<OpenTask card={card} />);
+      return document.querySelector<HTMLElement>(".task-card.is-open")!;
     };
     const editor = (page: HTMLElement) => page.querySelector<HTMLTextAreaElement>(".task-editor textarea");
     const type = (page: HTMLElement, text: string) => {
-      act(() => page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!.click());
+      act(() => page.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!.click());
       act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
       act(() => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(editor(page), text);
@@ -407,13 +442,13 @@ describe("Silver D6 tasks", () => {
     };
     type(open(CARDS[0]), "Half a thought");
 
-    // another task has its own text; Back leaves with the text kept
+    // another task has its own text; folding it keeps the text
     expect(editor(open(CARDS[1]))).toBeNull();
     let page = open(CARDS[0]);
     expect(editor(page)!.value).toBe("Half a thought");
     expect(page.querySelector(".edit-overtaken")).toBeNull();
-    act(() => page.querySelector<HTMLButtonElement>(".page-head .btn")!.click());
-    expect(closeTaskSpy).toHaveBeenCalled();
+    act(() => page.querySelector<HTMLButtonElement>(".task-body")!.click());
+    expect(toggleCardSpy).toHaveBeenCalledWith(10);
 
     // changed by somebody else meanwhile: it says so
     page = open({ ...CARDS[0], body: "Theirs" });
@@ -461,25 +496,40 @@ describe("Silver D6 tasks", () => {
     expect(condRow.querySelector(".task-now")?.textContent).toContain("Waits for a condition");
   });
 
-  it("offers Retry in the list only on the task that failed, and shows Trying again while retrying", () => {
+  it("leads from a failed task in the list to its failure in the chat, and says Trying again while retrying", () => {
+    STORE_STATE.taskDetail = null;
     const row = (failed: boolean) =>
-      render(<AliveRow card={CARDS[3]} failed={failed} members={MEMBERS} forms={{}} soles={new Set([9])} />);
-    const el = row(true);
-    act(() => el.querySelector<HTMLButtonElement>(".task-answer")!.click());
-    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+      render(
+        <AliveRow
+          card={CARDS[3]}
+          why={failed ? "429 quota exceeded" : undefined}
+          failed={failed}
+          members={MEMBERS}
+          forms={{}}
+          soles={new Set([9])}
+        />,
+      );
+    const link = row(true).querySelector<HTMLButtonElement>(".task-under .chat-link.bad")!;
+    expect(link.textContent).toBe("429 quota exceeded");
+    act(() => link.click());
+    expect(goToFailureSpy).toHaveBeenCalledWith(1, "mira");
+    // the way there neither tries again nor unfolds the row
+    expect(memberActionSpy).not.toHaveBeenCalled();
+    expect(toggleCardSpy).not.toHaveBeenCalled();
 
     STORE_STATE.retrying = { "1:mira": { cardId: CARDS[3].id, accepted: true, token: 1 } };
     act(() => root!.unmount());
     const retryingRow = row(true);
-    expect(retryingRow.querySelector(".task-answer")).toBeNull();
+    expect(retryingRow.querySelector(".chat-link")).toBeNull();
     expect(retryingRow.querySelector(".task-retrying")?.textContent).toBe("chat:notice.retrying");
 
     STORE_STATE.retrying = {};
     act(() => root!.unmount());
-    expect(row(false).querySelector(".task-answer")).toBeNull();
+    expect(row(false).querySelector(".chat-link")).toBeNull();
   });
 
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
+    STORE_STATE.taskDetail = null;
     const externalInput = document.createElement("input");
     document.body.append(externalInput);
 
@@ -543,6 +593,7 @@ describe("Silver D6 tasks", () => {
     const gone = { ...CARDS[2], id: 13, title: "Dropped subtask", dropped: "Nobody needs it" } as Card;
     const parent = { ...CARDS[0], children: [11, 12, 13] };
     const all = [parent, CARDS[1], CARDS[2], gone];
+    STORE_STATE.taskDetail = null;
     const row = (card: Card) =>
       render(<TaskRow card={card} cards={all} members={MEMBERS} forms={{}} busy={new Set()} />);
     expect(row(parent).querySelector(".task-count")?.textContent).toBe("1/2");
@@ -554,8 +605,8 @@ describe("Silver D6 tasks", () => {
     expect(stageCards([gone, CARDS[2]], "done").map((c) => c.id)).toEqual([12]);
     expect(stageCards([gone, CARDS[2]], "dropped").map((c) => c.id)).toEqual([13]);
 
-    render(<TaskDetail card={gone} />);
-    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={gone} />);
+    const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.dropped");
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
   });
@@ -567,7 +618,7 @@ describe("Silver D6 tasks", () => {
     expect(el.querySelector(".task-more-waits")?.textContent).toBe("+1");
   });
 
-  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders subtasks before the description", async () => {
+  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and puts the description before the subtasks", async () => {
     const askMsg = {
       id: 501,
       group_id: 1,
@@ -592,43 +643,28 @@ describe("Silver D6 tasks", () => {
       asks: 501,
       open: { kind: "problem", by: "iris", at: "2026-12-15T10:12:00Z", message: 502, text: "Gateway timed out" },
     };
-    render(<TaskDetail card={needsCard} />);
-    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.needs");
-    // Open boss ask renders the chat's Decision card right on the task page (no tinted fault hold)
-    expect(page.querySelectorAll(".task-hold")).toHaveLength(0);
-    const decision = page.querySelector<HTMLElement>(".task-hold-decision .decision.open.decision-stack")!;
-    expect(decision).toBeTruthy();
-    expect(decision.querySelector("h3")?.textContent).toBe("Should checkout accept gift cards?");
-    const choices = [...decision.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    expect(choices).toHaveLength(2);
-    expect(choices[0]?.textContent).toContain("Yes, accept them");
-    expect(decision.querySelector("textarea.decision-reply")).toBeTruthy();
-    const confirmBtn = decision.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!;
-    expect(confirmBtn.disabled).toBe(true);
+    render(<OpenTask card={needsCard} />);
+    let page = document.querySelector<HTMLElement>(".task-card.is-open")!;
+    // the question is answered in the chat, beside the list: the row leads to it, and says so once
+    expect(page.querySelector(".state-word")).toBeNull();
+    expect(page.querySelector(".decision, textarea")).toBeNull();
+    expect([...page.querySelectorAll(".chat-link.warn")].map((n) => n.textContent)).toEqual(["seeQuestion"]);
     // Blocked / problem asks nothing of the boss: one quiet line, no tinted box or icon
     const quiet = page.querySelector<HTMLElement>(".task-hold-quiet")!;
     expect(quiet).toBeTruthy();
     expect(quiet.textContent).toContain("Gateway timed out");
     expect(quiet.querySelector("svg")).toBeNull();
     expect(quiet.querySelector("button")?.textContent).toBe("openInChat");
-    // How far it is (its subtasks) comes before the long description
+    // The description shows only its start: the subtasks come after it
     const summary = page.querySelector(".task-summary")!;
     const subtasksSec = page.querySelector(".subtask-sec")!;
-    expect(subtasksSec.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary.compareDocumentPosition(subtasksSec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    // Choosing an option and confirming answers right from the task page, same as in chat, and settles the card
-    act(() => choices[0].click());
-    expect(confirmBtn.disabled).toBe(false);
-    await act(async () => confirmBtn.click());
-    expect(postSpy).toHaveBeenCalledWith(1, "", { reply_to: 501, choice: "A" });
-    expect(page.querySelector(".task-hold-decision .decision.answered")?.textContent).toContain("Yes, accept them");
-
-    // Clicking the owner opens the member window
-    act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
+    // The face of who has it opens the member window
+    act(() => page.querySelector<HTMLButtonElement>(".task-face")!.click());
     expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
 
-    // A failed turn shows its error, Retry and Open log on the task it was at, marked as blocked or not, and names unmet prerequisites once (not duplicated in CardLinks)
+    // A failed turn shows its error as the way to it in the chat, on the task it was at, and names unmet prerequisites once (not duplicated in CardLinks)
     STORE_STATE.asks = { 1: [] };
     STORE_STATE.messages = {
       1: [
@@ -652,44 +688,43 @@ describe("Silver D6 tasks", () => {
     Object.assign(MEMBERS[2], { status: "error", activity: "429 quota exceeded" });
     onTestFinished(() => void Object.assign(CARDS[1], { flags: ["blocked"] }));
     Object.assign(CARDS[1], { flags: [] });
-    render(<TaskDetail card={CARDS[1]} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
-    const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
-    expect(failedHold.textContent).toContain("429 quota exceeded");
-    expect(failedHold.querySelector<HTMLElement>("[data-icon]")?.dataset.icon).toBe("error");
-    // The line above the title says "failed" already: the card starts with who and when
-    expect(failedHold.querySelector(".task-hold-label")).toBeNull();
+    render(<OpenTask card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
+    expect(page.querySelector(".state-word")).toBeNull();
+    const failure = page.querySelector<HTMLButtonElement>(".chat-link.bad")!;
+    expect(failure.textContent).toContain("429 quota exceeded");
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
     expect(page.querySelector(".task-links")).toBeNull();
     expect(page.textContent.split("Earlier prerequisite")).toHaveLength(2);
-    // Clicking Open log calls showMemberLog with (member, run, group_id)
-    act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
+    act(() => failure.click());
+    expect(goToFailureSpy).toHaveBeenCalledWith(1, "mira");
+    // The record of the failed run and its error are behind the row's "…"
+    act(() => page.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!.click());
+    expect(page.querySelector('[data-action-id="copy-error"]')).toBeTruthy();
+    act(() => page.querySelector<HTMLButtonElement>('[data-action-id="log"]')!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
-    act(() => failedHold.querySelectorAll<HTMLButtonElement>("button")[1].click());
-    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
-    // while retrying, the task page says Trying again and hides the red failure hold
+    // while retrying, it says Trying again, with no red link
     STORE_STATE.retrying = { "1:mira": { cardId: CARDS[1].id, accepted: true, token: 1 } };
     act(() => root!.unmount());
-    render(<TaskDetail card={CARDS[1]} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("chat:notice.retrying");
-    expect(page.querySelector(".task-hold.bad")).toBeNull();
+    expect(page.querySelector(".chat-link")).toBeNull();
     STORE_STATE.retrying = {};
     // the member's other task did not fail
     act(() => root!.unmount());
-    render(<TaskDetail card={CARDS[3]} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={CARDS[3]} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.doing");
-    expect(page.querySelector(".task-hold.bad")).toBeNull();
+    expect(page.querySelector(".chat-link")).toBeNull();
 
-    // toneOf agrees with TaskDetail for open problems and questions
+    // toneOf agrees with the row for open problems and questions
     expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");
     expect(toneOf({ ...CARDS[0], open: { kind: "question", by: "iris", at: "", message: 2, text: "x" } })).toBe("warn");
   });
 
-  it("says on the page of a task what its member does at it now, and nothing while they are elsewhere", () => {
+  it("says in an unfolded task what its member does at it now, and nothing while they are elsewhere", () => {
     const iris = MEMBERS[1];
     const card: Card = { ...CARDS[0], id: 20, children: [] };
     const other: Card = { ...card, id: 21 };
@@ -700,21 +735,21 @@ describe("Silver D6 tasks", () => {
     iris.action = { kind: "edit", target: "src/paypal.ts" };
     CARDS.push(card);
     const words = () => {
-      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
       return [page.querySelector(".state-word")?.textContent, page.querySelector(".task-step")?.textContent];
     };
-    render(<TaskDetail card={card} />);
+    render(<OpenTask card={card} />);
     expect(words()).toEqual(["app:flatPlan.status.run", "run.now.edit paypal.ts"]);
 
     // what holds it up comes first
     act(() => root!.unmount());
-    render(<TaskDetail card={{ ...card, flags: ["blocked"] }} />);
+    render(<OpenTask card={{ ...card, flags: ["blocked"] }} />);
     expect(words()).toEqual(["common:flag.blocked", undefined]);
 
     // with two tasks in progress nobody can say which one it is
     act(() => root!.unmount());
     CARDS.push(other);
-    render(<TaskDetail card={{ ...card }} />);
+    render(<OpenTask card={{ ...card }} />);
     expect(words()).toEqual(["common:stage.doing", undefined]);
   });
 
@@ -726,11 +761,11 @@ describe("Silver D6 tasks", () => {
       result,
       open: { kind: "finished", by: "iris", at, message: 700, text: result.text },
     };
-    const el = () => document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    render(<TaskDetail card={handed} />);
+    const el = () => document.querySelector<HTMLElement>(".task-card.is-open")!;
+    render(<OpenTask card={handed} />);
     expect(el().textContent.split(result.text)).toHaveLength(2);
     expect(el().querySelector(".task-facts")?.textContent).toContain(result.text);
-    expect(el().querySelector(".task-hold")).toBeNull();
+    expect(el().querySelector(".task-hold-quiet")).toBeNull();
 
     // an older daemon gives no result, and a problem is another message: both stay above as quiet lines
     for (const card of [
@@ -738,8 +773,7 @@ describe("Silver D6 tasks", () => {
       { ...handed, open: { kind: "problem", by: "iris", at, message: 701, text: "Gateway timed out" } } as Card,
     ]) {
       act(() => root!.unmount());
-      render(<TaskDetail card={card} />);
-      expect(el().querySelector(".task-hold")).toBeNull();
+      render(<OpenTask card={card} />);
       expect(el().querySelector(".task-hold-quiet")?.textContent).toContain(card.open!.text);
     }
   });
@@ -747,9 +781,9 @@ describe("Silver D6 tasks", () => {
   it("shows a retryable PaneState when a left-out body fails to load, and submits NewTaskDialog on Enter", async () => {
     loadCardBodySpy.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(undefined);
     const card = { ...CARDS[2], body_left_out: true };
-    render(<TaskDetail card={card} />);
+    render(<OpenTask card={card} />);
     await act(async () => {});
-    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     const retryBtn = page.querySelector<HTMLButtonElement>('[data-state="failed"] button')!;
     expect(retryBtn).toBeTruthy();
     await act(async () => retryBtn.click());
@@ -787,20 +821,24 @@ describe("Silver D6 tasks", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("keeps the page scroll position when resizing a long description, and marks named waits for truncation", () => {
+  it("keeps the list where it is when resizing a long description, and marks named waits for truncation", () => {
     const longCard: Card = {
       ...CARDS[0],
       body: Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long description`).join("\n"),
     };
-    render(<TaskDetail card={longCard} />);
-    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(
+      <div className="ptab-body" style={{ overflowY: "auto" }}>
+        <OpenTask card={longCard} />
+      </div>,
+    );
+    const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
 
     // Open in-place editor
-    const toolsHost = page.querySelector<HTMLElement>(".page-tools")!;
+    const toolsHost = page.querySelector<HTMLElement>(".task-line")!;
     act(() => toolsHost.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!.click());
     act(() => toolsHost.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
 
-    const scroller = page.querySelector<HTMLElement>(".page-body")!;
+    const scroller = document.querySelector<HTMLElement>(".ptab-body")!;
     const textarea = page.querySelector<HTMLTextAreaElement>("textarea.task-edit-body")!;
     scroller.scrollTop = 640;
 
@@ -826,8 +864,8 @@ describe("Silver D6 tasks", () => {
 
   it("shows outcome, checkpoints, and result in the right order, deduplicates matching body lines, and keeps full text in the editor", async () => {
     // Old cards without facts render no task-facts container
-    render(<TaskDetail card={CARDS[0]} />);
-    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={CARDS[0]} />);
+    let page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".task-facts")).toBeNull();
 
     // stripShownFacts edge cases: **Outcome:**, case-insensitive, second Outcome: kept, fenced code kept, mismatched kept
@@ -874,8 +912,8 @@ describe("Silver D6 tasks", () => {
       ],
     };
     if (root) act(() => root!.unmount());
-    render(<TaskDetail card={runningWithFacts} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={runningWithFacts} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".task-outcome-text")?.textContent).toBe(longOutcome);
     const factsEl = page.querySelector<HTMLElement>(".task-facts")!;
     expect(factsEl.querySelector(".board-count")?.textContent).toBe("0/3");
@@ -895,8 +933,8 @@ describe("Silver D6 tasks", () => {
       result: { text: "Merged and verified at 34 ms.", message: 901, by: "iris", at: "2026-12-15T10:30:00Z" },
     };
     if (root) act(() => root!.unmount());
-    render(<TaskDetail card={doneWithFacts} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={doneWithFacts} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
 
     const resultEl = page.querySelector<HTMLElement>(".task-fact-result")!;
     const blocks = [...page.querySelectorAll<HTMLElement>(".task-fact-block")];
@@ -907,12 +945,12 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelectorAll(".task-check-at")).toHaveLength(1);
     expect(page.querySelector(".task-summary")).toBeNull();
 
-    // Clicking View in chat closes task page to jump to result.message
+    // View in chat leaves it unfolded beside the chat
     act(() => resultEl.querySelector<HTMLButtonElement>("button")!.click());
-    expect(closeTaskSpy).toHaveBeenCalled();
+    expect(toggleCardSpy).not.toHaveBeenCalled();
 
     // Opening editor still shows the complete raw body
-    const moreBtn = page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!;
+    const moreBtn = page.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!;
     act(() => moreBtn.click());
     act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
     expect(page.querySelector<HTMLTextAreaElement>(".task-editor textarea")!.value).toBe(fullCardBody);
@@ -951,6 +989,10 @@ describe("Silver D6 tasks", () => {
 
     const chat2 = document.createElement("div");
     chat2.dataset.chatGroup = "2";
+    const row801 = document.createElement("article");
+    row801.id = "g2-m801";
+    row801.tabIndex = -1;
+    row801.scrollIntoView = vi.fn();
     const row802 = document.createElement("article");
     row802.id = "g2-m802";
     row802.tabIndex = -1;
@@ -963,22 +1005,26 @@ describe("Silver D6 tasks", () => {
     composer2.className = "composer";
     const textarea2 = document.createElement("textarea");
     composer2.append(textarea2);
-    chat2.append(row802, row804, composer2);
+    chat2.append(row801, row802, row804, composer2);
     document.body.append(chat2);
 
     try {
-      render(<TaskDetail card={threadCard} />);
-      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      render(<OpenTask card={threadCard} />);
+      const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
 
-      // Answering from Headquarters posts directly to the task's thread (2)
-      const replyInput = page.querySelector<HTMLTextAreaElement>(".task-hold-decision textarea.decision-reply")!;
-      const setReply = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      act(() => {
-        setReply.call(replyInput, "Approved");
-        replyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      // its question stands in the chat of its thread (2)
+      await act(async () => {
+        page.querySelector<HTMLButtonElement>(".chat-link.warn")!.click();
+        await new Promise<void>((r) => {
+          setTimeout(r, 20);
+        });
       });
-      await act(async () => page.querySelector<HTMLButtonElement>(".task-hold-decision .btn.primary")!.click());
-      expect(postSpy).toHaveBeenCalledWith(2, "Approved", { reply_to: 801 });
+      expect(openGroupSpy).toHaveBeenCalledWith(2);
+      expect(row801.scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(row801);
+      STORE_STATE.active = 1;
+      STORE_STATE.taskDetail = 42;
+      openGroupSpy.mockClear();
 
       // View in chat jump switches from Headquarters (1) to thread (2) and focuses g2-m802
       await act(async () => {
@@ -1005,12 +1051,12 @@ describe("Silver D6 tasks", () => {
       expect(row804.scrollIntoView).toHaveBeenCalled();
       expect(document.activeElement).toBe(row804);
 
-      // Cite in chat from TaskDetail drafts into thread 2, switches to thread 2, and focuses its composer
+      // Cite in chat drafts into thread 2, switches to thread 2, and focuses its composer
       STORE_STATE.active = 1;
       STORE_STATE.taskDetail = 42;
       openGroupSpy.mockClear();
       draftSpy.mockClear();
-      const moreBtn = page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!;
+      const moreBtn = page.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!;
       act(() => moreBtn.click());
       await act(async () => {
         page.querySelector<HTMLButtonElement>('[data-action-id="cite"]')!.click();
@@ -1071,12 +1117,12 @@ describe("Silver D6 tasks", () => {
       [moved, 3],
       [older, 2],
     ] as const) {
-      for (const link of [".task-hold.warn button", ".task-fact-result button"]) {
+      for (const link of [".task-hold-link", ".task-fact-result button"]) {
         STORE_STATE.active = 1;
         openGroupSpy.mockClear();
         loadThroughSpy.mockClear();
-        render(<TaskDetail card={card} />);
-        const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+        render(<OpenTask card={card} />);
+        const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
         await act(async () => {
           page.querySelector<HTMLButtonElement>(link)!.click();
           await new Promise<void>((r) => {
@@ -1092,21 +1138,14 @@ describe("Silver D6 tasks", () => {
     }
   });
 
-  it("validates empty titles, restores focus, and handles Escape, Back, and Ctrl+Enter in the task editor", async () => {
-    render(<TaskDetail card={CARDS[0]} />);
-    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+  it("validates empty titles, restores focus, and handles Escape and Ctrl+Enter in the task editor", async () => {
+    render(<OpenTask card={CARDS[0]} />);
+    const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     const openEdit = () => {
-      act(() => page.querySelector<HTMLButtonElement>(".page-tools button[aria-haspopup=menu]")!.click());
+      act(() => page.querySelector<HTMLButtonElement>(".task-line button[aria-haspopup=menu]")!.click());
       act(() => page.querySelector<HTMLButtonElement>('[data-action-id="edit"]')!.click());
     };
     const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-
-    // Unchanged editor: Back closes only the editor, not the task page
-    openEdit();
-    expect(page.querySelector(".pdetail.task-reader-detail.is-editing")).toBeTruthy();
-    act(() => page.querySelector<HTMLButtonElement>(".page-head .btn")!.click());
-    expect(page.querySelector(".task-editor")).toBeNull();
-    expect(closeTaskSpy).not.toHaveBeenCalled();
 
     // Unchanged editor: Escape closes the editor without propagating
     openEdit();
@@ -1115,7 +1154,7 @@ describe("Silver D6 tasks", () => {
       form1.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
     expect(page.querySelector(".task-editor")).toBeNull();
-    expect(closeTaskSpy).not.toHaveBeenCalled();
+    expect(toggleCardSpy).not.toHaveBeenCalled();
 
     // Empty title shows alert, keeps Save disabled, and focuses the title input
     openEdit();
@@ -1180,9 +1219,9 @@ describe("Silver D6 tasks", () => {
       ...CARDS[0],
       usage: { runs: 2, input: 1200, cache_read: 500, cache_write: 100, output: 400 },
     };
-    render(<TaskDetail card={cardWithUsage} />);
+    render(<OpenTask card={cardWithUsage} />);
     await act(async () => {});
-    const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
 
     // Related shows newest 3 non-code mentions first, then all 4 on expand
     const msgTexts = () => [...page.querySelectorAll(".task-msg-text")].map((n) => n.textContent);
@@ -1200,7 +1239,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-facts-line")).toBeTruthy();
   });
 
-  it("answers own-word replies on the task page, omits repeated state words on quiet holds, and uses named focusable dates", async () => {
+  it("says an open report in one quiet line, without a state word already said, and with named focusable dates", async () => {
     const prevTitle = MEMBERS[2].title;
     MEMBERS[2].title = "App";
     try {
@@ -1223,22 +1262,8 @@ describe("Silver D6 tasks", () => {
           } as unknown as Message,
         ],
       };
-      render(<TaskDetail card={card} />);
-      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-      expect(page.querySelectorAll(".task-hold")).toHaveLength(0);
-
-      // Free-reply decision card on the task page posts typed text directly as a reply
-      const decision = page.querySelector<HTMLElement>(".task-hold-decision .decision.open.decision-stack")!;
-      expect(decision.textContent).toContain("Keep the old export?");
-      const replyInput = decision.querySelector<HTMLTextAreaElement>("textarea.decision-reply")!;
-      const setReply = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      act(() => {
-        setReply.call(replyInput, "Drop the old export");
-        replyInput.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      await act(async () => decision.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!.click());
-      expect(postSpy).toHaveBeenCalledWith(1, "Drop the old export", { reply_to: 800 });
-
+      render(<OpenTask card={card} />);
+      const page = document.querySelector<HTMLElement>(".task-card.is-open")!;
       // Quiet hold (sent_back, different sender): one quiet line with sender, named date, and View in chat link
       const quiet1 = page.querySelector<HTMLElement>(".task-hold-quiet")!;
       expect(quiet1).toBeTruthy();
@@ -1260,8 +1285,8 @@ describe("Silver D6 tasks", () => {
         assignee: "iris",
         open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 803, text: "Need brand colours" },
       };
-      render(<TaskDetail card={blockedReason} />);
-      const blockedQuiet = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold-quiet")!;
+      render(<OpenTask card={blockedReason} />);
+      const blockedQuiet = document.querySelector<HTMLElement>(".task-card.is-open .task-hold-quiet")!;
       expect(blockedQuiet.querySelector(".task-hold-text")?.textContent).toBe("Need brand colours");
 
       act(() => root!.unmount());
@@ -1270,10 +1295,9 @@ describe("Silver D6 tasks", () => {
         assignee: "iris",
         open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 802, text: "" },
       };
-      render(<TaskDetail card={missingReason} />);
-      const fallbackHold = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold-quiet")!;
+      render(<OpenTask card={missingReason} />);
+      const fallbackHold = document.querySelector<HTMLElement>(".task-card.is-open .task-hold-quiet")!;
       expect(fallbackHold.querySelector(".task-hold-text")?.textContent).toBe("open.problem");
-      expect(document.querySelector(".detail-page:not(.leaving) .task-hold")).toBeNull();
     } finally {
       Object.assign(MEMBERS[2], { title: prevTitle });
     }
@@ -1288,7 +1312,7 @@ describe("Silver D6 tasks", () => {
     expect(controls[4].getAttribute("rows")).toBe("3");
   });
 
-  it("shows a neutral auto-retry box on the task page and a red Tried N times box after the last try", () => {
+  it("leads from an unfolded task to its failed turn, quiet while it will be tried again and red after the last try", () => {
     const today = new Date();
     today.setHours(14, 35, 0, 0);
     const at = today.toISOString();
@@ -1320,24 +1344,16 @@ describe("Silver D6 tasks", () => {
       retry: { n: 2, of: 5, at },
     });
 
-    render(<TaskDetail card={CARDS[1]} />);
-    let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    render(<OpenTask card={CARDS[1]} />);
+    let page = document.querySelector<HTMLElement>(".task-card.is-open")!;
     expect(page.querySelector(".state-word")?.className).not.toContain("bad");
-    expect(page.querySelector(".task-hold.bad")).toBeNull();
-    const retryHold = page.querySelector<HTMLElement>(".task-hold")!;
-    expect(retryHold.querySelector<HTMLElement>("[data-icon]")?.dataset.icon).toBe("retry");
-    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.textContent).toBe("chat:notice.connectionLost");
-    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.hasAttribute("data-tip")).toBe(true);
-    expect(retryHold.querySelector<HTMLElement>(".task-hold-text")?.getAttribute("aria-description")).toBe(
-      "API Error: 502 Bad Gateway",
-    );
-    expect(retryHold.querySelector(".task-hold-label")?.textContent).toContain("14:35");
-    expect(retryHold.querySelector(".task-hold-label")?.textContent).toContain("2");
-    const retryButtons = [...retryHold.querySelectorAll<HTMLButtonElement>("button")];
-    act(() => retryButtons[retryButtons.length - 1].click());
-    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    const again = page.querySelector<HTMLButtonElement>(".chat-link")!;
+    expect(again.className).not.toContain("bad");
+    expect(again.textContent).toBe("chat:notice.connectionLost");
+    act(() => again.click());
+    expect(goToFailureSpy).toHaveBeenCalledWith(1, "mira");
 
-    // after the fifth failed try: red failure hold with Tried 5 times
+    // after the fifth failed try: the red link
     act(() => root!.unmount());
     STORE_STATE.messages = {
       1: [
@@ -1356,10 +1372,8 @@ describe("Silver D6 tasks", () => {
       ],
     };
     Object.assign(MEMBERS[2], { status: "error", activity: "API Error: 502 Bad Gateway", retry: null });
-    render(<TaskDetail card={CARDS[1]} />);
-    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    const badHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
-    expect(badHold).toBeTruthy();
-    expect(badHold.querySelector(".task-hold-meta")?.textContent).toContain("chat:notice.triedTimes");
+    render(<OpenTask card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".task-card.is-open")!;
+    expect(page.querySelector(".chat-link.bad")?.textContent).toBe("chat:notice.connectionLost");
   });
 });

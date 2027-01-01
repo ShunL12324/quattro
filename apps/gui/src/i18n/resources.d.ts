@@ -1759,7 +1759,6 @@ export interface Resources {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
-    "back": "Tasks";
     "unassigned": "Unassigned";
     "nobody": "Nobody yet";
     "stepTime_one": "Time on this step. It turns orange after {{count}} minute.";
@@ -1768,12 +1767,10 @@ export interface Resources {
     "facts": {
       "created": "Created";
       "updated": "Updated";
-      "finished": "Finished";
       "outcome": "Outcome";
       "checkpoints": "Checkpoints";
       "result": "Result";
     };
-    "noBody": "No description yet";
     "whyDropped": "Why it was dropped";
     "related": "Related messages";
     "relatedRecent": "Only the latest";
@@ -1797,7 +1794,6 @@ export interface Resources {
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
     "saidOpen": "{{what}}: {{text}}";
-    "answer": "Answer";
     "openInChat": "View in chat";
     "openLog": "Open log";
     "bodyLoading": "Loading description…";
@@ -1813,8 +1809,8 @@ export interface Resources {
     "editTask": "Edit task";
     "rename": "Rename";
     "handOver": "Hand over";
-    "openDetail": "Open details";
-    "moreActions": "More task actions";
+    "openDetail": "Open";
+    "moreActions": "Task actions";
     "titleLabel": "Title";
     "titlePlaceholder": "Enter task title";
     "titleRequired": "Please enter a title";
@@ -1845,13 +1841,16 @@ export interface Resources {
       "sent_back": "Sent back";
     };
     "finished": {
-      "title": "Finished tasks";
       "line": "Finished";
       "find": "Find a finished task";
       "none": "No finished task matches.";
     };
+    "needYou": "Need you";
     "questionInChat": "Question in chat";
     "seeQuestion": "See question in chat";
     "seeFailure": "See failure in chat";
+    "readBrief": "Read full brief";
+    "showLess": "Show less";
+    "backTo": "Back to {{title}}";
   };
 }

@@ -52,7 +52,7 @@ const answer = (w, path, body, status = 200) =>
     [path, body, status],
   );
 const menu = async (w, id) => {
-  await w.click(at(w, ".page-tools button"));
+  await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
   await w.run(0.4);
   if (id) await w.click(w.page.locator(`[role=menu]:popover-open [data-action-id=${id}]`));
   await w.run(0.5);
@@ -159,7 +159,7 @@ export const TASK_SCREENS = [
     name: "tasks board answer",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".task-answer"));
+      await w.click(at(w, ".task-line .chat-link"));
     },
   },
   {
@@ -198,9 +198,9 @@ export const TASK_SCREENS = [
     go: open("Checkout on one page", async (w) => {
       await w.click(at(w, ".fold-toggle"));
       await w.run(0.5);
-      const count = await w.page.locator(".detail-page .quiet-line:visible").count();
+      const count = await w.page.locator(".task-card.is-open .quiet-line:visible").count();
       for (let i = 0; i < count; i++) {
-        await w.click(w.page.locator(".detail-page .quiet-line:visible").nth(i));
+        await w.click(w.page.locator(".task-card.is-open .quiet-line:visible").nth(i));
         await w.run(0.4);
       }
     }),
@@ -208,9 +208,9 @@ export const TASK_SCREENS = [
   {
     name: "tasks page end",
     go: open("Checkout on one page", async (w) => {
-      await w.click(w.page.locator(".detail-page .quiet-line:visible").last());
+      await w.click(w.page.locator(".task-card.is-open .quiet-line:visible").last());
       await w.run(0.6);
-      await w.page.locator(".detail-page .quiet-line:visible").last().scrollIntoViewIfNeeded();
+      await w.page.locator(".task-card.is-open .quiet-line:visible").last().scrollIntoViewIfNeeded();
       await w.page.mouse.wheel(0, 2000);
     }),
   },
@@ -218,7 +218,7 @@ export const TASK_SCREENS = [
   { name: "tasks page no text", go: open("A drawing for the empty cart") },
   {
     name: "tasks page needs you",
-    go: open("Refunds from the order page", (w) => w.point(at(w, ".detail-page .state-word"))),
+    go: open("Refunds from the order page", (w) => w.point(at(w, ".task-card.is-open .task-open-meta"))),
   },
   { name: "tasks page blocked", go: open("Send order mails again") },
   {
@@ -282,7 +282,7 @@ export const TASK_SCREENS = [
       });
       await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
-      await w.click(at(w, ".finished-row", "Search answers before"));
+      await w.click(at(w, ".task-rest .task-card .task-body", "Search answers before"));
       await w.run(0.6);
     },
   },
@@ -416,12 +416,14 @@ export const TASK_SCREENS = [
     },
   },
   {
+    // (the search stands over a list longer than it takes to see it all: with --quiet; else the list is shown as it is)
     name: "tasks finished none",
     async go(w) {
       await panel(w);
       await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
-      await w.page.keyboard.type("passport");
+      const find = w.page.locator(".task-rest input");
+      if (await find.count()) await find.first().fill("passport");
     },
   },
   {

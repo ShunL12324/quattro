@@ -4,20 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import { type Card, errorText } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
+import { scrollParentOf } from "./scroll";
 
 /** The title and text being written, and what they were when the writing began. */
 export interface TaskEdit {
   title: string;
   body: string;
   from: { title: string; body: string };
-}
-
-function scrollParentOf(el: HTMLElement): HTMLElement | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const { overflowY } = getComputedStyle(p);
-    if (overflowY === "auto" || overflowY === "scroll" || p.classList.contains("page-body")) return p;
-  }
-  return null;
 }
 
 export function TaskEditor({

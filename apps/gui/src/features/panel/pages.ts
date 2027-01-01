@@ -1,7 +1,7 @@
 // The detail pages that are open over the side panel (DetailPage.tsx).
 import { reduced } from "../../design/motion";
+import { PANEL_LIES_OVER } from "../../lib/model/navigation";
 import { actions, getState } from "../../lib/store";
-import { PANEL_LIES_OVER } from "../../ui/useMediaQuery";
 
 interface Page {
   el: HTMLElement;
@@ -52,7 +52,7 @@ export function openPage(page: Page) {
 
 export const closePage = (el: HTMLElement | null) => pages.find((p) => p.el === el)?.close();
 
-/** Closes every open detail page (task, file, diff, document) so the chat underneath is visible. */
+/** Closes every open detail page (file, diff, document) so the chat underneath is visible. */
 export function closePages(): boolean {
   if (!pages.length) return false;
   for (const p of [...pages].reverse()) p.close();

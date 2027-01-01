@@ -1,4 +1,4 @@
-// Pure presentation decisions for a task page: hold precedence, structured facts, and status tone.
+// Pure presentation decisions for an unfolded task: hold precedence, structured facts, and status tone.
 import { type Card, type Message } from "../../lib/api";
 import { type CardStanding, cardStanding, stageOf } from "../../lib/cards";
 import { type FailedTask } from "../../lib/failed";

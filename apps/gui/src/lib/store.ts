@@ -32,7 +32,6 @@ import { fail } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards } from "./store/tasks";
 import {
   appSettings,
-  closeTask,
   libraryOpened,
   newGroup,
   openCard,
@@ -40,6 +39,7 @@ import {
   openSettings,
   setTaskView,
   showChanges,
+  toggleCard,
   viewChatMedia,
   viewImages,
 } from "./store/views";
@@ -61,6 +61,7 @@ export {
   ChatGroup,
   type Draft,
   getState,
+  InTaskContext,
   lastReadOf,
   PANEL_VIEWS,
   type PanelView,
@@ -102,7 +103,6 @@ export const actions = {
   closePlace,
   setTaskView,
   openCard,
-  closeTask,
   loadCardBody,
   openSettings,
   loadUsageSettings,
@@ -110,6 +110,7 @@ export const actions = {
   newGroup,
   showMemberLog,
   runShown,
+  toggleCard,
   togglePanel,
   foldPanel,
   layPanelOver,

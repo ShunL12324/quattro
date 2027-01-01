@@ -74,6 +74,14 @@ export function showTab(panelTab: PanelTab) {
   set({ panelOpen: true, schedulesOpen: false });
 }
 
+/** A link leads to the tasks. */
+export function showTasks() {
+  setPanel(
+    PANEL_VIEWS.filter((v) => state.panelViews[v]).length > 1 ? { ...state.panelViews, tasks: true } : only("tasks"),
+  );
+  set({ panelOpen: true, schedulesOpen: false });
+}
+
 /** Adds a view to those shown together, or takes it away; the last one stays. `tab`: the project's tab it adds. */
 export function toggleView(view: PanelView, tab?: PanelTab) {
   const next = { ...state.panelViews, [view]: !!tab || !state.panelViews[view] };

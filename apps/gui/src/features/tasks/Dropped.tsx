@@ -1,5 +1,4 @@
 // The tasks somebody dropped, behind a line of their own at the end of the board: each with the reason.
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Card } from "../../lib/api";
@@ -9,20 +8,33 @@ import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
 import { TaskRow } from "./TaskRow";
 import { usePart } from "./usePart";
+import { usePartOpen } from "./usePartOpen";
 
 /** How many are listed at a time. */
 const SHOWN = 20;
 const NOBODY = new Set<string>();
 
-export function Dropped({ groupId, cards, dropped }: { groupId: number; cards: Card[]; dropped: Card[] }) {
+export function Dropped({
+  groupId,
+  cards,
+  dropped,
+  opened,
+}: {
+  groupId: number;
+  cards: Card[];
+  dropped: Card[];
+  /** The row that is unfolded, if it is one of these. */
+  opened?: number;
+}) {
   const { t } = useTranslation("common");
   const members = useTeam(groupId);
   const forms = useForms(members);
-  const [open, setOpen] = useState(false);
-  const [shown, more] = usePart(dropped, SHOWN);
+  const at = dropped.findIndex((c) => c.id === opened);
+  const [open, toggle] = usePartOpen(dropped[at]);
+  const [shown, more] = usePart(dropped, SHOWN, at);
   return (
     <>
-      <QuietLine open={open} count={dropped.length} onClick={() => setOpen(!open)}>
+      <QuietLine open={open} count={dropped.length} onClick={toggle}>
         {t("stage.dropped")}
       </QuietLine>
       <Unfold open={open}>

@@ -40,11 +40,12 @@ const { api, actions, state } = vi.hoisted(() => {
   const state: Record<string, unknown> = {};
   return { api, actions, state };
 });
-const { goTo, jumpToMessage } = vi.hoisted(() => ({
+const { goTo, goToTask, jumpToMessage } = vi.hoisted(() => ({
   goTo: vi.fn(() => Promise.resolve(true)),
+  goToTask: vi.fn(() => Promise.resolve()),
   jumpToMessage: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("../../lib/focus", () => ({ goTo, jumpToMessage }));
+vi.mock("../../lib/focus", () => ({ goTo, goToTask, jumpToMessage }));
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", async (original) => ({
   ...(await original<object>()),
@@ -155,11 +156,14 @@ it("shows the question a member waits with on its own line, with source thread s
   expect(document.querySelector(".profile-detail")!.textContent).toBe("Which colour?");
   expect(document.querySelector(".profile-thread")).toBeNull();
   answer();
-  expect(actions.openCard).toHaveBeenCalledWith(48); // (its question is not known here)
-  state.cards = { 2: [{ id: 48, group_id: 2, title: "Colours", assignee: "rex", flags: [], asks: 8 }] };
+  expect(goToTask).toHaveBeenCalledWith(48);
+  // where the question is known, it leads to it in the chat
+  state.cards = { 2: [{ id: 48, group_id: 2, asks: 7 }] };
+  await show();
   answer();
-  expect(goTo).toHaveBeenCalledWith(2, 8);
+  expect(goTo).toHaveBeenCalledWith(2, 7);
   expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Answer")).toBe(false);
+  state.cards = {};
 
   // asked in the chat from another thread, without a card: question first, thread separate below
   state.groups = [

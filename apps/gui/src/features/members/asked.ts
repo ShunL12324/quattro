@@ -1,6 +1,6 @@
 // What a member waits for from the boss: the question, and the way to its answer (the member list and its window).
 import type { Member } from "../../lib/api";
-import { goTo } from "../../lib/focus";
+import { goTo, goToTask } from "../../lib/focus";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, findCard, getState, useStore } from "../../lib/store";
 
@@ -24,9 +24,9 @@ export function useAsked(
       const s = getState();
       // (the question of a task stands in the chat too; where it is not known, the task is next to it)
       const asks = waiting?.card == null ? ask?.id : findCard(s, waiting.card)?.asks;
-      if (waiting?.card != null && asks == null) return actions.openCard(waiting.card);
-      if (asks == null && s.active === groupId) return otherwise();
+      if (waiting?.card == null && !ask && s.active === groupId) return otherwise();
       actions.closeMember();
+      if (waiting?.card != null && asks == null) return void goToTask(waiting.card);
       void goTo(groupId, asks);
     },
   };
