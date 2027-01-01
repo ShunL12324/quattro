@@ -203,6 +203,51 @@ export const SCREENS = [
       await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
     },
   },
+  { name: "panel members", go: (w) => choose(w, "members") },
+  {
+    name: "panel members all",
+    async go(w) {
+      await choose(w, "members");
+      const closed = w.page.locator('.team-list .quiet-line[aria-expanded="false"]:visible');
+      while (await closed.count()) {
+        await w.click(closed.first());
+        await w.run(0.4);
+      }
+    },
+  },
+  {
+    name: "panel map",
+    async go(w) {
+      await choose(w, "tasks");
+      await w.click(at(w, '.tasks-head [data-v="map"]'));
+      await w.run(0.6);
+    },
+  },
+  {
+    name: "panel main",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await panel(w);
+    },
+  },
+  {
+    name: "panel main members",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await choose(w, "members");
+    },
+  },
+  {
+    name: "panel menu",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".panel-tabs-row > .tool"));
+      await w.run(0.4);
+      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=together]"));
+    },
+  },
   {
     name: "tasks and project",
     async go(w) {

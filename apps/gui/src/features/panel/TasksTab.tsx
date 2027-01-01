@@ -70,7 +70,7 @@ function TasksHead({
       )}
       <div className="tasks-sum">
         <span className="tasks-count">
-          {!inThread ? t("threads", { count: threads }) : total ? t("done", { done, total }) : t("tasks:noneYet")}
+          {inThread ? total > 0 && t("done", { done, total }) : threads > 0 && t("threads", { count: threads })}
         </span>
         {takesWork(groups, active) && (
           <button

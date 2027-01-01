@@ -3,7 +3,6 @@
 .panel-top {
   flex: none;
   padding-top: var(--caption);
-  container-type: inline-size;
 }
 
 /* Windows has its buttons in the panel's first row: the tabs stand under it, and the row drags the window */
@@ -44,8 +43,8 @@
   flex: none;
   margin: 0;
   padding: var(--u4) var(--lg) 0;
-  color: var(--ink);
-  font: var(--item);
+  color: var(--dim);
+  font: var(--meta);
 }
 
 .tasks-tab,
@@ -77,6 +76,7 @@
   overflow: hidden;
   color: var(--ink);
   font: var(--item);
+  font-weight: var(--strong);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

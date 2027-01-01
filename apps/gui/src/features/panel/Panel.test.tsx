@@ -258,7 +258,7 @@ it("says over the list what the thread is for and how much of it is done", () =>
 
   inThread([]);
   renderPanel(4);
-  expect(count(el)).toBe("No tasks yet");
+  expect(count(el)).toBe("");
   expect(el.querySelector(".tasks-bar")).toBeNull();
   act(() => newTask(el)!.click());
   expect(el.querySelector('[data-testid="new-task-dialog"]')?.getAttribute("data-group")).toBe("4");
