@@ -3,7 +3,16 @@ import { describe, expect, it } from "vitest";
 import { togetherTransform } from "./canvas-focus-logic";
 import { MIN_HOME_SCALE } from "./canvas-viewport-math";
 import type { Job } from "./model";
-import { buildTreeMap, endsOf, sameLayout, traceOf, TREE_HEAD, treeHome, type TreeWords } from "./tree-map";
+import {
+  buildTreeMap,
+  endsOf,
+  sameLayout,
+  traceOf,
+  TREE_HEAD,
+  treeHome,
+  type TreeMap,
+  type TreeWords,
+} from "./tree-map";
 
 const WORDS: TreeWords = {
   uiSize: 13,
@@ -26,6 +35,16 @@ const space = (map: { width: number; height: number }, width = 389, height = 500
   viewport: { width, height },
   padding: 0,
 });
+
+/** The cards that an edge of the view goes through. */
+const cutCards = (map: TreeMap, view: { x: number; y: number; scale: number }, wide: number, high: number) =>
+  [...map.nodes, { ...map.goal, seated: false }].filter(({ x, y, width, height, seated }) => {
+    const [left, right] = [x * view.scale + view.x, (x + width) * view.scale + view.x];
+    const top = (y - (seated ? TREE_HEAD : 0)) * view.scale + view.y;
+    const bottom = (y + height) * view.scale + view.y;
+    if (right <= 1 || left >= wide - 1 || bottom <= 1 || top >= high - 1) return false;
+    return left < -1 || right > wide + 1 || top < -1 || bottom > high + 1;
+  });
 
 describe("the map of a thread", () => {
   it("is the same layout until something changes where a task stands or how high it is", () => {
@@ -86,19 +105,38 @@ describe("the map of a thread", () => {
       const map = buildTreeMap(jobs, width, WORDS);
       const home = treeHome(map, space(map, width, 740));
       expect(home.scale).toBeGreaterThanOrEqual(MIN_HOME_SCALE);
-      const cards = [
-        ...map.nodes.map((node) => ({ ...node, head: node.seated ? TREE_HEAD : 0 })),
-        { ...map.goal, head: 0 },
-      ];
-      const cut = cards.filter(({ x, y, width: wide, height, head }) => {
-        const [left, right] = [x * home.scale + home.x, (x + wide) * home.scale + home.x];
-        const [top, bottom] = [(y - head) * home.scale + home.y, (y + height) * home.scale + home.y];
-        if (right <= 1 || left >= width - 1 || bottom <= 1 || top >= 739) return false;
-        return left < -1 || right > width + 1 || top < -1 || bottom > 741;
-      });
+      const cut = cutCards(map, home, width, 740);
       expect(cut, `${jobs.length} tasks`).toEqual([]);
       if (jobs.length === 3) expect(map.height * home.scale + home.y).toBeLessThanOrEqual(740);
     }
+  });
+
+  /** A tangled plan of 25 tasks, always the same one for a seed. */
+  const tangled = (seed: number) => {
+    const next = (below: number) => (seed = (seed * 16807) % 2147483647) % below;
+    return Array.from({ length: 25 }, (_, i) =>
+      job(
+        i + 1,
+        [0, 1].flatMap(() => (i > 0 && next(2) ? [1 + next(i)] : [])),
+        {
+          title: "Keep what was typed when the page is reloaded".slice(0, 12 + next(34)),
+          ...(i === 2 ? { state: "ask", askId: 1 } : next(3) ? {} : { state: "run" }),
+        },
+      ),
+    );
+  };
+
+  // Each of these had a cut card while a whole one could be had by a small step or a slightly smaller size.
+  it.each([
+    [252, 4],
+    [252, 24],
+    [389, 48],
+    [389, 59],
+    [600, 51],
+    [600, 70],
+  ])("keeps every card whole in a tangled plan, %i px wide (plan %i)", (width, seed) => {
+    const map = buildTreeMap(tangled(seed), width, WORDS);
+    expect(cutCards(map, treeHome(map, space(map, width, 740)), width, 740)).toEqual([]);
   });
 
   it.each([252, 300])("cuts no task somebody is at, %i px wide, on a map wider than that", (width) => {
