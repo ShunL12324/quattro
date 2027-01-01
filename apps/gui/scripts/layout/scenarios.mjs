@@ -66,16 +66,16 @@ async function confirmPadding(page, found) {
 /** A tab of the side panel is chosen. */
 const view = async (page, name) => {
   if (name === "members" || name === "library") return projectPlace(page, name);
-  // (in a small window the panel may be folded away)
-  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
-  if (await folded.count()) {
-    await folded.click();
-    await page.waitForTimeout(400);
-  }
   const back = page.locator(".panel-tabs-row:visible:has(.panel-place-name) > .btn");
   if (await back.count()) {
     await back.click();
     await page.waitForTimeout(350);
+  }
+  // (in a small window the panel may be folded away, also by the way back)
+  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+  if (await folded.count()) {
+    await folded.click();
+    await page.waitForTimeout(400);
   }
   await place(page, name);
 };

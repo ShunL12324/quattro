@@ -72,12 +72,12 @@ function Goal({ line, full }: { line: string; full: string }) {
       <button
         ref={button}
         type="button"
-        className="heading-line-two heading-goal clip"
+        className="heading-line-two heading-goal"
         popoverTarget="goal-pop"
         aria-expanded={open}
         {...tip(line, { clipped: true })}
       >
-        {line}
+        <span className="clip">{line}</span>
       </button>
       <div
         ref={pop}

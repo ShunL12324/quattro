@@ -51,7 +51,7 @@
     display: flex;
     flex: none;
     gap: var(--u3);
-    margin: calc(-1 * var(--u2)) var(--u3) var(--u3);
+    margin: 0 var(--u3) var(--u3);
   }
 
   .project-places > .btn {

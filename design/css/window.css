@@ -911,7 +911,7 @@
 }
 
 .heading-goal {
-  display: block;
+  display: flex;
   max-width: calc(100% + 2 * var(--u2));
   margin-inline: calc(-1 * var(--u2));
   padding-inline: var(--u2);
