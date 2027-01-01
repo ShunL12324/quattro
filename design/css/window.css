@@ -598,6 +598,56 @@
   color: var(--ink);
 }
 
+/* Waiting version switch in the rail foot (SwitchRow.tsx): two lines and a button, or an icon with
+ * a menu when the rail is folded. */
+.switch-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--u2);
+  padding: var(--u4) var(--nav-pad);
+  border-radius: var(--r-row);
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+  text-align: left;
+  animation: appear var(--fade) var(--ease);
+}
+
+.switch-head {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  max-width: 100%;
+  font: var(--label);
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+
+.switch-dot {
+  background: var(--dot-busy);
+}
+
+.switch-wait {
+  margin: 0;
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.switch-row .btn {
+  margin-top: var(--u1);
+}
+
+.switch-compact {
+  position: relative;
+  color: var(--ink);
+}
+
+.switch-compact .update-dot {
+  position: absolute;
+  top: var(--u2);
+  right: var(--u2);
+}
+
 .user-row {
   display: flex;
   align-items: center;

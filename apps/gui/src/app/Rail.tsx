@@ -21,6 +21,7 @@ import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
 import { PauseRow } from "./PauseRow";
 import { type GroupMenuState, GroupRenameForm, GroupRow } from "./RailGroupRow";
+import { SwitchRow } from "./SwitchRow";
 
 const MOD = isMac ? "⌘" : "Ctrl";
 
@@ -246,6 +247,7 @@ function RailFooter() {
         </button>
       )}
 
+      <SwitchRow />
       <PauseRow />
 
       <div className="user-row">
@@ -571,7 +573,7 @@ function MachineSection({
   );
 }
 
-/** A paired computer's name, and why it cannot be reached when it cannot (group header / remote). */
+/** A paired computer's name, and its state when connected (offline state is said once in the composer). */
 export function HostLabel({ host }: { host: RemoteHost }) {
   const { t } = useTranslation("app");
   const tone = hostConnection(host.state);
@@ -582,7 +584,7 @@ export function HostLabel({ host }: { host: RemoteHost }) {
         <Icon name="remote" size={14} />
       </span>
       <span className="clip">{host.name}</span>
-      <span className={`host-status ${tone}`}>{label}</span>
+      {host.state === "online" && <span className={`host-status ${tone}`}>{label}</span>}
     </>
   );
 }

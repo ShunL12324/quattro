@@ -26,7 +26,8 @@ export interface Resources {
       };
       "draining": "Switching to the new background service: the lead stays reachable, and running turns go on in the new service.";
       "drainingShort": "Switching to the new background service…";
-      "waitsFor": "Updating: waits for {{names}}";
+      "updateReady": "Update ready";
+      "waitsFor": "Waits for {{names}} to finish";
       "switchNow": "Switch now";
       "switchNowTip": "They stop at a safe point and go on right after the update";
       "bootHelp": "Retry starting the background service, or quit and reopen Quattro.";
@@ -563,11 +564,6 @@ export interface Resources {
       "unreadBy": "{{names}} haven't read it";
       "waits": "Waits until you go on";
     };
-    "byBoss": {
-      "project": "You paused this project. Messages wait until you go on.";
-      "all": "You paused everything on this computer. Messages wait until you go on.";
-      "goOn": "Go on";
-    };
     "notice": {
       "log": "View log";
       "openLog": "Open log";
@@ -623,8 +619,6 @@ export interface Resources {
       "sending": "Sending";
       "failed": "Not sent";
       "offline": "Reconnecting…";
-      "remoteOffline": "{{host}} is offline — read-only";
-      "readonly": "Read-only";
       "to": "To {{names}}";
       "placeholderIn": "Message in “{{thread}}”";
       "toIn": "To “{{thread}}” · {{names}}";

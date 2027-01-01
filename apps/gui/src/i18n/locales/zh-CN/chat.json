@@ -26,11 +26,6 @@
     "unreadBy": "{{names}} 未读",
     "waits": "继续后送达"
   },
-  "byBoss": {
-    "project": "你已暂停此项目。消息会在继续后送达。",
-    "all": "你已暂停这台电脑上的所有项目。消息会在继续后送达。",
-    "goOn": "继续"
-  },
   "notice": {
     "log": "查看日志",
     "openLog": "打开日志",
@@ -82,8 +77,6 @@
     "sending": "发送中",
     "failed": "发送失败",
     "offline": "正在重新连接…",
-    "remoteOffline": "{{host}} 未在线，仅可阅读已有消息",
-    "readonly": "只读",
     "to": "发给 {{names}}",
     "placeholderIn": "在「{{thread}}」里说…",
     "toIn": "发到「{{thread}}」 · {{names}}",
