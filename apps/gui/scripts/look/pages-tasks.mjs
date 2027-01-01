@@ -416,13 +416,14 @@ export const TASK_SCREENS = [
     },
   },
   {
-    // (the search stands over a list longer than it takes to see it all: with --quiet)
+    // (the search stands over a list longer than it takes to see it all: with --quiet; else the list is shown as it is)
     name: "tasks finished none",
     async go(w) {
       await panel(w);
       await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
-      await at(w, ".task-rest input").fill("passport");
+      const find = w.page.locator(".task-rest input");
+      if (await find.count()) await find.first().fill("passport");
     },
   },
   {
