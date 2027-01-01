@@ -2,6 +2,7 @@ import {
   type Card,
   type DaemonEvent,
   errorText,
+  type Group,
   groupRef,
   inTauri,
   type Member,
@@ -56,17 +57,21 @@ export async function closeThread(id: number, force = false) {
   }
 }
 
+/** A closing that is no news: the boss closed it here, or has read the result it closes with. */
+function knownClosing(g: Group, prev: Group | undefined) {
+  const { id, closed_at } = g;
+  if (!closed_at || closed_at === prev?.closed_at) return;
+  const told = prev?.work?.reached;
+  const known = told && told.text === g.result && told.message <= (state.seen[id] ?? 0);
+  if (known || closedHere.has(id)) closingRead(id, closed_at);
+  if (closedHere.delete(id) && state.stay?.id === id) set({ stay: { ...state.stay, part: "closed" } });
+}
+
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
   const prev = state.groups.find((g) => g.id === e.group.id);
   const { id, closed_at } = e.group;
-  if (closed_at && closed_at !== prev?.closed_at) {
-    // no news: the boss closed it here, or has read the result it closes with
-    const told = prev?.work?.reached;
-    const known = told && told.text === e.group.result && told.message <= (state.seen[id] ?? 0);
-    if (known || closedHere.has(id)) closingRead(id, closed_at);
-    if (closedHere.delete(id) && state.stay?.id === id) set({ stay: { ...state.stay, part: "closed" } });
-  }
+  knownClosing(e.group, prev);
   set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
   if (closed_at && reading(id) && !document.hidden) markSeen(id);
   if (hadNone) void select(e.group.id);

@@ -56,12 +56,22 @@ function rowIndicator(opts: ThreadDisplayInput): RowIndicator {
   return { state: "idle" };
 }
 
+/** Retry time of a member, named where it is not the owner. */
+function retryLine(
+  retrying: NonNullable<ThreadDisplayInput["retrying"]>,
+  owner: string | undefined,
+  t: TFunction<["app", "common"]>,
+) {
+  const text = triesAgainText(retrying.at);
+  return owner && retrying.name !== owner ? t("threads.line", { who: shownName(retrying.name), text }) : text;
+}
+
 function threadLine(opts: ThreadDisplayInput): string {
   const { g, result, draft, count, work, state, standing, toBoss, blocked, retrying, why, waitsOn, preview, t } = opts;
   // what the row stands where it does for comes before what the boss began to write there
   if (result) return plain(result);
-  const calls = count > 0 || toBoss || standing === "failed";
-  if (draft && !calls) return t("threads.line", { who: t("threads.draft"), text: draft });
+  if (draft && !["ask", "mention", "failed"].includes(rowIndicator(opts).state))
+    return t("threads.line", { who: t("threads.draft"), text: draft });
   if (g.closed_at) return g.result || t("threads.closed");
   if (g.draft) return t("threads.notBegun");
   if (toBoss) {
@@ -72,12 +82,7 @@ function threadLine(opts: ThreadDisplayInput): string {
   if (blocked) return plain(work!.blocked!);
   if (standing === "failed" || standing === "stopped" || state === "stopped") return why || t("threads.stoppedLine");
   if (waitsOn) return t("threads.waitsOn", { threads: waitsOn });
-  if (!count && standing !== "working" && retrying) {
-    const text = triesAgainText(retrying.at);
-    return work?.owner && retrying.name !== work.owner
-      ? t("threads.line", { who: shownName(retrying.name), text })
-      : text;
-  }
+  if (!count && standing !== "working" && retrying) return retryLine(retrying, work?.owner, t);
   const note = count ? undefined : work?.note;
   return (note && plain(note.text)) || preview || "";
 }
@@ -241,6 +246,29 @@ function failureSummary(
   return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
 }
 
+/** What the boss is asked there, the latest. */
+const useQuestion = (id: number, count: number) =>
+  useStore((s) => {
+    const asks = count ? s.asks[id] : undefined;
+    const last = asks?.[asks.length - 1];
+    return last && questionOf(last);
+  });
+
+/** Why it failed, in the words of the run that did. */
+function useWhy(
+  g: Group,
+  standing: ReturnType<typeof standingOf> | undefined,
+  t: TFunction<["app", "common"]>,
+): string {
+  const failed = failedOf(g) ?? "";
+  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
+  const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
+  const error = lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined);
+  return failureSummary(standing, error, failed, g.work?.owner, t);
+}
+
+const resultOf = (g: Group) => g.result ?? g.work?.reached?.text;
+
 function activeWork(g: Group) {
   return g.closed_at || g.draft ? undefined : g.work;
 }
@@ -275,11 +303,7 @@ export function ThreadRow({
   // Keep the source of a split in the preview tooltip.
   const from = useStore((s) => s.groups.find((x) => x.id === g.origin?.thread));
   const count = g.closed_at ? 0 : (g.waiting ?? 0);
-  const question = useStore((s) => {
-    const asks = count ? s.asks[g.id] : undefined;
-    const last = asks?.[asks.length - 1];
-    return last && questionOf(last);
-  });
+  const question = useQuestion(g.id, count);
   // in the open thread, as the boss found it: its row says so until they leave
   const { seen } = useStore(lastReadOf);
   // where it stands, in its owner's words
@@ -288,10 +312,8 @@ export function ThreadRow({
   const toBoss = part === "result" ? undefined : toBossOf(g, seen);
   const standing = work ? standingOf(g, seen) : undefined;
   const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
-  const failed = failedOf(g) ?? "";
+  const why = useWhy(g, standing, t);
   const retrying = !g.closed_at && !g.draft ? retryingOf(g) : undefined;
-  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
-  const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
   const waitsOn = useStore((s) =>
     state === "waits"
       ? work!.waiting_on
@@ -302,7 +324,7 @@ export function ThreadRow({
   );
   const input: ThreadDisplayInput = {
     g,
-    result: part === "result" ? (g.result ?? g.work?.reached?.text) : undefined,
+    result: part === "result" ? resultOf(g) : undefined,
     draft,
     count,
     work,
@@ -311,13 +333,7 @@ export function ThreadRow({
     toBoss,
     blocked,
     retrying,
-    why: failureSummary(
-      standing,
-      lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined),
-      failed,
-      work?.owner,
-      t,
-    ),
+    why,
     waitsOn,
     preview: previewText(g, count, question, lead, t),
     t,

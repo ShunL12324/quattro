@@ -338,7 +338,10 @@ let lastRead: { of: Reading; is: LastRead } | null = null;
 export function lastReadOf(s: Reading): LastRead {
   const { seen, closings, stay } = s;
   if (lastRead?.of.seen !== seen || lastRead.of.closings !== closings || lastRead.of.stay !== stay)
-    lastRead = { of: { seen, closings, stay }, is: { seen: stay ? { ...seen, [stay.id]: stay.seen } : seen, closings } };
+    lastRead = {
+      of: { seen, closings, stay },
+      is: { seen: stay ? { ...seen, [stay.id]: stay.seen } : seen, closings },
+    };
   return lastRead.is;
 }
 
