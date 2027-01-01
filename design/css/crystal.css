@@ -1,0 +1,264 @@
+/* The words over the crystal map. Their places and line heights come from `crystal/layout.ts`, which keeps the room
+   free; the picture itself is drawn by the graphics card. */
+
+.crystal-map {
+  /* The ground of the picture, so that its edge is not seen and the words have it behind them. */
+  --surface-crystal: #141417;
+  --line-crystal: color-mix(in srgb, var(--ink) 35%, transparent);
+
+  background: var(--surface-crystal);
+}
+
+:root[data-theme="paper"] .crystal-map {
+  --surface-crystal: #eceded;
+}
+
+.crystal-map .fp-controls {
+  background: var(--surface-side);
+}
+
+.cm-picture,
+.cm-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cm-canvas {
+  opacity: 0;
+}
+
+.cm-picture.is-ready .cm-canvas {
+  opacity: 1;
+  transition: opacity 240ms;
+}
+
+.cm-world {
+  position: relative;
+  color: var(--muted);
+  font: var(--weight-regular) max(12px, calc(var(--ui-size) - 1px)) /
+    var(--cm-second) var(--font-sans);
+  text-shadow:
+    0 0 6px var(--surface-crystal),
+    0 0 2px var(--surface-crystal);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.cm-world button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.cm-world button:not(:disabled):is(:hover, :active) {
+  background: none;
+}
+
+.cm-world button:focus-visible {
+  border-radius: var(--r-button);
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.cm-label,
+.cm-world .cm-blocks,
+.cm-tier,
+.cm-goal {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.cm-task {
+  transition: opacity var(--fade);
+}
+
+.cm-task.is-faint {
+  opacity: 0.35;
+}
+
+/* ---- A task: its name over its blocks; a live one with who is at it, and what is the matter */
+.cm-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cm-label button {
+  pointer-events: auto;
+}
+
+.cm-words {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.cm-world .cm-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font: var(--weight-medium) max(12px, calc(var(--ui-size) - 1px)) /
+    var(--cm-name) var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-label:not(:has(.cm-second)) {
+  justify-content: center;
+}
+
+.is-narrow .cm-label {
+  justify-content: flex-start;
+}
+
+.cm-task:hover .cm-name,
+.is-big .cm-name {
+  color: var(--ink);
+}
+
+.cm-world .is-big .cm-name {
+  font-weight: var(--weight-semibold);
+  font-size: var(--ui-size);
+}
+
+.cm-second {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.cm-steps {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.is-now .cm-steps {
+  color: var(--working);
+}
+
+.is-ask .cm-second {
+  color: var(--warn);
+}
+
+.is-bad .cm-second {
+  color: var(--bad);
+}
+
+.cm-say,
+.cm-world .cm-go {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-world .cm-go:hover,
+.cm-world .cm-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cm-world .cm-face {
+  flex: none;
+  border-radius: 50%;
+}
+
+.cm-face .av {
+  --s: 40px;
+
+  border-radius: 50%;
+}
+
+/* ---- The front of a platform */
+.cm-tier {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: var(--cm-name);
+}
+
+.cm-tier-name {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dim);
+}
+
+.cm-tier-name b {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+}
+
+.cm-world .cm-more {
+  flex: none;
+  color: var(--dim);
+  line-height: var(--cm-name);
+}
+
+/* ---- The goal */
+.cm-goal {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  text-align: center;
+}
+
+.is-narrow .cm-goal {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.cm-percent {
+  color: var(--ink);
+  font: var(--weight-semibold) calc(var(--ui-size) * 2.4) / var(--cm-percent)
+    var(--font-sans);
+  letter-spacing: -1px;
+}
+
+.cm-goal-name {
+  display: -webkit-box;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink);
+  font: var(--weight-semibold) var(--ui-size) / var(--cm-name) var(--font-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.cm-rest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.cm-rest .av {
+  --s: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-picture.is-ready .cm-canvas,
+  .cm-task {
+    transition: none;
+  }
+}

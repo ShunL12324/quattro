@@ -1,6 +1,7 @@
 // Draws the crystal map with the graphics card, in small pieces: first the light on floor and metal, then the picture.
 // It stops when the picture is finished; nothing runs while the map stands still.
 import { cameraRays, sameEye } from "./camera";
+import { openContext } from "./context";
 import type { MapCamera, MapEvents, MapRenderer, MapScene } from "./contract";
 import { Gpu, type Target, type Values } from "./gpu";
 import { ATLAS, BOX_ROWS, pack, type Packed } from "./scene";
@@ -355,16 +356,9 @@ class CrystalRenderer implements MapRenderer {
 
 /** Starts to compile at once; draws after the first `update` and `resize`. */
 export function createMapRenderer(canvas: HTMLCanvasElement, on: MapEvents): MapRenderer {
-  const gl = canvas.getContext("webgl2", {
-    alpha: true,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    powerPreference: "high-performance",
-    failIfMajorPerformanceCaveat: true,
-  });
-  if (gl?.getExtension("EXT_color_buffer_float")) return new CrystalRenderer(canvas, gl, on);
+  const gl = openContext(canvas);
+  if (gl) return new CrystalRenderer(canvas, gl, on);
   // Later, because the caller does not hold the renderer yet.
-  const timer = setTimeout(() => on.unavailable(gl ? "no float targets" : "no WebGL2 with a graphics card"));
+  const timer = setTimeout(() => on.unavailable("no WebGL2 with a graphics card"));
   return { update: () => undefined, resize: () => undefined, dispose: () => clearTimeout(timer) };
 }

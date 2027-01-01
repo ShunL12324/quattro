@@ -291,8 +291,8 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
     const all = [
       ...ground.tiers.flatMap((tier) => corners(boxOf(camera.project, [0, x1], [FLOOR, tier.top], [tier.z0, tier.z1]))),
       ...start.flatMap(([x, y]): Flat[] => [
-        [x - 26, y - 26],
-        [x + 26, y + 20],
+        [x - 42, y - 26],
+        [x + 8, y + 20],
       ]),
       ...places.tasks.flatMap(({ label, blocks }) => [...corners(label), ...corners(blocks)]),
       ...corners(places.goal.label),

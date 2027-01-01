@@ -299,6 +299,13 @@
     "calls": "「{{thread}}」在等你"
   },
   "flatPlan": {
+    "crystal": {
+      "moreDone_other": "还有 {{count}} 个已完成",
+      "moreTodo_other": "还有 {{count}} 个没开始",
+      "tasksDone": "完成 {{done}} / {{count}} 个任务",
+      "seeWhy": "失败，看原因",
+      "steps": "完成 {{done}} / {{total}} 步"
+    },
     "label": "任务图",
     "emptyTitle": "还没有计划",
     "closedTitle": "这个 thread 已关闭",
