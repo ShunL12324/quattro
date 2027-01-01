@@ -30,7 +30,7 @@ const LIGHT = {
 const DONE: Record<Theme, number> = { dark: 0.15, light: 0.02 };
 const NONE: Rgb = [0, 0, 0];
 
-export type Glass = { tint: Rgb; glow: Rgb };
+export interface Glass { tint: Rgb; glow: Rgb }
 
 /** One block of a task. `full`: this step is done; `current`: the one being worked on. */
 export function blockLook(

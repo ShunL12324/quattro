@@ -6,7 +6,7 @@ const HEAD = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 `;
 
-export const SCREEN_VS = `${HEAD}in vec2 at;void main(){gl_Position=vec4(at,0.,1.);}`;
+const SCREEN_VS = `${HEAD}in vec2 at;void main(){gl_Position=vec4(at,0.,1.);}`;
 
 const RAYS = `
 uniform sampler2D boxes,nodes;uniform int nodeCount,turn;
@@ -42,10 +42,10 @@ vec3 faceN(vec3 l,vec3 h){vec3 d=abs(abs(l)-h);return d.x<d.y&&d.x<d.z?vec3(sign
 `;
 
 // ---- the light on floor and metal: from each texel one ray to the sun and up to three bounces, through the glass
-export const LIGHT_VS = `${HEAD}in vec2 at;in vec3 point,normal;in vec4 rect;out vec3 P;flat out vec3 N;flat out vec4 Q;
+const LIGHT_VS = `${HEAD}in vec2 at;in vec3 point,normal;in vec4 rect;out vec3 P;flat out vec3 N;flat out vec4 Q;
 void main(){P=point;N=normal;Q=rect;gl_Position=vec4(at,0.,1.);}`;
 
-export const LIGHT_FS = `${HEAD}${RAYS}${LAMPS}
+const LIGHT_FS = `${HEAD}${RAYS}${LAMPS}
 uniform sampler2D before;in vec3 P;flat in vec3 N;out vec4 O;
 vec3 around(vec3 n,vec2 u){float z=u.x*2.-1.,a=u.y*6.2831853,r=sqrt(max(0.,1.-z*z));return normalize(n+vec3(r*cos(a),r*sin(a),z)*.9999);}
 void main(){
@@ -85,7 +85,7 @@ void main(){
 }`;
 
 // ---- takes the grain out of the light, inside each face only
-export const SMOOTH_FS = `${HEAD}uniform sampler2D light;uniform float wide;in vec3 P;flat in vec3 N;flat in vec4 Q;out vec4 O;
+const SMOOTH_FS = `${HEAD}uniform sampler2D light;uniform float wide;in vec3 P;flat in vec3 N;flat in vec4 Q;out vec4 O;
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),lo=ivec2(Q.xy+.5),hi=ivec2(Q.zw+.5);vec4 s=vec4(0.);
   vec4 m=texelFetch(light,p,0);float own=dot(m.rgb/m.a,vec3(.3,.5,.2));
   for(int k=0;k<49;k++){ivec2 d=ivec2(k%7-3,k/7-3);vec4 a=texelFetch(light,clamp(p+d,lo,hi),0);vec3 c=a.rgb/a.a;
@@ -94,7 +94,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),lo=ivec2(Q.xy+.5),hi=ivec2(Q.zw+.5);v
   O=vec4(s.rgb/s.a,1.);}`;
 
 // ---- the picture: each ray goes through glass and off metal until it meets that light
-export const VIEW_FS = `${HEAD}${RAYS}${LAMPS}
+const VIEW_FS = `${HEAD}${RAYS}${LAMPS}
 vec3 cut(vec3 l,vec3 h,float r){return normalize(sign(l)*smoothstep(vec3(r),vec3(r*.35),h-abs(l))+faceN(l,h)*.001);}
 float edge(vec3 l,vec3 h,float r){vec3 e=smoothstep(vec3(r),vec3(r*.3),h-abs(l));return max(e.x*e.y,max(e.y*e.z,e.x*e.z));}
 ${SURFACES}
@@ -106,9 +106,10 @@ vec3 received(int i,vec3 l,vec3 h,vec3 n){
   vec4 r=bx(i,4+k);if(r.z==0.)return vec3(0.);return baked(r.xy+clamp(uv*.5+.5,0.,1.)*(r.zw-1e-3)+5e-4);}
 void main(){
   ivec2 at=ivec2(gl_FragCoord.xy);
-  rs=uvec3(at,7);rnd();rnd();vec2 start=vec2(rnd(),rnd());
+  rs=uvec3(at,7);rnd();rnd();vec3 start=vec3(rnd(),rnd(),rnd());int first=int(rnd()*2.9999);
   rs=uvec3(at,turn*7+3);rnd();rnd();
-  vec2 u=even(start)*2.-1.,j=sign(u)*(1.-sqrt(1.-abs(u))); // a soft pixel, two wide
+  vec3 own_=fract(start+float(turn)*vec3(.8191725134,.6710436067,.5497004779));
+  vec2 u=own_.xy*2.-1.,j=sign(u)*(1.-sqrt(1.-abs(u))); // a soft pixel, two wide
   vec2 q=(gl_FragCoord.xy+j*.85)*part.xy+part.zw;
   vec3 ro=eye,rd=normalize(ahead+right*q.x+up*q.y),L=vec3(0.),w=vec3(1.);
   int in_=-1,turns=0,hits=0;bool split=false;float ior=REFRACTION;
@@ -133,8 +134,8 @@ void main(){
     vec3 fn=i==0?vec3(0.,1.,0.):faceN(l,h),n=i==0?fn:cut(l,h,r);
     if(H.w==2.){
       if(dot(n,rd)>0.)n=fn;tint=T.rgb;em=bx(i,3).rgb;facet(n,l,h,r,tint,em,L,w);
-      if(rnd()<fres(-dot(rd,n),glassF0(tint))){rd=reflect(rd,n);if(dot(rd,fn)<0.)rd=reflect(rd,fn);ro=p+fn*1e-3;continue;}
-      if(!split){split=true;int ch=int(rnd()*2.9999);ior+=float(ch-1)*DISPERSION;w*=ch==0?vec3(3.,0.,0.):ch==1?vec3(0.,3.,0.):vec3(0.,0.,3.);}
+      if((hits==1?own_.z:rnd())<fres(-dot(rd,n),glassF0(tint))){rd=reflect(rd,n);if(dot(rd,fn)<0.)rd=reflect(rd,fn);ro=p+fn*1e-3;continue;}
+      if(!split){split=true;int ch=(first+turn)%3;ior+=float(ch-1)*DISPERSION;w*=ch==0?vec3(3.,0.,0.):ch==1?vec3(0.,3.,0.):vec3(0.,0.,3.);}
       d=refract(rd,n,1./ior);c=bx(i,0).xyz;in_=i;turns=0;continue;}
     if(dot(n,rd)>-.02)n=fn;
     vec3 I;
@@ -152,7 +153,7 @@ void main(){
 }`;
 
 // ---- what the canvas shows: the new picture, and where that is not good enough yet the last one, moved to its place
-export const JOIN_FS = `${HEAD}uniform sampler2D picture,last;uniform vec4 part,lastPart;uniform int mode;out vec4 O;
+const JOIN_FS = `${HEAD}uniform sampler2D picture,last;uniform vec4 part,lastPart;uniform int mode;out vec4 O;
 void main(){vec4 a=texelFetch(picture,ivec2(gl_FragCoord.xy),0);vec3 c=a.rgb/max(a.a,1.);
   if(mode>0){vec2 u=((gl_FragCoord.xy*part.xy+part.zw)-lastPart.zw)/lastPart.xy/vec2(textureSize(last,0));
     bool there=all(equal(u,clamp(u,0.,1.)));
@@ -160,17 +161,28 @@ void main(){vec4 a=texelFetch(picture,ivec2(gl_FragCoord.xy),0);vec3 c=a.rgb/max
   O=vec4(c,1.);}`;
 
 // ---- bloom and development
-export const BRIGHT_FS = `${HEAD}${DEVELOP}uniform sampler2D picture;uniform int again;out vec4 O;
+const BRIGHT_FS = `${HEAD}${DEVELOP}uniform sampler2D picture;uniform int again;out vec4 O;
 void main(){ivec2 p=ivec2(gl_FragCoord.xy)*4,m=textureSize(picture,0)-1;vec3 s=vec3(0.);
   for(int k=0;k<16;k++){vec3 c=texelFetch(picture,min(p+ivec2(k%4,k/4),m),0).rgb;
     if(again==0)c*=smoothstep(BLOOM_FROM,BLOOM_FROM+.01,dot(c,vec3(.2126,.7152,.0722)));s+=c;}
   O=vec4(s/16.,1.);}`;
-export const BLUR_FS = `${HEAD}uniform sampler2D picture;uniform vec2 dir;out vec4 O;
+const BLUR_FS = `${HEAD}uniform sampler2D picture;uniform vec2 dir;out vec4 O;
 void main(){vec2 m=vec2(textureSize(picture,0));vec3 s=vec3(0.);float n=0.;
   for(int k=-9;k<=9;k++){float g=exp(-float(k*k)/32.);s+=g*texture(picture,(gl_FragCoord.xy+dir*float(k))/m).rgb;n+=g;}
   O=vec4(s/n,1.);}`;
-export const FINAL_FS = `${HEAD}${DEVELOP}uniform sampler2D picture,near,wide;uniform vec4 part;out vec4 O;
+const FINAL_FS = `${HEAD}${DEVELOP}uniform sampler2D picture,near,wide;uniform vec4 part;out vec4 O;
 void main(){ivec2 at=ivec2(gl_FragCoord.xy);vec2 u=gl_FragCoord.xy/vec2(textureSize(picture,0));
   vec3 c=texelFetch(picture,at,0).rgb+BLOOM.x*texture(near,u).rgb+BLOOM.y*texture(wide,u).rgb;
   c=develop(c,(gl_FragCoord.xy*part.xy+part.zw)*.5+.5);
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;O=vec4(c+n/255.,1.);}`;
+
+/** Vertex and fragment text of every program. */
+export const SHADERS = {
+  light: [LIGHT_VS, LIGHT_FS],
+  smooth: [LIGHT_VS, SMOOTH_FS],
+  view: [SCREEN_VS, VIEW_FS],
+  join: [SCREEN_VS, JOIN_FS],
+  bright: [SCREEN_VS, BRIGHT_FS],
+  blur: [SCREEN_VS, BLUR_FS],
+  final: [SCREEN_VS, FINAL_FS],
+} as const;
