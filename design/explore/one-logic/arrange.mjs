@@ -8,6 +8,10 @@ export function arrange({ name, parts }) {
   };
   const panel = one(".tasks-tab");
   const title = one(".conversation-title");
+  const main = name === "main";
+  const decisions = name === "decisions";
+  const tools = { members: "Members", knowledge: "Knowledge" };
+  const tool = tools[name];
   const closed = name === "closed";
   const cart = name === "check";
   const search = name === "steer";
@@ -24,9 +28,9 @@ export function arrange({ name, parts }) {
   const group = (id, line) => {
     thread(id).querySelector(".thread-preview .clip").textContent = line;
   };
-  const more = one(".head-more button").cloneNode(true);
-  more.classList.add("mini");
-  more.setAttribute("aria-label", "Task actions");
+  const more = one(".head-more button")?.cloneNode(true);
+  more?.classList.add("mini");
+  more?.setAttribute("aria-label", "Task actions");
   const chatLink = (label) => `<button class="ol-jump" type="button">${label}</button>`;
   const expand = (label, meta, face, body, id) => {
     const row = node(`<article class="ol-expanded" data-task="${id}">
@@ -82,9 +86,28 @@ export function arrange({ name, parts }) {
   title.replaceChildren(head);
   head.append(old);
   head.after(node(`<span class="ol-owner">${who}</span>`));
-  title.append(node(`<span class="ol-goal">${closed ? "Closed 51 min ago" : goal}</span>`));
+  if (!main) title.append(node(`<span class="ol-goal">${closed ? "Closed 51 min ago" : goal}</span>`));
 
-  if (closed) {
+  if (tool) {
+    const top = one(".panel-tabs-row");
+    const back = node(parts.back);
+    back.classList.add("ol-back");
+    back.setAttribute("aria-label", "Back to Tasks");
+    const chosen = [...one(".ol-project").children].find((b) => b.textContent === tool);
+    chosen.setAttribute("aria-pressed", "true");
+    const options = one(".tool", top);
+    top.replaceChildren(back, node(`<h3 class="ol-tool-title">${tool}</h3>`), options);
+    // Member names still open profiles. Only the status links lead to the original messages.
+    for (const button of document.querySelectorAll(".members-tab .member-act")) {
+      const member = button.closest(".member");
+      const line = member.querySelector(".member-line");
+      const person = member.dataset.who;
+      for (const child of [...line.children]) if (!child.matches("b, .member-role")) child.remove();
+      const link = node(chatLink(person === "Xiaoyu" ? "Question in chat" : "Sign-in expired"));
+      link.classList.add("ol-member-link");
+      button.replaceWith(link);
+    }
+  } else if (closed) {
     const actions = one(".closed-thread-do");
     const end = one(".closed-thread");
     const out = one(".closed-thread-result");
@@ -132,6 +155,17 @@ export function arrange({ name, parts }) {
         "Dawei",
         "Sign-in for Antigravity has expired",
       );
+      const sourceLine = (person) => node(`<small class="ol-source">${person} · Checkout on one page</small>`);
+      if (main) {
+        for (const [box, person] of [
+          [ask, "Xiaoyu"],
+          [fail, "Dawei"],
+        ]) {
+          const under = box.querySelector(".task-copy small");
+          under.replaceChildren(under.querySelector(".ol-jump"));
+          under.after(sourceLine(person));
+        }
+      }
       const actions = ask.querySelector(".board-stage-list");
       ask.querySelector(".task-section-title").textContent = "Need you";
       actions.append(fail.querySelector(".task-card"));
@@ -160,7 +194,12 @@ export function arrange({ name, parts }) {
         row.textContent.includes("The address now"),
       );
       const avatar = fang?.querySelector(".av");
-      if (avatar) result.querySelector(".task-face").append(avatar.cloneNode(true));
+      if (main) {
+        const copy = result.querySelector(".task-now");
+        copy.textContent = "The address now survives a reload.";
+        copy.after(sourceLine("Fang"));
+        result.querySelector(".task-face").append(node(parts.fang));
+      } else if (avatar) result.querySelector(".task-face").append(avatar.cloneNode(true));
       ask.after(result);
       if (long) {
         const source = node(parts.task);
@@ -182,6 +221,27 @@ export function arrange({ name, parts }) {
       }
     }
   }
+  if (decisions) {
+    // Native popovers lose their open state in the inert copy. Restore the existing layer.
+    const layer = document.querySelector("dialog:has(.inbox-dialog)");
+    layer.showPopover();
+    layer.focus({ preventScroll: true });
+    const source = one(".inbox-item");
+    const notice = one(".history .failure-report");
+    const item = node('<div class="inbox-item ol-repair"></div>');
+    const origin = source.querySelector(".inbox-source").cloneNode(true);
+    const meta = origin.querySelector(".inbox-meta");
+    meta.replaceChildren(
+      notice.querySelector(".failure-who").textContent + " · ",
+      notice.querySelector("time").cloneNode(true),
+    );
+    const copy = node(`<div class="ol-repair-body"><div><h3></h3>
+        <p>Sign in again on this computer, then retry.</p></div></div>`);
+    copy.querySelector("h3").textContent = notice.querySelector(".failure-cause b").textContent;
+    copy.append(notice.querySelector(".failure-actions .btn").cloneNode(true));
+    item.append(origin, copy);
+    source.after(item);
+  }
   for (const el of document.querySelectorAll("[data-scroll]")) el.scrollTop = +el.dataset.scroll;
   if (long) {
     const row = one(".ol-expanded");
@@ -189,7 +249,7 @@ export function arrange({ name, parts }) {
     while (tab && !["auto", "scroll"].includes(getComputedStyle(tab).overflowY)) tab = tab.parentElement;
     if (!tab) throw new Error("Missing scrolling work area");
     // Keep the first visible sibling whole when the brief is collapsed.
-    const anchor = name === "long" ? one("[data-section=doing]", tab) : row;
+    const anchor = name === "long" && innerHeight >= 900 ? one("[data-section=doing]", tab) : row;
     tab.scrollTop += anchor.getBoundingClientRect().top - tab.getBoundingClientRect().top - 6;
   }
   // Fail the drawing if the source app has moved underneath it.
@@ -199,9 +259,35 @@ export function arrange({ name, parts }) {
   const fits = (el) => el && el.scrollWidth <= el.clientWidth + 1;
   const rect = (e) => e.getBoundingClientRect();
   const inView = (e) => e && rect(e).top >= 0 && rect(e).bottom <= innerHeight;
-  verify(inView(one(".ol-goal")) && inView(one(".dock-toggle")), "thread controls");
+  verify(inView(one(".dock-toggle")) && inView(one(".ol-owner")), "thread controls");
+  if (main) {
+    verify(!one(".ol-goal") && !one(".tasks-goal"), "no invented goal");
+    verify(one(".hq-card.selected") && one(".ol-name").textContent === "Main thread", "Main thread");
+    verify(one(".task-tab [data-section=thread]"), "no project tasks");
+    verify([...document.querySelectorAll(".ol-source, .task-copy .ol-jump")].every(fits), "missing source or link");
+    verify(one(".ol-result .ol-source").textContent.includes("Checkout on one page"), "missing thread");
+  } else verify(inView(one(".ol-goal")), "missing goal");
   verify(one(".ol-project").textContent.includes("Members"), "project tools");
-  verify(!!one(".tasks-tab") !== (closed || search), "initial panel position");
+  verify(!!one(".tasks-tab") === !(closed || search || tool), "initial panel position");
+  if (tool) {
+    verify(one(".ol-project [aria-pressed=true]").textContent === tool, "active project button");
+    verify(inView(one(".ol-back")) && inView(one(".panel-tabs-row .tool")), "Back and Show together");
+    verify(one(".ol-back").textContent.trim() === "Back" && fits(one(".ol-tool-title")), "return");
+    if (name === "members") {
+      verify(inView(one(".members-new")) && inView(one(".team-others .quiet-line")), "project roster");
+      verify(
+        !one(".members-tab .member-act") && document.querySelectorAll(".ol-member-link").length === 2,
+        "duplicated action in member list",
+      );
+      verify(
+        [...document.querySelectorAll(".ol-member-link, .member:has(.ol-member-link) .member-role")].every(fits),
+        "cannot read a member or link",
+      );
+    } else {
+      verify(inView(one(".library-filter")) && inView(one(".library-actions .btn")), "filter or add document");
+      verify(one(".library-list").textContent.includes("payment-providers.md"), "missing notes");
+    }
+  }
   if (closed || cart) {
     const selector = closed ? "[data-part=closed]" : ".task-rest";
     verify(one(selector + " .quiet-line[aria-expanded=true]"), "open section arrow");
@@ -217,22 +303,63 @@ export function arrange({ name, parts }) {
   if (closed) {
     verify(!/ago/.test(one(".ol-end").textContent) && !thread(20).querySelector("time"), "two close times");
   }
+  let questionTop;
   if (!cart && !closed && !search) {
     const question = one(".history .decision.open");
-    verify(inView(question) && rect(question).bottom < rect(one(".composer")).top, "question covered");
+    if (!main) {
+      verify(inView(question) && rect(question).bottom < rect(one(".composer")).top, "question covered");
+      questionTop = Math.round(rect(question).top);
+    }
     verify(!one(".tasks-tab .task-answer"), "another answer or retry button");
-    verify(fits(one(".ol-result .task-copy")), "clipped hand-in");
+    if (!tool) verify(fits(one(".ol-result .task-copy")) && fits(one(".ol-result .task-now")), "clipped hand-in");
     if (asking) verify(one(".ol-details p").textContent.includes("14 days"), "missing evidence");
+  }
+  if (decisions) {
+    const inbox = one(".inbox-dialog");
+    const items = inbox.querySelectorAll(".inbox-item");
+    const count = Number(one(".rail .inbox .counter").textContent);
+    const repair = one(".ol-repair");
+    const retry = one(".ol-repair .btn");
+    verify(items.length === count && count === 3, "incorrect Decisions total");
+    const last = items[items.length - 1];
+    verify(inView(last) && rect(last).bottom <= rect(inbox.parentElement).bottom + 1, "last request cut");
+    verify(
+      inbox.querySelectorAll(".decision.open").length === 2 && inbox.querySelectorAll(".ol-repair").length === 1,
+      "one repair and two questions",
+    );
+    verify(
+      repair.textContent.includes("Antigravity has expired") &&
+        repair.textContent.includes("Dawei") &&
+        retry.textContent.trim() === "Retry",
+      "expired sign-in and retry",
+    );
+    verify(
+      inView(retry) &&
+        rect(retry).bottom <= rect(inbox.parentElement).bottom &&
+        rect(one(".inbox-item .decision-foot")).bottom < rect(repair).top,
+      "reply or retry cut",
+    );
+    verify([...inbox.querySelectorAll(".inbox-thread, .inbox-meta, .ol-repair-body h3")].every(fits), "source clipped");
   }
   const openRow = one(".ol-expanded");
   if (long) {
     const names = [...openRow.querySelectorAll(".subtask-sec .task-title")];
     verify(names.length === 7 && names.every(fits), "subtask name clipped");
     verify(fits(one(".ol-dependency .task-waits-on .clip")), "dependency clipped");
-    if (name === "long") verify(inView(openRow), "list does not fit");
+    if (name === "long" && innerHeight >= 900) verify(inView(openRow), "list does not fit");
+    else {
+      const tab = one(".tasks-tab .task-tab");
+      verify(rect(openRow).top >= rect(tab).top && rect(openRow).top < rect(tab).bottom, "missing row start");
+      verify(
+        rect(openRow).bottom <= rect(tab).bottom + tab.scrollHeight - tab.clientHeight - tab.scrollTop + 1,
+        "cannot scroll to the end of the row",
+      );
+    }
   }
   return {
     title: old,
+    questionTop,
+    width: panel?.clientWidth,
     rowHeight: openRow?.offsetHeight,
     belowFold: openRow && Math.max(0, rect(openRow).bottom - innerHeight),
   };
