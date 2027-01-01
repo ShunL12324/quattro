@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
   const groups: Group[] = [];
   return {
     open: vi.fn(),
+    goTo: vi.fn(),
     openMember: vi.fn(),
     openCard: vi.fn(),
     members,
@@ -38,6 +39,7 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
+vi.mock("../../lib/focus", () => ({ goTo: mocks.goTo }));
 vi.mock("../../lib/store", () => ({
   liveKey: (thread: number, name: string) => `${thread}:${name}`,
   useStore: (select: (s: { members: typeof mocks.members; groups: Group[] }) => unknown) =>
@@ -244,9 +246,8 @@ afterEach(() => {
 
 describe("FlatPlan", () => {
   it("draws tasks in progress with their person, says how much is done, and puts the lead to sleep when all is", async () => {
-    const onAsk = vi.fn();
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} />));
 
     const plan = host.querySelector(".flat-plan")!;
     expect(plan.getAttribute("data-flat-view")).toBe("plan");
@@ -266,7 +267,7 @@ describe("FlatPlan", () => {
     expect(host.querySelector("svg.fp-links g.fp-line")).not.toBeNull();
 
     // On an all-done thread whose actual owner is confirmed free, the owner sleeps on the goal
-    await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} />));
     await act(async () => host.querySelector<HTMLButtonElement>("[data-flat-goal] [data-flat-rest]")!.click());
     expect(mocks.openMember).toHaveBeenCalledWith("stella", expect.anything());
     expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);
@@ -275,9 +276,8 @@ describe("FlatPlan", () => {
   });
 
   it("handles head click, task detail + openCard, exact askId, and tracing a path", async () => {
-    const onAsk = vi.fn();
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} />));
 
     // Clicking the person opens member profile
     await act(async () => {
@@ -303,16 +303,11 @@ describe("FlatPlan", () => {
     });
     expect(host.querySelector("[data-flat-detail]")).toBeNull();
 
-    // Clicking Answer button calls onAsk with thread id, coordinates, and exact askId 401
+    // A question is answered in the chat: the task leads to exactly its own
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-card-id="4"] [data-flat-ask]')!.click();
+      host.querySelector<HTMLButtonElement>('[data-card-id="4"] .chat-link')!.click();
     });
-    expect(onAsk).toHaveBeenCalledTimes(1);
-    const [askThread, askPos, askId] = onAsk.mock.calls[0] as [number, { x: number; y: number }, number];
-    expect(askThread).toBe(42);
-    expect(typeof askPos.x).toBe("number");
-    expect(typeof askPos.y).toBe("number");
-    expect(askId).toBe(401);
+    expect(mocks.goTo.mock.calls).toEqual([[42, 401]]);
 
     // Pointing at a task lights its way to the goal, and dims the rest.
     const task = host.querySelector<HTMLElement>('[data-card-id="3"]')!;
@@ -337,10 +332,10 @@ describe("FlatPlan", () => {
   it("fades a finished task out, joins what it stood between, and takes it away", async () => {
     const root = createRoot(host);
     const zone = sampleZone();
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} />));
 
     const steps = zone.steps.map((job) => (job.id === 6 ? { ...job, state: "done" as const } : job));
-    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps, done: 3 }} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps, done: 3 }} project={7} />));
     const leaving = host.querySelector<HTMLElement>('[data-card-id="6"]')!;
     expect(leaving.classList.contains("is-leaving")).toBe(true);
     expect(leaving.hasAttribute("inert")).toBe(true);
@@ -364,7 +359,7 @@ describe("FlatPlan", () => {
         state: done.includes(job.id) ? ("done" as const) : job.state,
         title: job.id === 5 && title ? title : job.title,
       }));
-      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} />));
     };
     const card = (id: number) => host.querySelector<HTMLElement>(`[data-card-id="${id}"]`);
     const end = (id: number) =>
@@ -397,7 +392,7 @@ describe("FlatPlan", () => {
     const zone = sampleZone();
     const show = (done: number[]) => {
       const steps = zone.steps.map((job) => (done.includes(job.id) ? { ...job, state: "done" as const } : job));
-      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+      return act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} />));
     };
     await show([]);
     const world = host.querySelector(".fp-world")!;
@@ -420,9 +415,9 @@ describe("FlatPlan", () => {
     document.documentElement.dataset.motion = "reduce";
     const root = createRoot(host);
     const zone = sampleZone();
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} />));
     const steps = zone.steps.map((job) => (job.id === 6 ? { ...job, state: "done" as const } : job));
-    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={{ ...zone, steps }} project={7} />));
     expect(host.querySelector('[data-card-id="6"]')).toBeNull();
     act(() => root.unmount());
     delete document.documentElement.dataset.motion;
@@ -431,27 +426,26 @@ describe("FlatPlan", () => {
   it("lays the map out again only when a task changed", async () => {
     const root = createRoot(host);
     const zone = sampleZone();
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} />));
     const lay = vi.spyOn(treeLayout, "layTree");
 
     // The same tasks read anew, a step ticked, and a picked task.
     const again = structuredClone(zone);
     again.steps[2].checkpoints![1].done = true;
-    await act(async () => root.render(<FlatPlan zone={again} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={again} project={7} />));
     expect(host.querySelectorAll('[data-card-id="3"] .fp-task-points i.is-done')).toHaveLength(2);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-card-id="3"] .fp-task-btn')!.click());
     expect(lay).not.toHaveBeenCalled();
 
     const changed = structuredClone(again);
     changed.steps[5].title = "Send the receipt by email and by post";
-    await act(async () => root.render(<FlatPlan zone={changed} project={7} onAsk={vi.fn()} />));
+    await act(async () => root.render(<FlatPlan zone={changed} project={7} />));
     expect(lay).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());
   });
 
   it("keeps a selected task open when a new one arrives, then Show opens the new work and clears selection", async () => {
-    const onAsk = vi.fn();
     const root = createRoot(host);
     const zone = sampleZone();
     for (let id = 21; id < 33; id++)
@@ -463,7 +457,7 @@ describe("FlatPlan", () => {
         says: "",
         after: [id === 21 ? 6 : id - 1],
       });
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} />));
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="4"] .fp-task-btn')!.click();
     });
@@ -478,7 +472,7 @@ describe("FlatPlan", () => {
         { id: 8, title: "Let customers change delivery day", who: "fang", state: "", says: "", after: [32] },
       ],
     };
-    await act(async () => root.render(<FlatPlan zone={withNewTask} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={withNewTask} project={7} />));
     expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Currency rounding");
     const pill = host.querySelector<HTMLButtonElement>("[data-flat-pill]")!;
     expect(pill.getAttribute("data-pill-kind")).toBe("new-task");
@@ -495,7 +489,6 @@ describe("FlatPlan", () => {
   });
 
   it("handles empty threads with actual owner, read-only threads, and off-card questions without fake owners or counts", async () => {
-    const onAsk = vi.fn();
     const root = createRoot(host);
 
     // 1. Genuinely empty writable thread with actual owner from group.work.owner (even if absent from zone.front)
@@ -511,7 +504,7 @@ describe("FlatPlan", () => {
       goal: null,
       held: null,
     };
-    await act(async () => root.render(<FlatPlan zone={emptyOwned} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={emptyOwned} project={7} />));
     expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
     expect(host.querySelector(".fp-empty-actor [data-task-actor]")).not.toBeNull();
     expect(host.querySelector(".fp-empty-sub")?.textContent).toContain("Stella");
@@ -519,7 +512,7 @@ describe("FlatPlan", () => {
     // 2. Archived / read-only empty thread with no owner omits actor
     mocks.groups = [...mocks.groups, makeGroup(97, null, true)];
     const emptyReadOnly: Zone = { ...emptyOwned, id: 97 };
-    await act(async () => root.render(<FlatPlan zone={emptyReadOnly} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={emptyReadOnly} project={7} />));
     expect(host.querySelector(".fp-empty-actor")).toBeNull();
 
     // 3. Zero real tasks with a pending negative-ID off-card question keeps Answer, excludes from completed count
@@ -535,7 +528,7 @@ describe("FlatPlan", () => {
       goal: null,
       held: { is: "stopped", says: "", who: "lead", at: null, since: "", more: 0 },
     };
-    await act(async () => root.render(<FlatPlan zone={offCardOnly} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={offCardOnly} project={7} />));
     expect(host.querySelector(".fp-notice.is-wait")).not.toBeNull();
     expect(host.querySelector("[data-flat-sum]")).toBeNull();
     const askRow = host.querySelector('[data-job-state="ask"]')!;
@@ -544,13 +537,12 @@ describe("FlatPlan", () => {
       askRow.querySelector<HTMLButtonElement>(".fp-task-btn")!.click();
     });
     expect(host.querySelector("[data-flat-open-card]")).toBeNull();
-    expect(host.querySelector("[data-flat-detail] [data-flat-ask]")).not.toBeNull();
+    expect(host.querySelector("[data-flat-detail] .chat-link")).not.toBeNull();
 
     act(() => root.unmount());
   });
 
   it("scopes live activity strictly to the task where the owner sits", async () => {
-    const onAsk = vi.fn();
     const zone = sampleZone();
     zone.steps.push({ id: 11, title: "Future follow-up by nils", who: "nils", state: "", says: "", after: [3] });
     mocks.members = {
@@ -560,7 +552,7 @@ describe("FlatPlan", () => {
       ],
     };
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={zone} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={zone} project={7} />));
 
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-card-id="11"] .fp-task-btn')!.click();
@@ -576,7 +568,6 @@ describe("FlatPlan", () => {
   });
 
   it("keeps the failure notice of a failed turn in a thread with no task", async () => {
-    const onAsk = vi.fn();
     const failedEmpty: Zone = {
       ...sampleZone(),
       name: "Gift cards",
@@ -588,14 +579,14 @@ describe("FlatPlan", () => {
       total: 0,
     };
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={failedEmpty} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={failedEmpty} project={7} />));
 
     expect(host.querySelector(".fp-notice.is-bad")?.textContent).toContain("Turn failed");
     expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
 
     // Once every task is finished, the same broken turn is one quiet line.
     const over: Zone = { ...allDoneHistoryZone(), held: { ...failedEmpty.held!, over: true } };
-    await act(async () => root.render(<FlatPlan zone={over} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={over} project={7} />));
     expect(host.querySelector(".fp-notice.is-bad")).toBeNull();
     expect(host.querySelector(".fp-notice.is-wait")?.textContent).toBe("flatPlan.heldBrokeOff(name=Stella)");
 

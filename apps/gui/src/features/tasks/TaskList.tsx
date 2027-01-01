@@ -21,7 +21,7 @@ import { line, questionOf } from "../space/model";
 import { AliveRow } from "./AliveRow";
 import { arrange, type Arranged, type Asked, type Entry, isNext } from "./arrange";
 import { solesOf } from "./atTask";
-import { ChatLink } from "./ChatLink";
+import { QuestionLink } from "./ChatLink";
 import { Dropped } from "./Dropped";
 import { Face } from "./Face";
 import { Finished } from "./Finished";
@@ -289,17 +289,12 @@ const AskRow = memo(function AskRow({
   members: Teammate[];
   forms: Record<string, string>;
 }) {
-  const { t } = useTranslation("tasks");
   const name = ask?.sender ?? card?.assignee ?? null;
   const who = name ? shownName(name) : undefined;
   const question = ask ? questionOf(ask) : card?.open?.kind === "finished" ? "" : line(card?.open?.text ?? "");
   const show = () => void goTo(thread, ask?.id);
   // (where its words are not known there is no message to lead to, only the chat it was asked in)
-  const link = (
-    <ChatLink tone="warn" hint={question || undefined} onClick={show}>
-      {t("questionInChat")}
-    </ChatLink>
-  );
+  const link = <QuestionLink thread={thread} ask={ask?.id} hint={question} />;
   if (card)
     return (
       <TaskShell

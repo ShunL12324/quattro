@@ -21,9 +21,6 @@ export interface FlatOverviewProps {
   project: number;
   known: boolean;
   now: Record<string, Now>;
-  answered: { id: number; name: string } | null;
-  asking: { thread: number } | null;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 export function FlatOverview(props: FlatOverviewProps) {
@@ -42,7 +39,7 @@ function Empty({ project }: { project: number }) {
   return <p className="flat-ov-empty">{useStore((s) => projectLine(s, project, t))}</p>;
 }
 
-function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewProps) {
+function Threads({ model, project, now }: FlatOverviewProps) {
   const { t } = useTranslation("app");
   const { uiSize } = usePrefs();
   const { active, resting } = useMemo(() => splitOverviewZones(model.zones), [model.zones]);
@@ -60,9 +57,6 @@ function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewP
       links={model.links}
       now={now}
       quiet={quiet}
-      answered={answered?.id === zone.id ? answered.name : undefined}
-      asking={asking?.thread === zone.id}
-      onAsk={onAsk}
       map={hasMap(zone) ? treeOf(zone, width, words) : null}
       width={width}
     />

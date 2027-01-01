@@ -1,9 +1,11 @@
-import { type ReactNode, useRef } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { goTo } from "../../lib/focus";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
+import { QuestionLink } from "../tasks/ChatLink";
 import { figureForName, firstTasks } from "./flat-plan-helpers";
 import type { Held, Zone } from "./model";
 import { TaskActor } from "./TaskActor";
@@ -17,13 +19,7 @@ function heldNoticeText(held: Held, t: ReturnType<typeof useTranslation<"app">>[
   return held.says || t("space.blocked");
 }
 
-export function ThreadNotice({
-  zone,
-  onAsk,
-}: {
-  zone: Zone;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-}) {
+export function ThreadNotice({ zone }: { zone: Zone }) {
   const { t } = useTranslation("app");
   const { held } = zone;
   // (a task says itself what holds it up; that somebody's turn broke off is no state of their task)
@@ -34,19 +30,7 @@ export function ThreadNotice({
   return (
     <div className={`fp-notice is-${tone}`}>
       <span className="fp-notice-text">{heldNoticeText(held, t)}</span>
-      {held.is === "ask" && held.askId !== null && (
-        <button
-          type="button"
-          className="fp-ask-btn"
-          data-flat-ask=""
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            onAsk(zone.id, { x: r.left, y: r.bottom }, held.askId ?? undefined);
-          }}
-        >
-          {t("flatPlan.answer")}
-        </button>
-      )}
+      {held.is === "ask" && held.askId !== null && <QuestionLink thread={zone.id} ask={held.askId} hint={held.says} />}
     </div>
   );
 }
@@ -128,7 +112,6 @@ export function MapControls({
   onZoomIn,
   onMiddle,
   onJumpTask,
-  onAsk,
 }: {
   zone: Zone;
   middle: "all" | "back" | null;
@@ -136,21 +119,17 @@ export function MapControls({
   onZoomIn: () => void;
   onMiddle: () => void;
   onJumpTask: (taskId: number) => void;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }) {
   const { t } = useTranslation("app");
-  const more = useRef<HTMLButtonElement>(null);
   const { firstAskId, firstBadId, firstRunId } = firstTasks(zone);
-  // (a question that names no task has no place on the map: it opens itself)
+  // (a question that names no task has no place on the map: its entry leads to the chat)
   const looseAskId = firstAskId === null && zone.held?.is === "ask" ? zone.held.askId : null;
-  const openAsk = (askId: number) => {
-    const r = more.current?.getBoundingClientRect();
-    onAsk(zone.id, { x: r?.left ?? 0, y: r?.bottom ?? 0 }, askId);
-  };
   const jump = (id: "ask" | "bad" | "run", to: number | null): Action[] =>
     to === null ? [] : [{ id, label: t(`flatPlan.jump.${id}`), onSelect: () => onJumpTask(to) }];
   const loose: Action[] =
-    looseAskId == null ? [] : [{ id: "ask", label: t("flatPlan.jump.ask"), onSelect: () => openAsk(looseAskId) }];
+    looseAskId == null
+      ? []
+      : [{ id: "ask", label: t("flatPlan.jump.ask"), onSelect: () => void goTo(zone.id, looseAskId) }];
   const jumps = [...jump("ask", firstAskId), ...loose, ...jump("bad", firstBadId), ...jump("run", firstRunId)];
   return (
     <ZoomLine
@@ -164,8 +143,7 @@ export function MapControls({
       onZoomOut={onZoomOut}
       onZoomIn={onZoomIn}
     >
-      {/* eslint-disable-next-line react-hooks/refs -- read only when an entry is chosen, never while drawing */}
-      {jumps.length > 0 && <Actions label={t("flatPlan.jump.label")} items={jumps} compact triggerRef={more} />}
+      {jumps.length > 0 && <Actions label={t("flatPlan.jump.label")} items={jumps} compact />}
     </ZoomLine>
   );
 }

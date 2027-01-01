@@ -234,12 +234,11 @@ describe("FlatPlan canvas view", () => {
   });
 
   it("draws open tasks with their steps, state and person, waiting ones with their title and what else they need, and lights the way to the goal", async () => {
-    const onAsk = vi.fn();
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} />));
 
     const askTask = host.querySelector('[data-card-id="7"]')!;
-    expect(askTask.querySelector("[data-flat-ask]")?.textContent).toContain("flatPlan.answer");
+    expect(askTask.querySelector(".chat-link")?.textContent).toContain("questionInChat");
     expect(askTask.querySelector(".fp-task-step")?.textContent).toBe("Approve $4 restocking fee?");
     // Without WebGL a drawn person and a mark stand in.
     expect(askTask.querySelector("[data-task-actor]")?.getAttribute("data-actor-mode")).toBe("fallback");
@@ -317,9 +316,8 @@ describe("FlatPlan canvas view", () => {
       dispose: vi.fn(),
     }));
 
-    const onAsk = vi.fn();
     const root = createRoot(host);
-    await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={busyZone()} project={7} />));
 
     const askTask = host.querySelector('[data-card-id="7"]')!;
     expect(askTask.querySelector('[data-task-actor][data-actor-mode="live"]')).not.toBeNull();
@@ -336,7 +334,7 @@ describe("FlatPlan canvas view", () => {
       people: [{ one: { name: "tao", figure: "tao", does: "free", since: "" }, at: null }],
       held: null,
     };
-    await act(async () => root.render(<FlatPlan zone={finished} project={7} onAsk={onAsk} />));
+    await act(async () => root.render(<FlatPlan zone={finished} project={7} />));
     expect(host.querySelector("[data-flat-goal] [data-flat-rest] [data-task-actor]")).not.toBeNull();
     expect(host.querySelector("[data-flat-sum]")?.textContent).toContain("flatPlan.allDone");
     expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);

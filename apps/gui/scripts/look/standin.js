@@ -593,6 +593,7 @@ index 81c0f4a..5d11e90 100644
     6: ["A product page shows its photos within a second", "Bo", 1, 3],
     7: ["One mail when a parcel is late, not three", "Dawei", 0, 2],
     8: ["", "Dawei", 0, 0],
+    20: ["", "Xiaoyu", 1, 1],
   };
   for (const g of groups.filter((x) => x.project === MAIN)) {
     const [goal, owner, done, total] = goals[g.id] ?? ["", "Lin", 1, 1];
@@ -766,6 +767,14 @@ index 81c0f4a..5d11e90 100644
     g.at_work = [];
     const text = "The translation service refuses our key since this morning.";
     send({ kind: "work", group_id: 4, work: { ...g.work, state: "idle", since: ago(3), blocked: text } });
+  };
+  /** The result of a thread is in, and somebody is still at work there. */
+  const resultAtWork = () => {
+    const g = groups.find((x) => x.id === 4);
+    g.at_work = ["Chen"];
+    const text = "The whole shop is there in Dutch and German, with the help pages and the mails.";
+    const reached = { text, message: 100_002, by: "Chen", at: ago(3) };
+    send({ kind: "work", group_id: 4, work: { ...g.work, state: "working", since: ago(3), reached } });
   };
   const steps = [
     { ...card(81, "German texts for the help pages", "doing", "Bo", 74), group_id: 4 },
@@ -1237,6 +1246,7 @@ index 81c0f4a..5d11e90 100644
     stop,
     helperFailed,
     toBoss,
+    resultAtWork,
     blocked,
     pauseProject,
     send: (e) => send(e),

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
+import { QuestionLink } from "../tasks/ChatLink";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
 import {
@@ -109,7 +110,6 @@ export interface FlatTaskNodeProps extends Stage {
   onGone?: (id: TreeId) => void;
   onSelect: (key: string) => void;
   onHover: (id: number | null) => void;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 export function FlatTaskNode(props: FlatTaskNodeProps) {
@@ -150,18 +150,9 @@ export function FlatTaskNode(props: FlatTaskNodeProps) {
           <TaskWords job={job} kind={kind} title={title} more={place.node.more} />
         </button>
         {isAnswerable(job) && (
-          <button
-            type="button"
-            className="fp-task-answer"
-            data-flat-ask=""
-            data-canvas-no-drag=""
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              props.onAsk(zone.id, { x: r.left, y: r.bottom }, job.askId ?? undefined);
-            }}
-          >
-            {t("flatPlan.answer")}
-          </button>
+          <div className="fp-task-ask" data-canvas-no-drag="">
+            <QuestionLink thread={zone.id} ask={job.askId} hint={job.says} />
+          </div>
         )}
       </div>
       {place.seated && <Person {...{ job, kind, now, zone, project, actorScale, observerRoot }} />}

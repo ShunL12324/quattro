@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
+import { QuestionLink } from "../tasks/ChatLink";
 import { checkpointCount, figureForName, jobKind, statusKey, stepHeading, waitingNames } from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "./model";
 
@@ -16,7 +17,6 @@ interface FlatPlanDetailProps {
   earlierIds?: readonly number[];
   onHeightChange?: (height: number) => void;
   onClose: () => void;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 function keyedCheckpoints(list: readonly { text: string; done: boolean }[]) {
@@ -28,34 +28,12 @@ function keyedCheckpoints(list: readonly { text: string; done: boolean }[]) {
   });
 }
 
-function DetailActions({
-  canAnswer,
-  job,
-  threadId,
-  onAsk,
-}: {
-  canAnswer: boolean;
-  job: Job;
-  threadId: number;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-}) {
+function DetailActions({ canAnswer, job, threadId }: { canAnswer: boolean; job: Job; threadId: number }) {
   const { t } = useTranslation("app");
   if (!canAnswer && job.id <= 0) return null;
   return (
     <div className="fp-detail-actions">
-      {canAnswer && (
-        <button
-          type="button"
-          className="fp-key-btn fp-detail-action is-ask"
-          data-flat-ask=""
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            onAsk(threadId, { x: r.left, y: r.bottom }, job.askId ?? undefined);
-          }}
-        >
-          {t("flatPlan.answer")}
-        </button>
-      )}
+      {canAnswer && <QuestionLink thread={threadId} ask={job.askId} />}
       {job.id > 0 && (
         <button
           type="button"
@@ -79,7 +57,6 @@ export function FlatPlanDetail({
   earlierIds,
   onHeightChange,
   onClose,
-  onAsk,
 }: FlatPlanDetailProps) {
   const { t } = useTranslation("app");
   const ref = useRef<HTMLDivElement>(null);
@@ -167,7 +144,7 @@ export function FlatPlanDetail({
         </ul>
       )}
 
-      <DetailActions canAnswer={canAnswer} job={job} threadId={zone.id} onAsk={onAsk} />
+      <DetailActions canAnswer={canAnswer} job={job} threadId={zone.id} />
     </div>
   );
 }

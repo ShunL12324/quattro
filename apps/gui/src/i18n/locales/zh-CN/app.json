@@ -276,7 +276,6 @@
     "allFree": "大家都空闲",
     "resting_other": "{{count}} 人空闲",
     "asks": "等你",
-    "answered": "已回答 · {{name}} 继续",
     "nowWorking_other": "{{count}} 人在工作",
     "waitsForYou_other": "{{count}} 人等你",
     "failed": "失败"
@@ -312,7 +311,6 @@
     "show": "查看",
     "waitsFor": "等「{{names}}」",
     "earlierPrereqs": "衔接更早已完成的工作",
-    "answer": "回答",
     "openTask": "查看任务",
     "closeDetail": "关闭任务详情",
     "viewMember": "查看 {{name}}",
@@ -356,7 +354,6 @@
     "fitWidth": "适合宽度",
     "label": "所有 thread",
     "resting": "休息中",
-    "answer": "回答",
     "openMember": "查看 {{name}}",
     "count": "{{done}}/{{total}}"
   },

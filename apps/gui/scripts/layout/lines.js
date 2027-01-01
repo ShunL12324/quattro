@@ -435,6 +435,33 @@
       hover: hover ? el : null,
     });
   }
+  /** A dot is round, whatever the height of its row. */
+  function dotOf(el, out) {
+    if (el.childNodes.length || getComputedStyle(el).borderRadius !== "50%" || !painted(el)) return;
+    const { offsetWidth: w, offsetHeight: h } = el;
+    if (Math.max(w, h) > SMALL || Math.abs(w - h) <= TOL) return;
+    out.push({
+      check: "round",
+      detail: `a dot is ${w} x ${h} px`,
+      where: path(el),
+      off: Math.abs(w - h),
+      box: el.getBoundingClientRect(),
+    });
+  }
+
+  /** The owner's name in the heading is cut only when its line is full. */
+  function ownerOf(el, out) {
+    const room = el.closest(".heading-in")?.querySelector(".fill")?.offsetWidth ?? 0;
+    if (el.scrollWidth <= el.clientWidth + TOL || room <= SMALL) return;
+    out.push({
+      check: "cut with room",
+      detail: `"${words(el)}" is cut with ${room} px free`,
+      where: path(el),
+      off: el.scrollWidth - el.clientWidth,
+      box: el.getBoundingClientRect(),
+    });
+  }
+
   /** The elements that get a fill from a rule with :hover. */
   function hoverPlates() {
     const sel = [];
@@ -474,6 +501,8 @@
     const hovers = hoverPlates();
     for (const el of root.querySelectorAll("*")) {
       if (!el.closest("svg, canvas, .av, pre, .md") && seen(el) && (isPlate(el) || hovers.has(el))) plateOf(el, out);
+      if (!el.closest("svg, canvas, .av, pre, .md") && seen(el)) dotOf(el, out);
+      if (el.matches(".heading-owner") && seen(el)) ownerOf(el, out);
       if (el.closest(SKIP) || !el.childNodes.length || !seen(el)) continue;
       if (getComputedStyle(el).display === "inline" && !el.querySelector("svg, img, .av")) continue;
       rowOf(el, out);
@@ -497,7 +526,7 @@
   function sizes() {
     const out = [];
     const open = [...document.querySelectorAll("dialog[open]")].filter(seen).at(-1) ?? document.body;
-    for (const b of open.querySelectorAll("button.btn, .btn, .ib, .tool, .row-word")) {
+    for (const b of open.querySelectorAll("button.btn, .btn, .ib, .tool")) {
       if (!seen(b)) continue;
       const kind = [...b.classList].filter((c) => !/^(on|open|active|busy|primary|danger|quiet|ghost)$/.test(c)).sort();
       out.push({

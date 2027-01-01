@@ -310,7 +310,6 @@ export interface Resources {
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
       "asks": "Waiting for you";
-      "answered": "Answered · {{name}} goes on";
       "nowWorking_one": "{{count}} working";
       "nowWorking_other": "{{count}} working";
       "waitsForYou_one": "{{count}} waiting for you";
@@ -355,7 +354,6 @@ export interface Resources {
       "show": "Show";
       "waitsFor": "Waits for {{names}}";
       "earlierPrereqs": "Follows earlier completed work";
-      "answer": "Answer";
       "openTask": "Open task";
       "closeDetail": "Close task details";
       "viewMember": "View {{name}}";
@@ -399,7 +397,6 @@ export interface Resources {
       "fitWidth": "Fit width";
       "label": "All threads";
       "resting": "Resting";
-      "answer": "Answer";
       "openMember": "Open {{name}}";
       "count": "{{done}} of {{total}}";
     };

@@ -694,6 +694,13 @@ export const SCREENS = [
     },
   },
   {
+    name: "thread result at work",
+    async go(w) {
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.resultAtWork());
+    },
+  },
+  {
     name: "thread done",
     async go(w) {
       await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));

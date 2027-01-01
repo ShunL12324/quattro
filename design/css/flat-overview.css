@@ -161,20 +161,14 @@
   text-overflow: ellipsis;
 }
 
-.flat-ov-line.is-good {
-  color: var(--good);
-}
-
 .flat-ov-thread.is-quiet .flat-ov-title {
   font-weight: var(--weight-medium);
   color: var(--muted);
 }
 
-/* (its word ends on the right edge, and its height moves no line) */
-.flat-ov-ask {
-  position: relative;
-  margin: calc((1lh - var(--hit)) / 2) calc(-1 * var(--panel-inset))
-    calc((1lh - var(--hit)) / 2) 0;
+/* (beside the words the link is never cut, they are) */
+.flat-ov-row > .chat-link {
+  flex: none;
 }
 
 /* ---- Its map */

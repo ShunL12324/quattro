@@ -9,6 +9,7 @@ import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { useLastRun } from "../runs/format";
+import { QuestionLink } from "../tasks/ChatLink";
 import { figureForName, firstTasks } from "./flat-plan-helpers";
 import { type Job, type Link, type Now, personKey, type Zone } from "./model";
 import {
@@ -32,17 +33,13 @@ export interface OverviewThreadProps {
   links: Link[];
   now: Record<string, Now>;
   quiet: boolean;
-  /** Whom the boss answered just now. */
-  answered?: string;
-  asking: boolean;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
   /** The tree of its tasks, if it has any, and how wide it may be here. */
   map: TreeMap | null;
   width: number;
 }
 
 export function OverviewThread(props: OverviewThreadProps) {
-  const { zone, project, now, quiet, answered, asking, onAsk, map, width } = props;
+  const { zone, project, now, quiet, map, width } = props;
   const { t } = useTranslation("app");
   const isMain = zone.id === project && zone.goal === null;
   const mainCard = isMain ? mainTargetCard(zone) : null;
@@ -50,7 +47,7 @@ export function OverviewThread(props: OverviewThreadProps) {
   const small = useMemo(() => map && smallTree(map, width), [map, width]);
   const seated = small?.seats.map(({ node }) => node.node.job!.who);
   const { heads, more } = activeHeadsOf(zone, seated);
-  const state = answered ? null : zoneStateOf(zone);
+  const state = zoneStateOf(zone);
 
   const allDone = isZoneAllDone(zone);
   const words = (
@@ -104,26 +101,11 @@ export function OverviewThread(props: OverviewThreadProps) {
               <StateWord zone={zone} state={state} />
             </b>
           )}
-          {answered ? (
-            <span className="flat-ov-line is-good">{t("office.answered", { name: shownName(answered) })}</span>
-          ) : (
-            line && <span className="flat-ov-line">{line}</span>
-          )}
+          {line && <span className="flat-ov-line">{line}</span>}
         </span>
         {state === "ask" && (
-          <button
-            type="button"
-            className="row-word flat-ov-ask"
-            data-flat-ask=""
-            aria-expanded={asking}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              // (the question its line shows, not just the first one)
-              onAsk(zone.id, { x: r.left, y: r.bottom }, zone.held?.askId ?? undefined);
-            }}
-          >
-            {t("flatOverview.answer")}
-          </button>
+          // (to the question its line shows, not just the first one)
+          <QuestionLink thread={zone.id} ask={zone.held?.askId} hint={zone.held?.says} />
         )}
       </div>
       {heads.length > 0 && (
