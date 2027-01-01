@@ -857,7 +857,7 @@ export const SCENARIOS = [
       await esc();
 
       await tab(page, "任务");
-      await page.locator(".task-card:visible .task-body").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await wait();
       await menu("the task's menu");
       await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
@@ -1009,7 +1009,7 @@ export const SCENARIOS = [
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");
-      await page.locator(".task-card:visible .task-body").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await page.waitForTimeout(600);
       const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
