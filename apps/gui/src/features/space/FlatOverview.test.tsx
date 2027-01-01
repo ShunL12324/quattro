@@ -63,6 +63,7 @@ beforeEach(() => {
 const openResting = () => act(async () => host.querySelector<HTMLButtonElement>(".quiet-line")?.click());
 
 afterEach(() => {
+  vi.useRealTimers();
   host.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -173,6 +174,7 @@ describe("FlatOverview", () => {
     await initI18n("en");
     const before = state.groups;
     const at = new Date(2027, 0, 1, 17, 15).toISOString();
+    vi.useFakeTimers({ now: new Date(at), toFake: ["Date"] }); // (the time stands without its date only on the same day)
     await act(async () =>
       set({
         groups: [

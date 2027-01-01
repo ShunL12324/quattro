@@ -1,5 +1,5 @@
 // A project's line: "Everybody is free" stands only when nobody waits for the boss or for a retry.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import en from "../i18n/locales/en/app.json";
@@ -19,6 +19,10 @@ const group = (id: number, more: Partial<Group> = {}): Group => ({
 const line = (groups: Group[], asks: Record<number, Message[]> = {}) =>
   projectLine({ groups, asks, seen: {} }, 1, i18n.getFixedT(null, ["app", "common"]) as never);
 const retrying = [{ name: "lead", at }];
+
+// (the time stands without its date only on the same day)
+beforeAll(() => void vi.useFakeTimers({ now: new Date(at), toFake: ["Date"] }));
+afterAll(() => void vi.useRealTimers());
 
 describe.each([
   ["en", en.office.allFree, "Lead: Tries again at 17:15"],
