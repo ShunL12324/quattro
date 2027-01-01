@@ -43,6 +43,8 @@ class CrystalRenderer implements MapRenderer {
   /** What the canvas shows, and the picture before it, for as long as the new one is rough. */
   private shown: Target | null = null;
   private last: Target | null = null;
+  /** True when `shown` holds a picture, and not only its place. */
+  private filled = false;
   /** What stands in for the picture until it is good: nothing, the last one moved to its place, or the last one alone. */
   private stand: "none" | "moved" | "held" = "none";
 
@@ -223,12 +225,14 @@ class CrystalRenderer implements MapRenderer {
       this.sums = [gpu.target(width, height, true), gpu.target(width, height, true)];
       this.glows = [4, 4, 16, 16].map((n) => gpu.target(Math.ceil(width / n), Math.ceil(height / n), false));
     }
-    this.shown ??= gpu.target(width, height, false);
+    if (this.shown) return;
+    this.shown = gpu.target(width, height, false);
+    this.filled = false;
   }
 
   /** Keeps what the canvas shows now, to stand in for the next picture; a picture that never got good is passed over. */
   private keep(): void {
-    if (!this.shown || (this.last && this.stand !== "none" && this.paths < PATHS.show)) return;
+    if (!this.shown || !this.filled || (this.last && this.stand !== "none" && this.paths < PATHS.show)) return;
     this.gpu.free(this.last);
     this.last = this.shown;
     this.lastPart = this.part;
@@ -251,6 +255,7 @@ class CrystalRenderer implements MapRenderer {
     const mode = !last || stand === "none" || (stand === "held" && good) ? 0 : stand === "held" ? 2 : 1;
     gpu.take("join", { picture: sums[0].texture, last: (last ?? this.calm).texture, part, lastPart: this.lastPart, mode });
     gpu.draw(shown);
+    this.filled = true;
     gpu.take("bright", { picture: shown.texture, again: 0 });
     gpu.draw(near);
     gpu.take("bright", { picture: near.texture, again: 1 });
