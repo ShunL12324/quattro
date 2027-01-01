@@ -187,7 +187,7 @@
     "loading": "正在读取待决定事项…",
     "emptyTitle": "已全部答复",
     "emptyBody": "有新的决定时会出现在这里。",
-    "openInGroup": "打开 {{group}} 查看上下文"
+    "openInGroup": "在聊天中打开 · {{group}}"
   },
   "threads": {
     "list": "{{project}} 的 thread",

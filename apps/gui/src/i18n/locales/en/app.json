@@ -192,7 +192,7 @@
     "loading": "Loading pending decisions…",
     "emptyTitle": "All caught up",
     "emptyBody": "New decisions from any project will appear here.",
-    "openInGroup": "Open {{group}} for context"
+    "openInGroup": "Open in chat · {{group}}"
   },
   "threads": {
     "list": "Threads of {{project}}",

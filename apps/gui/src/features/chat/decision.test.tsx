@@ -308,3 +308,159 @@ describe("Decision drafts", () => {
     clearDecisionDraft(1, 103);
   });
 });
+
+describe("Decision stack interaction", () => {
+  let root: Root;
+  let host: HTMLElement;
+
+  beforeAll(() => initI18n("en"));
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    postMock.mockReset();
+    failMock.mockReset();
+    host = document.body.appendChild(document.createElement("div"));
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    pruneDecisionDrafts(1, []);
+  });
+
+  it("uses one column of radio choices, marks only Recommended, starts unselected, and uses Confirm answer", () => {
+    const m = msg({
+      id: 201,
+      sender: "lead",
+      kind: "ask",
+      text: "Who pays the fee?",
+      ask: {
+        prompt: "Who pays the fee?",
+        options: [
+          { id: "A", label: "Shop" },
+          { id: "B", label: "Refund" },
+        ],
+        recommended: "A",
+      },
+    });
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+
+    const card = host.querySelector(".decision.open.decision-stack");
+    expect(card).not.toBeNull();
+    expect(host.querySelector(".choices--grid")).toBeNull();
+    const choices = [...host.querySelectorAll<HTMLButtonElement>(".choices [role='radio']")];
+    expect(choices).toHaveLength(2);
+    expect(choices.every((c) => c.getAttribute("aria-checked") === "false")).toBe(true);
+    expect(choices[0].querySelector(".radio-dot")).not.toBeNull();
+    expect(choices[0].querySelector("small")?.textContent).toBe("Recommended");
+    expect(choices[1].querySelector("small")).toBeNull();
+    expect(choices[0].tabIndex).toBe(0);
+    expect(choices[1].tabIndex).toBe(-1);
+
+    const textarea = host.querySelector<HTMLTextAreaElement>(".decision-reply")!;
+    expect(textarea.placeholder).toBe("Or write your own answer");
+    const confirm = host.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!;
+    expect(confirm.textContent).toBe("Confirm answer");
+    expect(confirm.disabled).toBe(true);
+
+    // ArrowDown moves selection & roving tabindex cleanly, wrapping around
+    act(() => {
+      choices[0].focus();
+      choices[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    });
+    expect(choices[1].getAttribute("aria-checked")).toBe("true");
+    expect(choices[1].tabIndex).toBe(0);
+    expect(choices[0].tabIndex).toBe(-1);
+    expect(confirm.disabled).toBe(false);
+
+    // Whitespace-only text does not enable Confirm answer
+    act(() => {
+      setTextareaValue(textarea, "   ");
+    });
+    expect(choices[1].getAttribute("aria-checked")).toBe("false");
+    expect(confirm.disabled).toBe(true);
+  });
+
+  it("handles a free-reply ask with no options and submits written reply on Ctrl+Enter", async () => {
+    const m = msg({
+      id: 202,
+      sender: "lead",
+      kind: "ask",
+      text: "When should the weekly stock check run?\nThe warehouse closes at 6 pm on Fridays.",
+      ask: {
+        prompt: "When should the weekly stock check run?\nThe warehouse closes at 6 pm on Fridays.",
+        options: [],
+        recommended: null,
+      },
+    });
+    postMock.mockResolvedValueOnce(undefined);
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+
+    expect(host.querySelector(".choices")).toBeNull();
+    const textarea = host.querySelector<HTMLTextAreaElement>(".decision-reply")!;
+    expect(textarea.placeholder).toBe("Your answer");
+    act(() => {
+      setTextareaValue(textarea, "Friday at 4 pm");
+    });
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(postMock).toHaveBeenCalledWith(1, "Friday at 4 pm", { reply_to: 202 });
+  });
+
+  it("ignores Ctrl+Enter during IME composition and keeps draft on send error", async () => {
+    const m = askMsg(203, "lead", "Ship 0.1.122 now?");
+    postMock.mockRejectedValueOnce(new Error("network down"));
+    act(() => root.render(<Decision m={m} groupId={1} waiting names={new Set(["lead"])} />));
+
+    const textarea = host.querySelector<HTMLTextAreaElement>(".decision-reply")!;
+    act(() => setTextareaValue(textarea, "Hold until tomorrow"));
+
+    // IME composing Ctrl+Enter must not submit
+    act(() => {
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true, bubbles: true }),
+      );
+    });
+    expect(postMock).not.toHaveBeenCalled();
+
+    // Real submit fails -> error reported, draft kept, busy cleared
+    const confirm = host.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!;
+    await act(async () => {
+      confirm.click();
+      await Promise.resolve();
+    });
+    expect(failMock).toHaveBeenCalledWith("network down");
+    expect(textarea.value).toBe("Hold until tomorrow");
+    expect(host.querySelector(".decision")?.getAttribute("aria-busy")).toBe("false");
+    expect(confirm.disabled).toBe(false);
+  });
+
+  it("keeps answered question and answer side by side and expands to read both in full", () => {
+    const m = msg({
+      id: 204,
+      sender: "lead",
+      kind: "ask",
+      text: "Who pays the fee?\nThe bank keeps 0.30 each time.",
+      ask: {
+        prompt: "Who pays the fee?\nThe bank keeps 0.30 each time.",
+        options: [
+          { id: "A", label: "The shop pays it" },
+          { id: "B", label: "Take it off the refund" },
+        ],
+        recommended: "A",
+      },
+    });
+    act(() => root.render(<Decision m={m} groupId={1} waiting={false} choice="A" names={new Set(["lead"])} />));
+
+    const details = host.querySelector<HTMLDetailsElement>("details.decision.answered")!;
+    expect(details).not.toBeNull();
+    expect(details.querySelector(".decision-done-q")?.textContent).toBe("Who pays the fee?");
+    expect(details.querySelector(".decision-done-a")?.textContent).toBe("The shop pays it");
+    expect(details.querySelectorAll(".answer-options li")).toHaveLength(2);
+    expect(details.querySelector(".answer-given")?.textContent).toContain("The shop pays it");
+  });
+});

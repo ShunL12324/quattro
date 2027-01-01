@@ -209,7 +209,7 @@ export interface Resources {
       "loading": "Loading pending decisions…";
       "emptyTitle": "All caught up";
       "emptyBody": "New decisions from any project will appear here.";
-      "openInGroup": "Open {{group}} for context";
+      "openInGroup": "Open in chat · {{group}}";
     };
     "threads": {
       "list": "Threads of {{project}}";
@@ -568,9 +568,12 @@ export interface Resources {
     "notice": {
       "log": "View log";
       "openLog": "Open log";
+      "copyError": "Copy error";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
+      "failed": "Failed";
+      "failedDuration": "Failed after {{time}}";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
@@ -719,15 +722,15 @@ export interface Resources {
       "waiting": "Waiting for you";
       "options": "Options";
       "recommended": "Recommended";
-      "otherReply": "Or write your own";
-      "confirm": "Confirm";
+      "otherReply": "Or write your own answer";
+      "confirm": "Confirm answer";
       "sending": "Sending your answer";
-      "reply": "Reply";
+      "reply": "Your answer";
       "answered": "Answered";
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
-      "confirmKey": "Confirm ({{key}} Enter, Enter starts a new line)";
+      "confirmKey": "Confirm answer ({{key}} Enter, Enter starts a new line)";
     };
     "find": {
       "label": "Search this thread";

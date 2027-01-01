@@ -138,7 +138,15 @@ export const SCREENS = [
   {
     name: "log of a failure",
     async go(w) {
-      await w.click(at(w, ".turn-failure button", "Open log"));
+      const direct = w.page.locator(".failure-report .failure-next .line > .btn:visible", {
+        hasText: /Open log|打开日志/,
+      });
+      if (await direct.count()) {
+        await w.click(direct.first());
+      } else {
+        await w.click(w.page.locator(".failure-report .failure-next button[aria-haspopup='menu']:visible").first());
+        await w.click(w.page.locator("[role='menuitem']:visible", { hasText: /Open log|打开日志/ }).first());
+      }
     },
   },
   {
@@ -401,8 +409,8 @@ export const SCREENS = [
         "Shall the old checkout stay for a week? Whoever has a page open keeps it, and we can go back at once if something is wrong. It costs nothing but a little care.";
       await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
       await w.run(0.4);
-      await w.click(w.page.locator(".decision-explain").last());
       await w.click(w.page.locator(".choice").last());
+      await w.click(w.page.locator(".decision-reply textarea").last());
     },
   },
   {
