@@ -586,7 +586,7 @@
 .update-note-icon {
   display: inline-flex;
   align-items: center;
-  height: var(--line-label);
+  height: var(--hit-s);
   flex: none;
   color: var(--good);
 }
@@ -597,6 +597,7 @@
   gap: var(--u1);
   flex: 1;
   min-width: 0;
+  padding-top: calc((var(--hit-s) - var(--line-label)) / 2);
 }
 
 .update-note-copy b {
@@ -662,6 +663,10 @@
 
 .wx-panel > .row-setting {
   align-items: flex-start;
+}
+
+.wx-panel > .row-setting > .row-setting-copy {
+  padding-top: calc((var(--hit-s) - var(--line-label)) / 2);
 }
 
 .aset-im-held {
