@@ -83,6 +83,8 @@ export interface Zone {
   goal: string | null;
   /** Null when nothing does. */
   held: Held | null;
+  /** What was said of it last, in one line, as the thread list shows it; `who` is "" for a note on the work. */
+  last?: { who: string; text: string } | null;
 }
 export interface Link {
   a: number;
@@ -503,6 +505,11 @@ function zoneHeld(
   return pickHeld("handed", handed);
 }
 
+function lastOf({ work, last_line: last }: Group): Zone["last"] {
+  if (work?.note) return { who: "", text: line(work.note.text) };
+  return last ? { who: last.who, text: line(last.text) } : null;
+}
+
 function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const home = g.project === undefined;
   const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
@@ -532,6 +539,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     ...{ id: g.id, name: threadTitle(g), standing, steps, people, front: people, held },
     ...{ done: work.filter((x) => x.state === "done").length, total: work.length },
     goal: home ? null : aimOf(g.work),
+    last: lastOf(g),
   };
 }
 

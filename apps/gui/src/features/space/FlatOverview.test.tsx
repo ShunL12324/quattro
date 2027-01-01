@@ -24,6 +24,10 @@ vi.mock("../../design", () => ({
   Avatar: ({ form }: { form?: string }) => <span data-avatar={form ?? ""} />,
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
+vi.mock("../runs/format", async (load) => ({
+  ...(await load<object>()),
+  useLastRun: (_thread: number, _member: object, on: boolean) => (on ? { error: "Sign-in has expired" } : undefined),
+}));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   actions: {
@@ -174,6 +178,34 @@ describe("FlatOverview", () => {
     );
     expect(host.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(1);
     expect(host.querySelectorAll(".flat-ov-map-goal rect")).toHaveLength(1);
+    act(() => root.unmount());
+  });
+
+  it("says why a turn broke off, and for whom a thread waits", async () => {
+    const root = createRoot(host);
+    const bare = { steps: [], done: 0, total: 0, people: [], front: [], goal: "" };
+    const failed = { is: "failed", says: "", who: "dawei", at: null, since: "", more: 0 };
+    const last = { who: "dawei", text: "Waiting for the parcel service." };
+    const zones = [
+      { ...bare, id: 5, name: "Search", standing: "failed", held: failed, last },
+      { ...bare, id: 6, name: "Mails", standing: "waits", held: null, last },
+    ];
+    await act(async () =>
+      root.render(
+        <FlatOverview
+          model={{ zones, links: [] } as unknown as Model}
+          project={1}
+          known
+          now={{}}
+          answered={null}
+          asking={null}
+          onAsk={vi.fn()}
+        />,
+      ),
+    );
+    const line = (id: number) => host.querySelector(`[data-ov-row="${id}"] .flat-ov-line`)!.textContent;
+    expect(line(5)).toBe('threads.line:{"who":"Dawei","text":"Sign-in has expired"}');
+    expect(line(6)).toBe('threads.line:{"who":"Dawei","text":"Waiting for the parcel service."}');
     act(() => root.unmount());
   });
 

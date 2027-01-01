@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { headOf } from "../../design/figures";
-import { shownName } from "../../lib/format";
+import { runError, shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
+import { useLastRun } from "../runs/format";
 import { figureForName, firstTasks } from "./flat-plan-helpers";
 import { type Job, type Link, type Now, personKey, type Zone } from "./model";
 import {
@@ -166,8 +167,9 @@ function useLine({ zone, zones, links, now, quiet }: OverviewThreadProps): strin
     who && text ? t("threads.line", { who: shownName(who), text }) : text || (who && shownName(who));
 
   const { held } = zone;
+  const says = useHeldWords(zone);
   if (held?.over) return t("flatPlan.heldBrokeOff", { name: shownName(held.who) });
-  if (held && ["ask", "bad", "failed"].includes(held.is)) return said(held.who, held.says) || (zone.goal ?? "");
+  if (held && ["ask", "bad", "failed"].includes(held.is)) return said(held.who, says) || (zone.goal ?? "");
   if (held?.is === "waits") return t("threads.waitsOn", { threads: held.says });
   // (work is left, and nobody goes on)
   if (zone.standing === "quiet" && !quiet) return t("threads.stoppedLine");
@@ -179,10 +181,22 @@ function useLine({ zone, zones, links, now, quiet }: OverviewThreadProps): strin
     const task = zone.steps.find((step) => step.id === worker.at)?.title;
     return said(worker.one.name, task || (now[personKey(zone.id, worker.one.name)]?.words ?? ""));
   }
+  const last = lastSaid(zone, quiet);
+  if (last) return said(last.who === "boss" ? t("threads.you") : last.who, last.text);
   if (shares.length) return t("space.shares", { count: shares[0].count, thread: shares[0].thread });
   const owner = restingNameOf(zone);
   if (owner) return shownName(owner);
   return quiet || isZoneAllDone(zone) ? "" : t("threads.still");
+}
+
+/** What was said last, where nobody is at it and work is left: it waits for somebody outside, and this tells for whom. */
+const lastSaid = (zone: Zone, quiet: boolean) => (quiet || isZoneAllDone(zone) ? null : zone.last);
+
+/** What holds the thread up, in words; of a turn that broke off its error, where the member's own line does not say it. */
+function useHeldWords({ id, held }: Zone): string {
+  const unsaid = held?.is === "failed" && !held.over && !held.says;
+  const run = useLastRun(id, { name: held?.who ?? "", status: "error" }, unsaid);
+  return unsaid && run?.error ? runError(run.error).split("\n")[0] : (held?.says ?? "");
 }
 
 function SeatedHead({ zone, job, does }: { zone: Zone; job: Job; does?: string }) {
