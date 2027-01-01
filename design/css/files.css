@@ -99,6 +99,9 @@
   flex: none;
   color: var(--text-3);
 }
+.file > .svgbox > svg {
+  flex: none;
+}
 /* a kind's glyph: the drawing is the row's item (its boxes take no room), and keeps its size */
 .file > .kind svg {
   flex: none;
@@ -187,7 +190,7 @@
 }
 .tree-gap {
   flex: none;
-  width: var(--md);
+  width: var(--icon-inline);
 }
 .tree-group {
   position: relative;
@@ -200,7 +203,7 @@
   inset-block: 0;
   left: calc(
     var(--row-pad) + var(--depth, 0) * var(--tree-indent) +
-      (var(--md) - var(--stroke)) / 2 - var(--hair)
+      (var(--icon-inline) - var(--stroke)) / 2 - var(--hair)
   );
   width: var(--stroke);
   background: var(--line-guide);
