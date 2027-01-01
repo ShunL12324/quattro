@@ -555,7 +555,7 @@ export const FILES_SCREENS = [
     await w.click(at(w, ".collection-item", "rules"));
     await w.run(0.3);
     await w.click(w.page.locator(".candidate:visible").nth(0));
-    await w.click(w.page.locator(".batch-head:visible button").last());
+    await w.click(w.page.locator(".batch-move:visible"));
     await w.run(1);
   }),
   screen("viewer over the chat", {}, async (w) => {
@@ -629,7 +629,7 @@ async function organize(w) {
   await w.click(w.page.locator(".candidate:visible").nth(0));
   await w.click(w.page.locator(".candidate:visible").nth(1));
   await w.run(0.3);
-  await w.click(w.page.locator(".batch-head:visible button").last());
+  await w.click(w.page.locator(".batch-move:visible"));
   await w.run(0.15);
   await w.click(at(w, ".batch-undo .btn"));
   await w.run(0.6);
