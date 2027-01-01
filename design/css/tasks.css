@@ -622,6 +622,11 @@
   font: var(--label);
   color: var(--dim);
 }
+/* Under the field in the list: its words stay in view whatever height the list keeps */
+.task-rest .finished-none {
+  place-content: start;
+  padding: var(--u2) var(--row-pad);
+}
 .finished-row {
   display: flex;
   align-items: center;
@@ -719,14 +724,10 @@
 .task-body:active {
   background: var(--surface-press);
 }
-.task-body[aria-current="page"],
 .task-card.marked > .task-body {
   background: var(--surface-current);
   box-shadow: var(--edge-selected);
   color: var(--ink);
-}
-.task-body[aria-current="page"] .task-title {
-  font-weight: var(--strong);
 }
 /* A row of the open work: the face opens its member, the rest of it the task. They lie on one surface. */
 .task-line {
@@ -741,7 +742,6 @@
 .task-line:has(> .task-body:active) {
   background: var(--surface-press);
 }
-.task-line:has(> .task-body[aria-current="page"]),
 .task-card.marked > .task-line {
   background: var(--surface-current);
   box-shadow: var(--edge-selected);
@@ -1123,15 +1123,6 @@ button.task-face:hover {
   color: var(--bad);
 }
 
-/* Empty board state */
-.task-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--u4);
-  padding: var(--u2) var(--row-pad);
-}
-
 /* A task unfolded in its row: one surface holds its name and all of it. */
 .task-card.is-open {
   margin-block: var(--u1);
@@ -1353,9 +1344,13 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   font-weight: var(--weight-medium);
   color: var(--good);
 }
+/* Who and when stay on one line; where the row is narrow the button goes below them */
 .task-fact-meta {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font: var(--meta);
   color: var(--dim);
   font-variant-numeric: var(--numbers);
