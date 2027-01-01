@@ -265,7 +265,8 @@ export interface Resources {
       "waits": "Waiting";
       "failed": "Failed";
       "stoppedLine": "It stands still until you write to it";
-      "toOrigin": "Back to where it began";
+      "toOrigin": "Go to original message";
+      "toOriginChat": "Go to original chat";
       "places": "The project's pages";
       "finished": {
         "title": "Closed threads";
