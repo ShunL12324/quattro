@@ -95,9 +95,9 @@ export function CardLink({
           <TaskRing
             size={16}
             percent={card.status === "doing" ? 50 : 0}
-            tone={failed ? "bad" : retrying ? "doing" : toneOf(card)}
+            tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
             waiting={cardStanding(card) === "boss"}
-            running={running}
+            running={running || retrying}
           />
         ))}
       <span className="clip fill">{card?.title ?? `#${id} · ${t("links.gone")}`}</span>

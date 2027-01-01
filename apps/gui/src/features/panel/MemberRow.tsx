@@ -116,27 +116,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         onHidePeek={hide}
         onOpenMenu={setMenuPos}
       />
-      {asked && (
-        <button
-          type="button"
-          className="btn primary mini member-act"
-          {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
-          onClick={asked.answer}
-        >
-          {t("row.answer")}
-        </button>
-      )}
-      {m.status === "error" && !retrying && (
-        <button
-          type="button"
-          className="btn mini member-act"
-          disabled={busy}
-          onClick={() => void retryTurn(groupId, m.name)}
-        >
-          <Icon name="retry" size={14} />
-          {t("common:action.retry")}
-        </button>
-      )}
+      <MemberRowActions groupId={groupId} m={m} retrying={retrying} asked={asked} waiting={waiting} busy={busy} />
       {working && (
         <MemberPeek
           id={peekId(groupId, m.name)}
@@ -163,6 +143,49 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
     </article>
   );
 });
+
+function MemberRowActions({
+  groupId,
+  m,
+  retrying,
+  asked,
+  waiting,
+  busy,
+}: {
+  groupId: number;
+  m: Member;
+  retrying: boolean;
+  asked: { answer: () => void } | null;
+  waiting: Waiting | null;
+  busy: boolean;
+}) {
+  const { t } = useTranslation(["members", "common"]);
+  return (
+    <>
+      {asked && (
+        <button
+          type="button"
+          className="btn primary mini member-act"
+          {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
+          onClick={asked.answer}
+        >
+          {t("row.answer")}
+        </button>
+      )}
+      {m.status === "error" && !retrying && (
+        <button
+          type="button"
+          className="btn mini member-act"
+          disabled={busy}
+          onClick={() => void retryTurn(groupId, m.name)}
+        >
+          <Icon name="retry" size={14} />
+          {t("common:action.retry")}
+        </button>
+      )}
+    </>
+  );
+}
 
 function useHoverPeek(working: boolean) {
   const [peek, setPeek] = useState(false);

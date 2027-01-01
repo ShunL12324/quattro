@@ -68,17 +68,7 @@ function useStanding(card: Card, sole: boolean, progress: string, m: Member | un
 
 /** Under the title: who, and what they do at it right now, else how it stands; at the right, since when. It reads the
  *  one member itself, so that a step of theirs draws nothing but this. */
-function Doing({
-  card,
-  sole,
-  progress,
-  retrying,
-}: {
-  card: Card;
-  sole: boolean;
-  progress: string;
-  retrying: boolean;
-}) {
+function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; progress: string; retrying: boolean }) {
   const { t } = useTranslation(["tasks", "chat"]);
   const m = useStore((s) => memberOf(s, card));
   const run = useStore((s) => (card.assignee ? s.liveRuns[liveKey(card.group_id, card.assignee)] : undefined));
@@ -162,7 +152,9 @@ function Copy(props: {
         </small>
       </span>
     );
-  return <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} retrying={retrying} />;
+  return (
+    <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} retrying={retrying} />
+  );
 }
 
 interface AliveRowProps {

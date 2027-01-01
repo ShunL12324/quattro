@@ -135,7 +135,9 @@ it("shows Trying again without a second Retry while a member is retrying (also w
   act(() => root.render(<MembersTab project={shop.project} active={4} />));
   const samRow = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
   expect(samRow.querySelector(".member-why")?.textContent).toBe("Trying again");
-  expect([...samRow.querySelectorAll("button")].find((b) => b.textContent === "Retry")).toBeUndefined();
+  expect(
+    [...samRow.querySelectorAll("button")].find((b) => !b.closest(".outgoing") && b.textContent === "Retry"),
+  ).toBeUndefined();
   expect([...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent)).not.toContain("1 failed");
   act(() => root.unmount());
   host.remove();

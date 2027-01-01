@@ -303,6 +303,23 @@ function useTaskDetailActions(card: Card) {
   return { moving, copiedId, move, handOver, cite, copyId };
 }
 
+function useTaskFailures(card: Card) {
+  // (as text: a new object each time would draw the page again)
+  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
+  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
+  const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
+  const retryingKidsText = useStore((s) =>
+    JSON.stringify(
+      (s.members[card.group_id] ?? EMPTY).flatMap((m) => {
+        const id = retryingCard(s, card.group_id, m.name);
+        return id != null ? [id] : [];
+      }),
+    ),
+  );
+  const retryingKids = useMemo(() => new Set(JSON.parse(retryingKidsText) as number[]), [retryingKidsText]);
+  return { failures, retrying, retryingKids };
+}
+
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
@@ -339,19 +356,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
   const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
 
-  // (as text: a new object each time would draw the page again)
-  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
-  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
-  const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
-  const retryingKidsText = useStore((s) =>
-    JSON.stringify(
-      (s.members[card.group_id] ?? EMPTY).flatMap((m) => {
-        const id = retryingCard(s, card.group_id, m.name);
-        return id != null ? [id] : [];
-      }),
-    ),
-  );
-  const retryingKids = useMemo(() => new Set(JSON.parse(retryingKidsText) as number[]), [retryingKidsText]);
+  const { failures, retrying, retryingKids } = useTaskFailures(card);
   const presentation = useMemo(
     () =>
       taskPresentation(

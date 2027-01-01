@@ -69,9 +69,9 @@ export function TaskRow({
               <TaskRing
                 percent={kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0}
                 size={16}
-                tone={failed ? "bad" : retrying ? "doing" : toneOf(card)}
+                tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
                 waiting={cardStanding(card) === "boss"}
-                running={isRunning}
+                running={isRunning || retrying}
               />
             )}
           </span>

@@ -50,7 +50,8 @@ export function MembersTab({ project, active }: { project: number; active: numbe
     const team = [...byName.values()];
     const memberRetrying = (m: Member) => isRetrying({ members, retrying }, m.group_id, m.name);
     const isStuck = (m: Member) => !memberRetrying(m) && personKey(m.group_id, m.name) in stuck;
-    if (!inThread) return { here: projectRows(team, seats, isStuck, memberRetrying), elsewhere: { busy: [], rest: [] } };
+    if (!inThread)
+      return { here: projectRows(team, seats, isStuck, memberRetrying), elsewhere: { busy: [], rest: [] } };
     const { others, ...rows } = threadRows(team, members[active] ?? [], isStuck, owner, memberRetrying);
     return { here: rows, elsewhere: projectRows(others, seats, isStuck, memberRetrying) };
   }, [members, retrying, project, active, threads, inThread, stuck, owner]);

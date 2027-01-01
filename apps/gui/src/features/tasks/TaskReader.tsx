@@ -201,7 +201,9 @@ function TaskHolds({
               <button
                 type="button"
                 className="btn mini"
-                onClick={() => void retryTurn(card.group_id, failedTurn.member, { runId: failedTurn.run, cardId: card.id })}
+                onClick={() =>
+                  void retryTurn(card.group_id, failedTurn.member, { runId: failedTurn.run, cardId: card.id })
+                }
               >
                 <Icon name="retry" size={14} />
                 {t("common:action.retry")}
