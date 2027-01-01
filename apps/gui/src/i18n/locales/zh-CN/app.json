@@ -65,6 +65,7 @@
     "newGroup": "新建项目（{{keys}}）",
     "newGroupHere": "在{{where}}新建项目",
     "waiting_other": "{{count}} 件待你决定",
+    "needYou_other": "{{count}} 件等你处理",
     "unread_other": "{{count}} 条未读",
     "mentioned": "有人 @ 你",
     "decide": "等你",
@@ -187,8 +188,20 @@
   "inbox": {
     "loading": "正在读取待决定事项…",
     "emptyTitle": "已全部答复",
-    "emptyBody": "有新的决定时会出现在这里。",
-    "openInGroup": "在聊天中打开 · {{group}}"
+    "emptyBody": "有新的问题，或只有你能修复的故障时，会出现在这里。",
+    "openInGroup": "在聊天中打开 · {{group}}",
+    "repair": {
+      "here": "这台电脑",
+      "there": "另一台电脑",
+      "tried": "已重试",
+      "signIn": { "title": "{{engine}} 未登录", "how": "在{{where}}上重新登录，然后重试。" },
+      "usage": { "title": "{{engine}} 已达到用量上限", "how": "等用量重置或充值后，再重试。" },
+      "missing": { "title": "找不到 {{engine}}", "how": "在{{where}}上安装它或把它加入 PATH，然后重试。" },
+      "certificate": {
+        "title": "{{engine}} 不信任当前连接的证书",
+        "how": "检查{{where}}上的代理或证书，然后重试。"
+      }
+    }
   },
   "threads": {
     "list": "{{project}} 的 thread",
@@ -196,7 +209,7 @@
       "needs": "需要你",
       "result": "新结果",
       "moving": "进行中",
-      "quiet": "安静"
+      "quiet": "休息中"
     },
     "needs": "等你",
     "still": "休息中",

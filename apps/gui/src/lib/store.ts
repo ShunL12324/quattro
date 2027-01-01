@@ -5,7 +5,16 @@ import { goOn, loadUsageSettings, remoteHost, start, switchNow } from "./store/c
 import { prepareGroup, select } from "./store/conversations";
 import { closeThread } from "./store/events";
 import { loadOlder, loadThrough } from "./store/history";
-import { closeMember, liveRun, loadOffice, openMember, retryMember, runShown, showMemberLog } from "./store/members";
+import {
+  closeMember,
+  liveRun,
+  loadMembers,
+  loadOffice,
+  openMember,
+  retryMember,
+  runShown,
+  showMemberLog,
+} from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
 import {
   choosePlace,
@@ -79,6 +88,7 @@ export const actions = {
   openMember,
   closeMember,
   retryMember,
+  loadMembers,
   loadOffice,
   loadProjectCards,
   loadAsks,

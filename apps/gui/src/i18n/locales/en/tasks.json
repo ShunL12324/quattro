@@ -92,5 +92,8 @@
     "line": "Finished",
     "find": "Find a finished task",
     "none": "No finished task matches."
-  }
+  },
+  "questionInChat": "Question in chat",
+  "seeQuestion": "See question in chat",
+  "seeFailure": "See failure in chat"
 }

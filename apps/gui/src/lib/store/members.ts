@@ -68,21 +68,8 @@ export function closeMember() {
   set({ member: null, runToOpen: null });
 }
 
-/** Reads who is where in a project. What changed while that was read is newer and stays. */
-export async function loadOffice(project: number) {
-  const { api, members: before } = state;
-  if (!api) return;
-  const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
-  const ids = [project, ...threads];
-  let read: Member[];
-  try {
-    // (a paired computer with an older version has no office: thread by thread)
-    read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
-  } catch (e) {
-    failReading(project, errorText(e));
-    return;
-  }
-  if (state.api !== api) return;
+/** Puts the members read of these threads in place. What changed while they were read (since `before`) is newer and stays. */
+function placeMembers(ids: number[], read: Member[], before: Record<number, Member[]>) {
   set((s) => ({
     members: {
       ...s.members,
@@ -100,6 +87,36 @@ export async function loadOffice(project: number) {
       ),
     },
   }));
+}
+
+/** Reads who is where in a project. */
+export async function loadOffice(project: number) {
+  const { api, members: before } = state;
+  if (!api) return;
+  const threads = state.groups.filter((g) => g.project === project && !g.closed_at && !g.draft).map((g) => g.id);
+  const ids = [project, ...threads];
+  let read: Member[];
+  try {
+    // (a paired computer with an older version has no office: thread by thread)
+    read = await api.office(project).catch(async () => (await Promise.all(ids.map(api.members))).flat());
+  } catch (e) {
+    failReading(project, errorText(e));
+    return;
+  }
+  if (state.api === api) placeMembers(ids, read, before);
+}
+
+/** Reads the members of these threads. One that cannot be read says so when it is opened. */
+export async function loadMembers(ids: number[]) {
+  const { api } = state;
+  if (!api) return;
+  await Promise.all(
+    ids.map(async (id) => {
+      const before = state.members;
+      const read = await api.members(id).catch(() => null);
+      if (read && state.api === api) placeMembers([id], read, before);
+    }),
+  );
 }
 
 /** A member's window with a run's log open: the one named, or its newest. */
