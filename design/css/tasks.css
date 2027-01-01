@@ -1068,6 +1068,18 @@ button.task-face:hover {
 .state-word.bad {
   color: var(--bad);
 }
+/* what its member does at it right now: one line, whatever the step */
+.task-step {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.task-step > .action {
+  min-width: 0;
+}
 .task-parent-chip {
   display: inline-flex;
   align-items: center;
@@ -1327,7 +1339,7 @@ button.task-owner-line:active {
 .task-fact-result {
   display: flex;
   flex-direction: column;
-  gap: var(--u2);
+  gap: var(--u3);
   padding: var(--u4) var(--u5);
   border-radius: var(--r-row);
   background: var(--surface-good);
@@ -1364,6 +1376,10 @@ button.task-owner-line:active {
   font: var(--body);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+/* Begins under the word "Result", past its icon */
+.task-fact-result > .task-fact-text {
+  padding-inline-start: calc(14px + var(--u3));
 }
 .task-fact-block {
   display: flex;
@@ -1458,10 +1474,9 @@ button.task-owner-line:active {
   color: var(--bad);
 }
 .task-edit-title {
-  width: calc(100% + 2 * var(--u3));
+  width: 100%;
   height: auto;
-  margin-inline: calc(-1 * var(--u3));
-  padding: var(--u2) var(--u3);
+  padding: var(--u2) var(--u4);
   font: var(--display);
   color: var(--ink);
 }
