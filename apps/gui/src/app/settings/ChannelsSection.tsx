@@ -127,14 +127,14 @@ function ImChannel({ ch }: { ch: ImStatus }) {
       <Row title={name} help={status}>
         <button
           type="button"
-          className="btn mini ghost"
+          className="btn mini"
           disabled={busy}
           onClick={() => void run(() => api!.imLogout(ch.id))}
         >
           {t("im.logout")}
         </button>
       </Row>
-      {ch.held > 0 && <span className="badge warn">{t("im.held", { count: ch.held })}</span>}
+      {ch.held > 0 && <p className="aset-im-held">{t("im.held", { count: ch.held })}</p>}
       <div className="aset-im-groups">
         <span className="aset-row-help">{t("im.groups")}</span>
         {on.length ? (
