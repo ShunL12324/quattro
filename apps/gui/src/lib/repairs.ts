@@ -8,7 +8,7 @@ import { isConnectionLost, isRetrying, lastFailure } from "./failed";
 import { actions, type State, useStore } from "./store";
 
 /** A member whose turn broke off, in its thread. */
-export interface Stopped {
+interface Stopped {
   g: Group;
   m: Member;
 }
