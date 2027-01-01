@@ -283,6 +283,21 @@ it("says over the list what the thread is for and how much of it is done", () =>
   expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeNull();
 });
 
+it("hides the List/Map switch and progress bar in an empty Main thread, keeping New task", () => {
+  store.state.groups = shop.read.groups.filter((g) => g.id === shop.project);
+  store.state.cards = { [shop.project]: [] };
+  const el = renderPanel(shop.project);
+  expect(el.querySelector(".tasks-head .seg")).toBeNull();
+  expect(el.querySelector(".tasks-bar")).toBeNull();
+  expect(newTask(el)).toBeTruthy();
+
+  const card = { ...shop.read.cards[4][0], group_id: shop.project, children: [], parent: null, dropped: null } as Card;
+  store.state.cards = { [shop.project]: [card] };
+  renderPanel(shop.project);
+  expect(el.querySelector(".tasks-head .seg")).toBeTruthy();
+  expect(el.querySelector(".tasks-bar")).toBeNull();
+});
+
 it("has no New task in a closed thread, and keeps its finished tasks", () => {
   store.state.groups = shop.read.groups.map((g) => (g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z" } : g));
   const el = renderPanel(4);
