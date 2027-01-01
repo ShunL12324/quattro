@@ -29,11 +29,14 @@ export function MembersTab({ project, active }: { project: number; active: numbe
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
   const threads = useMemo(() => floorThreads(groups, project, null).map((g) => g.id), [groups, project]);
-  // who sits in the threads that were not opened yet; after that the events keep them up to date
+  // who sits in the threads that were not opened yet, and the tasks, which say who is blocked; after that the events
+  // keep both up to date
   const connected = useStore((s) => s.connected);
   const known = threads.join();
   useEffect(() => {
-    if (connected !== false) void actions.loadOffice(project);
+    if (connected === false) return;
+    void actions.loadOffice(project);
+    void actions.loadProjectCards(project);
   }, [project, known, connected]);
   const stuck = useStore(useMemo(() => stuckReader(threads), [threads]));
   const owner = inThread ? groups.find((g) => g.id === active)?.work?.owner : undefined;

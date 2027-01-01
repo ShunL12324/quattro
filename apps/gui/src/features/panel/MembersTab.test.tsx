@@ -10,13 +10,17 @@ import type { Read } from "../space/model";
 import { shop } from "../space/scenes";
 import { MembersTab } from "./MembersTab";
 
-const store = vi.hoisted(() => ({ state: {} }));
+const store = vi.hoisted(() => ({
+  state: {},
+  loadOffice: vi.fn(async () => {}),
+  loadProjectCards: vi.fn(async () => {}),
+}));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   useTeam: () => [],
-  actions: { loadOffice: async () => {} },
+  actions: { loadOffice: store.loadOffice, loadProjectCards: store.loadProjectCards },
 }));
 
 beforeAll(async () => {
@@ -54,6 +58,12 @@ it("says of somebody with a blocked task that it is blocked and why, not what a 
   const waiting = { kind: "card", what: "Measure again", card: 46, since: "2026-01-01T00:00:00Z" };
   for (const over of [{}, { waiting }, { waiting: null }])
     expect(listed(4, sam(over as object))[0]).toEqual(["sam", "stuck", why]);
+});
+
+it("reads the tasks of the project itself: nothing else may have shown them yet", () => {
+  store.loadProjectCards.mockClear();
+  listed(shop.project);
+  expect(store.loadProjectCards).toHaveBeenCalledWith(shop.project);
 });
 
 it("says why a turn broke off", () => {
