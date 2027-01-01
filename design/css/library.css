@@ -119,25 +119,34 @@
   font: var(--label);
   color: var(--ink);
 }
-/* the earlier versions, unfolded above the text */
+/* the earlier versions, unfolded in an inset card above the text */
 .doc-versions {
   display: flex;
   flex-direction: column;
-  padding-bottom: var(--u6);
+  gap: var(--u1);
+  padding: var(--u4) var(--u5);
+  border-radius: var(--r-card);
+  background: var(--surface-sunken);
+  box-shadow: var(--depth-sunken);
 }
 .doc-versions > h2 {
-  font: var(--label);
+  margin: 0;
+  padding-bottom: var(--u1);
+  font: var(--meta);
   font-weight: var(--weight-medium);
-  color: var(--ink);
+  color: var(--dim);
 }
 .doc-version {
   display: flex;
   align-items: center;
   gap: var(--u4);
-  min-height: var(--panel-row);
+  min-height: var(--compact);
   font: var(--label);
   font-variant-numeric: var(--numbers);
   color: var(--body-ink);
+}
+.doc-version + .doc-version {
+  border-top: var(--divider-bar);
 }
 .doc-version small {
   font: var(--meta);

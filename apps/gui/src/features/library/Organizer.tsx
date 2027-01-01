@@ -35,15 +35,11 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const selCount = useRef<HTMLElement>(null);
-  const folderCount = useRef<HTMLSpanElement>(null);
   const state = useOrganizerState(groupId, docs, host);
 
   useLayoutEffect(() => {
     if (selCount.current) roll(selCount.current, state.chosen.length);
   }, [state.chosen.length]);
-  useLayoutEffect(() => {
-    if (folderCount.current) roll(folderCount.current, state.inTarget);
-  }, [state.inTarget]);
 
   const choose = (folder: string) => {
     state.choose(folder);
@@ -57,13 +53,20 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           <Icon name="back" size={14} />
           {t("back")}
         </button>
+        <span className="batch-count" aria-hidden={!state.chosen.length || undefined}>
+          <b ref={selCount} />
+          {t("selected", { count: state.chosen.length })}
+        </span>
+      </div>
+
+      {/* target folder and actions stay on one row: folder picker, Move, and quiet Remove */}
+      <div className="batch-head">
         <TargetFolderPicker
           folders={state.folders}
           target={state.target}
           menu={state.menu}
           naming={state.naming}
           canDrop={state.dragging && state.toMove.length > 0}
-          folderCountRef={folderCount}
           triggerRef={trigger}
           onToggleMenu={() => state.setMenu((m) => !m)}
           onCloseMenu={state.closeMenu}
@@ -75,33 +78,27 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
           }}
           onDrop={state.dropToTarget}
         />
+        <button
+          type="button"
+          className="btn mini batch-move"
+          disabled={!state.toMove.length || state.busy}
+          {...tip(state.chosen.length && !state.toMove.length ? t("allThere") : undefined)}
+          onClick={() => void state.pack(true)}
+        >
+          {t("moveIn")}
+        </button>
+        <button
+          type="button"
+          className="btn mini destructive batch-remove"
+          disabled={!state.chosen.length || state.busy}
+          onClick={() => void state.pack(false)}
+        >
+          {t("discard")}
+        </button>
       </div>
-
-      {/* what to do here, until something is picked; then what can be done with it, in the same place */}
-      <div className="batch-head" data-picked={state.chosen.length > 0 || undefined}>
-        <small className="organizer-hint" aria-hidden={state.chosen.length > 0}>
-          {t("dragHint")}
-        </small>
-        <div className="batch-picked" inert={!state.chosen.length}>
-          <span className="batch-count">
-            <b ref={selCount} />
-            {t("selected", { count: state.chosen.length })}
-          </span>
-          <span className="fill" />
-          <button type="button" className="btn mini ghost" disabled={state.busy} onClick={() => void state.pack(false)}>
-            {t("discard")}
-          </button>
-          <button
-            type="button"
-            className="btn mini"
-            disabled={!state.toMove.length || state.busy}
-            {...tip(state.chosen.length && !state.toMove.length ? t("allThere") : undefined)}
-            onClick={() => void state.pack(true)}
-          >
-            {t("moveIn")}
-          </button>
-        </div>
-      </div>
+      <small className="organizer-hint" hidden={state.chosen.length > 0}>
+        {t("dragHint")}
+      </small>
 
       {/* only the documents scroll: the way back, where to and what is picked stay */}
       <Pane label={t("listLabel", { count: state.entries.length })}>
@@ -156,7 +153,6 @@ function useOrganizerState(groupId: number, docs: LibraryDoc[], hostRef: RefObje
   const packed = new Set(batches.flatMap((b) => b.names));
   const chosen = entries.filter((d) => picked.has(d.name) && !packed.has(d.name)).map((d) => d.name);
   const toMove = chosen.filter((n) => where.get(n) !== target);
-  const inTarget = entries.filter((d) => where.get(d.name) === target).length;
 
   const slot = (name: string) => hostRef.current?.querySelector<HTMLElement>(`[data-doc="${CSS.escape(name)}"]`);
   const releaseBusy = () => {
@@ -265,7 +261,6 @@ function useOrganizerState(groupId: number, docs: LibraryDoc[], hostRef: RefObje
     dragging,
     chosen,
     toMove,
-    inTarget,
     pack,
     unpack,
     pick,
@@ -284,7 +279,6 @@ function TargetFolderPicker({
   menu,
   naming,
   canDrop,
-  folderCountRef,
   triggerRef,
   onToggleMenu,
   onCloseMenu,
@@ -298,7 +292,6 @@ function TargetFolderPicker({
   menu: boolean;
   naming: string | null;
   canDrop: boolean;
-  folderCountRef: RefObject<HTMLSpanElement | null>;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onToggleMenu: () => void;
   onCloseMenu: () => void;
@@ -309,6 +302,7 @@ function TargetFolderPicker({
 }) {
   const { t } = useTranslation("library");
   const label = (folder: string) => folder || t("topLevel");
+  const targetTip = `${t("moveTo")}: ${label(target)}`;
   return (
     /* eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- handles Escape from the open folder dropdown menu inside */
     <div
@@ -328,6 +322,8 @@ function TargetFolderPicker({
         className="collection"
         aria-haspopup="menu"
         aria-expanded={menu}
+        aria-label={targetTip}
+        {...tip(targetTip)}
         onClick={onToggleMenu}
         onDragOver={(e) => {
           if (!canDrop) return;
@@ -339,9 +335,8 @@ function TargetFolderPicker({
           onDrop();
         }}
       >
-        <span className="collection-word">{t("moveTo")}</span>
+        <Icon name="folder" size={14} />
         <span className="collection-name">{label(target)}</span>
-        <span className="folder-count" ref={folderCountRef} />
         <Icon name="chevron-down" size={14} />
       </button>
       {menu && (

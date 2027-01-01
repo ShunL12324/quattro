@@ -2,7 +2,7 @@
 // settings dialog (design/css/settings.css): section navigation on the left, active section on the
 // right (appearance & language, notifications, message channels, paired computers, engines, updates,
 // about). Group settings stay in the group's side panel.
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
@@ -12,6 +12,7 @@ import { type EngineStatus, inTauri } from "../lib/api";
 import { SETTINGS_SECTIONS, type SettingsSection } from "../lib/model/navigation";
 import { actions, useStore } from "../lib/store";
 import { DialogLayer } from "../ui/Dialog";
+import { useScrollEdges } from "../ui/scrollEdges";
 import { tip } from "../ui/tooltip";
 import { RemoteView } from "./Remote";
 import { AboutSection } from "./settings/AboutSection";
@@ -48,6 +49,16 @@ const SECTION_VIEWS: Record<SettingsSection, { icon: string; render: (ctx: Setti
     render: ({ version, daemon, base }) => <AboutSection version={version} daemon={daemon} base={base} />,
   },
 };
+
+function SettingsScroll({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollEdges(ref);
+  return (
+    <div ref={ref} className="settings-content">
+      {children}
+    </div>
+  );
+}
 
 export function Settings() {
   const { t } = useTranslation(["settings", "common"]);
@@ -145,7 +156,7 @@ export function Settings() {
                 <Icon name="close" size={18} />
               </button>
             </div>
-            <div key={section} className="settings-content">
+            <SettingsScroll key={section}>
               {SECTION_VIEWS[section].render({
                 version,
                 daemon,
@@ -154,7 +165,7 @@ export function Settings() {
                 onRecheckEngines: checkEngines,
                 onEnginesChanged: enginesChanged,
               })}
-            </div>
+            </SettingsScroll>
           </section>
         </div>
       </div>
