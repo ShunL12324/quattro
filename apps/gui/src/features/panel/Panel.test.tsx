@@ -283,6 +283,21 @@ it("says over the list what the thread is for and how much of it is done", () =>
   expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeNull();
 });
 
+it("offers no List/Map switch in a closed thread without tasks, and shows its list", () => {
+  store.state.groups = shop.read.groups.map((g) => (g.id === 4 ? { ...g, closed_at: "2026-09-01T10:00:00Z" } : g));
+  store.state.taskViews = { main: "list", thread: "map" };
+  const cards = { 4: shop.read.cards[4] };
+  store.state.cards = { 4: [] };
+  const el = renderPanel(4);
+  expect(el.querySelector(".tasks-head .seg")).toBeNull();
+  expect(el.querySelector('[data-testid="space-view"]')).toBeNull();
+
+  store.state.cards = cards;
+  renderPanel(4);
+  expect(el.querySelector(".tasks-head .seg")).toBeTruthy();
+  expect(el.querySelector('[data-testid="space-view"]')).toBeTruthy();
+});
+
 it("hides the List/Map switch and progress bar in an empty Main thread, keeping New task", () => {
   store.state.groups = shop.read.groups.filter((g) => g.id === shop.project);
   store.state.cards = { [shop.project]: [] };

@@ -15,6 +15,7 @@ import {
   type LaunchConfig,
   type LaunchPreview,
 } from "../../lib/api";
+import { engineErrorText } from "../../lib/engineError";
 import { useStore } from "../../lib/store";
 import { Toggle } from "../../ui/Form";
 import { Seg } from "../../ui/Seg";
@@ -439,7 +440,7 @@ function LaunchStatus({
       {probe && !probe.available && shown == null && (
         <div className="launch-error" role="alert">
           <Icon name="warning" size={14} />
-          <span>{t("launch.notWorking", { error: probe.error ?? "" })}</span>
+          <span>{t("launch.notWorking", { error: engineErrorText(probe.error ?? "") })}</span>
         </div>
       )}
     </>

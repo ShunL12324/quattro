@@ -7,6 +7,7 @@ import { LaunchEditor } from "../../features/engines/LaunchEditor";
 import { UsageScript } from "../../features/engines/UsageScript";
 import { QuotaBars } from "../../features/quota/Quota";
 import { daemonErrorText, type Engine, ENGINES, type EngineStatus } from "../../lib/api";
+import { engineErrorText } from "../../lib/engineError";
 import { actions, useStore } from "../../lib/store";
 import { Unfold } from "../../ui/Unfold";
 
@@ -47,11 +48,11 @@ export function EnginesSection({
       <div className="engine-list">
         {ENGINES.map(([id, name]) => {
           const s = engines?.find((e) => e.id === id);
-          const errText = !checking && s && !s.available && s.error ? s.error : null;
+          const errText = !checking && s && !s.available && s.error ? engineErrorText(s.error) : null;
           return (
             <div key={id} className="engine-item">
               <div className="engine-head">
-                <EngineMark id={id} size={18} color />
+                <EngineMark id={id} color />
                 <span className="engine-name">{name}</span>
                 {checking ? (
                   <span className="engine-status">

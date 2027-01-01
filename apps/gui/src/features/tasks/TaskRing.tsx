@@ -38,7 +38,7 @@ export function TaskRing({
         <>
           <circle cx="12" cy="12" r="9" />
           {waiting ? (
-            <path d="M12 7v5l3 2" />
+            <path d="M9.5 9.7a2.6 2.6 0 1 1 3.9 2.2q-1.4.8-1.4 2.1M12 17v.1" />
           ) : (
             <g fill="currentColor" stroke="none">
               {sector}

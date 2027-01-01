@@ -1483,6 +1483,9 @@ export interface Resources {
       "available": "Available";
       "missing": "Not installed";
       "unavailable": "Unavailable";
+      "notFound": "Cannot find {{program}}: it is not installed, or not on PATH.";
+      "signInWith": "Not signed in. Run {{command}} in a terminal.";
+      "signedOut": "Not signed in. Sign in with the engine's own program.";
       "recheck": "Check again";
       "more": "More for {{name}}";
       "hideEditor": "Hide editor";

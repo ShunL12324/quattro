@@ -193,13 +193,17 @@
 .profile-facts {
   display: flex;
   flex-wrap: wrap;
-  margin: 0;
+  margin: 0 0 0 calc(-1 * var(--u5));
+  clip-path: inset(0 0 0 var(--u5));
   font: var(--label);
   color: var(--body-ink);
 }
-.profile-facts > span:not(:last-child)::after {
-  margin: 0 var(--u2);
+/* (each dot stands before its word: at the beginning of a line it falls into the strip that is cut off) */
+.profile-facts > span::before {
+  display: inline-block;
+  width: var(--u5);
   color: var(--dim);
+  text-align: center;
   content: "·";
 }
 .profile-state {

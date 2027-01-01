@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
 import { type Engine, engineFacts, ENGINES, type Member, type ModelInfo } from "../../lib/api";
+import { engineErrorText } from "../../lib/engineError";
 import { Field } from "../../ui/Form";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
@@ -18,7 +19,7 @@ export interface Setup {
 }
 
 export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e: Engine) => void }) {
-  const { t } = useTranslation("members");
+  const { t } = useTranslation(["members", "settings"]);
   const status = useEngineStatus();
   const stateOf = (id: Engine) => status.find((x) => x.id === id);
   const off = (id: Engine) => {
@@ -40,10 +41,10 @@ export function EnginePicker({ value, onChange }: { value: Engine; onChange: (e:
         return {
           id,
           label: n,
-          icon: <EngineMark id={id} size={16} />,
+          icon: <EngineMark id={id} />,
           disabled: tag !== null && id !== value,
           tag: tag ?? undefined,
-          desc: s && !s.available && !s.missing && s.error ? s.error : undefined,
+          desc: s && !s.available && !s.missing && s.error ? engineErrorText(s.error) : undefined,
         };
       })}
     />

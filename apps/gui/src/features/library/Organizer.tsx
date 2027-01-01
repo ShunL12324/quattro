@@ -323,7 +323,7 @@ function TargetFolderPicker({
         aria-haspopup="menu"
         aria-expanded={menu}
         aria-label={targetTip}
-        {...tip(targetTip)}
+        {...tip(targetTip, { clipped: true })}
         onClick={onToggleMenu}
         onDragOver={(e) => {
           if (!canDrop) return;
@@ -336,7 +336,7 @@ function TargetFolderPicker({
         }}
       >
         <Icon name="folder" size={14} />
-        <span className="collection-name">{label(target)}</span>
+        <span className="collection-name clip">{label(target)}</span>
         <Icon name="chevron-down" size={14} />
       </button>
       {menu && (
@@ -413,7 +413,7 @@ function OrganizerSlot({
         className="candidate"
         role="checkbox"
         aria-checked={checked}
-        {...tip(doc.name)}
+        {...tip(doc.name, { clipped: true })}
         onClick={onPick}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -422,7 +422,7 @@ function OrganizerSlot({
           <Icon name="check" size={14} />
         </span>
         <KindIcon name={doc.name} />
-        <span className="file-name">
+        <span className="file-name clip">
           {fileName(doc.name)}
           {folderOf(doc.name) && <small className="candidate-dir">{folderOf(doc.name)}</small>}
         </span>
