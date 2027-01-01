@@ -670,7 +670,8 @@ index 81c0f4a..5d11e90 100644
         last_at: ago(last),
         last_line: { who, text: text || "I look at it again tomorrow." },
         waiting: state === "asks" ? 1 : 0,
-        at_work: state === "working" ? [who] : [],
+        // (the rows of the thread that is open are the team as it stands above)
+        at_work: id === OPEN ? busy : state === "working" ? [who] : [],
         failed: more.failed ? [who] : [],
       });
       const { failed: _, ...rest } = more;

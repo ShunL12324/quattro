@@ -29,11 +29,6 @@
     "nameRequired": "项目名不能为空",
     "cwdRequired": "工作目录不能为空"
   },
-  "views": {
-    "members": "成员",
-    "tasks": "任务",
-    "project": "项目"
-  },
   "resizeViews": "调整{{above}}和{{below}}的高度",
   "more": "更多",
   "together": "同时显示",

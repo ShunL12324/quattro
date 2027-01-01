@@ -6,6 +6,15 @@ import { draftKey, type Group, type ThreadState } from "./api";
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
 
+/** Who works right now in the whole project, or in one of its threads; everybody once, however many threads they are in. */
+export const atWork = (groups: Group[], project: number, thread: number | null = null) => [
+  ...new Set(
+    groups
+      .filter((g) => !g.closed_at && projectOf(g) === project && (thread === null || g.id === thread))
+      .flatMap((g) => g.at_work ?? []),
+  ),
+];
+
 /** The project of the group with this key (a group not in the list is its own). */
 export const mainOf = (groups: Group[], id: number) => {
   const g = find(groups, id);

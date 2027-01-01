@@ -275,10 +275,10 @@ export interface Resources {
       };
     };
     "office": {
-      "working_one": "{{count}} at work";
-      "working_other": "{{count}} at work";
       "stuck_one": "{{count}} failed";
       "stuck_other": "{{count}} failed";
+      "blocked_one": "{{count}} blocked";
+      "blocked_other": "{{count}} blocked";
       "allFree": "Everybody is free";
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
@@ -1391,11 +1391,6 @@ export interface Resources {
       "dangerHint": "Deletes the project and its conversations; files in its working folder stay untouched.";
       "nameRequired": "Project name cannot be empty";
       "cwdRequired": "Working folder cannot be empty";
-    };
-    "views": {
-      "members": "Members";
-      "tasks": "Tasks";
-      "project": "Project";
     };
     "resizeViews": "Resize {{above}} and {{below}}";
     "more": "More";

@@ -131,7 +131,13 @@
   flex: none;
 }
 
-.team-counts > span + span::before {
+/* A count that has no room goes to the next line whole: none is cut off. */
+.team-counts {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.team-counts > span:not(:last-child)::after {
   margin: 0 var(--u2);
   color: var(--off);
   content: "·";

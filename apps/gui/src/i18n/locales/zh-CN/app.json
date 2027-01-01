@@ -253,8 +253,8 @@
     }
   },
   "office": {
-    "working_other": "{{count}} 人在工作",
     "stuck_other": "{{count}} 人失败",
+    "blocked_other": "{{count}} 人受阻",
     "allFree": "大家都空闲",
     "resting_other": "{{count}} 人空闲",
     "asks": "等你",

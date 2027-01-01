@@ -4,14 +4,17 @@
 // dragging only CSS variables change: nothing renders again.
 import { useTranslation } from "react-i18next";
 
+import { type PanelTab } from "../../lib/model/navigation";
 import { type PanelView } from "../../lib/store";
 import { apply, DEFAULT, keep, LEAST, saved, type Shares } from "./shares";
 
 /** px per ↑/↓ */
 const STEP = 16;
 
-export function PanelSplit({ above, below }: { above: PanelView; below: PanelView }) {
+export function PanelSplit({ above, below, tab }: { above: PanelView; below: PanelView; tab: PanelTab }) {
   const { t } = useTranslation("panel");
+
+  const name = (v: PanelView) => t(`tabs.${v === "project" ? tab : v}`);
 
   /** The shares once the divider is `dy` px further down. */
   const mover = (split: HTMLElement) => {
@@ -90,7 +93,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
       className="panel-split"
       role="separator"
       aria-orientation="horizontal"
-      aria-label={t("resizeViews", { above: t(`views.${above}`), below: t(`views.${below}`) })}
+      aria-label={t("resizeViews", { above: name(above), below: name(below) })}
       data-split-above={above}
       data-split-below={below}
       // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- focusable WAI-ARIA window splitter requires tabIndex={0}
