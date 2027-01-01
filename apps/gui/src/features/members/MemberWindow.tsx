@@ -2,12 +2,14 @@
 // who it is (title, engine, model, reasoning effort) and its state, what it does now, its tasks, its runs
 // with their logs, and its settings, folded.
 import { type TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
+import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
+import { failedTasks } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -254,7 +256,7 @@ function MemberHeading({
   const detail = askedText || failureText || null;
   const isFailure = !askedText && !!failureText;
   return (
-    <div className="profile-intro">
+    <div className="profile-intro" style={{ "--edge": edgeOf(form || figureFor(m.name)) } as CSSProperties}>
       <Avatar form={form} seed={m.name} size="lg" />
       <div className="profile-who">
         <div className="profile-name-row">
@@ -382,6 +384,7 @@ function taskOf(cards: Card[], name: string, started?: number | null): Card | un
 function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; omit?: number }) {
   const { t } = useTranslation(["members", "common"]);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
+  const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.card);
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
   const mine = cards.filter((c) => c.assignee === name && c.id !== omit && !c.children?.length);
@@ -398,7 +401,7 @@ function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; o
           <h2>{t("page.tasks")}</h2>
           <div className="task-links">
             {openShown.map((c) => (
-              <CardLink key={c.id} id={c.id} card={c} />
+              <CardLink key={c.id} id={c.id} card={c} failed={c.id === failed} />
             ))}
           </div>
           {openMore}

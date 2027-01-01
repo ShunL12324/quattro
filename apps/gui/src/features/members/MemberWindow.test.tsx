@@ -116,6 +116,21 @@ it("names the task of the current turn with it, and not again among the tasks", 
   expect(tasks.textContent).not.toContain("Checkout form");
 });
 
+it("says Failed on the task whose turn failed, and Blocked only where somebody marked it", async () => {
+  const task = { group_id: 2, assignee: "rex", labels: [], children: [], flags: ["blocked"] };
+  state.cards = {
+    2: [
+      { ...task, id: 5, title: "Order mails", status: "doing" },
+      { ...task, id: 6, title: "Refund fee", status: "todo" },
+    ],
+  };
+  await show();
+  expect([...document.querySelectorAll(".task-link")].map((row) => row.textContent)).toEqual([
+    "Order mailsFailed",
+    "Refund feeBlocked",
+  ]);
+});
+
 it("shows the question a member waits with on its own line, with source thread separate when elsewhere, and answers it", async () => {
   const waits = (card: number | null, what: string) =>
     (state.members = {

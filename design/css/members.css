@@ -135,9 +135,6 @@
   padding: var(--dialog-pad) var(--dialog-pad) var(--u5);
   align-items: flex-start;
 }
-.sheet-dialog[data-dialog="member"] > .modal-title > .modal-title-tools {
-  padding-top: var(--u2);
-}
 .sheet-dialog[data-dialog="member"] > .stack {
   flex: 1;
   margin: 0;
@@ -159,9 +156,9 @@
   gap: var(--u5);
   min-width: 0;
 }
-/* (the picture's own empty edge reaches past the column: the face stands on it) */
+/* (the picture's own empty edge reaches past the column: the figure, as it is drawn, begins on the text's line) */
 .profile-intro > :first-child {
-  margin-left: calc(-1 * var(--u5));
+  margin-left: calc(-1 * var(--edge, 0) * var(--s));
 }
 .profile-who {
   display: flex;
@@ -169,10 +166,11 @@
   flex-direction: column;
   gap: var(--u1);
   min-width: 0;
-  padding-top: var(--u2);
 }
+/* (as high as the buttons beside it, and so on one line with them) */
 .profile-name-row {
   display: flex;
+  min-height: var(--hit);
   align-items: center;
   gap: var(--u3);
   min-width: 0;
