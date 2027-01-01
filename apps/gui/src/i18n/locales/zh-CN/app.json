@@ -193,8 +193,12 @@
   },
   "threads": {
     "list": "{{project}} 的 thread",
-    "needYou": "需要你",
-    "open": "未关闭",
+    "parts": {
+      "needs": "需要你",
+      "result": "新结果",
+      "moving": "进行中",
+      "quiet": "安静"
+    },
     "needs": "等你",
     "still": "休息中",
     "lastAt": "最后一条消息 {{at}}\n{{state}}，从 {{since}} 起",

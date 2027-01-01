@@ -1,16 +1,25 @@
 // A project's threads: the column beside the conversation that lists them, and the title of the open one
 // (where the window has no room for the column, the title opens the same list).
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { animate } from "../design/motion";
 import { chatFind } from "../features/chat/chatFind";
 import { type Group } from "../lib/api";
-import { plain } from "../lib/format";
 import { isMac } from "../lib/platform";
-import { actions, useStore, useTeam } from "../lib/store";
-import { arrange, PARTS, type Placed, projectOf, sameThreads, threadsOf, threadsOn, threadTitle } from "../lib/threads";
+import { actions, lastReadOf, useStore, useTeam } from "../lib/store";
+import {
+  arrange,
+  lastWords,
+  PARTS,
+  type Placed,
+  projectOf,
+  sameThreads,
+  threadsOf,
+  threadsOn,
+  threadTitle,
+} from "../lib/threads";
 import { type Action, Actions, ContextMenu } from "../ui/Actions";
 import { leaveMenu } from "../ui/leaveMenu";
 import { QuietLine } from "../ui/QuietLine";
@@ -53,7 +62,8 @@ export function ThreadList({
   const { t } = useTranslation("app");
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
-  const seen = useStore((s) => s.seen);
+  const read = useStore(lastReadOf);
+  const stay = useStore((s) => s.stay);
   const lead = useTeam(useStore((s) => s.active) ?? project).find((m) => m.is_lead)?.name;
   const list = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
@@ -64,13 +74,24 @@ export function ThreadList({
   const threads = useMemo(() => threadsOf(groups, project), [groups, project]);
   // the order holds while the pointer is over the list; a thread that came, went, closed or opened changes it at once
   const [held, setHeld] = useState<Placed[]>([]);
-  const reading = held.find((r) => r.id === active && r.part === "needs")?.id;
-  const wanted = useMemo(() => arrange(threads, seen, reading), [threads, seen, reading]);
+  const wanted = useMemo(() => arrange(threads, read, stay), [threads, read, stay]);
   const hold = over && sameThreads(held, wanted);
   if (!hold && held !== wanted) setHeld(wanted);
   const rows = hold ? held : wanted;
 
   useRowGlide(list, rows);
+
+  // a row says what is asked: the questions of threads nobody has opened yet are read for it
+  const connected = useStore((s) => s.connected);
+  const unasked = useStore((s) =>
+    threads
+      .filter((g) => g.waiting && !g.closed_at && !s.asks[g.id])
+      .map((g) => g.id)
+      .join(),
+  );
+  useEffect(() => {
+    if (unasked && connected !== false) void actions.loadAsks(unasked.split(",").map(Number));
+  }, [unasked, connected]);
 
   const byId = new Map(threads.map((g) => [g.id, g]));
   // what the boss does to a thread here shows at once: it lets go of the held order
@@ -110,10 +131,7 @@ export function ThreadList({
                 {t("threads.closed")}
               </QuietLine>
             ) : (
-              <h3 className="line-head">
-                {t(part === "needs" ? "threads.needYou" : "threads.open")}{" "}
-                <span className="board-count">{here.length}</span>
-              </h3>
+              <h3 className="line-head">{t(`threads.parts.${part}`)}</h3>
             )}
             {shown.map((r) => {
               const g = byId.get(r.id)!;
@@ -126,7 +144,7 @@ export function ThreadList({
                       g.last_line
                         ? t("threads.line", {
                             who: g.last_line.who === "boss" ? t("threads.you") : g.last_line.who,
-                            text: plain(g.last_line.text),
+                            text: lastWords(g.last_line),
                           })
                         : ""
                     }
@@ -145,6 +163,7 @@ export function ThreadList({
                 <ThreadRow
                   key={r.id}
                   g={g}
+                  part={r.part}
                   here={r.id === active}
                   tabStop={r.id === stop}
                   menuOpen={menu?.id === r.id}

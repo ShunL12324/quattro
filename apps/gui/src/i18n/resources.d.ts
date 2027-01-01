@@ -215,8 +215,12 @@ export interface Resources {
     };
     "threads": {
       "list": "Threads of {{project}}";
-      "needYou": "Need you";
-      "open": "Open";
+      "parts": {
+        "needs": "Need you";
+        "result": "New result";
+        "moving": "In progress";
+        "quiet": "Quiet";
+      };
       "needs": "Waiting for you";
       "still": "Resting";
       "lastAt": "Last message {{at}}\n{{state}} since {{since}}";

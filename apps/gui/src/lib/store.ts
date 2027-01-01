@@ -3,6 +3,7 @@ import { readChanges } from "./store/changes";
 import { reply, send, updateDraft, upload } from "./store/composer";
 import { goOn, loadUsageSettings, remoteHost, start, switchNow } from "./store/connection";
 import { prepareGroup, select } from "./store/conversations";
+import { closeThread } from "./store/events";
 import { loadOlder, loadThrough } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, retryMember, runShown, showMemberLog } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
@@ -46,6 +47,7 @@ export {
   ChatGroup,
   type Draft,
   getState,
+  lastReadOf,
   PANEL_VIEWS,
   type PanelView,
   type State,
@@ -68,6 +70,7 @@ export const actions = {
   fork,
   send,
   beginThread,
+  closeThread,
   openMember,
   closeMember,
   retryMember,

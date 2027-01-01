@@ -1218,6 +1218,8 @@ index 81c0f4a..5d11e90 100644
     close() {}
   };
   localStorage.setItem("quattro.seen", JSON.stringify(Object.fromEntries(groups.map((g) => [g.id, 99_999]))));
+  // what was closed in the last hour came out since the boss looked
+  localStorage.setItem("quattro.closings", JSON.stringify({ since: { 0: ago(60) }, read: {} }));
   const pauseProject = () => {
     const project = groups[0].id;
     const pause = {

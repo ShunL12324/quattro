@@ -5,13 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useLastRun } from "../features/runs/format";
+import { questionOf } from "../features/space/model";
 import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
 import { lostConnection } from "../lib/failed";
 import { fullTime, plain, runError, shortWhen, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
-import { actions, getState, useStore } from "../lib/store";
-import { failedOf, retryingOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
+import { actions, getState, lastReadOf, useStore } from "../lib/store";
+import { failedOf, lastWords, type Part, retryingOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
@@ -27,6 +28,8 @@ interface RowIndicator {
 
 interface ThreadDisplayInput {
   g: Group;
+  /** What came of it, where the list shows it as news. */
+  result: string | undefined;
   draft: string;
   count: number;
   work: Group["work"] | undefined;
@@ -54,8 +57,11 @@ function rowIndicator(opts: ThreadDisplayInput): RowIndicator {
 }
 
 function threadLine(opts: ThreadDisplayInput): string {
-  const { g, draft, count, work, state, standing, toBoss, blocked, retrying, why, waitsOn, preview, t } = opts;
-  if (draft) return t("threads.line", { who: t("threads.draft"), text: draft });
+  const { g, result, draft, count, work, state, standing, toBoss, blocked, retrying, why, waitsOn, preview, t } = opts;
+  // what the row stands where it does for comes before what the boss began to write there
+  if (result) return plain(result);
+  const calls = count > 0 || toBoss || standing === "failed";
+  if (draft && !calls) return t("threads.line", { who: t("threads.draft"), text: draft });
   if (g.closed_at) return g.result || t("threads.closed");
   if (g.draft) return t("threads.notBegun");
   if (toBoss) {
@@ -86,10 +92,10 @@ function previewText(
   if (count && question) return plain(question);
   const last = g.last_line;
   if (!last) return undefined;
-  if (count || last.who === lead) return plain(last.text);
+  if (count || last.who === lead) return lastWords(last);
   return t("threads.line", {
     who: last.who === "boss" ? t("threads.you") : shownName(last.who),
-    text: plain(last.text),
+    text: lastWords(last),
   });
 }
 
@@ -112,6 +118,7 @@ function rowKeyDown(
 
 function ThreadRowTop({
   g,
+  ended,
   indicator,
   at,
   work,
@@ -119,6 +126,7 @@ function ThreadRowTop({
   stateWord,
 }: {
   g: Group;
+  ended: boolean;
   indicator: RowIndicator;
   at: string | undefined;
   work: Group["work"] | undefined;
@@ -135,7 +143,7 @@ function ThreadRowTop({
         : "";
   return (
     <span className="thread-top thread-subject">
-      {g.closed_at && (
+      {ended && (
         <span className="thread-done-mark" aria-hidden="true">
           <Icon name="check" size={14} />
         </span>
@@ -196,6 +204,7 @@ function ThreadRowBottom({
 }
 
 function threadRowClass(
+  part: Part,
   here: boolean,
   unread: number,
   standing: ReturnType<typeof standingOf> | undefined,
@@ -204,8 +213,9 @@ function threadRowClass(
 ) {
   return [
     "nav-row group-row thread-row thread-entry",
+    (part === "needs" || part === "result") && "tells",
     here && "selected chosen",
-    unread && "unread",
+    (unread > 0 || (part === "result" && !here)) && "unread",
     standing === "idle" && !retrying && "at-rest",
     menuOpen && "menu-open",
   ]
@@ -237,6 +247,7 @@ function activeWork(g: Group) {
 
 export function ThreadRow({
   g,
+  part,
   here,
   tabStop,
   menuOpen,
@@ -246,6 +257,8 @@ export function ThreadRow({
   onRename,
 }: {
   g: Group;
+  /** where it stands in the list */
+  part: Part;
   here: boolean;
   /** the list's one Tab stop */
   tabStop: boolean;
@@ -264,13 +277,15 @@ export function ThreadRow({
   const count = g.closed_at ? 0 : (g.waiting ?? 0);
   const question = useStore((s) => {
     const asks = count ? s.asks[g.id] : undefined;
-    return asks?.[asks.length - 1]?.text;
+    const last = asks?.[asks.length - 1];
+    return last && questionOf(last);
   });
-  const seen = useStore((s) => s.seen);
+  // in the open thread, as the boss found it: its row says so until they leave
+  const { seen } = useStore(lastReadOf);
   // where it stands, in its owner's words
   const work = activeWork(g);
   const state = work && stateOf(g);
-  const toBoss = toBossOf(g, seen);
+  const toBoss = part === "result" ? undefined : toBossOf(g, seen);
   const standing = work ? standingOf(g, seen) : undefined;
   const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
   const failed = failedOf(g) ?? "";
@@ -287,6 +302,7 @@ export function ThreadRow({
   );
   const input: ThreadDisplayInput = {
     g,
+    result: part === "result" ? (g.result ?? g.work?.reached?.text) : undefined,
     draft,
     count,
     work,
@@ -315,9 +331,9 @@ export function ThreadRow({
       type="button"
       data-group={g.id}
       data-state={indicator.state}
-      data-draft={draft ? "" : undefined}
+      data-draft={draft && !g.closed_at ? "" : undefined}
       tabIndex={tabStop ? 0 : -1}
-      className={threadRowClass(here, unread, standing, !!retrying, menuOpen)}
+      className={threadRowClass(part, here, unread, standing, !!retrying, menuOpen)}
       aria-current={here ? "page" : undefined}
       {...prepares(() => g.id)}
       onClick={onOpen}
@@ -329,6 +345,7 @@ export function ThreadRow({
     >
       <ThreadRowTop
         g={g}
+        ended={!!g.closed_at || part === "result"}
         indicator={indicator}
         at={g.closed_at ?? g.last_at ?? undefined}
         work={work}
