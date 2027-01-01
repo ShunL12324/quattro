@@ -78,7 +78,9 @@
 .organizer-bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sm);
+  min-height: var(--hit);
 }
 
 .organizer-back {
@@ -95,25 +97,29 @@
 .candidate {
   display: flex;
   align-items: center;
-  gap: var(--sm);
   width: 100%;
-  padding: 0 var(--row-pad);
   border: 0;
-  border-radius: var(--r-row);
-  font: var(--label);
   text-align: start;
   cursor: pointer;
 }
 
 .collection {
-  height: var(--hit);
-  border-radius: var(--r-field);
+  height: var(--hit-s);
+  gap: var(--u2);
+  padding: 0 var(--u4);
+  border-radius: var(--r-button);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
+  font: var(--meta);
   color: var(--ink);
   transition:
     background-color var(--fade),
     box-shadow var(--fade);
+}
+
+.collection > :is(svg, .svgbox) {
+  flex: none;
+  color: var(--dim);
 }
 
 .collection:hover,
@@ -127,23 +133,12 @@
   box-shadow: var(--edge-field-focus);
 }
 
-.collection-word {
-  flex: none;
-  color: var(--dim);
-}
-
 .collection-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.folder-count {
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  color: var(--dim);
 }
 
 .collection-menu {
@@ -199,34 +194,31 @@
   margin: var(--hair);
 }
 
-/* the hint, and in its place what the picked documents can have done */
+/* target folder, Move, and quiet Remove on one row */
 .batch-head {
-  display: grid;
-  align-items: center;
-  min-height: var(--hit-l);
-}
-
-.batch-head > * {
-  grid-area: 1 / 1;
-  transition: opacity var(--fade) var(--ease);
-}
-
-.batch-head[data-picked] > .organizer-hint,
-.batch-head:not([data-picked]) > .batch-picked {
-  opacity: 0;
-}
-
-.batch-picked {
   display: flex;
   align-items: center;
   gap: var(--u2);
-  padding-left: var(--row-pad);
+  padding-bottom: var(--u3);
+}
+
+.batch-move,
+.batch-remove {
+  flex: none;
 }
 
 .batch-count {
-  font: var(--label);
+  flex: none;
+  padding-right: var(--u2);
+  font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--ink);
+  color: var(--text-2);
+  transition: opacity var(--fade) var(--ease);
+}
+
+.batch-count[aria-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .batch-list {
@@ -241,8 +233,12 @@
 }
 
 .candidate {
+  gap: var(--sm);
   height: 100%;
+  padding: 0 var(--row-pad);
+  border-radius: var(--r-row);
   background: transparent;
+  font: var(--label);
   transition:
     background var(--fade),
     opacity var(--fade) var(--ease);
@@ -280,7 +276,7 @@
 }
 
 .organizer-hint {
-  padding-inline: var(--row-pad);
+  padding: 0 var(--row-pad) var(--u2);
   font: var(--meta);
   color: var(--dim);
 }

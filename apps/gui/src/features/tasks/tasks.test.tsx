@@ -16,6 +16,8 @@ import { toneOf } from "./tone";
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const postSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const asksSpy = vi.fn<(...args: unknown[]) => Promise<Message[]>>();
 const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
@@ -147,6 +149,8 @@ vi.mock("../../lib/store", () => {
     createCard: (...args: unknown[]) => createCardSpy(...args),
     updateCard: (...args: unknown[]) => updateCardSpy(...args),
     messages: (...args: unknown[]) => messagesSpy(...args),
+    post: (...args: unknown[]) => postSpy(...args),
+    asks: (...args: unknown[]) => asksSpy(...args),
     memberAction: (...args: unknown[]) => memberActionSpy(...args),
   };
   const store = {
@@ -204,6 +208,8 @@ beforeEach(() => {
   createCardSpy.mockReset().mockResolvedValue({ ...CARDS[0], id: 99, parent: null });
   updateCardSpy.mockReset().mockResolvedValue(CARDS[0]);
   messagesSpy.mockReset().mockResolvedValue([]);
+  postSpy.mockReset().mockResolvedValue(undefined);
+  asksSpy.mockReset().mockResolvedValue([]);
   memberActionSpy.mockReset().mockResolvedValue(undefined);
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
@@ -569,7 +575,14 @@ describe("Silver D6 tasks", () => {
       text: "Should checkout accept gift cards?",
       kind: "ask",
       created_at: "2026-12-15T10:10:00Z",
-      meta: { options: ["Yes", "No"] },
+      ask: {
+        prompt: "Should checkout accept gift cards?",
+        options: [
+          { id: "A", label: "Yes, accept them" },
+          { id: "B", label: "No, cards only" },
+        ],
+        recommended: "A",
+      },
     } as unknown as Message;
     STORE_STATE.asks = { 1: [askMsg] };
 
@@ -582,10 +595,17 @@ describe("Silver D6 tasks", () => {
     render(<TaskDetail card={needsCard} />);
     let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.needs");
-    const holds = [...page.querySelectorAll(".task-hold")];
-    expect(holds).toHaveLength(1);
-    expect(holds[0]?.textContent).toContain("Should checkout accept gift cards?");
-    expect(holds[0]?.querySelector(".task-hold-label")).toBeNull();
+    // Open boss ask renders the chat's Decision card right on the task page (no tinted fault hold)
+    expect(page.querySelectorAll(".task-hold")).toHaveLength(0);
+    const decision = page.querySelector<HTMLElement>(".task-hold-decision .decision.open.decision-stack")!;
+    expect(decision).toBeTruthy();
+    expect(decision.querySelector("h3")?.textContent).toBe("Should checkout accept gift cards?");
+    const choices = [...decision.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(choices).toHaveLength(2);
+    expect(choices[0]?.textContent).toContain("Yes, accept them");
+    expect(decision.querySelector("textarea.decision-reply")).toBeTruthy();
+    const confirmBtn = decision.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!;
+    expect(confirmBtn.disabled).toBe(true);
     // Blocked / problem asks nothing of the boss: one quiet line, no tinted box or icon
     const quiet = page.querySelector<HTMLElement>(".task-hold-quiet")!;
     expect(quiet).toBeTruthy();
@@ -597,9 +617,12 @@ describe("Silver D6 tasks", () => {
     const subtasksSec = page.querySelector(".subtask-sec")!;
     expect(subtasksSec.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    // Clicking Answer closes the task page to jump to chat
-    act(() => holds[0].querySelector<HTMLButtonElement>("button")!.click());
-    expect(closeTaskSpy).toHaveBeenCalled();
+    // Choosing an option and confirming answers right from the task page, same as in chat, and settles the card
+    act(() => choices[0].click());
+    expect(confirmBtn.disabled).toBe(false);
+    await act(async () => confirmBtn.click());
+    expect(postSpy).toHaveBeenCalledWith(1, "", { reply_to: 501, choice: "A" });
+    expect(page.querySelector(".task-hold-decision .decision.answered")?.textContent).toContain("Yes, accept them");
 
     // Clicking the owner opens the member window
     act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
@@ -627,8 +650,8 @@ describe("Silver D6 tasks", () => {
     const { status, activity } = MEMBERS[2];
     onTestFinished(() => void Object.assign(MEMBERS[2], { status, activity }));
     Object.assign(MEMBERS[2], { status: "error", activity: "429 quota exceeded" });
-    onTestFinished(() => void (CARDS[1].flags = ["blocked"]));
-    CARDS[1].flags = [];
+    onTestFinished(() => void Object.assign(CARDS[1], { flags: ["blocked"] }));
+    Object.assign(CARDS[1], { flags: [] });
     render(<TaskDetail card={CARDS[1]} />);
     page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
@@ -928,10 +951,10 @@ describe("Silver D6 tasks", () => {
 
     const chat2 = document.createElement("div");
     chat2.dataset.chatGroup = "2";
-    const row801 = document.createElement("article");
-    row801.id = "g2-m801";
-    row801.tabIndex = -1;
-    row801.scrollIntoView = vi.fn();
+    const row802 = document.createElement("article");
+    row802.id = "g2-m802";
+    row802.tabIndex = -1;
+    row802.scrollIntoView = vi.fn();
     const row804 = document.createElement("article");
     row804.id = "g2-m804";
     row804.tabIndex = -1;
@@ -940,23 +963,33 @@ describe("Silver D6 tasks", () => {
     composer2.className = "composer";
     const textarea2 = document.createElement("textarea");
     composer2.append(textarea2);
-    chat2.append(row801, row804, composer2);
+    chat2.append(row802, row804, composer2);
     document.body.append(chat2);
 
     try {
       render(<TaskDetail card={threadCard} />);
       const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
 
-      // Answer jump switches from Headquarters (1) to thread (2) and focuses g2-m801
+      // Answering from Headquarters posts directly to the task's thread (2)
+      const replyInput = page.querySelector<HTMLTextAreaElement>(".task-hold-decision textarea.decision-reply")!;
+      const setReply = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setReply.call(replyInput, "Approved");
+        replyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => page.querySelector<HTMLButtonElement>(".task-hold-decision .btn.primary")!.click());
+      expect(postSpy).toHaveBeenCalledWith(2, "Approved", { reply_to: 801 });
+
+      // View in chat jump switches from Headquarters (1) to thread (2) and focuses g2-m802
       await act(async () => {
-        page.querySelector<HTMLButtonElement>(".task-hold.warn button")!.click();
+        page.querySelector<HTMLButtonElement>(".task-hold-quiet button")!.click();
         await new Promise<void>((r) => {
           setTimeout(r, 20);
         });
       });
       expect(openGroupSpy).toHaveBeenCalledWith(2);
-      expect(row801.scrollIntoView).toHaveBeenCalled();
-      expect(document.activeElement).toBe(row801);
+      expect(row802.scrollIntoView).toHaveBeenCalled();
+      expect(document.activeElement).toBe(row802);
 
       // Related message jump also switches from Headquarters (1) to thread (2)
       STORE_STATE.active = 1;
@@ -1167,7 +1200,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-facts-line")).toBeTruthy();
   });
 
-  it("leads holds with reason and action, omits owner as sender, shows other sender with job, and uses named focusable dates", () => {
+  it("answers own-word replies on the task page, omits repeated state words on quiet holds, and uses named focusable dates", async () => {
     const prevTitle = MEMBERS[2].title;
     MEMBERS[2].title = "App";
     try {
@@ -1192,31 +1225,46 @@ describe("Silver D6 tasks", () => {
       };
       render(<TaskDetail card={card} />);
       const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-      const holds = [...page.querySelectorAll<HTMLElement>(".task-hold")];
-      expect(holds).toHaveLength(1);
+      expect(page.querySelectorAll(".task-hold")).toHaveLength(0);
 
-      // Question hold (same sender as owner): reason, inline named date, and action share the main line; no footer when owner and state match
-      const main0 = holds[0].querySelector(".task-hold-main")!;
-      expect(holds[0].querySelector(".task-hold-foot")).toBeNull();
-      expect(main0.querySelector(".task-hold-text")?.textContent).toBe("Keep the old export?");
-      expect(main0.querySelector("button")?.textContent).toBe("answer");
-      expect(holds[0].textContent).not.toContain("Iris");
-      const time0 = main0.querySelector<HTMLElement>("time.task-time")!;
-      expect(time0.tabIndex).toBe(0);
-      expect(time0.textContent).not.toContain("/");
-      expect(time0.hasAttribute("data-tip")).toBe(true);
-      expect(time0.getAttribute("aria-description")).toBeTruthy();
+      // Free-reply decision card on the task page posts typed text directly as a reply
+      const decision = page.querySelector<HTMLElement>(".task-hold-decision .decision.open.decision-stack")!;
+      expect(decision.textContent).toContain("Keep the old export?");
+      const replyInput = decision.querySelector<HTMLTextAreaElement>("textarea.decision-reply")!;
+      const setReply = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      act(() => {
+        setReply.call(replyInput, "Drop the old export");
+        replyInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => decision.querySelector<HTMLButtonElement>(".decision-foot .btn.primary")!.click());
+      expect(postSpy).toHaveBeenCalledWith(1, "Drop the old export", { reply_to: 800 });
 
       // Quiet hold (sent_back, different sender): one quiet line with sender, named date, and View in chat link
       const quiet1 = page.querySelector<HTMLElement>(".task-hold-quiet")!;
       expect(quiet1).toBeTruthy();
       expect(quiet1.querySelector("svg")).toBeNull();
       expect(quiet1.textContent).toContain("Mira · App");
-      expect(quiet1.textContent).toContain("Check narrow width");
+      expect(quiet1.textContent).toContain("open.sent_back: Check narrow width");
       expect(quiet1.querySelector("button")?.textContent).toBe("openInChat");
+      const time1 = quiet1.querySelector<HTMLElement>("time.task-time")!;
+      expect(time1.tabIndex).toBe(0);
+      expect(time1.textContent).not.toContain("/");
+      expect(time1.hasAttribute("data-tip")).toBe(true);
+      expect(time1.getAttribute("aria-description")).toBeTruthy();
 
+      // When the title line already says the state (Blocked), leave the word out of the quiet line
       act(() => root!.unmount());
       STORE_STATE.asks = { 1: [] };
+      const blockedReason: Card = {
+        ...CARDS[0],
+        assignee: "iris",
+        open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 803, text: "Need brand colours" },
+      };
+      render(<TaskDetail card={blockedReason} />);
+      const blockedQuiet = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold-quiet")!;
+      expect(blockedQuiet.querySelector(".task-hold-text")?.textContent).toBe("Need brand colours");
+
+      act(() => root!.unmount());
       const missingReason: Card = {
         ...CARDS[0],
         assignee: "iris",
@@ -1227,7 +1275,7 @@ describe("Silver D6 tasks", () => {
       expect(fallbackHold.querySelector(".task-hold-text")?.textContent).toBe("open.problem");
       expect(document.querySelector(".detail-page:not(.leaving) .task-hold")).toBeNull();
     } finally {
-      MEMBERS[2].title = prevTitle;
+      Object.assign(MEMBERS[2], { title: prevTitle });
     }
   });
 

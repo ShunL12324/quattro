@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
-import { type Card, type CardStatus, errorText } from "../../lib/api";
+import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
@@ -340,6 +340,30 @@ function useTaskFailures(card: Card) {
   return { failures, retrying, retryingKids };
 }
 
+function useTaskAsks(card: Card) {
+  const api = useStore((s) => s.api);
+  const storeAsks = useStore((s) => s.asks[card.group_id]);
+  const [fetchedAsks, setFetchedAsks] = useState<{ groupId: number; list: Message[] } | null>(null);
+  const needsAsks =
+    storeAsks === undefined && card.status !== "done" && (card.asks != null || card.flags.includes("needs"));
+  useEffect(() => {
+    if (!needsAsks || !api?.asks) return;
+    let alive = true;
+    void api
+      .asks(card.group_id)
+      .then((list) => {
+        if (alive) setFetchedAsks({ groupId: card.group_id, list });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [api, card.group_id, needsAsks]);
+  const asksLoaded = storeAsks !== undefined || fetchedAsks?.groupId === card.group_id;
+  const asks = storeAsks ?? (fetchedAsks?.groupId === card.group_id ? fetchedAsks.list : EMPTY);
+  return { asks, asksLoaded };
+}
+
 /** How the task stands, in a word, and whether it is in progress with nothing in its way. */
 function useStateWord(
   card: Card,
@@ -363,7 +387,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
   const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
-  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY);
+  const { asks, asksLoaded } = useTaskAsks(card);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(
@@ -478,6 +502,9 @@ export function TaskDetail({ card }: { card: Card }) {
           card={card}
           cards={cards}
           members={members}
+          messages={messages}
+          asks={asks}
+          asksLoaded={asksLoaded}
           names={names}
           presentation={presentation}
           state={state}

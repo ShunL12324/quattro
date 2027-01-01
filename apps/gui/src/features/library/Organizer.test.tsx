@@ -57,6 +57,28 @@ it("keeps the way back outside the scrollable document list", () => {
   expect(onBack).toHaveBeenCalledOnce();
 });
 
+it("places back and selection count on the first row and folder, Move and quiet destructive Remove on the second", () => {
+  act(() => root.render(<Organizer groupId={2} docs={DOCS} onBack={() => {}} />));
+  const row1 = host.querySelector(".organizer-bar")!;
+  const row2 = host.querySelector(".batch-head")!;
+  expect(row1.querySelector(".organizer-back")).not.toBeNull();
+  expect(row1.querySelector(".batch-count")).not.toBeNull();
+  expect(row1.querySelector(".collection")).toBeNull();
+
+  expect(row2.querySelector(".collection")).not.toBeNull();
+  expect(row2.querySelector(".folder-count")).toBeNull();
+  const move = row2.querySelector<HTMLButtonElement>(".batch-move")!;
+  const remove = row2.querySelector<HTMLButtonElement>(".batch-remove")!;
+  expect(move.textContent).toBe("Move");
+  expect(remove.textContent).toBe("Remove");
+  expect(remove.classList.contains("destructive")).toBe(true);
+  expect(remove.classList.contains("ghost")).toBe(false);
+  expect(remove.disabled).toBe(true);
+
+  act(() => host.querySelector<HTMLButtonElement>('[data-doc="alpha.md"] .candidate')!.click());
+  expect(remove.disabled).toBe(false);
+});
+
 it("ignores a second Undo click while the first undo is still in flight", async () => {
   let resolveUndo!: () => void;
   api.libraryBatch

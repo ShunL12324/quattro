@@ -25,7 +25,6 @@
     }
     return dirs;
   }
-  const countIn = (docs, dir) => docs.filter((d) => d.path && parent(d.path) === dir).length;
   function options(docs, dir) {
     const list = [...folders(docs).add(dir)].map((id) => ({ id, name: label(id), icon: i("folder", 16) }));
     list.push({ id: "+", name: "新建文件夹…", icon: i("plus", 16) });
@@ -34,16 +33,15 @@
   function organizer({ docs, last } = library()) {
     const dir = folders(docs).has(last) ? last : "";
     return `<div class="organizer stack">
-   <div class="spread">${btn("资料", "back", "reply", "mini ghost back")}<small>整理资料</small></div>
-   <div class="line collection" data-dir="${esc(dir)}">
-    ${options(docs, dir)}<span class="folder-count">${countIn(docs, dir)}</span>
+   <div class="spread">${btn("资料", "back", "reply", "mini ghost back")}<span class="line"><b class="selected-count">0</b> 项已选</span></div>
+   <div class="line collection batch-head" data-dir="${esc(dir)}">
+    ${options(docs, dir)}
+    ${btn("移入", "collect", "folder", "mini", "disabled")}${btn("移除", "discard", "trash", "mini destructive", "disabled")}
    </div>
    <form class="line new-folder" hidden>
     <input class="input fill" aria-label="新建文件夹" placeholder="新文件夹名" required>
     ${btn("取消", "cancelFolder", "", "mini ghost", 'type="button"')}<button type="submit" class="btn mini">选定</button>
    </form>
-   <div class="batch-head spread"><span class="line"><b class="selected-count">0</b> 项已选</span>
-    <span class="line">${btn("移入", "collect", "folder", "mini", "disabled")}${btn("移除", "discard", "trash", "mini", "disabled")}</span></div>
    <div class="batch-list">${docs.filter((d) => d.path)
      .map(
        ({ id, path, size }) => `<div class="slot"><button draggable="true" role="checkbox" class="line candidate" data-act="pickFile" data-id="${esc(id)}" title="${esc(path)}" aria-checked="false">
@@ -79,7 +77,6 @@
     const focused = row.contains(document.activeElement);
     $(".select", row).outerHTML = options(docs, dir);
     if (focused) $(".select-trigger", row).focus({ preventScroll: true });
-    roll($(".folder-count", row), countIn(docs, dir));
     $(".new-folder", host).hidden = true;
     row.hidden = false;
     update(host);
