@@ -159,6 +159,7 @@ describe("ConfirmHost initial focus", () => {
     expect(focused.tagName).toBe("BUTTON");
     expect(focused.textContent).toBe("action.cancel");
     expect(focused.classList.contains("tool")).toBe(false);
+    expect(host.querySelector(".danger-sign")).toBeNull();
 
     act(() => focused.click());
     expect(await result!).toBe(false);
