@@ -528,6 +528,19 @@ describe("Silver D6 tasks", () => {
     expect(row(false).querySelector(".chat-link")).toBeNull();
   });
 
+  it("says who has a blocked task and its thread in full in the Main thread, under the reason", () => {
+    STORE_STATE.taskDetail = null;
+    const lines = (why: string) => {
+      const row = render(
+        <AliveRow card={CARDS[3]} why={why} where="Checkout" members={MEMBERS} forms={{}} soles={new Set()} />,
+      );
+      return [...row.querySelectorAll(".task-copy > small")].map((n) => n.textContent);
+    };
+    expect(lines("No colours yet")).toEqual(["No colours yet", "Mira · Checkout"]);
+    act(() => root!.unmount());
+    expect(lines("")).toEqual(["Mira · Checkout"]);
+  });
+
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
     STORE_STATE.taskDetail = null;
     const externalInput = document.createElement("input");

@@ -127,7 +127,9 @@
     if (isButton(n)) {
       // words of several lines that can be pressed, without a plate: what stands beside them may go by the first line
       const first = lines.length > 1 && !painted(n) ? [mid(lines[0].r)] : [];
-      return { n, kind: "button", box, lines, mids: [mid(box), ...first], at: n };
+      // a lone sign in a plain button stands where the sign is, not in the middle of what can be pressed
+      const sign = !lines.length && !painted(n) && n.querySelector("svg, img, .av");
+      return { n, kind: "button", box, lines, mids: [mid(sign ? sign.getBoundingClientRect() : box), ...first], at: n };
     }
     if (!lines.length) {
       const sign = n.matches("svg, img, .av") ? n : n.querySelector("svg, img, .av");

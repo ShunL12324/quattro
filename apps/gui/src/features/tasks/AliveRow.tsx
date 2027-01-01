@@ -97,13 +97,13 @@ function Copy(props: {
   retrying: boolean;
   autoRetry?: string;
   who: string;
-  /** `who` is a thread's name, which gives way to the reason. */
-  clips: boolean;
+  /** The thread it is in, where the list has several: who and where then take a line of their own. */
+  where?: string;
   waits: string[];
   /** Its second line leads to the chat, beside it. */
   linked: boolean;
 }) {
-  const { linked, card, next, sole, done, all, why, retrying, autoRetry, who, clips, waits } = props;
+  const { linked, card, next, sole, done, all, why, retrying, autoRetry, who, where, waits } = props;
   const { t } = useTranslation("tasks");
   if (next)
     return (
@@ -127,10 +127,19 @@ function Copy(props: {
     return (
       <span className="task-copy">
         <span className="task-title clip">{card.title}</span>
-        <small className="task-now">
-          <span className={clips ? "task-who clip" : "task-who"}>{who}</span>
-          {why && <span className="task-held clip">{why}</span>}
-        </small>
+        {where ? (
+          <>
+            {why && <small className="task-held clip">{why}</small>}
+            <small className="clip">
+              {who} · {where}
+            </small>
+          </>
+        ) : (
+          <small className="task-now">
+            <span className="task-who">{who}</span>
+            {why && <span className="task-held clip">{why}</span>}
+          </small>
+        )}
       </span>
     );
   return (
@@ -157,7 +166,7 @@ interface AliveRowProps {
   failed?: boolean;
   /** Tasks waiting for an automatic retry (`cardId -> ISO time`). */
   autoRetries?: ReadonlyMap<number, string>;
-  /** The thread it is in, where the list has several: said in place of its member, whose face stands there. */
+  /** The thread it is in, where the list has several: said after its member. */
   where?: string;
   /** The tasks that are the only one in progress of their member. */
   soles: ReadonlySet<number>;
@@ -327,8 +336,8 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
         why={retrying ? undefined : why}
         retrying={retrying}
         autoRetry={autoRetry}
-        who={where ?? owner}
-        clips={!!where}
+        who={owner}
+        where={where}
         waits={waits}
         linked={linked}
       />
