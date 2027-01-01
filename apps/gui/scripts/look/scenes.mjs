@@ -326,7 +326,7 @@ export const SCREENS = [
   {
     name: "settings",
     async go(w) {
-      await w.click(at(w, ".rail [aria-label=Settings]"));
+      await w.click(at(w, ".rail-settings-btn"));
     },
   },
   {
@@ -354,7 +354,7 @@ export const SCREENS = [
   {
     name: "notifications",
     async go(w) {
-      await w.click(at(w, ".rail [aria-label=Settings]"));
+      await w.click(at(w, ".rail-settings-btn"));
       await w.run(0.5);
       await w.click(at(w, '.settings-nav [role=tab][data-section="notifications"]'));
     },
@@ -382,7 +382,7 @@ export const SCREENS = [
     async go(w) {
       await choose(w, "library");
       await w.click(w.page.locator(".library-actions:visible button").last());
-      await w.click(at(w, ".menu-item", "Organize"));
+      await w.click(at(w, ".menu-item", /Organize|整理/));
       await w.click(at(w, ".collection"));
     },
   },
@@ -463,7 +463,7 @@ export const SCREENS = [
       await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
       await w.run(0.4);
       await w.click(w.page.locator(".choice").last());
-      await w.click(w.page.locator(".decision-reply textarea").last());
+      await w.click(w.page.locator("textarea.decision-reply").last());
     },
   },
   {
@@ -609,16 +609,16 @@ export const SCREENS = [
   {
     name: "thread done",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
+      await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));
       await w.run(0.6);
       await w.click(at(w, ".finished-row", "Larger buttons"));
     },
   },
-  { name: "finished threads", go: (w) => w.click(at(w, ".thread-pane .quiet-line", "Closed")) },
+  { name: "finished threads", go: (w) => w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line')) },
   {
     name: "finished threads, nothing found",
     async go(w) {
-      await w.click(at(w, ".thread-pane .quiet-line", "Closed"));
+      await w.click(at(w, '.thread-pane [data-part="closed"] .quiet-line'));
       await w.run(0.4);
       await w.page.keyboard.type("zzz");
     },
