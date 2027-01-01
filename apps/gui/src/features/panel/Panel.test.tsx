@@ -7,21 +7,20 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
-import type { OpenStage, PanelView } from "../../lib/store";
+import type { PanelView } from "../../lib/store";
 import * as overview from "../space/overview";
 import { shop } from "../space/scenes";
 import { Tasks } from "../tasks/Tasks";
 import { Panel } from "./Panel";
 import { DEFAULT, keep, saved } from "./shares";
 
-const { toggleViewSpy, showTabSpy, setStageOpenSpy, loadProjectCardsSpy, openCardSpy, store } = vi.hoisted(() => {
+const { toggleViewSpy, showTabSpy, loadProjectCardsSpy, openCardSpy, store } = vi.hoisted(() => {
   const store = {
     state: {} as Record<string, unknown>,
   };
   return {
     toggleViewSpy: vi.fn<(v: PanelView) => void>(),
     showTabSpy: vi.fn<(...args: unknown[]) => void>(),
-    setStageOpenSpy: vi.fn<(stage: OpenStage, open: boolean) => void>(),
     loadProjectCardsSpy: vi.fn<(...args: unknown[]) => Promise<void>>(),
     openCardSpy: vi.fn<(...args: unknown[]) => void>(),
     store,
@@ -42,7 +41,7 @@ vi.mock("../../lib/store", async (load) => {
       unfoldTasks: (id: number | null) => {
         store.state.tasksOpenIn = id;
       },
-      setStageOpen: (stage: OpenStage, open: boolean) => setStageOpenSpy(stage, open),
+      loadOffice: () => Promise.resolve(),
       loadProjectCards: (...args: unknown[]) => loadProjectCardsSpy(...args),
       openCard: (...args: unknown[]) => openCardSpy(...args),
     },
@@ -101,7 +100,6 @@ beforeEach(() => {
   localStorage.removeItem("quattro.panelShares");
   toggleViewSpy.mockReset();
   showTabSpy.mockReset();
-  setStageOpenSpy.mockReset();
   loadProjectCardsSpy.mockReset();
   openCardSpy.mockReset();
   store.state = {
@@ -114,8 +112,6 @@ beforeEach(() => {
     panelTab: "changes",
     changes: {},
     changesSeq: 0,
-    stagesOpen: { doing: false, todo: false },
-    stageShown: { doing: 50, todo: 50 },
     openCard: null,
     // (most tests read the list: unfolded under the map)
     tasksOpenIn: 4,
@@ -286,7 +282,7 @@ it("omits MembersHead in thread view, keeps roster controls reachable, and keeps
   expect(el.querySelector(".team-roster-add")).toBeNull();
 });
 
-it("starts Tasks grouped by counts, keeps all task actions reachable, and hides New task on closed threads", () => {
+it("lists the open tasks, keeps all task actions reachable, and hides New task on closed threads", () => {
   const cards = shop.read.cards[4] ?? [];
   const expectedDone = cards.filter((c) => c.status === "done" && !c.dropped).length;
   const expectedOpen = cards.filter((c) => c.status === "doing" || c.status === "todo").length;
@@ -294,14 +290,8 @@ it("starts Tasks grouped by counts, keeps all task actions reachable, and hides 
   const el = renderPanel(4);
   expect(tasksLine(el).querySelector(".board-count")?.textContent).toBe(String(expectedOpen + expectedDone));
 
-  const doingBtn = el.querySelector<HTMLButtonElement>('.board-stage[data-stage="doing"] .board-stage-title')!;
-  const todoBtn = el.querySelector<HTMLButtonElement>('.board-stage[data-stage="todo"] .board-stage-title')!;
-  expect(doingBtn.getAttribute("aria-expanded")).toBe("false");
-  expect(todoBtn.getAttribute("aria-expanded")).toBe("false");
-
-  // Toggling In progress calls setStageOpen
-  act(() => doingBtn.click());
-  expect(setStageOpenSpy).toHaveBeenCalledWith("doing", true);
+  // what is in progress is open
+  expect(el.querySelector('.task-section[data-section="doing"] .task-card')).toBeTruthy();
 
   // Opening New task and Done dialog works cleanly
   act(() => newTask(el)!.click());
@@ -437,7 +427,7 @@ it("starts the tasks under the map as one line that unfolds, with New task besid
   // (the same button: the focus stays on it)
   expect(tasksLine(el)).toBe(line);
   expect(line.getAttribute("aria-expanded")).toBe("true");
-  expect(el.querySelector(".task-tab .board-stage")).toBeTruthy();
+  expect(el.querySelector(".task-tab .task-section")).toBeTruthy();
   expect(splits()).toEqual(["members-tasks", "tasks-project"]);
 
   // another thread starts folded; with the map off, and in the overview, there is no line

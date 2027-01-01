@@ -839,16 +839,16 @@
   color: var(--ink);
 }
 .task-face + .task-body {
-  padding-left: 0;
+  padding-left: var(--u4);
 }
 .task-face {
   display: grid;
   flex: none;
   align-self: stretch;
   place-items: center;
-  /* the row's edge, the face, the room to the words */
-  width: calc(var(--row-pad) + var(--avatar-md) + var(--u4));
-  padding: 0 var(--u4) 0 var(--row-pad);
+  /* the row's edge and the face; the room to the words is theirs */
+  width: calc(var(--row-pad) + var(--avatar-md));
+  padding: 0 0 0 var(--row-pad);
   border-radius: var(--r-row);
   color: var(--dim);
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import { AliveRow } from "./AliveRow";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
@@ -17,7 +18,6 @@ const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
-const setStageOpenSpy = vi.fn<(...args: unknown[]) => void>();
 const openMemberSpy = vi.fn<(...args: unknown[]) => void>();
 const showMemberLogSpy = vi.fn<(...args: unknown[]) => void>();
 const openGroupSpy = vi.fn<(id: number) => Promise<void>>();
@@ -28,7 +28,7 @@ const loadThroughSpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
   const MEMBERS: Member[] = [
     { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
-    { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
+    { name: "iris", role: "Design", engine: "codex", status: "working", activity: "", is_lead: false } as Member,
     { name: "mira", role: "Frontend", engine: "claude", status: "idle", is_lead: false } as Member,
   ];
 
@@ -154,6 +154,7 @@ vi.mock("../../lib/store", () => {
       return STORE_STATE.asks;
     },
     openCard: null,
+    liveRuns: {},
     get taskDetail() {
       return STORE_STATE.taskDetail;
     },
@@ -161,6 +162,7 @@ vi.mock("../../lib/store", () => {
   return {
     useTeam: () => MEMBERS,
     EMPTY: [],
+    liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
     actions: {
@@ -169,7 +171,6 @@ vi.mock("../../lib/store", () => {
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
       loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
-      setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
       fail: vi.fn(),
@@ -191,7 +192,6 @@ beforeEach(() => {
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
-  setStageOpenSpy.mockReset();
   openMemberSpy.mockReset();
   showMemberLogSpy.mockReset();
   openGroupSpy.mockReset().mockImplementation(async (id: number) => {
@@ -273,16 +273,16 @@ describe("Silver D6 tasks", () => {
 
   it("renames a board task row inline on F2 and renders SVG tree joints for open subtasks", async () => {
     const el = render(
-      <TaskRow
+      <AliveRow
         card={CARDS[0]}
-        cards={CARDS}
+        kids={[CARDS[1]]}
         members={MEMBERS}
         forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
+        soles={new Set([10])}
       />,
     );
 
-    expect(el.querySelectorAll(".task-children .child-task-row .tree-joint svg.elbow")).toHaveLength(1);
+    expect(el.querySelectorAll(".task-children .task-card.child .tree-joint svg.elbow")).toHaveLength(1);
 
     const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
     act(() => {
@@ -301,32 +301,6 @@ describe("Silver D6 tasks", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
-  });
-
-  it("says on a subtask's row on the board that it is blocked or waits for the boss", () => {
-    const needs = { ...CARDS[1], id: 13, flags: ["needs"], waiting_on: [] } as Card;
-    const parent = { ...CARDS[0], children: [11, 12, 13] };
-    const el = render(
-      <TaskRow
-        card={parent}
-        cards={[parent, CARDS[1], CARDS[2], needs]}
-        members={MEMBERS}
-        forms={{}}
-        busy={new Set()}
-      />,
-    );
-    const flags = (id: number) =>
-      [...el.querySelectorAll(`.child-task-row[data-sub="${id}"] .task-flag`)].map((f) => f.textContent);
-    expect(flags(11)).toEqual(["common:flag.blocked", "waitsOn"]);
-    expect(flags(13)).toEqual(["common:flag.needs"]);
-
-    const stuck = { ...CARDS[1], open: { kind: "problem", by: "mira", at: "", message: 1, text: "x" } } as Card;
-    const once = render(
-      <TaskRow card={parent} cards={[parent, stuck]} members={MEMBERS} forms={{}} busy={new Set()} />,
-    );
-    expect([...once.querySelectorAll(".child-task-row .task-flag.bad")].map((f) => f.textContent)).toEqual([
-      "common:flag.blocked",
-    ]);
   });
 
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
@@ -443,12 +417,12 @@ describe("Silver D6 tasks", () => {
     document.body.append(externalInput);
 
     const el = render(
-      <TaskRow
+      <AliveRow
         card={CARDS[0]}
-        cards={CARDS}
+        kids={[CARDS[1]]}
         members={MEMBERS}
         forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
+        soles={new Set([10])}
       />,
     );
 
@@ -463,12 +437,12 @@ describe("Silver D6 tasks", () => {
 
     act(() =>
       root!.render(
-        <TaskRow
+        <AliveRow
           card={{ ...CARDS[0] }}
-          cards={CARDS}
+          kids={[CARDS[1]]}
           members={MEMBERS}
           forms={{ lead: "knot", iris: "band", mira: "petals" }}
-          busy={new Set(["iris"])}
+          soles={new Set([10])}
         />,
       ),
     );
@@ -486,7 +460,7 @@ describe("Silver D6 tasks", () => {
     externalInput.remove();
 
     // Right-clicking a subtask row opens a menu that acts on the subtask (id 11), not the parent (id 10)
-    const subRow = el.querySelector<HTMLElement>('.child-task-row[data-sub="11"]')!;
+    const subRow = el.querySelector<HTMLElement>('.task-card.child[data-task="11"]')!;
     act(() => {
       subRow.dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }),

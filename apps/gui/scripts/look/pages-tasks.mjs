@@ -11,17 +11,11 @@ async function panel(w) {
     await w.click(toggle);
     await w.run(0.6);
   }
-  // under a thread's map the tasks are one line at first, and stages may start folded
+  // under a thread's map the tasks are one line at first
   const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
   if (await line.count()) {
     await w.click(line);
     await w.run(0.6);
-  }
-  for (let i = 0; i < 6; i++) {
-    const stage = at(w, '.board-stage-title[aria-expanded="false"]');
-    if (!(await stage.count())) break;
-    await w.click(stage);
-    await w.run(0.3);
   }
 }
 const open = (title, then) => async (w) => {
@@ -459,17 +453,12 @@ export const TASK_MOMENTS = [
     },
   },
   {
-    name: "tasks board fold and subtasks",
+    name: "tasks page subtasks fold",
     seconds: 6,
     async before(w) {
       await panel(w);
     },
     async go(w) {
-      const stage = at(w, ".board-stage-title");
-      await w.click(stage);
-      await w.run(0.08);
-      await w.click(stage);
-      await w.run(0.4);
       await w.click(row(w, "Checkout on one page"));
       await w.run(0.6);
       const line = at(w, ".subtask-sec .quiet-line");

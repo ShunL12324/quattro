@@ -14,19 +14,13 @@ async function panel(w) {
   await w.click(toggle);
   await w.run(0.6);
 }
-/** ... with the tasks of a thread unfolded: under its map they are one line at first, and stages may start folded. */
+/** ... with the tasks of a thread unfolded: under its map they are one line at first. */
 async function tasks(w) {
   await panel(w);
   const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
   if (await line.count()) {
     await w.click(line);
     await w.run(0.6);
-  }
-  for (let i = 0; i < 6; i++) {
-    const stage = at(w, '.board-stage-title[aria-expanded="false"]');
-    if (!(await stage.count())) break;
-    await w.click(stage);
-    await w.run(0.3);
   }
 }
 /** Opens a member dialog even when the map folds the roster under "Others" or "Resting". */
