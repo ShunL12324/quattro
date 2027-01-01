@@ -462,6 +462,29 @@
     });
   }
 
+  /** The title in the heading gives way last: after the words of the question button, and after the owner. */
+  function titleOf(el, out) {
+    if (el.scrollWidth <= el.clientWidth + TOL) return;
+    const head = el.closest(".heading-in");
+    const beside = [...head.querySelectorAll(":scope > .pin > .clip, .heading-owner")].filter(seen);
+    if (!beside.length || head.matches(".finding")) return;
+    out.push({
+      check: "title cut first",
+      detail: `"${words(el)}" is cut beside "${beside.map(words).join('", "')}"`,
+      where: path(el),
+      off: el.scrollWidth - el.clientWidth,
+      box: el.getBoundingClientRect(),
+    });
+  }
+
+  /** A link in a row that is a click area as a whole takes the click itself. */
+  function linkOf(el, out) {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    if (!hit || el.contains(hit) || !el.parentElement.parentElement.contains(hit)) return;
+    out.push({ check: "link covered", detail: `"${words(el)}" lies under ${path(hit)}`, where: path(el), off: 0, box });
+  }
+
   /** The elements that get a fill from a rule with :hover. */
   function hoverPlates() {
     const sel = [];
@@ -503,6 +526,9 @@
       if (!el.closest("svg, canvas, .av, pre, .md") && seen(el) && (isPlate(el) || hovers.has(el))) plateOf(el, out);
       if (!el.closest("svg, canvas, .av, pre, .md") && seen(el)) dotOf(el, out);
       if (el.matches(".heading-owner") && seen(el)) ownerOf(el, out);
+      if (el.matches(".heading-in .conversation-title:is(.clip, :has(.clip))") && seen(el))
+        titleOf(el.matches(".clip") ? el : el.querySelector(".clip"), out);
+      if (el.matches(".chat-link") && seen(el)) linkOf(el, out);
       if (el.closest(SKIP) || !el.childNodes.length || !seen(el)) continue;
       if (getComputedStyle(el).display === "inline" && !el.querySelector("svg, img, .av")) continue;
       rowOf(el, out);

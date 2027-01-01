@@ -166,8 +166,10 @@
   color: var(--muted);
 }
 
-/* (beside the words the link is never cut, they are; its plate keeps off them) */
+/* (beside the words the link is never cut, they are; its plate keeps off them. It stands over the click area of the
+   whole row) */
 .flat-ov-row > .chat-link {
+  position: relative;
   flex: none;
   margin-left: var(--u2);
 }

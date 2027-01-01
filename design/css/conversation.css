@@ -113,7 +113,7 @@
 
 /* A single title, either a heading or the button that opens the same list. */
 .group-head .conversation-title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: none;
   margin: 0;

@@ -898,11 +898,17 @@
   color: var(--heading-meta);
 }
 
-/* (the title gives way first: it stands in the list too. Measured by the header, not by the words: these are only as
-   wide as they need, and a part of that cuts the name beside a short title) */
+/* With little room the words of the question button give way first, then the owner, the title last (useHeadingRoom).
+   Measured by the header, not by the words: these are only as wide as they need, and a part of that cuts the name
+   beside a short title. */
 .heading-owner {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   max-width: 50cqw;
+}
+
+.heading-in[data-tight] > .pin > .clip,
+.heading-in[data-tight="owner"] .heading-owner {
+  display: none;
 }
 
 .heading-line-two {

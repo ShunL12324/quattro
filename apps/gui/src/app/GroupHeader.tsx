@@ -17,6 +17,7 @@ import { tip } from "../ui/tooltip";
 import { HeadingLine, HeadingOwner } from "./HeadingWords";
 import { HostLabel } from "./Rail";
 import { ChatMenu, ThreadHeading } from "./Threads";
+import { useHeadingRoom } from "./useHeadingRoom";
 
 export function GroupHeader() {
   const group = useStore((s) => s.groups.find((g) => g.id === s.active));
@@ -26,6 +27,8 @@ export function GroupHeader() {
   const [renaming, setRenaming] = useState<number | null>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shown = useRef<number | null>(null);
+
+  useHeadingRoom(inner, id);
 
   // Close find when switching groups.
   useEffect(() => {
