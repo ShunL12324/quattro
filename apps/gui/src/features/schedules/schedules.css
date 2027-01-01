@@ -117,7 +117,7 @@
 
 .sched-col-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px 216px 64px;
+  grid-template-columns: minmax(0, 1fr) 128px 216px 112px;
   gap: var(--u4);
   padding: 0 var(--u3);
   margin-bottom: calc(-1 * var(--u3));
@@ -177,7 +177,7 @@
 
 .sched-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(0, 1fr) 112px;
   align-items: center;
   gap: 0;
   padding: var(--u1) var(--u3) var(--u1) 0;
@@ -349,11 +349,6 @@
 
 .sched-stop {
   justify-self: end;
-  color: var(--muted);
-}
-
-.sched-stop:hover:not(:disabled) {
-  color: var(--ink);
 }
 
 .sched-checks {
@@ -373,6 +368,7 @@
   }
 
   .sched-row {
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
   }
 

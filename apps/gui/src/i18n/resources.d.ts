@@ -387,9 +387,11 @@ export interface Resources {
         "next": "Next";
         "lastRun": "Last run";
       };
-      "stop": "Stop";
-      "stopping": "Stopping…";
-      "stopFailed": "Could not stop schedule: {{error}}";
+      "stop": "End schedule";
+      "stopTitle": "End this schedule?";
+      "stopBody": "“{{name}}” will be removed, and its text and times are deleted.";
+      "stopping": "Ending…";
+      "stopFailed": "Could not end schedule: {{error}}";
       "paused": "Paused";
       "openThread": "Open {{thread}}";
       "checksHeading": "Condition checks running";

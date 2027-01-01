@@ -18,6 +18,7 @@ import {
 } from "../../lib/api";
 import { fullTime, shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { confirmAction } from "../../ui/confirmAction";
 import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
@@ -124,6 +125,14 @@ export function SchedulesView() {
   const handleStop = async (s: Schedule) => {
     const key = scheduleKey(s);
     if (stopping.has(key)) return;
+    const name = s.note.trim() || s.thread_title || t("threads.frontDesk");
+    const ok = await confirmAction({
+      title: t("schedules.stopTitle"),
+      body: t("schedules.stopBody", { name }),
+      action: t("schedules.stop"),
+      danger: true,
+    });
+    if (!ok) return;
     setStopErr(null);
     setStopping((prev) => new Set(prev).add(key));
     try {
@@ -329,7 +338,7 @@ function ScheduleRow({
 
       <button
         type="button"
-        className="row-word sched-stop"
+        className="btn mini sched-stop"
         disabled={busy || offline}
         aria-label={`${t("schedules.stop")} ${s.note}`}
         onClick={() => void onStop(s)}
@@ -407,7 +416,7 @@ function ConditionChecksSection({
 
                 <button
                   type="button"
-                  className="row-word sched-stop"
+                  className="btn mini sched-stop"
                   disabled={busy || offline}
                   aria-label={`${t("schedules.stop")} ${s.note}`}
                   onClick={() => void onStop(s)}
