@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { PANEL_TAB_SPECS, PANEL_TABS, SETTINGS_SECTIONS, visiblePaletteTabs, visiblePanelTabs } from "./navigation";
+import {
+  fitPlaces,
+  PANEL_TAB_SPECS,
+  PANEL_TABS,
+  panelPlaces,
+  SETTINGS_SECTIONS,
+  visiblePaletteTabs,
+  visiblePanelTabs,
+} from "./navigation";
 
 describe("project tab definitions", () => {
   it("keeps the exact tab order and maps every tab in PANEL_TAB_SPECS", () => {
@@ -47,6 +55,27 @@ describe("project tab definitions", () => {
       { id: "settings", key: "set", icon: "dial", labelKey: "palette.groupSettings", badgeKind: "settings" },
     ]);
     expect(PANEL_TABS.filter((id) => PANEL_TAB_SPECS[id].refreshesChanges)).toEqual(["changes", "graph"]);
+  });
+});
+
+describe("the tabs of the side panel", () => {
+  it("has the tasks and the members before the project's tabs, commits and settings in the menu", () => {
+    expect(panelPlaces([...PANEL_TABS])).toEqual({
+      row: ["tasks", "members", "changes", "files", "library"],
+      menu: ["graph", "settings"],
+    });
+  });
+
+  it("takes from the right what has no room, but never one that is chosen", () => {
+    const widths: [string, number][] = [
+      ["a", 50],
+      ["b", 60],
+      ["c", 70],
+    ];
+    expect(fitPlaces(widths, ["a"], 184, 2)).toEqual(["a", "b", "c"]);
+    expect(fitPlaces(widths, ["a"], 183, 2)).toEqual(["a", "b"]);
+    expect(fitPlaces(widths, ["c"], 183, 2)).toEqual(["a", "c"]);
+    expect(fitPlaces(widths, ["b", "c"], 20, 2)).toEqual(["b", "c"]);
   });
 });
 

@@ -1,6 +1,8 @@
 // The tasks and the log of a turn, in every state: for scenes.mjs. Names begin with "tasks", so that
 // `--scene tasks` takes them all.
 
+import { taskList } from "./panel.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const row = (w, title) => at(w, ".task-card .task-body", title);
 
@@ -11,18 +13,7 @@ async function panel(w) {
     await w.click(toggle);
     await w.run(0.6);
   }
-  // under a thread's map the tasks are one line at first, and stages may start folded
-  const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
-  if (await line.count()) {
-    await w.click(line);
-    await w.run(0.6);
-  }
-  for (let i = 0; i < 6; i++) {
-    const stage = at(w, '.board-stage-title[aria-expanded="false"]');
-    if (!(await stage.count())) break;
-    await w.click(stage);
-    await w.run(0.3);
-  }
+  await taskList(w);
 }
 const open = (title, then) => async (w) => {
   await panel(w);
@@ -374,14 +365,14 @@ export const TASK_SCREENS = [
     name: "tasks new",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
     },
   },
   {
     name: "tasks new error",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
       await w.run(0.5);
       await w.click(w.page.locator("dialog[open] .btn.primary"));
     },
@@ -390,7 +381,7 @@ export const TASK_SCREENS = [
     name: "tasks new filled",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
       await w.run(0.5);
       await w.page.locator("dialog[open] input").first().fill("Show the delivery day before the customer pays");
       await w.page
@@ -420,7 +411,7 @@ export const TASK_SCREENS = [
       await panel(w);
       await w.click(w.page.locator(".task-tab .quiet-line").last());
       await w.run(0.6);
-      await w.page.locator(".tasks-view .task-card .task-body").last().click();
+      await w.page.locator(".tasks-tab .task-card .task-body").last().click();
     },
   },
   { name: "tasks log", go: log({ text: LOG, before: 0, end: LOG.length }) },

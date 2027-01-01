@@ -1,12 +1,13 @@
 {
   "tabs": {
-    "label": "Project panel",
+    "label": "What the side panel shows",
     "tasks": "Tasks",
     "changes": "Changes",
     "graph": "Commits",
     "files": "Files",
     "library": "Knowledge",
-    "settings": "Settings"
+    "settings": "Project settings",
+    "members": "Members"
   },
   "settings": {
     "name": "Project name",
@@ -30,10 +31,19 @@
     "cwdRequired": "Working folder cannot be empty"
   },
   "views": {
-    "label": "Show or hide",
     "members": "Members",
     "tasks": "Tasks",
     "project": "Project"
   },
-  "resizeViews": "Resize {{above}} and {{below}}"
+  "resizeViews": "Resize {{above}} and {{below}}",
+  "more": "More",
+  "together": "Show together",
+  "taskView": {
+    "label": "Tasks as",
+    "list": "List",
+    "map": "Map"
+  },
+  "done": "{{done}} of {{total}} done",
+  "threads_one": "{{count}} open thread",
+  "threads_other": "{{count}} open threads"
 }

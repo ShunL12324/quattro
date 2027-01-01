@@ -5,7 +5,7 @@
 import { useTranslation } from "react-i18next";
 
 import { type PanelView } from "../../lib/store";
-import { apply, currentShares, DEFAULT, keep, LEAST, type Shares } from "./shares";
+import { apply, DEFAULT, keep, LEAST, saved, type Shares } from "./shares";
 
 /** px per ↑/↓ */
 const STEP = 16;
@@ -18,7 +18,7 @@ export function PanelSplit({ above, below }: { above: PanelView; below: PanelVie
     const height = (v: PanelView) =>
       split.parentElement!.querySelector<HTMLElement>(`:scope > [data-view="${v}"]`)!.offsetHeight;
     const [top, both] = [height(above), height(above) + height(below)];
-    const shares = currentShares(split.parentElement);
+    const shares = saved();
     if (both <= 0) return () => shares;
     const sum = shares[above] + shares[below];
     const totalMin = LEAST[above] + LEAST[below];
