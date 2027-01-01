@@ -172,7 +172,7 @@
 }
 
 .failure-line > svg,
-.failure-line > .svgbox {
+.failure-line > .svgbox > svg {
   flex: none;
   margin-inline: calc((var(--avatar-chat) - var(--icon-row)) / 2)
     calc((var(--avatar-chat) - var(--icon-row)) / 2 + var(--column-gap) - var(--u4));
@@ -246,7 +246,7 @@
 }
 
 .failure-cause > svg,
-.failure-cause > .svgbox {
+.failure-cause > .svgbox > svg {
   position: absolute;
   left: calc((var(--avatar-chat) - var(--icon-row)) / 2 - var(--failure-edge));
   top: calc((var(--line-label) - var(--icon-row)) / 2);
@@ -303,7 +303,7 @@
 }
 
 .failure-task > svg,
-.failure-task > .svgbox {
+.failure-task > .svgbox > svg {
   flex: none;
   color: var(--muted);
 }
