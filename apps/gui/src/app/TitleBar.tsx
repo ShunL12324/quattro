@@ -1,8 +1,8 @@
 // Window chrome (design/css/window.css, Silver 40926a7): brand + rail toggle on the left and, on
 // Windows, the window buttons at the right end of the header row (#610). Nothing else sits in that
-// row: a lost daemon connection shows as a floating pill below it (#613), a slow version switch as a
-// line of its own under the whole app (#614, #card-1205), and a new release waits in the rail's update row. On macOS, native traffic lights sit in
-// the header row (mac_titlebar.rs).
+// row: a lost daemon connection shows as a floating pill below it (#613), and both a new release
+// and a waiting version switch sit in the rail foot. On macOS, native traffic lights sit in the
+// header row (mac_titlebar.rs).
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,62 +10,12 @@ import { Icon, LogoMark, Wordmark } from "../design";
 import { iconMotion } from "../design/helpers";
 import { inTauri } from "../lib/api";
 import { isMac, win } from "../lib/platform";
-import { actions, useStore } from "../lib/store";
+import { useStore } from "../lib/store";
 import { tip } from "../ui/tooltip";
 
 const macLights = inTauri && isMac;
 /** Space between the last traffic light and the brand. */
 const LIGHTS_GAP = 14;
-
-/** How long a version switch may take before the title bar mentions it. */
-const SWITCH_QUIET_MS = 10_000;
-
-/** A version switch that takes a while (members finishing their turn): a line at the window's foot, the
- *  details on hover. It can stay for minutes, so the app gives it room (shell.css) and it covers nothing. */
-function SwitchHint() {
-  const { t, i18n } = useTranslation("app");
-  const draining = useStore((s) => s.draining && s.connected !== false);
-  const names = useStore((s) => s.waitsFor);
-  const [asked, setAsked] = useState(false);
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    if (!draining) return;
-    const timer = setTimeout(() => setShown(true), SWITCH_QUIET_MS);
-    return () => {
-      clearTimeout(timer);
-      setShown(false);
-      setAsked(false);
-    };
-  }, [draining]);
-  useLayoutEffect(() => {
-    document.documentElement.toggleAttribute("data-switch-line", shown);
-    return () => document.documentElement.removeAttribute("data-switch-line");
-  }, [shown]);
-  if (!shown) return null;
-  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" });
-  return (
-    <div className="switch-line" role="status" {...tip(t("shell.draining"))}>
-      <span className="work-dot switch-dot" />
-      <span className="clip">
-        {names.length ? t("shell.waitsFor", { names: list.format(names) }) : t("shell.drainingShort")}
-      </span>
-      {names.length > 0 && (
-        <button
-          type="button"
-          className="btn mini"
-          disabled={asked}
-          {...tip(t("shell.switchNowTip"))}
-          onClick={() => {
-            setAsked(true);
-            void actions.switchNow();
-          }}
-        >
-          {t("shell.switchNow")}
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** The daemon connection dropped while the app was in use: said in the bar's empty middle. */
 function ConnectionStatus() {
@@ -155,7 +105,6 @@ export function TitleBar({
         </button>
       </div>
       <ConnectionStatus />
-      <SwitchHint />
       {inTauri && !isMac && (
         <div className="win-btns windows">
           <button
