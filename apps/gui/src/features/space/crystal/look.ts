@@ -30,15 +30,13 @@ const LIGHT = {
 const DONE: Record<Theme, number> = { dark: 0.15, light: 0.02 };
 const NONE: Rgb = [0, 0, 0];
 
-export interface Glass { tint: Rgb; glow: Rgb }
+export interface Glass {
+  tint: Rgb;
+  glow: Rgb;
+}
 
 /** One block of a task. `full`: this step is done; `current`: the one being worked on. */
-export function blockLook(
-  state: MapState,
-  full: boolean,
-  current: boolean,
-  theme: Theme,
-): Glass & { height: number } {
+export function blockLook(state: MapState, full: boolean, current: boolean, theme: Theme): Glass & { height: number } {
   const height = 0.13 + (full ? 0.31 : 0) + (current ? 0.13 : 0);
   if (state === "now" && (full || current))
     return {

@@ -53,7 +53,7 @@ describe.each(Object.entries(plans))("crystal map of %s", (_, steps) => {
       ...(map.rest ? [{ id: "rest", ...map.rest.label }] : []),
     ];
     for (const [i, a] of words.entries()) {
-      expect(a.width, `room of ${a.id}`).toBeGreaterThan(50);
+      expect(a.width, `room of ${a.id}`).toBeGreaterThan(40);
       for (const b of words.slice(i + 1)) expect(meets(a, b) && `${a.id} ${b.id} ${where(a)} ${where(b)}`).toBe(false);
       for (const { id, blocks } of map.tasks)
         if (String(id) !== a.id) expect(meets(a, blocks) && `${a.id} over blocks of ${id}`).toBe(false);

@@ -113,6 +113,11 @@ interface Words {
 }
 
 const SIDE = 12;
+/** Blocks show again in the platform before them: words keep off the strongest part of that. */
+const MIRROR = 0.2;
+/** About how wide a name is, rather too much than too little. */
+const lengthOf = (text: string, uiSize: number) =>
+  [...text].reduce((sum, letter) => sum + (letter > "\u2e7f" ? 1 : 0.58), 0) * small(uiSize);
 
 function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: Project) {
   const lines = lineHeights(input.uiSize);
@@ -134,24 +139,32 @@ function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: 
   });
   // each label takes the room up to the next one in its row
   const edge = (tier: Tier, x: number, z: number) => project(x, tier.top, z)[0];
+  const middleOf = ({ blocks }: TaskPlace) => blocks.x + blocks.width / 2;
+  /** Where the words of `a` end and those of `b`, right of it, begin. */
+  const between = (a: TaskPlace & { spot: Spot }, b: TaskPlace & { spot: Spot }) => {
+    if (b.big) return b.blocks.x - 23;
+    const half = (middleOf(a) + middleOf(b)) / 2;
+    return a.big
+      ? Math.max(half, middleOf(b) - Math.min(50, lengthOf(b.spot.cell.job.title, input.uiSize) / 2) - 5)
+      : half;
+  };
   for (const place of tasks) {
     const { spot, label, blocks } = place;
     const tier = ground.tiers[spot.cell.tier];
     const row = tasks.filter((o) => o.spot.cell.tier === spot.cell.tier && o.spot.z === spot.z && o !== place);
     const after = row.filter((o) => o.spot.x > spot.x).sort((a, b) => a.spot.x - b.spot.x)[0];
     const before = row.filter((o) => o.spot.x < spot.x).sort((a, b) => b.spot.x - a.spot.x)[0];
-    const middle = blocks.x + blocks.width / 2;
-    const middleOf = (o: typeof place) => o.blocks.x + o.blocks.width / 2;
+    const middle = middleOf(place);
     if (narrow) {
       label.x = blocks.x;
       label.width = (after ? after.blocks.x - 10 : edge(tier, ground.x1, spot.z) - 6) - label.x;
     } else {
-      const x0 = before ? (middle + middleOf(before)) / 2 + 5 : edge(tier, ground.x0, spot.z) + 2;
-      const x1 = after ? (middle + middleOf(after)) / 2 - 5 : edge(tier, ground.x1, spot.z) - 2;
+      const x0 = before ? between(before, place) + 5 : edge(tier, ground.x0, spot.z) + 2;
+      const x1 = after ? between(place, after) - 5 : edge(tier, ground.x1, spot.z) - 2;
       // (done and to come stand in the middle over their blocks)
       const half = Math.min(middle - x0, x1 - middle, 120);
       label.x = place.big ? Math.max(x0, blocks.x - 18) : middle - half;
-      label.width = place.big ? Math.min(x1 - label.x, 240) : 2 * half;
+      label.width = place.big ? Math.min(x1 - label.x, 280) : 2 * half;
     }
   }
   const tiers = ground.tiers.map((tier, i): TierPlace => {
@@ -217,7 +230,12 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
   const grid = choose(input, narrow, across);
   const spare = narrow ? room - 0.1 : room - 4.6;
   const colStep =
-    grid.cols > 1 ? Math.min(3.25, Math.max(2.35, quarter((spare - sides - BLOCK.width) / (grid.cols - 1) - 0.1))) : 0;
+    grid.cols > 1
+      ? Math.min(
+          narrow ? Math.max(2.35, (room - EDGE.side) / 2) : 3.25,
+          Math.max(2.35, quarter((spare - sides - BLOCK.width) / (grid.cols - 1) - 0.1)),
+        )
+      : 0;
   /** From the front of one row's words to the middle of its blocks. */
   const roomFor = (big: boolean) =>
     (BLOCK.high * COS + (lines.name + (big ? lines.second : 0) + 12) / base) / SIN + BLOCK.depth / 2;
@@ -240,7 +258,10 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
       const big = grid.cells.some(
         (cell) => cell.tier === i && (narrow ? cell.col : cell.row) === row && isBig(stateOf(cell.job)),
       );
-      at += row ? roomFor(big) + BLOCK.depth / 2 : Math.max(EDGE.back, roomFor(big) - TIER_GAP + 0.22);
+      // (the words of the first row may reach into the gap behind the platform, where there is one)
+      at += row
+        ? roomFor(big) + BLOCK.depth / 2 + MIRROR
+        : Math.max(EDGE.back, roomFor(big) - (i || !narrow ? 0.24 : 0));
       rowsAt[i].push(at);
     }
     const z1 = at + EDGE.front;
@@ -270,7 +291,9 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
     });
   }
   const middle = (tiers[0].z0 + lastOf(tiers).z1) / 2;
-  const goal = narrow ? { x: TOWER.width / 2, z: 0 } : { x: x1 + RAMP + 0.35 + 0.55 + TOWER.width / 2, z: middle };
+  /** Halfway between the first row and the last: a single row leads straight to the goal. */
+  const between = (Math.min(...rowsAt.flat()) + Math.max(...rowsAt.flat())) / 2;
+  const goal = narrow ? { x: TOWER.width / 2, z: 0 } : { x: x1 + RAMP + 0.35 + 0.55 + TOWER.width / 2, z: between };
   scene.goal = { ...goal, plates: tower.plates, done: tower.done };
   const routes = narrow ? narrowRoutes(spots, grid, ground) : wideRoutes(spots, grid, ground, [goal.x, goal.z]);
   const rank: Record<Route["state"], number> = { now: 0, done: 1, todo: 2 };
@@ -279,7 +302,8 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
   // ---- the camera looks at the middle of all there is to see, words included
   const words: Words = { input, grid, spots, ground, narrow, tower: { ...goal, high: goalSize } };
   const depth = lastOf(tiers).z1 - tiers[0].z0 + goalSize;
-  const far = Math.max(34, depth * (narrow ? 7 : 3.4));
+  // (a ray of the picture ends after 120)
+  const far = Math.min(Math.max(34, depth * (narrow ? 7 : 3.4)), 112 - Math.hypot(depth, x1) / 2);
   const target: Point = [x1 / 2, 0, middle];
   let px = base;
   const look = () => {

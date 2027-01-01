@@ -402,9 +402,19 @@ interface CameraAdjustmentInput {
   sameThread: boolean;
   space: ViewportSpace;
   refs: LayoutStepRefs;
+  parts: boolean;
 }
 
-function applyCameraAdjustment({ vp, internal, taskRects, prev, sameThread, space, refs }: CameraAdjustmentInput) {
+function applyCameraAdjustment({
+  vp,
+  internal,
+  taskRects,
+  prev,
+  sameThread,
+  space,
+  refs,
+  parts,
+}: CameraAdjustmentInput) {
   const { state, selectedTaskId } = internal;
   if (state.pending !== null && state.pendingSeq !== refs.appliedPendingSeqRef.current) {
     refs.appliedPendingSeqRef.current = state.pendingSeq;
@@ -412,7 +422,7 @@ function applyCameraAdjustment({ vp, internal, taskRects, prev, sameThread, spac
     return;
   }
   if (!sameThread || !prev || !validSize(space.viewport) || !validSize(space.world)) return;
-  if (isReading(state, selectedTaskId) || finishedInPart(prev, taskRects))
+  if (isReading(state, selectedTaskId) || (!parts && finishedInPart(prev, taskRects)))
     preserveAnchorIfMoved(vp, prev, taskRects, selectedTaskId, space);
 }
 
@@ -422,6 +432,7 @@ function syncLayoutCamera(
   fallbackWorld: ViewportSize,
   refs: LayoutStepRefs,
   endsOf: EndsOf,
+  parts: boolean,
 ) {
   const { state, selectedTaskId, bottomInset, viewportRef, camera } = internal;
   internal.latestTaskRectsRef.current = taskRects;
@@ -445,7 +456,7 @@ function syncLayoutCamera(
   const world = validSize(vp.getWorldSize()) ? vp.getWorldSize() : fallbackWorld;
   const vpSize = vp.getViewportSize();
   const space: ViewportSpace = { world, viewport: vpSize, padding: 0, bottomInset };
-  applyCameraAdjustment({ vp, internal, taskRects, prev, sameThread, space, refs });
+  applyCameraAdjustment({ vp, internal, taskRects, prev, sameThread, space, refs, parts });
 
   const prevSel = refs.revealedSelectionRef.current;
   const selChanged = prevSel.threadKey !== state.threadKey || selectedTaskId !== prevSel.id;
@@ -486,11 +497,13 @@ function syncLayoutCamera(
  * Second phase of `useCanvasFocus`: call right after `buildTreeMap(...)` with its nodes.
  * Preserves the reader's anchor card across live updates, executes queued reveals/resets,
  * reveals newly selected cards above `bottomInset`, and computes the floating pill state.
+ * `parts`: the map draws only some of the tasks, by the room there is, so one that is gone need not be finished.
  */
 export function useCanvasFocusLayout(
   focus: CanvasFocusController,
   nodes: readonly FocusLayoutNode[],
   endsOf: EndsOf = NO_ENDS,
+  parts = false,
 ): CanvasFocusPill | null {
   const internal = focus._internal;
   const taskRects = useMemo(() => extractTaskRects(nodes), [nodes]);
@@ -506,7 +519,7 @@ export function useCanvasFocusLayout(
 
   useLayoutEffect(() => {
     const refs = { prevSnapshotRef, appliedPendingSeqRef, revealedSelectionRef };
-    syncLayoutCamera(internal, taskRects, fallbackWorld, refs, endsOf);
+    syncLayoutCamera(internal, taskRects, fallbackWorld, refs, endsOf, parts);
   });
 
   const space: ViewportSpace = {

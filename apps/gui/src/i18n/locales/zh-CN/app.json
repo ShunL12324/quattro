@@ -302,7 +302,7 @@
     "crystal": {
       "moreDone_other": "还有 {{count}} 个已完成",
       "moreTodo_other": "还有 {{count}} 个没开始",
-      "tasksDone": "完成 {{done}} / {{count}} 个任务",
+      "tasksDone_other": "完成 {{done}} / {{count}} 个任务",
       "seeWhy": "失败，看原因",
       "steps": "完成 {{done}} / {{total}} 步"
     },

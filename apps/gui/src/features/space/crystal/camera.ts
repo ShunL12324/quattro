@@ -18,12 +18,20 @@ export function cameraRays(
   size: { width: number; height: number },
   pixels: { width: number; height: number },
 ) {
-  const ahead = withLength(target.map((v, i) => v - position[i]), 1);
+  const ahead = withLength(
+    target.map((v, i) => v - position[i]),
+    1,
+  );
   const half = Math.tan((fov * Math.PI) / 360);
   const right = withLength(cross(ahead, [0, 1, 0]), (half * picture.width) / picture.height);
   const up = withLength(cross(right, ahead), half);
   const kx = 2 / (view.scale * picture.width);
   const ky = 2 / (view.scale * picture.height);
-  const part = [(kx * size.width) / pixels.width, (ky * size.height) / pixels.height, -view.x * kx - 1, 1 - (size.height - view.y) * ky];
+  const part = [
+    (kx * size.width) / pixels.width,
+    (ky * size.height) / pixels.height,
+    -view.x * kx - 1,
+    1 - (size.height - view.y) * ky,
+  ];
   return { eye: position, ahead, right, up, part };
 }

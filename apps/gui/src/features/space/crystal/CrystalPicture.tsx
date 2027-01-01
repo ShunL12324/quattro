@@ -48,19 +48,21 @@ export function CrystalPicture({
   onUnavailable: () => void;
 }) {
   const placeRef = useRef<HTMLDivElement>(null);
-  const threadRef = useRef(thread);
+  // (nor one that runs the other way, when the view got wide or narrow)
+  const shows = `${thread} ${layout.narrow}`;
+  const showsRef = useRef(shows);
   const [readyOf, setReadyOf] = useState<string | null>(null);
   const theme = useSyncExternalStore(onTheme, themeNow);
   const density = useSyncExternalStore(onDensity, densityNow);
 
   useLayoutEffect(() => {
-    threadRef.current = thread;
+    showsRef.current = shows;
   });
 
   useLayoutEffect(() => {
     const stage = crystalStage();
     if (!stage) return onUnavailable();
-    const user = { ready: () => setReadyOf(threadRef.current), unavailable: onUnavailable };
+    const user = { ready: () => setReadyOf(showsRef.current), unavailable: onUnavailable };
     stage.show(placeRef.current!, user);
     return () => stage.leave(user);
   }, [onUnavailable]);
@@ -87,5 +89,5 @@ export function CrystalPicture({
     return () => cancelAnimationFrame(frame);
   }, [layout, view, size, theme, density]);
 
-  return <div ref={placeRef} className={`cm-picture${readyOf === thread ? " is-ready" : ""}`} aria-hidden="true" />;
+  return <div ref={placeRef} className={`cm-picture${readyOf === shows ? " is-ready" : ""}`} aria-hidden="true" />;
 }

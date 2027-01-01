@@ -346,7 +346,8 @@ export interface Resources {
         "moreDone_other": "{{count}} more finished";
         "moreTodo_one": "{{count}} more to come";
         "moreTodo_other": "{{count}} more to come";
-        "tasksDone": "{{done}} of {{count}} tasks done";
+        "tasksDone_one": "{{done}} of {{count}} task done";
+        "tasksDone_other": "{{done}} of {{count}} tasks done";
         "seeWhy": "Failed, see why";
         "steps": "{{done}} of {{total}} steps done";
       };

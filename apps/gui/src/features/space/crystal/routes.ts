@@ -85,7 +85,6 @@ export function wideRoutes(spots: Map<number, Spot>, grid: Grid, ground: Ground,
   const top = (spot: Spot) => ground.tiers[spot.cell.tier].top;
   const isOrdered = ({ cell }: Spot) => needed.has(cell.job.id) || grid.needs.get(cell.job.id)!.length > 0;
   const [collectIn, collectOut] = [ground.x0 - RAMP - 0.35, ground.x1 + RAMP + 0.35];
-  const middle = (ground.tiers[0].z0 + lastOf(ground.tiers).z1) / 2;
   for (const spot of all) {
     const { job } = spot.cell;
     if (!isOrdered(spot) || grid.needs.get(job.id)!.length || taken(spot, ground.x0, into(spot))) continue;
@@ -94,8 +93,8 @@ export function wideRoutes(spots: Map<number, Spot>, grid: Grid, ground: Ground,
     add(
       `start-${job.id}`,
       [
-        [collectIn - 0.8, FLOOR + y, middle],
-        [collectIn, FLOOR + y, middle],
+        [collectIn - 0.8, FLOOR + y, goal[1]],
+        [collectIn, FLOOR + y, goal[1]],
         [collectIn, FLOOR + y, spot.z],
         [ground.x0 - RAMP, FLOOR + y, spot.z],
         [ground.x0, top(spot) + y, spot.z],
@@ -132,6 +131,10 @@ export function wideRoutes(spots: Map<number, Spot>, grid: Grid, ground: Ground,
   ground.tiers.forEach((tier, i) => {
     const inTier = all.filter((spot) => spot.cell.tier === i);
     if (joined.has(i) || inTier.some((spot) => needed.has(spot.cell.job.id))) return;
+    if (inTier.length === 1) {
+      const [only] = inTier;
+      return leave(`${tier.id}-goal`, [[out(only), only.z]], tier.top, stateOfRoute(only.cell.job, null));
+    }
     const done = grid.tiers[i].jobs.every((job) => job.state === "done");
     leave(`${tier.id}-goal`, [[ground.x1 - 0.2, inTier[0].z]], tier.top, done ? "done" : "todo");
   });

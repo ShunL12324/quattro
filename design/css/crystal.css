@@ -17,6 +17,10 @@
   background: var(--surface-side);
 }
 
+.crystal-map .cv-viewport {
+  mask-image: none;
+}
+
 .cm-picture,
 .cm-canvas {
   position: absolute;

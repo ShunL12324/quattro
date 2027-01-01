@@ -113,7 +113,7 @@ export function CrystalMap({
     () => layout.tasks.map(({ id, label, blocks }) => ({ id, ...around(label, blocks) })),
     [layout.tasks],
   );
-  const pill = useCanvasFocusLayout(focus, nodes);
+  const pill = useCanvasFocusLayout(focus, nodes, undefined, true);
 
   useEffect(() => {
     const root = rootRef.current;
