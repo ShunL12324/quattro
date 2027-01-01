@@ -36,6 +36,6 @@ export interface MapRenderer {
 export interface MapEvents {
   /** Once for each `update`, in the frame in which its first usable picture is on the canvas. */
   ready(): void;
-  /** The map cannot be drawn on this computer: show the plain one. */
-  unavailable(reason: string): void;
+  /** Show the plain map. `passing`: the computer was only too busy for a first picture, so the next try may work. */
+  unavailable(reason: string, passing: boolean): void;
 }

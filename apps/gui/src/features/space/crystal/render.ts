@@ -13,11 +13,17 @@ const PATHS = { first: 16, show: 32, least: 64, full: 384 };
 const LONG_MS = 5000;
 /** How long one piece of work may keep the graphics card, in milliseconds. */
 const PIECE_MS = 8;
+/** The first light and the first view take at most so many pieces: on a busy card each piece has to wait its turn. */
+const MOST_PIECES = { light: 50, view: 100 };
 /** Above this many pixels the picture is drawn coarser and stretched. */
 const MAX_PIXELS = 2_600_000;
-/** A card that needs longer than this for the first picture gets a coarser one, and then the plain map. */
+/** A card that needs longer than `coarser` for the first picture gets a coarser one. */
 const FIRST_MS = { coarser: 2500, never: 8000 };
-const SILENT_MS = 4000;
+/**
+ * True once this computer has drawn a picture. From then on a slow card is only a busy one, and the map waits for it.
+ * Before that, the plain map takes over when there is no picture after `FIRST_MS.never`.
+ */
+let proven = false;
 
 interface Wanted {
   scene: MapScene;
@@ -30,6 +36,12 @@ interface Piece {
   kind: "light" | "view";
   points: number;
 }
+
+/** The work for the first picture. */
+const firstPoints = (packed: Packed, pixels: number) => ({
+  light: LIGHT.first * ATLAS * packed.atlasRows,
+  view: PATHS.first * pixels,
+});
 
 class CrystalRenderer implements MapRenderer {
   private readonly gpu: Gpu;
@@ -64,6 +76,8 @@ class CrystalRenderer implements MapRenderer {
   private paths = 0;
   private row = 0;
   private viewMs = 0;
+  /** Since when it draws without a break. */
+  private since = 0;
   /** Points each millisecond: a low first guess, measured from then on. */
   private readonly speed = { light: 4000, view: 8000 };
   private measured = 0;
@@ -105,6 +119,7 @@ class CrystalRenderer implements MapRenderer {
   pause(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.since = performance.now();
     if (!paused) return this.go();
     clearTimeout(this.timer);
     cancelAnimationFrame(this.frame);
@@ -134,10 +149,10 @@ class CrystalRenderer implements MapRenderer {
     cancelAnimationFrame(this.frame);
   }
 
-  private giveUp(reason: string): void {
+  private giveUp(reason: string, passing = false): void {
     if (this.over) return;
     this.stop();
-    this.on.unavailable(reason);
+    this.on.unavailable(reason, passing);
   }
 
   // ---- the clock: one piece of work at a time, and the next only when the card has finished it
@@ -153,9 +168,11 @@ class CrystalRenderer implements MapRenderer {
     } catch (error) {
       return this.giveUp(error instanceof Error ? error.message : String(error));
     }
+    if (!proven && this.drawn && performance.now() - this.since > FIRST_MS.never)
+      return this.giveUp("no picture in time", true);
     if (this.piece && !this.learn(this.piece)) return this.go(1);
     this.judge();
-    if (this.over || !this.wanted || !this.size.width || !this.size.height) return;
+    if (!this.wanted || !this.size.width || !this.size.height) return;
     if (this.wanted === this.drawn && !this.sizeChanged) {
       if (this.work()) this.go(1);
       return;
@@ -172,10 +189,7 @@ class CrystalRenderer implements MapRenderer {
   private learn(piece: Piece): boolean {
     const { gl } = this.gpu;
     const ms = Math.max(1, performance.now() - piece.began);
-    if (piece.fence && gl.clientWaitSync(piece.fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-      if (ms > SILENT_MS) this.giveUp("the graphics card does not answer");
-      return false;
-    }
+    if (piece.fence && gl.clientWaitSync(piece.fence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
     gl.deleteSync(piece.fence);
     this.piece = null;
     const before = this.speed[piece.kind];
@@ -185,17 +199,31 @@ class CrystalRenderer implements MapRenderer {
     return true;
   }
 
-  /** Draws coarser when the first picture would take too long, and gives up when that is not enough. */
+  /** How long the first picture takes at the speed of now, in milliseconds; light that is there takes none. */
+  private firstMs(packed: Packed, pixels: number): number {
+    const points = firstPoints(packed, pixels);
+    const light = this.lightTurns < LIGHT.first ? points.light / this.speed.light : 0;
+    return light + points.view / this.speed.view;
+  }
+
+  /** Draws coarser when the first picture would take too long. */
   private judge(): void {
-    if (!this.packed || this.measured < 400 || this.paths >= PATHS.first) return;
-    const light = (LIGHT.first * ATLAS * this.packed.atlasRows) / this.speed.light;
-    const ms = light + (PATHS.first * this.canvas.width * this.canvas.height) / this.speed.view;
+    if (!this.packed || this.measured < 400 || this.paths >= PATHS.first || this.coarser <= 0.5) return;
+    const ms = this.firstMs(this.packed, this.canvas.width * this.canvas.height);
     if (ms < FIRST_MS.coarser) return;
-    if (this.coarser > 0.5) {
-      this.coarser = Math.max(0.5, this.coarser * Math.sqrt(FIRST_MS.coarser / ms));
-      this.measured = 0;
-      this.sizeChanged = true;
-    } else if (ms > FIRST_MS.never) this.giveUp(`too slow: ${Math.round(ms)} ms for a picture`);
+    // (in large steps: each one begins the picture anew)
+    this.coarser = Math.max(0.5, this.coarser * Math.min(0.7, Math.sqrt(FIRST_MS.coarser / ms)));
+    this.measured = 0;
+    this.sizeChanged = true;
+  }
+
+  /** Draws sharp again when the card was only busy. Far from the limit, so that it does not go back and forth. */
+  private recover(): void {
+    if (!this.packed || this.coarser === 1) return;
+    const pixels = (this.canvas.width * this.canvas.height) / this.coarser ** 2;
+    if (this.firstMs(this.packed, pixels) > FIRST_MS.coarser / 2) return;
+    this.coarser = 1;
+    this.measured = 0;
   }
 
   // ---- a new scene, camera or size
@@ -205,6 +233,8 @@ class CrystalRenderer implements MapRenderer {
     const newLight = before?.scene !== now.scene || before.theme !== now.theme;
     const moved = !newLight && sameEye(before.camera, now.camera);
     if (before) this.keep();
+    else this.since = performance.now();
+    if (before && before !== now) this.recover();
     this.allocate();
     this.drawn = now;
     this.sizeChanged = false;
@@ -276,6 +306,7 @@ class CrystalRenderer implements MapRenderer {
     });
     gpu.draw(shown);
     this.filled = true;
+    proven ||= good;
     gpu.take("bright", { picture: shown.texture, again: 0 });
     gpu.draw(near);
     gpu.take("bright", { picture: near.texture, again: 1 });
@@ -310,7 +341,8 @@ class CrystalRenderer implements MapRenderer {
     if (kind === "view" && this.smoothed !== this.lightTurns) this.smooth(packed);
     if (kind === "view" && this.finished()) return false;
     const [width, height] = kind === "light" ? [ATLAS, packed.atlasRows] : [canvas.width, canvas.height];
-    const enough = this.speed[kind] * PIECE_MS;
+    const least = firstPoints(packed, canvas.width * canvas.height)[kind] / MOST_PIECES[kind];
+    const enough = Math.max(this.speed[kind] * PIECE_MS, least);
     let points = 0;
     let more = true;
     while (more && points < enough) {
@@ -395,7 +427,7 @@ export function createMapRenderer(canvas: HTMLCanvasElement, on: MapEvents): Map
   const gl = openContext(canvas);
   if (gl) return new CrystalRenderer(canvas, gl, on);
   // Later, because the caller does not hold the renderer yet.
-  const timer = setTimeout(() => on.unavailable("no WebGL2 with a graphics card"));
+  const timer = setTimeout(() => on.unavailable("no WebGL2 with a graphics card", false));
   return {
     update: () => undefined,
     resize: () => undefined,

@@ -186,5 +186,7 @@ export class Gpu {
     for (const array of [this.screen, this.faces]) gl.deleteVertexArray(array);
     this.building = [];
     this.programs.clear();
+    // (the browser keeps only so many contexts)
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

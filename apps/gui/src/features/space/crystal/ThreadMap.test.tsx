@@ -62,16 +62,17 @@ const STEPS = [
   job(4, { state: "run", member: "broke", who: "rex", after: [2] }),
   job(-5, { state: "ask", askId: 402, who: "kai" }),
 ];
-const zoneOf = (steps: Job[]) =>
+const zoneOf = (steps: Job[], id = 2) =>
   ({
-    ...{ id: 2, title: "Rain", name: "Rain", people: [], steps, more: 0 },
+    ...{ id, title: "Rain", name: "Rain", people: [], steps, more: 0 },
     ...{ total: steps.length, done: steps.filter((one) => one.state === "done").length },
   }) as unknown as Zone;
 
 describe("the task map of a thread", () => {
   let root: Root;
   let place: HTMLElement;
-  const show = (steps = STEPS) => act(() => root.render(<ThreadMap zone={zoneOf(steps)} project={1} />));
+  const show = (steps = STEPS, thread = 2) =>
+    act(() => root.render(<ThreadMap zone={zoneOf(steps, thread)} project={1} />));
   const look = () => place.querySelector("[data-flat-view]")?.getAttribute("data-map-look") ?? "plain";
   const click = (selector: string) => act(() => place.querySelector<HTMLElement>(selector)!.click());
 
@@ -161,6 +162,17 @@ describe("the task map of a thread", () => {
     act(() => mocks.card.lost());
     expect(look()).toBe("plain");
     expect(place.querySelectorAll("[data-flat-task]").length).toBeGreaterThan(0);
+  });
+
+  it("tries again in the next thread, and not before", () => {
+    show();
+    act(() => mocks.card.lost());
+    show([...STEPS]);
+    expect(look()).toBe("plain");
+    expect(mocks.card.asked).toBe(1);
+    show(STEPS, 3);
+    expect(look()).toBe("crystal");
+    expect(mocks.card.asked).toBe(2);
   });
 
   it("is the plain map after an error in the crystal one", () => {
