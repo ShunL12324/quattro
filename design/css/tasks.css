@@ -565,7 +565,9 @@
 
 /* under the subtasks it adds to */
 .task-card > .task-more {
-  --list-inset: calc(var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad));
+  --list-inset: calc(
+    var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad)
+  );
 }
 
 /* The window of what is finished: tasks, threads (ui/Finished.tsx) */
