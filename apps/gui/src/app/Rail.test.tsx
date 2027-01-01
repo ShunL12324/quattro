@@ -18,6 +18,7 @@ vi.mock("../design", () => ({ Avatar: () => null, GroupMark: () => null, Icon: (
 vi.mock("../lib/updater", () => ({ useUpdate: () => ({ kind: "idle" }), installUpdate: vi.fn() }));
 vi.mock("../features/quota/Quota", () => ({ QuotaChip: () => null }));
 vi.mock("./PauseRow", () => ({ PauseRow: () => null }));
+vi.mock("./SwitchRow", () => ({ SwitchRow: () => null }));
 vi.mock("./Palette", () => ({ Palette: () => null }));
 
 const project = { id: 1, name: "app", threads: true, last_message_id: 10, last_mention_id: 10 } as Group;

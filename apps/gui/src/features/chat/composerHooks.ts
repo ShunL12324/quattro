@@ -13,7 +13,7 @@ import { animate } from "../../design/motion";
 import { errorText, inTauri, type RemoteHost } from "../../lib/api";
 import { clipboardFiles, insertPiece, pathsText } from "../../lib/clipboard";
 import { sizesItself } from "../../lib/fieldSizing";
-import { shownName } from "../../lib/format";
+import { shortWhen, shownName } from "../../lib/format";
 import { actions, type Draft, type Teammate, type Upload } from "../../lib/store";
 import { draftMentions, mentionBackspaceStart, type PickerEntry, type PickerMenu } from "./composerTokens";
 
@@ -248,6 +248,16 @@ export function composerKeyDown(
   }
 }
 
+function remoteOfflinePlaceholder(host: RemoteHost, t: TFunction<["chat", "common", "app"]>): string {
+  const stateLabel = (host.error === "revoked" ? t("app:rail.hostRevoked") : t(`app:rail.hostState.${host.state}`))
+    .toLowerCase()
+    .replace(/…$/, "");
+  const since = host.since ? shortWhen(host.since) : "";
+  return since
+    ? t("app:offline.readonlySince", { host: host.name, state: stateLabel, time: since })
+    : t("app:offline.readonly", { host: host.name, state: stateLabel });
+}
+
 /** Computes composer routing mentions, status indicator, target line, and textarea placeholder. */
 export function composerMeta(opts: {
   text: string;
@@ -262,7 +272,7 @@ export function composerMeta(opts: {
   begins: boolean;
   headquarters: boolean;
   menuOpen: boolean;
-  t: TFunction<["chat", "common"]>;
+  t: TFunction<["chat", "common", "app"]>;
 }) {
   const { text, files, members, canonicalName, replyCanonical, sending, failed, localOffline, remoteHost, begins } =
     opts;
@@ -281,12 +291,11 @@ export function composerMeta(opts: {
   let target = "";
   if (sending) target = t("composer.sending");
   else if (failed) target = t("composer.failed");
-  else if (remoteOffline) target = t("composer.readonly");
   else if (localOffline) target = t("composer.offline");
   else if (draft && to && !menuOpen) target = t("composer.to", { names: to });
 
   let placeholder: string;
-  if (remoteOffline) placeholder = t("composer.remoteOffline", { host: remoteHost.name });
+  if (remoteOffline) placeholder = remoteOfflinePlaceholder(remoteHost, t);
   else if (localOffline) placeholder = t("composer.offline");
   else if (begins) placeholder = t("composer.about");
   else placeholder = t(headquarters ? "composer.toLead" : "composer.toThread");

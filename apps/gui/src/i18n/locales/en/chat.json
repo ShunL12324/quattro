@@ -27,11 +27,6 @@
     "unreadBy": "{{names}} haven't read it",
     "waits": "Waits until you go on"
   },
-  "byBoss": {
-    "project": "You paused this project. Messages wait until you go on.",
-    "all": "You paused everything on this computer. Messages wait until you go on.",
-    "goOn": "Go on"
-  },
   "notice": {
     "log": "View log",
     "openLog": "Open log",
@@ -89,8 +84,6 @@
     "sending": "Sending",
     "failed": "Not sent",
     "offline": "Reconnecting…",
-    "remoteOffline": "{{host}} is offline — read-only",
-    "readonly": "Read-only",
     "to": "To {{names}}",
     "placeholderIn": "Message in “{{thread}}”",
     "toIn": "To “{{thread}}” · {{names}}",

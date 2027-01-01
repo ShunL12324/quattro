@@ -298,7 +298,7 @@ function useComposerPicker(
 }
 
 export function Composer({ groupId, members, cards, forms, before, notice, remoteHost }: ComposerProps) {
-  const { t } = useTranslation(["chat", "common"]);
+  const { t } = useTranslation(["chat", "common", "app"]);
   const s = useComposerStore(groupId);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");

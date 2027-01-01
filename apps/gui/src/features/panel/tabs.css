@@ -171,7 +171,7 @@
 
 /* the word of New task goes first where there is little room; the plus and its tip stay */
 @container (max-width: 270px) {
-  .tasks-new > span {
+  .tasks-new > span:not(.svgbox) {
     display: none;
   }
 }

@@ -120,7 +120,10 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (k: string, p?: Record<string, unknown>) => (k === "saidOpen" && p ? `${String(p.what)}: ${String(p.text)}` : k),
+    t: (k: string, p?: Record<string, unknown>) => {
+      if (k === "saidOpen" && p) return `${String(p.what)}: ${String(p.text)}`;
+      return k === "waitsOn" && p ? `waitsOn ${String(p.ids)}` : k;
+    },
   }),
   initReactI18next: { type: "3rdParty", init() {} },
 }));
@@ -551,6 +554,13 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
   });
 
+  it("names the first task a subtask waits for and counts the others", () => {
+    const card = { ...CARDS[1], waiting_on: [12, 99] } as Card;
+    const el = render(<TaskRow card={card} cards={CARDS} members={MEMBERS} forms={{}} busy={new Set()} />);
+    expect(el.querySelector(".task-waits-on .clip")?.textContent).toBe(`waitsOn ${CARDS[2].title}`);
+    expect(el.querySelector(".task-more-waits")?.textContent).toBe("+1");
+  });
+
   it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders subtasks before the description", async () => {
     const askMsg = {
       id: 501,
@@ -654,6 +664,35 @@ describe("Silver D6 tasks", () => {
     // toneOf agrees with TaskDetail for open problems and questions
     expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");
     expect(toneOf({ ...CARDS[0], open: { kind: "question", by: "iris", at: "", message: 2, text: "x" } })).toBe("warn");
+  });
+
+  it("says on the page of a task what its member does at it now, and nothing while they are elsewhere", () => {
+    const iris = MEMBERS[1];
+    const card: Card = { ...CARDS[0], id: 20, children: [] };
+    const other: Card = { ...card, id: 21 };
+    onTestFinished(() => {
+      delete iris.action;
+      CARDS.splice(4);
+    });
+    iris.action = { kind: "edit", target: "src/paypal.ts" };
+    CARDS.push(card);
+    const words = () => {
+      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      return [page.querySelector(".state-word")?.textContent, page.querySelector(".task-step")?.textContent];
+    };
+    render(<TaskDetail card={card} />);
+    expect(words()).toEqual(["app:flatPlan.status.run", "run.now.edit paypal.ts"]);
+
+    // what holds it up comes first
+    act(() => root!.unmount());
+    render(<TaskDetail card={{ ...card, flags: ["blocked"] }} />);
+    expect(words()).toEqual(["common:flag.blocked", undefined]);
+
+    // with two tasks in progress nobody can say which one it is
+    act(() => root!.unmount());
+    CARDS.push(other);
+    render(<TaskDetail card={{ ...card }} />);
+    expect(words()).toEqual(["common:stage.doing", undefined]);
   });
 
   it("shows what was handed in once, under Result, and what else is open beside it", () => {

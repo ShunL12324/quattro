@@ -12,6 +12,7 @@ import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
 import { toneOf } from "./tone";
 import { useTaskRow } from "./useTaskRow";
+import { useWaits } from "./useWaits";
 
 export function TaskRow({
   card,
@@ -125,6 +126,7 @@ export function TaskFlags({
   const done = card.status === "done";
   const hasBlocked = !done && card.flags.includes("blocked");
   const blocked = hasBlocked && !failed && !retrying;
+  const names = useWaits(card);
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
@@ -143,8 +145,12 @@ export function TaskFlags({
         </small>
       )}
       {waiting.length > 0 && (
-        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}>
-          {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(sep) })}
+        <small
+          className="task-flag task-waits-on dim"
+          {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}
+        >
+          <span className="clip">{t("waitsOn", { ids: names[0] })}</span>
+          {names.length > 1 && <span className="task-more-waits">+{names.length - 1}</span>}
         </small>
       )}
     </>

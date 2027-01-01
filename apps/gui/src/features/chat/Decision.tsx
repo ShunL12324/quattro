@@ -1,6 +1,6 @@
 // A decision the lead asks the boss for (Silver design/css/decision.css .decision-stack):
 // the heading row (Waiting for you + optional right-side Details toggle), question, one column of
-// options A/B… with radio marks and Recommended at the far end, a full-width reply entry (typing
+// options A/B… with radio marks and Recommended right after the option it is for, a full-width reply entry (typing
 // there and picking an option exclude each other: one answer) and one primary Confirm answer button.
 // Once answered it folds into one line in place with the settle animation; expanding it shows that
 // line's question in full and, below it, the context, the options and the answer, each once.

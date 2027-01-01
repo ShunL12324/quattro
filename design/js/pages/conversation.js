@@ -30,10 +30,12 @@
     { title: main, preview: text("6 at work", "6 人在做") },
     {
       title: text("Checkout on one page", "在一个页面完成结账"),
+      origin: { thread: 0, message: "checkout" },
       preview: question, state: "ask", time: text("7 min", "7 分钟"),
     },
     {
       title: text("What do people search for and not find?", "顾客找不到什么商品？"),
+      origin: { thread: 5, message: null },
       preview: expired, state: "failed", time: text("3 hr", "3 小时"),
     },
     {
@@ -74,7 +76,7 @@
       : "";
     return `<button class="nav-row thread-entry" data-thread="${n}" data-state="${state || "idle"}" ${current}>
       <span class="thread-subject"><span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
-      <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${preview}</span></span>
+      <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${esc(preview)}</span></span>
     </button>`;
   }
 
@@ -97,12 +99,16 @@
   }
 
   function heading(n, answer, local) {
-    const { title } = threads[n];
+    const { title, origin } = threads[n];
     const search = text("Search in this chat", "在当前聊天中搜索");
     const keys = Q.modifier === "Meta" ? "⌘ F" : "Ctrl F";
     const items = [
       [search, "exampleFind", "search", "F", true],
       ...(local ? [[text("Open working folder", "打开工作目录"), "exampleFolder", "folder-open", "O"]] : []),
+      ...(origin ? [[
+        origin.message === null ? text("Go to original chat", "返回原对话") : text("Go to original message", "跳到原消息"),
+        "exampleOrigin", "arrow-right",
+      ]] : []),
       ...(n ? [
         [text("Start a thread from this chat", "从这段聊天新建 thread"), "exampleFork", "branch", "B"],
         [text("Rename", "重命名"), "exampleRename", "edit", "F2"],
@@ -129,32 +135,45 @@
       ${body}
     </div></article>`;
 
-  function failure(active) {
+  function failure(active, trying = false) {
     const task = text("Send order mails again after the mail server was away", "邮件服务器恢复后重发订单邮件");
     const retry = text("Retry", "重试");
     const log = text("Open log", "打开日志");
     const give = text("Give to someone else", "交给其他人");
-    return `<article class="failure-report" tabindex="-1">
-      <div class="failure-cause">
-        ${i("error")}<b>${expired}</b><time>09:45</time>
+    const duration = text("Failed after 16m", "运行 16 分钟后失败");
+    const instruction = text("Sign in again before retrying.", "请重新登录后再重试。");
+    const state = trying ? text("Trying again", "再次尝试中") : states.failed[1];
+    const actionable = active && !trying;
+    const menu = actions(more, [
+      ...(actionable ? [[retry, "exampleRetry", "retry"], [give, "exampleGive", "people"]] : []),
+      [log, "exampleLog", "run"],
+      [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
+    ], true);
+    const who = `<span>Dawei · ${text("Mail", "邮件")}</span>`;
+    const context = active ? `<button class="example-task line" data-act="exampleTask" ${tip("#49 " + task)}>
+      <span class="clip">${task}</span>${i("chevron-right", 14)}</button>` : `<span class="clip">${threads[2].title}</span>`;
+    const details = `<div class="example-record" hidden>
+      ${actionable ? "" : `<p>${expired}</p><div class="example-owner">${who}${context}</div>`}
+      <div class="line"><span class="fill">${duration}</span><button class="btn mini" data-act="exampleLog">${log}</button>${actionable ? "" : menu}</div>
+    </div>`;
+    if (!actionable) return `<article class="failure-report example-status rp-talk">
+      <button class="rp-foldline" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
+        <span class="example-symbol">${i(trying ? "retry" : "error", 16)}</span>
+        <span class="rp-foldlabel">Dawei</span><span class="rp-foldsub">${expired}</span>
+        <span class="${trying ? "" : "failure-state"}">${state}</span><time>09:45</time>
+      </button>${details}
+    </article>`;
+    return `<article class="failure-report example-retry">
+      <div class="example-body">
+        <button class="example-cause" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
+          ${i("error", 16)}
+          <span class="example-explanation"><b class="clip">${expired}${text(".", "。")}</b><span>${instruction}</span></span>
+          <time>09:45</time>
+        </button>
+        <div class="example-owner">${who}${context}</div>
       </div>
-      <div class="failure-detail">
-        <span>Dawei · ${text("Mail", "邮件")}</span>
-        <span class="failure-state">${text("Failed after 16m", "运行 16 分钟后失败")}</span>
-      </div>
-      <div class="failure-next">
-        ${active ? `<button class="failure-task" ${tip("#49 " + task)}>
-          <span>#49</span><span class="clip">${task}</span>${i("chevron-right", 14)}
-        </button>` : `<span class="clip fill">${threads[2].title}</span>`}
-        <div class="line">
-          <button class="btn mini">${active ? i("retry", 14) + retry : log}</button>
-          ${actions(more, [
-            ...(active ? [[retry, "exampleRetry", "retry"], [give, "exampleGive", "people"]] : []),
-            [log, "exampleLog", "run"],
-            [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
-          ], true)}
-        </div>
-      </div>
+      <div class="line example-actions"><button class="btn mini" data-act="exampleRetry">${i("retry", 14)}${retry}</button>${menu}</div>
+      ${details}
     </article>`;
   }
 
@@ -166,9 +185,9 @@
       "地址、配送和付款都放在同一页了。Mei 正在检查拒付提示，Jun 在手机上测试如何返回修改地址。",
     );
     const lead = text("Lead", "负责人");
-    if (n === 0 && inbox) return sender("lead", "Lin", lead, "09:37", card(stockCheck, answers));
-    if (n === 0) return sender("lead", "Lin", lead, "09:44",
-      `<div class="text">${text("We’re testing checkout on phones. The shop still needs a decision on refund fees.", "我们正在手机上测试结账流程。退款手续费由谁承担，还需要你决定。")}</div>`);
+    if (n === 0) return sender("lead", "Lin", lead, "09:34",
+      `<div class="text" data-message="checkout">${text("Let’s test a one-page checkout on phones.", "我们来测试手机端的单页结账流程。")}</div>`) +
+      (inbox ? sender("lead", "Lin", lead, "09:37", card(stockCheck, answers)) : "");
     if (n === 2) return failure(false);
     if (n !== 1) return sender("lead", "Lin", lead, "09:41", `<div class="text">${threads[n].preview}</div>`);
     return sender("lead", "Lin", lead, "09:41", `<div class="text">${status}</div>`) +
@@ -229,7 +248,7 @@
     const answers = new Map();
     app.inbox = { answers };
     let current;
-    const answerText = () => esc(answers.get(refund) || "");
+    const answerText = () => answers.get(refund) || "";
     app.refreshDecisions = () => {
       for (const list of all(".thread-example-list", app)) list.outerHTML = threadList(current, answerText());
     };
@@ -275,6 +294,33 @@
       if (target.matches(".decision-reply")) replies.set(target.closest(".decision").dataset.request, { text: target.value });
     });
     app.addEventListener("click", (event) => {
+      const report = event.target.closest(".failure-report");
+      if (report && event.target.closest('[data-act="exampleRetry"]')) {
+        event.stopPropagation();
+        const parent = report.parentElement;
+        report.outerHTML = failure(true, true);
+        $(".example-status .rp-foldline", parent).focus({ preventScroll: true });
+        return;
+      }
+      const record = event.target.closest('[data-act="exampleRecord"]');
+      if (record) {
+        event.stopPropagation();
+        const detail = $(".example-record", report);
+        detail.hidden = !detail.hidden;
+        record.setAttribute("aria-expanded", String(!detail.hidden));
+        return;
+      }
+      if (event.target.closest('[data-act="exampleOrigin"]')) {
+        event.stopPropagation();
+        const { thread, message } = threads[current].origin;
+        show(thread);
+        const row = message !== null && $(`[data-message="${message}"]`, canvas)?.closest(".message");
+        if (row) return Q.focusMessage(row);
+        const title = $(".conversation-title", canvas);
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        return;
+      }
       const choice = event.target.closest("[data-choice]");
       if (choice) replies.set(choice.closest(".decision").dataset.request, { choice: choice.dataset.choice });
       const button = event.target.closest("[data-thread]");

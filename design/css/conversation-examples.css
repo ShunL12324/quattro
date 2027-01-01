@@ -119,6 +119,115 @@
   background: transparent;
 }
 
+/* Use the same name column as .message, including when a retry folds to one line. */
+.thread-example .failure-report {
+  --example-gap: var(--u5);
+  --name-inset: calc(var(--avatar-chat) + var(--example-gap));
+  gap: var(--u3);
+  container: none;
+}
+.thread-example .example-status {
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+@container (max-width: 610px) {
+  .thread-example .failure-report {
+    --example-gap: var(--u4);
+  }
+}
+.thread-example .example-status .rp-foldline {
+  width: 100%;
+  margin-inline: 0;
+  gap: var(--example-gap);
+}
+.example-symbol {
+  display: grid;
+  flex: none;
+  width: calc(var(--avatar-chat) - var(--u4));
+  place-items: center;
+}
+.thread-example .example-retry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: var(--u4) var(--u5) var(--u4) var(--name-inset);
+}
+.example-cause,
+.example-owner,
+.example-actions,
+.example-task {
+  display: flex;
+  min-width: 0;
+  gap: var(--u3);
+}
+.example-cause {
+  position: relative;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  font: var(--body);
+}
+.example-cause > svg {
+  position: absolute;
+  left: calc((var(--avatar-chat) - var(--icon-row)) / 2 - var(--name-inset));
+  top: calc((var(--line-body) - var(--icon-row)) / 2);
+  color: var(--bad);
+}
+.example-explanation {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: var(--u3);
+  overflow-wrap: anywhere;
+}
+.example-explanation b {
+  max-width: 100%;
+  font-weight: var(--weight-medium);
+}
+.example-cause[aria-expanded="true"] b {
+  white-space: normal;
+}
+.example-cause time {
+  margin-left: auto;
+  font: var(--meta);
+  color: var(--dim);
+}
+.example-owner,
+.example-record {
+  color: var(--muted);
+  font: var(--meta);
+}
+.example-owner {
+  align-items: center;
+}
+.example-owner > :first-child,
+.example-task > svg,
+.example-cause time {
+  flex: none;
+}
+.example-task {
+  min-height: var(--hit-s);
+  margin-left: calc(-1 * var(--u2));
+  padding-inline: var(--u2);
+  border-radius: var(--r-row);
+  font: inherit;
+}
+.example-task:hover {
+  background: var(--surface-hover);
+}
+.example-record {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.example-status .example-record {
+  padding-left: var(--name-inset);
+}
+.example-record p,
+.example-cause {
+  color: var(--ink);
+}
+
 @container viewport (max-width: 840px) {
   .thread-example {
     grid-template-columns: minmax(0, 1fr);
