@@ -56,6 +56,7 @@ export function PlanHeader({
   project,
   owner,
   ownerResting,
+  result,
   onJumpTask,
   onAsk,
   children,
@@ -64,6 +65,8 @@ export function PlanHeader({
   project: number;
   owner: string;
   ownerResting: boolean;
+  /** How a closed thread ended: stands below the title. */
+  result: string | null;
   onJumpTask: (taskId: number) => void;
   onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
   /** Beside the title. Without a map, the goal of the thread stands below it. */
@@ -72,6 +75,7 @@ export function PlanHeader({
   const { t } = useTranslation("app");
   const titleText = zone.name || zone.goal || "";
   const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
+  const below = result ?? (children ? null : goalText);
   const ownerLabel = owner ? shownName(owner) : "";
   const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
   const showBlocked = blocked > 0 && firstBadId !== null;
@@ -135,9 +139,9 @@ export function PlanHeader({
         </h1>
         {children}
       </div>
-      {!children && goalText !== null && (
-        <p className="fp-head-goal" {...tip(goalText)}>
-          {goalText}
+      {below !== null && (
+        <p className="fp-head-goal" {...tip(below)}>
+          {below}
         </p>
       )}
     </header>
@@ -148,12 +152,14 @@ export function EmptyThread({
   zone,
   project,
   owner,
+  closed,
   canCreate,
   onNewTask,
 }: {
   zone: Zone;
   project: number;
   owner: string;
+  closed: boolean;
   canCreate: boolean;
   onNewTask: () => void;
 }) {
@@ -174,10 +180,12 @@ export function EmptyThread({
           <TaskActor figure={figure} act="stand" size={76} animated={false} seed={`${project}:${owner}`} />
         </button>
       )}
-      <h2 className="fp-empty-title">{t("app:flatPlan.emptyTitle")}</h2>
-      <p className="fp-empty-sub">
-        {ownerLabel ? t("app:flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("app:flatPlan.emptySub")}
-      </p>
+      <h2 className="fp-empty-title">{t(closed ? "app:flatPlan.closedTitle" : "app:flatPlan.emptyTitle")}</h2>
+      {!closed && (
+        <p className="fp-empty-sub">
+          {ownerLabel ? t("app:flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("app:flatPlan.emptySub")}
+        </p>
+      )}
       {canCreate && (
         <button type="button" className="fp-key-btn" data-flat-new-task="" onClick={onNewTask}>
           {t("tasks:newTask")}

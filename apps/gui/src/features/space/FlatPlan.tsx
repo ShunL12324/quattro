@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { reduced } from "../../design/motion";
 import type { Group } from "../../lib/api";
+import { plain } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
 import { takesWork } from "../../lib/threads";
@@ -271,6 +272,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const { setSelectedKey } = session;
   const groups = useStore((s) => s.groups) ?? EMPTY_GROUPS;
   const canCreateTask = takesWork(groups, zone.id);
+  const closedGroup = groups.find((g) => g.id === zone.id && g.closed_at);
   const { owner: threadOwner, resting: ownerResting } = useMemo(() => threadOwnerState(zone, groups), [zone, groups]);
   const hasRealTasks = useMemo(() => zone.steps.some((s) => s.id > 0), [zone.steps]);
 
@@ -338,6 +340,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
         project={project}
         owner={threadOwner}
         ownerResting={ownerResting}
+        result={closedGroup?.result ? plain(closedGroup.result) : null}
         onJumpTask={handlers.onJumpTask}
         onAsk={onAsk}
       >
@@ -383,6 +386,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             zone={zone}
             project={project}
             owner={threadOwner}
+            closed={closedGroup !== undefined}
             canCreate={canCreateTask}
             onNewTask={onNewTask}
           />

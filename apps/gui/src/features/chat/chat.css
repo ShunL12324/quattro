@@ -479,6 +479,19 @@
   max-width: calc(100% - 16px - var(--u4));
 }
 
+.closed-thread-result {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--ink);
+}
+
+.closed-thread-result + .closed-thread-text {
+  display: block;
+  font: var(--meta);
+}
+
 /* a line of their own where the words leave no room for the whole of them */
 .closed-thread-do {
   display: flex;

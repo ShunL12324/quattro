@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { type Card, errorText } from "../../lib/api";
+import { plain } from "../../lib/format";
 import { isPaused } from "../../lib/pause";
 import { actions, EMPTY, useStore, useTeam, workingMembers } from "../../lib/store";
 import { projectOf, threadTitle } from "../../lib/threads";
@@ -40,6 +41,21 @@ export function JumpLatest({
   );
 }
 
+/** How the thread ended, when its owner said so, and below it that it is closed. */
+function ClosedWords({ result, text }: { result: string | null | undefined; text: string }) {
+  const ended = result ? plain(result) : "";
+  return (
+    <span className="fill">
+      {ended && (
+        <span className="closed-thread-result" {...tip(ended, { clipped: true })}>
+          {ended}
+        </span>
+      )}
+      <span className="closed-thread-text">{text}</span>
+    </span>
+  );
+}
+
 /** A closed thread takes no messages: in the composer's place, that it is done and the way to open it again. */
 function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean }) {
   const { t } = useTranslation("chat");
@@ -48,6 +64,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
   // a merged thread cannot be reopened; the link to the thread it goes on in stands in Reopen's place
   const mergedId = useStore((s) => s.groups.find((x) => x.id === groupId)?.merged_into ?? null);
   const merged = useStore((s) => (mergedId != null ? s.groups.find((x) => x.id === mergedId) : undefined));
+  const result = useStore((s) => s.groups.find((x) => x.id === groupId)?.result);
   const told = useStore((s) => {
     const g = s.groups.find((x) => x.id === groupId);
     const from = s.groups.find((x) => x.id === g?.origin?.thread && !x.closed_at);
@@ -68,7 +85,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
     return (
       <div className="closed-thread">
         <Icon name="done" size={16} />
-        <span className="fill">{t("closedThread.merged")}</span>
+        <ClosedWords result={result} text={t("closedThread.merged")} />
         {target && (
           <span className="closed-thread-do">
             <button
@@ -89,7 +106,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
   return (
     <div className="closed-thread">
       <Icon name="done" size={16} />
-      <span className="fill">{t("closedThread.text")}</span>
+      <ClosedWords result={result} text={t("closedThread.text")} />
       <span className="closed-thread-do">
         {told && (
           <button
