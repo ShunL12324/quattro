@@ -1,5 +1,8 @@
-// A failed turn in the conversation: cause first, then whose turn it was, job and duration, on which
-// task or thread, and one primary action (Retry when eligible, otherwise Open log) with the rest in "…".
+// A failed turn in the conversation scales to what it asks of the boss:
+// - When Retry still stands: a compact two-line card (~60px) with Retry and "…" centred at the right.
+// - Otherwise (trying again, superseded by a newer turn, or recovered): one quiet line aligned with
+//   folded member notices, with no card surface and no red.
+// Click or Enter opens the full record (whole reason, duration, log, and actions) in place.
 import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -52,18 +55,57 @@ function useFailureTarget(
   return { later, retries: stands && !later, thread, gives };
 }
 
-function FailureCard({
+function FailureOwner({
+  whoLabel,
+  card,
+  thread,
+}: {
+  whoLabel: string;
+  card?: NoticeParams["turn_failed"]["card"];
+  thread: string;
+}) {
+  return (
+    <div className="failure-owner">
+      <span className="failure-who clip">{whoLabel}</span>
+      {card ? (
+        <>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="failure-task"
+            {...tip(`#${card.id} ${card.title}`)}
+            onClick={() => actions.openCard(card.id)}
+          >
+            <span className="clip">{card.title}</span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        </>
+      ) : thread ? (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="clip">{thread}</span>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function FailureNotice({
   m,
   failed,
   cause,
   error,
   line,
+  displayName,
   whoLabel,
   thread,
   retries,
   retrying,
+  quietState,
+  open,
   items,
   menu,
+  onToggle,
   onRetry,
   onOpenLog,
   onCloseMenu,
@@ -73,12 +115,16 @@ function FailureCard({
   cause: string;
   error: string;
   line: string;
+  displayName: string;
   whoLabel: string;
   thread: string;
   retries: boolean;
   retrying: boolean;
+  quietState: string;
+  open: boolean;
   items: Action[];
   menu: { x: number; y: number } | null;
+  onToggle: () => void;
   onRetry: () => void;
   onOpenLog: () => void;
   onCloseMenu: (refocus: boolean) => void;
@@ -86,53 +132,73 @@ function FailureCard({
   const { t } = useTranslation(["chat", "common", "app"]);
   const duration = useDuration();
   const { seconds, card } = failed;
+  const durationLabel = seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) });
+  const causeTip = tip(error || cause, { clipped: !error || error === line });
+
+  if (!retries) {
+    return (
+      <article className="failure-report failure-quiet">
+        <button type="button" className="failure-line" aria-expanded={open} onClick={onToggle}>
+          <Icon name={retrying ? "retry" : "error"} size={16} />
+          <b>{displayName}</b>
+          <span className="failure-summary clip" {...causeTip}>
+            {cause}
+          </span>
+          <span className={retrying ? "failure-state retrying" : "failure-state"}>{quietState}</span>
+          <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
+        </button>
+        {open && (
+          <div className="failure-record">
+            <p className="failure-full">{error || cause}</p>
+            <FailureOwner whoLabel={whoLabel} card={card} thread={thread} />
+            <div className="failure-record-foot">
+              <span className="failure-state">{durationLabel}</span>
+              <div className="line">
+                <button type="button" className="btn mini" onClick={onOpenLog}>
+                  {t("notice.openLog")}
+                </button>
+                <Actions label={t("app:header.more")} items={items} compact />
+              </div>
+            </div>
+          </div>
+        )}
+        {menu && <ContextMenu label={t("message.actions")} items={items} pos={menu} onClose={onCloseMenu} />}
+      </article>
+    );
+  }
 
   return (
-    <article className="failure-report">
-      <div className="failure-cause">
-        <Icon name="error" size={16} />
-        <b {...(error && error !== line ? tip(error) : {})}>{cause}</b>
-        <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
+    <article className="failure-report failure-compact">
+      <div className="failure-body">
+        <button type="button" className="failure-cause" aria-expanded={open} onClick={onToggle}>
+          <Icon name="error" size={16} />
+          <b className="clip" {...causeTip}>
+            {cause}
+          </b>
+          <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
+        </button>
+        <FailureOwner whoLabel={whoLabel} card={card} thread={thread} />
       </div>
-      <div className="failure-detail">
-        <span>{whoLabel}</span>
-        <span className={retrying ? "failure-state retrying" : "failure-state"}>
-          {retrying
-            ? t("notice.retrying")
-            : seconds == null
-              ? t("notice.failed")
-              : t("notice.failedDuration", { time: duration(seconds) })}
-        </span>
+      <div className="failure-actions">
+        <button type="button" className="btn mini" onClick={onRetry}>
+          <Icon name="retry" size={14} />
+          {t("common:action.retry")}
+        </button>
+        <Actions label={t("app:header.more")} items={items} compact />
       </div>
-      <div className="failure-next">
-        {card ? (
-          <button
-            type="button"
-            className="failure-task"
-            {...tip(`#${card.id} ${card.title}`)}
-            onClick={() => actions.openCard(card.id)}
-          >
-            <span>#{card.id}</span>
-            <span className="clip">{card.title}</span>
-            <Icon name="chevron-right" size={14} />
-          </button>
-        ) : thread ? (
-          <span className="clip fill">{thread}</span>
-        ) : null}
-        <div className="line">
-          {retries ? (
-            <button type="button" className="btn mini" onClick={onRetry}>
-              <Icon name="retry" size={14} />
-              {t("common:action.retry")}
-            </button>
-          ) : (
-            <button type="button" className="btn mini" onClick={onOpenLog}>
-              {t("notice.openLog")}
-            </button>
-          )}
-          <Actions label={t("app:header.more")} items={items} compact />
+      {open && (
+        <div className="failure-record">
+          {error && error !== line && <p className="failure-full">{error}</p>}
+          <div className="failure-record-foot">
+            <span className="failure-state">{durationLabel}</span>
+            <div className="line">
+              <button type="button" className="btn mini" onClick={onOpenLog}>
+                {t("notice.openLog")}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
       {menu && <ContextMenu label={t("message.actions")} items={items} pos={menu} onClose={onCloseMenu} />}
     </article>
   );
@@ -162,6 +228,7 @@ export function Failure({
     !!retryEntry &&
     (retryEntry.messageId === undefined ? !later : retryEntry.messageId === m.id);
   const retries = canRetry && !retrying;
+  const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   const error = runError(failed.error);
@@ -171,6 +238,11 @@ export function Failure({
   const title = who?.title || (who?.is_lead ? t("common:role.lead") : "");
   const whoLabel =
     title && title.toLowerCase() !== displayName.toLowerCase() ? `${displayName} · ${title}` : displayName;
+  const quietState = retrying
+    ? t("notice.retrying")
+    : !later && (who?.status === "idle" || who?.status === "working")
+      ? t("notice.recovered")
+      : t("notice.failed");
 
   const give = (to: string) => {
     const api = getState().api;
@@ -187,7 +259,10 @@ export function Failure({
       leading: <Avatar form={forms[x.name]} seed={`${groupId}:${x.name}`} size="sm" />,
       onSelect: () => give(x.name),
     }));
-  const retry = () => void retryTurn(groupId, member, { messageId: m.id, runId: run, cardId: card?.id });
+  const retry = () => {
+    setOpen(false);
+    void retryTurn(groupId, member, { messageId: m.id, runId: run, cardId: card?.id });
+  };
   const log = () => actions.showMemberLog(member, run);
 
   const items: Action[] = [];
@@ -207,7 +282,7 @@ export function Failure({
   });
 
   return (
-    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- notice row exposes context menu on right-click and ContextMenu/Shift+F10 when focused
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions -- notice row exposes context menu on right-click and ContextMenu/Shift+F10 when focused, and Enter toggles the expanded record
     <div
       ref={rowRef}
       className="event-line run-notice"
@@ -218,23 +293,32 @@ export function Failure({
         setMenu({ x: e.clientX, y: e.clientY });
       }}
       onKeyDown={(e) => {
-        if (e.defaultPrevented || !isContextMenuKey(e)) return;
-        e.preventDefault();
-        setMenu(anchorFromElement(e.currentTarget));
+        if (e.defaultPrevented) return;
+        if (isContextMenuKey(e)) {
+          e.preventDefault();
+          setMenu(anchorFromElement(e.currentTarget));
+        } else if (e.target === e.currentTarget && e.key === "Enter") {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }
       }}
     >
-      <FailureCard
+      <FailureNotice
         m={m}
         failed={failed}
         cause={cause}
         error={error}
         line={line}
+        displayName={displayName}
         whoLabel={whoLabel}
         thread={thread}
         retries={retries}
         retrying={retrying}
+        quietState={quietState}
+        open={open}
         items={items}
         menu={menu}
+        onToggle={() => setOpen((v) => !v)}
         onRetry={retry}
         onOpenLog={log}
         onCloseMenu={(refocus) => {

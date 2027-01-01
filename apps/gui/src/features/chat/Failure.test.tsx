@@ -67,10 +67,12 @@ afterEach(() => {
 const show = (params: NoticeParams["turn_failed"]) =>
   act(() => root.render(<Failure m={message} groupId={2} failed={params} rowRef={createRef()} />));
 const button = (words: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(words));
-const moreButton = () => host.querySelector<HTMLButtonElement>(".failure-next button[aria-haspopup='menu']")!;
-const primaryButton = () => host.querySelector<HTMLButtonElement>(".failure-next .line > .btn")!;
+const moreButton = () => host.querySelector<HTMLButtonElement>(".failure-report button[aria-haspopup='menu']")!;
+const primaryButton = () => host.querySelector<HTMLButtonElement>(".failure-actions > .btn")!;
 const click = (words: string) => act(async () => button(words)!.click());
 const openMore = () => act(async () => moreButton().click());
+const toggleOpen = () =>
+  act(async () => host.querySelector<HTMLButtonElement>(".failure-cause, .failure-line")!.click());
 const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 const choose = (name: string) =>
   act(async () =>
@@ -79,25 +81,32 @@ const choose = (name: string) =>
       .click(),
   );
 
-it("leads with the cause, then member, job, duration, and links a numbered task", () => {
+it("shows a compact two-line card when Retry stands, moving duration and Open log into the opened form", async () => {
   show(failed);
+  expect(host.querySelector(".failure-compact")).not.toBeNull();
   const cause = host.querySelector(".failure-cause b")?.textContent;
   expect(cause).toBe("API Error: Connection refused");
-  const detail = host.querySelector(".failure-detail")?.textContent;
-  expect(detail).toContain("Rex · Performance");
-  expect(detail).toContain("Failed after 12m 05s");
-  const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
-  expect(task.textContent).toContain("#12");
-  expect(task.textContent).toContain("Fix the rounding");
+  const owner = host.querySelector(".failure-owner")?.textContent;
+  expect(owner).toContain("Rex · Performance");
+  expect(owner).toContain("Fix the rounding");
+  expect(host.textContent).not.toContain("Failed after 12m 05s");
   expect(host.textContent).not.toContain("Checkout");
+
+  const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
   act(() => task.click());
   expect(actions.openCard).toHaveBeenCalledWith(12);
+
+  await toggleOpen();
+  expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");
+  await click("Open log");
+  expect(actions.showMemberLog).toHaveBeenCalledWith("rex", 71);
 });
 
-it("falls back to the generic failure title when the error text is blank", () => {
+it("falls back to the generic failure title when the error text is blank", async () => {
   show({ ...failed, error: "   ", seconds: undefined });
   expect(host.querySelector(".failure-cause b")?.textContent).toBe("Rex's turn failed");
-  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed");
+  await toggleOpen();
+  expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed");
 });
 
 it("shows Retry as the primary button when eligible and keeps Open log, Give and Copy error in …", async () => {
@@ -132,18 +141,23 @@ it("shows thread title as plain text and gives on the thread when the member ans
   ];
   show({ ...failed, card: null });
   expect(host.querySelector(".failure-task")).toBeNull();
-  expect(host.querySelector(".failure-next > span")?.textContent).toBe("Checkout");
+  expect(host.querySelector(".failure-owner")?.textContent).toContain("Checkout");
   await openMore();
   await choose("Give to someone else");
   await choose("Mira");
   expect(api.updateWork).toHaveBeenCalledWith(2, { owner: "mira" });
 });
 
-it("opens the same eligible actions from right click and Shift+F10", async () => {
+it("opens the same eligible actions from right click and Shift+F10, and toggles details with Enter", async () => {
   const writeText = vi.fn(() => Promise.resolve());
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   show(failed);
   const row = host.querySelector<HTMLElement>(".event-line")!;
+
+  act(() => {
+    row.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }));
+  });
+  expect(host.querySelector(".failure-record")).not.toBeNull();
 
   act(() => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 }));
@@ -158,7 +172,7 @@ it("opens the same eligible actions from right click and Shift+F10", async () =>
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["retry", "give", "log", "copy"]);
 });
 
-it("leaves Retry to the newest failure and keeps Give eligible per task", async () => {
+it("folds superseded failures to one quiet line and keeps Give eligible per task when opened", async () => {
   const again = (card: number) => ({
     ...message,
     id: 10,
@@ -167,22 +181,28 @@ it("leaves Retry to the newest failure and keeps Give eligible per task", async 
   });
   state.messages = { 2: [message, again(12)] };
   show(failed);
-  expect(primaryButton().textContent).toBe("Open log");
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  expect(host.querySelector(".failure-actions")).toBeNull();
+  expect(host.querySelector(".failure-line")?.textContent).toContain("Rex");
+  expect(host.querySelector(".failure-line")?.textContent).toContain("API Error: Connection refused");
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Failed");
+
+  await toggleOpen();
+  expect(host.querySelector(".failure-full")?.textContent).toBe("API Error: Connection refused");
   await openMore();
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["log", "copy"]);
-  // close menu before re-rendering
   await openMore();
 
-  // newer failure on another task: Retry goes to the newer one, but this task can still be given away
+  // newer failure on another task: still quiet one-line, but this task can still be given away
   state.messages = { 2: [message, again(13)] };
   show({ ...failed });
-  expect(primaryButton().textContent).toBe("Open log");
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
   await openMore();
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["give", "log", "copy"]);
 });
 
-it("offers only what still has something behind it", async () => {
-  // someone else has the task by now
+it("folds recovered failures to one quiet line and opens the full record with log", async () => {
+  // someone else has the task by now, failure still stands -> compact card without Give
   state.cards = { 2: [{ id: 12, assignee: "mira", status: "doing" }] };
   show(failed);
   expect(primaryButton().textContent).toBe("Retry");
@@ -190,61 +210,68 @@ it("offers only what still has something behind it", async () => {
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["retry", "log", "copy"]);
   await openMore();
 
-  // the member goes on again; an older daemon's notice names neither turn nor task
+  // the member goes on again; an older daemon's notice names neither turn nor task -> quiet Recovered line
   state.members = { 2: [{ name: "rex", status: "working" }] };
   show({ member: "rex", error: "it broke" });
-  expect(primaryButton().textContent).toBe("Open log");
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Recovered");
+  await toggleOpen();
   await click("Open log");
   expect(actions.showMemberLog).toHaveBeenCalledWith("rex", undefined);
   await openMore();
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["log", "copy"]);
 });
 
-it("shows Trying again while a retry is queued and restores the failed duration once the new turn runs", async () => {
+it("folds to a one-line Trying again notice while a retry is queued and switches to Recovered once running", async () => {
   state.members = { 2: [{ name: "rex", title: "Performance", status: "idle" }] };
   state.retrying = { "2:rex": { messageId: 9, runId: 71, accepted: true, token: 1 } };
   show(failed);
-  const badge = host.querySelector(".failure-state")!;
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  const badge = host.querySelector(".failure-line .failure-state")!;
   expect(badge.textContent).toBe("Trying again");
   expect(badge.classList.contains("retrying")).toBe(true);
-  expect(primaryButton().textContent).toBe("Open log");
 
   await act(async () => {
     await i18n.changeLanguage("zh-CN");
   });
   show(failed);
-  expect(host.querySelector(".failure-state")?.textContent).toBe(zhChat.notice.retrying);
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe(zhChat.notice.retrying);
 
   await act(async () => {
     await i18n.changeLanguage("en");
   });
 
-  // an older failure card for the same member does not show Trying again when a newer card is retried
+  // an older failure does not show Trying again when a newer failure is retried
   state.retrying = { "2:rex": { messageId: 10, runId: 72, accepted: true, token: 2 } };
   show(failed);
-  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed after 12m 05s");
-  expect(host.querySelector(".failure-state")?.classList.contains("retrying")).toBe(false);
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Recovered");
+  expect(host.querySelector(".failure-line .failure-state")?.classList.contains("retrying")).toBe(false);
 
-  // retrying triggered from another surface (no messageId) shows Trying again on the latest failure card only
+  // retrying triggered from another surface (no messageId) folds the latest failure to Trying again
   state.members = { 2: [{ name: "rex", title: "Performance", status: "error" }] };
   state.retrying = { "2:rex": { cardId: 12, accepted: true, token: 4 } };
   show(failed);
-  expect(host.querySelector(".failure-state")?.textContent).toBe("Trying again");
-  expect(primaryButton().textContent).toBe("Open log");
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Trying again");
 
-  // once the member starts working, the card returns to its historical failure duration
+  // once the member starts working, the quiet line shows Recovered and the opened form keeps duration
   state.members = { 2: [{ name: "rex", title: "Performance", status: "working" }] };
   state.retrying = { "2:rex": { messageId: 9, runId: 71, accepted: true, token: 3 } };
   show(failed);
-  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed after 12m 05s");
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Recovered");
+  await toggleOpen();
+  expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");
 });
 
-it("strips raw backticks from failure text in the card", () => {
+it("strips raw backticks from failure text and shows multi-line errors in full when opened", async () => {
   show({
     ...failed,
-    error: "Sign-in for Codex has expired. Run `codex login` on this computer, then try again.",
+    error: "Sign-in for Codex has expired.\nRun `codex login` on this computer, then try again.",
   });
-  expect(host.querySelector(".failure-cause b")?.textContent).toBe(
-    "Sign-in for Codex has expired. Run codex login on this computer, then try again.",
+  expect(host.querySelector(".failure-cause b")?.textContent).toBe("Sign-in for Codex has expired.");
+  await toggleOpen();
+  expect(host.querySelector(".failure-full")?.textContent).toBe(
+    "Sign-in for Codex has expired.\nRun codex login on this computer, then try again.",
   );
 });

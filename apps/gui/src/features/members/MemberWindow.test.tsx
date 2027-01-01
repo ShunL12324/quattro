@@ -429,3 +429,14 @@ it("stops polling when history shows the cached live run has ended", async () =>
   });
   expect(api.runLogTail).toHaveBeenCalledTimes(1);
 });
+
+it("shows only Trying again without Blocked on a retrying task row", async () => {
+  state.members = { 2: [{ name: "rex", title: "Performance", engine: "claude", status: "error" }] };
+  state.cards = {
+    2: [{ id: 12, group_id: 2, title: "Fix the rounding", assignee: "rex", status: "doing", flags: ["blocked"] }],
+  };
+  state.retrying = { "2:rex": { cardId: 12, accepted: true, token: 1 } };
+  await show();
+  const flags = [...document.querySelectorAll(".task-links .task-flag")].map((el) => el.textContent);
+  expect(flags).toEqual(["Trying again"]);
+});

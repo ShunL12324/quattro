@@ -103,49 +103,158 @@
   overflow-wrap: anywhere;
 }
 
-/* A failed turn. Its cause can wrap. Only a recorded task is a link. */
+/* A failed turn scales to what it asks of the boss:
+ * - .failure-quiet: one quiet line aligned with folded member notices (.asides)
+ * - .failure-compact: two lines on a ~60px card with Retry and "…" centred at the right
+ * - Both open their full record in place on click or Enter. */
 .failure-report {
+  --column-gap: var(--u5);
+  --failure-edge: calc(var(--avatar-chat) + var(--column-gap));
+
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  padding: var(--u5) var(--u6);
+  padding: var(--u3) var(--u5) var(--u3) var(--failure-edge);
   border-radius: var(--r-card);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
-  container: report / inline-size;
+}
+
+@container (max-width: 610px) {
+  .failure-report {
+    --column-gap: var(--u4);
+  }
+}
+
+.failure-report.failure-quiet {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.failure-report.failure-compact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--u4);
+  row-gap: var(--u2);
+}
+
+.failure-line {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--hit-s);
+  padding: var(--u1) var(--u4) var(--u1) 0;
+  border-radius: var(--r-row);
+  color: var(--dim);
+  font: var(--meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.failure-line:hover {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+.failure-line:active {
+  background: var(--surface-press);
+}
+
+.failure-line:focus-visible,
+.failure-cause:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-gap);
+}
+
+.failure-line > svg,
+.failure-line > .svgbox > svg {
+  flex: none;
+  margin-inline: calc((var(--avatar-chat) - var(--icon-row)) / 2)
+    calc((var(--avatar-chat) - var(--icon-row)) / 2 + var(--column-gap) - var(--u4));
+  color: var(--dim);
+}
+
+.failure-line > b {
+  flex: none;
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.failure-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--dim);
+}
+
+.failure-line > time {
+  flex: none;
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+}
+
+.failure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
+  min-width: 0;
 }
 
 .failure-cause,
-.failure-detail,
-.failure-next,
+.failure-owner,
+.failure-record-foot,
 .failure-task {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--u4);
+  gap: var(--u3);
 }
 
 .failure-cause {
+  position: relative;
   align-items: baseline;
+  width: 100%;
+  padding: 0;
+  border-radius: var(--r-inline);
   color: var(--ink);
-  font: var(--body);
+  font: var(--label);
+  text-align: left;
+  cursor: pointer;
 }
 
-.failure-cause b {
+.failure-cause > b {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
   font-weight: var(--weight-semibold);
+}
+
+.failure-cause:hover > b {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.failure-cause[aria-expanded="true"] > b {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
   user-select: text;
 }
 
-.failure-cause > svg {
+.failure-cause > svg,
+.failure-cause > .svgbox > svg {
+  position: absolute;
+  left: calc((var(--avatar-chat) - var(--icon-row)) / 2 - var(--failure-edge));
+  top: calc((var(--line-label) - var(--icon-row)) / 2);
   flex: none;
-  align-self: flex-start;
-  margin-top: var(--u1);
   color: var(--bad);
 }
 
-.failure-cause time {
+.failure-cause > time {
   margin-left: auto;
   flex: none;
   font: var(--meta);
@@ -153,61 +262,100 @@
   font-variant-numeric: var(--numbers);
 }
 
-.failure-detail,
-.failure-next {
-  padding-inline-start: calc(var(--icon-row) + var(--u4));
+.failure-owner {
+  gap: var(--u2);
   color: var(--muted);
   font: var(--meta);
 }
 
-.failure-detail {
-  flex-wrap: wrap;
-  row-gap: 0;
-  overflow-wrap: anywhere;
+.failure-who {
+  flex: 0 0 auto;
+  max-width: 45%;
+  min-width: 0;
+}
+
+.failure-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: var(--u2);
 }
 
 .failure-state {
-  color: var(--bad);
+  flex: none;
+  color: var(--dim);
+  white-space: nowrap;
 }
 
 .failure-state.retrying {
   color: var(--working);
 }
 
-.failure-next > .line {
-  flex: none;
-  margin-inline-start: auto;
-  gap: var(--u2);
-}
-
 .failure-task {
+  flex: 0 1 auto;
   gap: var(--u2);
-  margin-inline-start: calc(-1 * var(--u4));
-  padding-inline: var(--u4);
-  min-height: var(--hit);
+  padding: var(--u1) var(--u2);
+  margin-block: calc(-1 * var(--u1));
   max-width: 100%;
   border-radius: var(--r-row);
-  color: var(--ink);
-  font: var(--label);
+  color: var(--muted);
+  font: var(--meta);
 }
 
-.failure-task > :is(svg, :first-child) {
+.failure-task > svg,
+.failure-task > .svgbox > svg {
   flex: none;
   color: var(--muted);
 }
 
 .failure-task:hover {
   background: var(--surface-hover);
+  color: var(--ink);
 }
 
 .failure-task:active {
   background: var(--surface-press);
 }
 
-@container report (max-width: 400px) {
-  .failure-next {
-    align-items: start;
-    flex-direction: column;
-    gap: var(--u2);
-  }
+.failure-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  min-width: 0;
+  color: var(--muted);
+  font: var(--meta);
+}
+
+.failure-compact > .failure-record {
+  grid-column: 1 / -1;
+  padding-top: var(--u2);
+  border-top: var(--divider-row);
+}
+
+.failure-quiet > .failure-record {
+  padding: var(--u3) var(--u5) var(--u4) var(--failure-edge);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
+}
+
+.failure-full {
+  margin: 0;
+  color: var(--ink);
+  font: var(--body);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.failure-record-foot {
+  flex-wrap: wrap;
+  gap: var(--u3);
+}
+
+.failure-record-foot > .line {
+  flex: none;
+  margin-inline-start: auto;
+  gap: var(--u2);
 }

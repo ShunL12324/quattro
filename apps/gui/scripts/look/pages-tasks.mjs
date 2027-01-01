@@ -94,12 +94,16 @@ const LOG =
     .join("\n") + "\n";
 const log = (body, then) => async (w) => {
   await answer(w, "/runs/\\d+/log", body);
-  const direct = w.page.locator(".failure-report .failure-next .line > .btn:visible", { hasText: /Open log|打开日志/ });
-  if (await direct.count()) {
-    await w.click(direct.first());
-  } else {
-    await w.click(w.page.locator(".failure-report .failure-next button[aria-haspopup='menu']:visible").first());
+  const compactMore = w.page.locator(".failure-report .failure-actions button[aria-haspopup='menu']:visible");
+  if (await compactMore.count()) {
+    await w.click(compactMore.first());
     await w.click(w.page.locator("[role='menuitem']:visible", { hasText: /Open log|打开日志/ }).first());
+  } else {
+    const quiet = w.page.locator(".failure-report.failure-quiet .failure-line:visible");
+    if (await quiet.count()) await w.click(quiet.first());
+    await w.click(
+      w.page.locator(".failure-report .failure-record .btn:visible", { hasText: /Open log|打开日志/ }).first(),
+    );
   }
   await w.run(1);
   await then?.(w);
