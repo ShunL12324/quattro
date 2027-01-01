@@ -48,7 +48,7 @@ export function withoutRings(needs: Needs): Needs {
   return out;
 }
 
-export function neededBy(needs: Needs): Needs {
+function neededBy(needs: Needs): Needs {
   const up: Needs = new Map([...needs.keys()].map((id) => [id, []]));
   for (const [id, list] of needs) for (const need of list) up.get(need)!.push(id);
   return up;

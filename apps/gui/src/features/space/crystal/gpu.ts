@@ -2,7 +2,7 @@
 import { SHADERS } from "./shaders";
 
 export type ProgramName = keyof typeof SHADERS;
-export type Value = number | readonly number[] | WebGLTexture;
+type Value = number | readonly number[] | WebGLTexture;
 export type Values = Record<string, Value>;
 
 export interface Target {

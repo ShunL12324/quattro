@@ -1,9 +1,9 @@
 // Turns the map into boxes, sorts them into a tree for the rays, and gives each matt face its place in the light atlas.
 import type { MapScene } from "./contract";
 import { blockLook, METAL, plateLook, type Rgb, routeLook, startLook, STONE, type Theme } from "./look";
+import { BLOCK, FLOOR } from "./measures";
 
-export const FLOOR = -0.3;
-export const TASK_DEPTH = 0.6;
+const TASK_DEPTH = BLOCK.depth;
 export const ATLAS = 1024;
 
 const enum Kind {

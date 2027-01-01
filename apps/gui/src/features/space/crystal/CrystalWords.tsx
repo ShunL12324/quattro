@@ -178,7 +178,7 @@ function TierWords({ tier }: { tier: TierPlace }) {
 const percentOf = (done: number, total: number) =>
   done >= total ? 100 : Math.min(99, Math.round((done / total) * 100));
 
-export interface Resting {
+interface Resting {
   name: string;
   asleep: boolean;
 }

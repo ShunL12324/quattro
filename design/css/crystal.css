@@ -229,6 +229,7 @@
   display: contents;
 }
 
+.is-stacked .cm-label > .cm-face,
 .is-stacked .is-big .cm-name {
   align-self: center;
 }

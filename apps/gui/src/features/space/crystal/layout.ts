@@ -7,7 +7,7 @@ import { BLOCK, type Flat, FLOOR, lastOf, type Point, RAMP, type Route, type Tie
 import { type Ground, narrowRoutes, type Spot, wideRoutes } from "./routes";
 
 /** Below this width the order runs from top to bottom. */
-export const NARROW = 620;
+const NARROW = 620;
 const MOST_ROUTES = 40;
 /** (a tower in a narrow map leaves the height to the tasks) */
 const MOST_PLATES = { wide: 24, narrow: 10 };

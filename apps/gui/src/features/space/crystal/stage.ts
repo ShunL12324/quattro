@@ -6,7 +6,7 @@ import type { MapCamera, MapRenderer, MapScene } from "./contract";
 export type Theme = "dark" | "light";
 
 /** Who shows the canvas now. */
-export interface StageUser {
+interface StageUser {
   /** A usable picture of what was asked for last is on the canvas. */
   ready(): void;
   /** The map cannot be drawn: show the plain one. */
