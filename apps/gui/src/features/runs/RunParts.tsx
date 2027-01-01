@@ -2,7 +2,7 @@
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
 // place when it changes), and the unfolded usage. Data: ./format.
 
-import { type CSSProperties, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type RefObject, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -55,7 +55,7 @@ export function Duration({ seconds }: { seconds: number }) {
 
 /** Steps · tokens (or how full the context is) · time; the digits roll as they change. A running
  *  turn's time ticks by itself unless the caller passes `now`. */
-export function RunMetrics({ run, now }: { run: Run; now?: number }) {
+function RunMetrics({ run, now }: { run: Run; now?: number }) {
   const { t } = useTranslation("chat");
   const duration = useDuration();
   const seconds = useRunSeconds(run, now);
@@ -135,25 +135,56 @@ export function ActionLine({ action, live = false }: { action: Action | null; li
 
 const PARTS = ["input", "cache_read", "cache_write", "output"] as const;
 
-/** The unfolded turn: token parts, context, changed files and the latest steps, numbered. */
-export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
+/** The live turn, action first: newest reported step once, earlier steps, changed files, then usage figures. */
+export function Usage({
+  run,
+  recent,
+  fallbackAction,
+}: {
+  run: Run;
+  recent: Action[] | null;
+  fallbackAction?: Action | null;
+}) {
   const { t } = useTranslation("chat");
   const tokens = run.tokens;
   const ctx = run.context;
   const steps = recentSteps(run.steps, recent);
+  const latest = steps.length > 0 ? steps[steps.length - 1] : null;
+  const earlier = steps.length > 1 ? steps.slice(0, -1) : [];
   const ref = useRef<HTMLDivElement>(null);
+  const seen = useRef<Set<number>>(new Set());
   useLayoutEffect(() => {
     // steps rendered from now on are new ones (children's effects run before this one)
     if (ref.current) ref.current.dataset.shown = "1";
   }, []);
   return (
     <div ref={ref} className="usage">
-      {tokens && (
+      {latest ? (
+        <Step key={latest.seq} seq={latest.seq} action={latest.action} seen={seen} current />
+      ) : fallbackAction !== undefined ? (
+        <div className="usage-line usage-now">
+          <ActionLine action={fallbackAction} />
+        </div>
+      ) : null}
+      {earlier.length > 0 && (
         <>
-          <div className="usage-head">
-            <b>{t("run.usage.title")}</b>
-            <span>{t("run.usage.tokens", { n: exact(tokenSum(tokens)) })}</span>
-          </div>
+          <b className="usage-steps">{t("run.usage.priorSteps")}</b>
+          {earlier.map((s) => (
+            <Step key={s.seq} seq={s.seq} action={s.action} seen={seen} />
+          ))}
+        </>
+      )}
+      {run.files.length > 0 && (
+        <div className="usage-line usage-files">
+          <span>{t("run.usage.files", { count: run.files.length })}</span>
+          <span className="clip usage-fill" {...tip(run.files.join("\n"))}>
+            {fileNames(run.files).join(" · ")}
+          </span>
+        </div>
+      )}
+      <div className="usage-figures">
+        <RunMetrics run={run} />
+        {tokens && (
           <div className="parts">
             {PARTS.filter((k) => tokens[k] > 0).map((k) => (
               <span key={k}>
@@ -162,38 +193,34 @@ export function Usage({ run, recent }: { run: Run; recent: Action[] | null }) {
               </span>
             ))}
           </div>
-        </>
-      )}
-      {ctx && <ContextLine ctx={ctx} />}
-      {run.files.length > 0 && (
-        <div className="usage-line">
-          <span>{t("run.usage.files", { count: run.files.length })}</span>
-          <span className="clip usage-fill" {...tip(run.files.join("\n"))}>
-            {fileNames(run.files).join(" · ")}
-          </span>
-        </div>
-      )}
-      {steps.length > 0 && (
-        <>
-          <b className="usage-steps">{t("run.usage.recent")}</b>
-          {steps.map((s) => (
-            <Step key={s.seq} seq={s.seq} action={s.action} />
-          ))}
-        </>
-      )}
+        )}
+        {ctx && <ContextLine ctx={ctx} />}
+      </div>
     </div>
   );
 }
 
-/** One of the latest steps; a step that comes in while the list is shown arrives. */
-function Step({ seq, action }: { seq: number; action: Action }) {
+/** One reported step; only a step not seen before arrives while the list is shown. */
+function Step({
+  seq,
+  action,
+  seen,
+  current = false,
+}: {
+  seq: number;
+  action: Action;
+  seen: RefObject<Set<number>>;
+  current?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    // the first steps are there with the list; later ones arrive
-    if (ref.current?.parentElement?.dataset.shown) arrive(ref.current, 0, 4);
-  }, []);
+    const el = ref.current;
+    // the first steps are there with the list; a step moving from current to earlier was already seen
+    if (el?.parentElement?.dataset.shown && !seen.current.has(seq)) arrive(el, 0, 4);
+    seen.current.add(seq);
+  }, [seen, seq]);
   return (
-    <div ref={ref} className="usage-line">
+    <div ref={ref} className={`usage-line${current ? " usage-now" : ""}`}>
       <span className="seq">{seq}</span>
       <ActionLine action={action} />
     </div>

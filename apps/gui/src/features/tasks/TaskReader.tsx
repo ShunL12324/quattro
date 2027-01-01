@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card } from "../../lib/api";
-import { askPrompt, fullTime, plain, shortWhen, shownName } from "../../lib/format";
-import { actions } from "../../lib/store";
+import { askPrompt, fullTime, nameAndTitle, namedWhen, plain, shownName } from "../../lib/format";
+import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
@@ -27,6 +27,7 @@ const OPEN_ICON = {
 export function TaskReader({
   card,
   cards,
+  members,
   names,
   presentation,
   state,
@@ -40,6 +41,7 @@ export function TaskReader({
 }: {
   card: Card;
   cards: Card[];
+  members: Teammate[];
   names: Set<string>;
   presentation: TaskPresentation;
   state: string;
@@ -60,6 +62,7 @@ export function TaskReader({
         <TaskHolds
           card={card}
           cards={cards}
+          members={members}
           presentation={presentation}
           state={state}
           onJumpToMessage={onJumpToMessage}
@@ -109,57 +112,58 @@ export function TaskReader({
 function TaskHolds({
   card,
   cards,
+  members,
   presentation,
   state,
   onJumpToMessage,
 }: {
   card: Card;
   cards: Card[];
+  members: Teammate[];
   presentation: TaskPresentation;
   state: string;
   onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const { waiting, askHold, openHold, failedTurn } = presentation;
-  // a card under the title says its state only when the line above the title says another one
-  const holdLabel = (label: string) => label !== state && <span className="task-hold-label">{label}</span>;
+  // only show the sender (with job) below when different from the owner named above
+  const otherSender = (name?: string | null) => {
+    if (!name || name === card.assignee) return null;
+    const m = members.find((x) => x.name === name);
+    return m ? nameAndTitle(m) : shownName(name);
+  };
 
   return (
     <div className="task-holds">
       {askHold && (
-        <div className="task-hold warn">
-          <div className="task-hold-head">
-            <Icon name="chat" size={14} />
-            {holdLabel(t("common:flag.needs"))}
-            <span className="task-hold-meta">
-              {shownName(askHold.sender)}
-              {" · "}
-              <time dateTime={askHold.created_at} {...tip(fullTime(askHold.created_at))}>
-                {shortWhen(askHold.created_at)}
-              </time>
-            </span>
+        <HoldCard
+          tone="warn"
+          icon="chat"
+          lead={plain(askPrompt(askHold), true)}
+          fallback={t("common:flag.needs")}
+          label={t("common:flag.needs")}
+          state={state}
+          sender={otherSender(askHold.sender)}
+          at={askHold.created_at}
+          action={
             <button type="button" className="btn mini" onClick={() => onJumpToMessage(askHold.id)}>
               {t("answer")}
             </button>
-          </div>
-          <p className="task-hold-text">{plain(askPrompt(askHold), true)}</p>
-        </div>
+          }
+        />
       )}
 
       {openHold && (
-        <div
-          className={`task-hold ${openHold.kind === "problem" ? "bad" : openHold.kind === "question" ? "warn" : ""}`}
-        >
-          <div className="task-hold-head">
-            <Icon name={OPEN_ICON[openHold.kind]} size={14} />
-            {holdLabel(t(`open.${openHold.kind}`))}
-            <span className="task-hold-meta">
-              {shownName(openHold.by)}
-              {" · "}
-              <time dateTime={openHold.at} {...tip(fullTime(openHold.at))}>
-                {shortWhen(openHold.at)}
-              </time>
-            </span>
+        <HoldCard
+          tone={openHold.kind === "problem" ? "bad" : openHold.kind === "question" ? "warn" : ""}
+          icon={OPEN_ICON[openHold.kind]}
+          lead={openHold.text ?? ""}
+          fallback={t(`open.${openHold.kind}`)}
+          label={t(`open.${openHold.kind}`)}
+          state={state}
+          sender={otherSender(openHold.by)}
+          at={openHold.at}
+          action={
             <button
               type="button"
               className="btn mini"
@@ -167,23 +171,23 @@ function TaskHolds({
             >
               {t("openInChat")}
             </button>
-          </div>
-          {openHold.text && <p className="task-hold-text">{openHold.text}</p>}
-        </div>
+          }
+        />
       )}
 
       {failedTurn && (
-        <div className="task-hold bad">
-          <div className="task-hold-head">
-            <Icon name="warning" size={14} />
-            {holdLabel(t("common:flag.blocked"))}
-            <span className="task-hold-meta">
-              {failedTurn.member ? `${shownName(failedTurn.member)} · ` : ""}
-              <time dateTime={failedTurn.at} {...tip(fullTime(failedTurn.at))}>
-                {shortWhen(failedTurn.at)}
-              </time>
-            </span>
-            {failedTurn.member && failedTurn.run !== undefined && (
+        <HoldCard
+          tone="bad"
+          icon="warning"
+          lead={failedTurn.error}
+          fallback={t("common:flag.blocked")}
+          label={t("common:flag.blocked")}
+          state={state}
+          sender={otherSender(failedTurn.member)}
+          at={failedTurn.at}
+          selectableClass="failure-text"
+          action={
+            failedTurn.member && failedTurn.run !== undefined ? (
               <button
                 type="button"
                 className="btn mini"
@@ -191,10 +195,9 @@ function TaskHolds({
               >
                 {t("openLog")}
               </button>
-            )}
-          </div>
-          {failedTurn.error && <p className="task-hold-text">{failedTurn.error}</p>}
-        </div>
+            ) : undefined
+          }
+        />
       )}
 
       {waiting.length > 0 && (
@@ -212,6 +215,56 @@ function TaskHolds({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** One active hold: leads with the reason and its action, then optional distinct state, other sender with job, and local date. */
+function HoldCard({
+  tone,
+  icon,
+  lead,
+  fallback,
+  label,
+  state,
+  sender,
+  at,
+  action,
+  selectableClass = "text",
+}: {
+  tone: "" | "warn" | "bad";
+  icon: string;
+  lead: string;
+  fallback: string;
+  label: string;
+  state: string;
+  sender: string | null;
+  at: string;
+  action?: ReactNode;
+  selectableClass?: "text" | "failure-text";
+}) {
+  const trimmed = lead.trim();
+  const main = trimmed || fallback;
+  // a card under the title says its state only when the line above the title says another one (and not already used as fallback)
+  const showLabel = !!trimmed && label !== state;
+
+  return (
+    <div className={`task-hold${tone ? ` ${tone}` : ""}`}>
+      <div className="task-hold-main">
+        <Icon name={icon} size={14} />
+        <p className={`task-hold-text ${selectableClass}`}>{main}</p>
+        {action}
+      </div>
+      <div className="task-hold-foot">
+        {showLabel && <span className="task-hold-label">{label}</span>}
+        <span className="task-hold-meta">
+          {sender && `${sender} · `}
+          {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
+          <time className="task-time" tabIndex={0} dateTime={at} {...tip(fullTime(at))}>
+            {namedWhen(at)}
+          </time>
+        </span>
+      </div>
     </div>
   );
 }

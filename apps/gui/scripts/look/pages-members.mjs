@@ -62,18 +62,15 @@ async function openPanel(w) {
 
 async function member(w, name) {
   await openPanel(w);
-  const busy = w.page.locator(".team-surface .member-summary:visible", { hasText: name }).first();
-  if (await busy.count()) {
-    await w.click(busy);
-    await w.run(0.8);
-    return;
-  }
-  const restRow = w.page.locator(".team-rest .resting:visible", { hasText: name }).first();
-  if (!(await restRow.count())) {
-    await w.click(at(w, ".team-list .quiet-line"));
+  const find = () =>
+    w.page.locator(".team-surface .member-summary:visible, .team-rest .resting:visible", { hasText: name }).first();
+  for (let i = 0; i < 3 && !(await find().count()); i++) {
+    const fold = at(w, '.team-list .quiet-line[aria-expanded="false"]');
+    if (!(await fold.count())) break;
+    await w.click(fold);
     await w.run(0.4);
   }
-  await w.click(at(w, ".team-rest .resting", name));
+  await w.click(find());
   await w.run(0.8);
 }
 

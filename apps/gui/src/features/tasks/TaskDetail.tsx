@@ -394,6 +394,7 @@ export function TaskDetail({ card }: { card: Card }) {
         <TaskReader
           card={card}
           cards={cards}
+          members={members}
           names={names}
           presentation={presentation}
           state={state}

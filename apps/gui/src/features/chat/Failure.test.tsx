@@ -40,14 +40,15 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   HTMLElement.prototype.showPopover ??= () => {}; // (missing in happy-dom)
+  HTMLElement.prototype.hidePopover ??= () => {};
   state.groups = [
     { id: 1, thread_tasks: true },
     { id: 2, project: 1, title: "Checkout", work: { owner: "mira" } },
   ];
   state.members = {
     2: [
-      { name: "rex", status: "error" },
-      { name: "mira", status: "idle" },
+      { name: "rex", title: "Performance", status: "error" },
+      { name: "mira", title: "App", status: "idle" },
     ],
   };
   state.cards = { 2: [{ id: 12, assignee: "rex", status: "doing" }] };
@@ -63,70 +64,135 @@ afterEach(() => {
 const show = (params: NoticeParams["turn_failed"]) =>
   act(() => root.render(<Failure m={message} groupId={2} failed={params} rowRef={createRef()} />));
 const button = (words: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(words));
+const moreButton = () => host.querySelector<HTMLButtonElement>(".failure-next button[aria-haspopup='menu']")!;
+const primaryButton = () => host.querySelector<HTMLButtonElement>(".failure-next .line > .btn")!;
 const click = (words: string) => act(async () => button(words)!.click());
+const openMore = () => act(async () => moreButton().click());
+const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 const choose = (name: string) =>
   act(async () =>
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent?.includes(name))!.click(),
+    menuItems()
+      .find((x) => x.textContent?.includes(name))!
+      .click(),
   );
 
-it("says whose turn failed, after how long, why, and on what", () => {
+it("leads with the cause, then member, job, duration, and links a numbered task", () => {
   show(failed);
-  for (const words of ["12", "API Error: Connection refused", "#12 Fix the rounding"])
-    expect(host.textContent).toContain(words);
+  const cause = host.querySelector(".failure-cause b")?.textContent;
+  expect(cause).toBe("API Error: Connection refused");
+  const detail = host.querySelector(".failure-detail")?.textContent;
+  expect(detail).toContain("Rex · Performance");
+  expect(detail).toContain("Failed after 12m 05s");
+  const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
+  expect(task.textContent).toContain("#12");
+  expect(task.textContent).toContain("Fix the rounding");
   expect(host.textContent).not.toContain("Checkout");
+  act(() => task.click());
+  expect(actions.openCard).toHaveBeenCalledWith(12);
 });
 
-it("opens the log of the turn that failed", async () => {
+it("falls back to the generic failure title when the error text is blank", () => {
+  show({ ...failed, error: "   ", seconds: undefined });
+  expect(host.querySelector(".failure-cause b")?.textContent).toBe("Rex's turn failed");
+  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed");
+});
+
+it("shows Retry as the primary button when eligible and keeps Open log, Give and Copy error in …", async () => {
   show(failed);
-  await click("Open log");
+  expect(primaryButton().textContent).toBe("Retry");
+  await click("Retry");
+  expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
+
+  await openMore();
+  expect(menuItems().map((x) => x.textContent?.replace(/C$/, ""))).toEqual([
+    "Retry",
+    "Give to someone else",
+    "Open log",
+    "Copy error",
+  ]);
+  await choose("Open log");
   expect(actions.showMemberLog).toHaveBeenCalledWith("rex", 71);
 });
 
-it("tries again, or gives the task to another member", async () => {
+it("gives the task to another member through the … submenu", async () => {
   show(failed);
-  await click("Retry");
-  expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
-  await click("Give to someone else");
+  await openMore();
+  await choose("Give to someone else");
   await choose("Mira");
   expect(api.updateCard).toHaveBeenCalledWith(2, 12, { assignee: "mira" });
 });
 
-it("gives on the thread when the member answers for it and had no task", async () => {
+it("shows thread title as plain text and gives on the thread when the member answers for it without a task", async () => {
   state.groups = [
     { id: 1, thread_tasks: true },
     { id: 2, project: 1, title: "Checkout", work: { owner: "rex" } },
   ];
   show({ ...failed, card: null });
-  expect(host.textContent).toContain("Checkout");
-  await click("Give to someone else");
+  expect(host.querySelector(".failure-task")).toBeNull();
+  expect(host.querySelector(".failure-next > span")?.textContent).toBe("Checkout");
+  await openMore();
+  await choose("Give to someone else");
   await choose("Mira");
   expect(api.updateWork).toHaveBeenCalledWith(2, { owner: "mira" });
 });
 
-it("leaves the buttons to the newest failure of the member", () => {
+it("opens the same eligible actions from right click and Shift+F10", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  show(failed);
+  const row = host.querySelector<HTMLElement>(".event-line")!;
+
+  act(() => {
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 }));
+  });
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["retry", "give", "log", "copy"]);
+  await choose("Copy error");
+  expect(writeText).toHaveBeenCalledWith("API Error: Connection refused");
+
+  act(() => {
+    row.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "F10", shiftKey: true }));
+  });
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["retry", "give", "log", "copy"]);
+});
+
+it("leaves Retry to the newest failure and keeps Give eligible per task", async () => {
   const again = (card: number) => ({
     ...message,
     id: 10,
     kind: "system",
     meta: { code: "turn_failed", params: { ...failed, card: { id: card, title: "x" } } },
   });
-  const buttons = () => [...host.querySelectorAll(".event-actions button")].map((b) => b.textContent);
   state.messages = { 2: [message, again(12)] };
   show(failed);
-  expect(buttons()).toEqual(["Open log"]);
-  // at another task: this one can still go to somebody else
+  expect(primaryButton().textContent).toBe("Open log");
+  await openMore();
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["log", "copy"]);
+  // close menu before re-rendering
+  await openMore();
+
+  // newer failure on another task: Retry goes to the newer one, but this task can still be given away
   state.messages = { 2: [message, again(13)] };
   show({ ...failed });
-  expect(buttons()).toEqual(["Give to someone else", "Open log"]);
+  expect(primaryButton().textContent).toBe("Open log");
+  await openMore();
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["give", "log", "copy"]);
 });
 
-it("offers only what still has something behind it", () => {
+it("offers only what still has something behind it", async () => {
   // someone else has the task by now
   state.cards = { 2: [{ id: 12, assignee: "mira", status: "doing" }] };
   show(failed);
-  expect(button("Give to someone else")).toBeUndefined();
+  expect(primaryButton().textContent).toBe("Retry");
+  await openMore();
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["retry", "log", "copy"]);
+  await openMore();
+
   // the member goes on again; an older daemon's notice names neither turn nor task
   state.members = { 2: [{ name: "rex", status: "working" }] };
   show({ member: "rex", error: "it broke" });
-  expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Open log"]);
+  expect(primaryButton().textContent).toBe("Open log");
+  await click("Open log");
+  expect(actions.showMemberLog).toHaveBeenCalledWith("rex", undefined);
+  await openMore();
+  expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["log", "copy"]);
 });

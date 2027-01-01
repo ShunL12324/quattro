@@ -14,6 +14,17 @@
   color: var(--bad);
 }
 
+/* Override unlayered runs.css right-aligned column metrics inside the member turn footer. */
+.usage-figures .metrics {
+  justify-content: flex-start;
+}
+
+.usage-figures .metrics > span:first-child b,
+.usage-figures .metrics-amount {
+  min-width: 0;
+  text-align: left;
+}
+
 .run-row-main > .fill,
 .runlog-bar .fill {
   flex: 1;
@@ -23,9 +34,4 @@
 .runlog-body {
   grid-column: 2;
   min-width: 0;
-}
-
-/* the head over it says the sum */
-.profile .usage-head {
-  display: none;
 }

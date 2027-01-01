@@ -29,6 +29,7 @@
     "decisions": "等你 · {{count}}",
     "decisionList": "待你决定的问题",
     "find": "在当前聊天中搜索",
+    "findKeys": "在当前聊天中搜索（{{keys}}）",
     "more": "更多",
     "openFolder": "打开工作目录",
     "folderActions": "工作目录操作",
@@ -84,7 +85,7 @@
     }
   },
   "palette": {
-    "placeholder": "搜索项目、thread、成员、任务、消息和知识",
+    "placeholder": "搜索 Quattro",
     "noMatch": "没有匹配的结果",
     "currentGroup": "当前项目",
     "settings": "设置",
@@ -99,7 +100,7 @@
     "categories": {
       "label": "搜索分类",
       "all": "全部",
-      "groups": "项目",
+      "groups": "前往",
       "members": "成员",
       "tasks": "任务",
       "messages": "消息",
@@ -187,7 +188,7 @@
     "loading": "正在读取待决定事项…",
     "emptyTitle": "已全部答复",
     "emptyBody": "有新的决定时会出现在这里。",
-    "openInGroup": "打开 {{group}} 查看上下文"
+    "openInGroup": "在聊天中打开 · {{group}}"
   },
   "threads": {
     "list": "{{project}} 的 thread",
@@ -202,7 +203,7 @@
     "draft": "草稿",
     "split": "从「{{thread}}」分出来",
     "splitAt": "从「{{thread}}」分出来，点开看原来那句话",
-    "fork": "整个 thread 分叉",
+    "fork": "从这段聊天新建 thread",
     "atWork": "{{names}} 正在做",
     "new": "新的 thread",
     "begin": "新开 thread",
@@ -345,6 +346,10 @@
       "schedule": "计划",
       "next": "下次运行",
       "lastRun": "上次结果"
+    },
+    "field": {
+      "next": "下次",
+      "lastRun": "上次运行"
     },
     "stop": "停止",
     "stopping": "停止中…",

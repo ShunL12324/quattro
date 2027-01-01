@@ -133,6 +133,10 @@
 /* who it is stays in a band of its own; what scrolls ends clear of the figure (as in Settings) */
 .sheet-dialog[data-dialog="member"] > .modal-title {
   padding: var(--dialog-pad) var(--dialog-pad) var(--u5);
+  align-items: flex-start;
+}
+.sheet-dialog[data-dialog="member"] > .modal-title > .modal-title-tools {
+  padding-top: var(--u2);
 }
 .sheet-dialog[data-dialog="member"] > .stack {
   flex: 1;
@@ -151,7 +155,7 @@
 }
 .profile-intro {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--u5);
   min-width: 0;
 }
@@ -165,6 +169,7 @@
   flex-direction: column;
   gap: var(--u1);
   min-width: 0;
+  padding-top: var(--u2);
 }
 .profile-name-row {
   display: flex;
@@ -185,6 +190,19 @@
   color: var(--dim);
 }
 .profile-state {
+  font: var(--meta);
+  color: var(--dim);
+}
+.profile-detail {
+  margin: var(--u1) 0 0;
+  font: var(--label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.profile-detail.alert {
+  color: var(--bad);
+}
+.profile-thread {
   font: var(--meta);
   color: var(--dim);
 }
@@ -366,9 +384,38 @@
   font: var(--meta);
   gap: var(--u3);
 }
-/* the latest steps stand off from the figures as the window's sections do */
+.profile .usage-now {
+  font: var(--label);
+  color: var(--ink);
+}
+.profile .usage-now .action > svg,
+.profile .usage-now .action > .svgbox {
+  color: var(--good);
+}
+.profile .usage-now .action .verb {
+  font-weight: var(--strong);
+  color: var(--ink);
+}
+/* earlier steps stand right below the current action; figures follow with a clear break */
 .profile .usage-steps {
-  margin-top: calc(var(--u8) - var(--u3));
+  margin-top: var(--u3);
+}
+.profile .usage-files {
+  margin-top: var(--u2);
+}
+.profile .usage-figures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  margin-top: var(--u4);
+}
+.usage-figures .metrics {
+  justify-content: flex-start;
+}
+.usage-figures .metrics > span:first-child b,
+.usage-figures .metrics-amount {
+  min-width: 0;
+  text-align: left;
 }
 /* the word ends on the column's edge, its plate reaches past it */
 .profile .row-word {
