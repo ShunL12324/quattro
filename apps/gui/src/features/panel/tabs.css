@@ -177,7 +177,7 @@
 }
 
 /* over the conversation, the panel begins under the header and the window's buttons */
-@container viewport (max-width: 1180px) {
+@container viewport (max-width: 1040px) {
   .desktop.threaded .side-dock .panel-top {
     padding-top: 0;
   }

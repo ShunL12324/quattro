@@ -98,7 +98,7 @@ function useAppBoot() {
 
 /** Unified rail collapse (manual toggle persisted, auto-collapsed on narrow windows) and tight-window panel fold. */
 function useResponsiveChrome(threaded: boolean, appRef: RefObject<HTMLDivElement | null>) {
-  // Where projects can have threads the conversation keeps about 500 px beside their column: as the window narrows,
+  // Where projects can have threads the conversation keeps at least ~380 px beside their column: as the window narrows,
   // first the projects fold to icons, then the side panel folds away (it opens over the conversation), last the
   // column goes. The same widths hold in every project, so the frame does not move from one to the other.
   const narrow = useMediaQuery(threaded ? "(max-width: 1320px)" : "(max-width: 965px)");
