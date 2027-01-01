@@ -9,6 +9,8 @@
 // `--reduced` films with the app's reduced motion.
 // `--dock 252` makes the side panel that wide.
 // `--main 6` leaves only the Main thread, with six members at work.
+// `--lines` takes no pictures: it measures in every scene what stands off its line (../layout/lines.js) and writes
+// lines.json with a crop of each place, and sizes.json. `pnpm layout` does this too; `--dist DIR` takes an app built before.
 // The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
@@ -30,22 +32,25 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = arg("--only");
 const scene = arg("--scene");
-const locale = arg("--locale") ?? "en";
+const LOCALE = arg("--locale") ?? "en";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--main 6] [--size 2560x1440] [--dock 252] [--reduced]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--main 6] [--size 2560x1440] [--dock 252] [--reduced] [--lines [--pages N] [--dist DIR]]",
   );
   process.exit(2);
 }
 const out = path.resolve(process.argv[2]);
 const app = path.resolve(arg("--app") ?? path.join(here, "../.."));
-const FPS = 60;
+// (measuring needs only where a movement ends, so its clock takes longer steps)
+const FPS = process.argv.includes("--lines") ? 10 : 60;
 const SIZES = arg("--size")
   ? [arg("--size").split("x").map(Number)]
   : [
       [1440, 900],
       [1100, 700],
     ];
+// `--lines`: no pictures but measuring, on every scene at once (lines.js): what is off its line, and by how much.
+const LINES = process.argv.includes("--lines");
 const picked = (list) => list.filter((s) => !scene || scene.split(",").some((words) => s.name.includes(words)));
 
 const started = Date.now();
@@ -55,7 +60,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "quattro-look-"));
 process.on("exit", () => fs.rmSync(temp, { recursive: true, force: true }));
 
 /** One window of the app, with a clock that only `run` moves. */
-async function open(browser, url, { theme, size: [width, height], scale, label }) {
+async function open(browser, url, { theme, size: [width, height], scale, label, locale = LOCALE }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, locale: "en-US" });
   await context.clock.install({ time: new Date("2026-01-15T10:00:00") });
   await context.addInitScript(
@@ -294,6 +299,82 @@ async function pictures(browser, url) {
   log(`pictures: ${out}`);
 }
 
+async function lines(browser, url) {
+  const script = path.join(here, "../layout/lines.js");
+  const configs = [
+    [[1440, 900], "en"],
+    [[1100, 700], "zh-CN"],
+  ];
+  const jobs = configs.flatMap(([size, locale]) => picked(SCREENS).map((s) => ({ s, size, locale })));
+  const total = jobs.length;
+  const found = new Map();
+  const sizes = {};
+  const one = async ({ s, size, locale }) => {
+    const label = `${s.name} (${locale} ${size[0]})`;
+    const w = await open(browser, url, { theme: "paper", size, scale: 1, label, locale });
+    try {
+      try {
+        await s.go(w);
+        await w.run(1);
+      } catch (e) {
+        const detail = `"${label}" FAILED: ${e.message.split("\n")[0]}`;
+        failures.push(detail);
+        found.set(detail, { check: "scene failed", detail, scenes: [label] });
+      }
+      await w.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important }" });
+      await w.page.addScriptTag({ path: script });
+      do {
+        for (const f of await w.page.evaluate(() => window.__lines.check())) {
+          const key = `${f.check} ${f.where}`;
+          const known = found.get(key);
+          if (f.hover !== undefined && f.hover !== null && !known) {
+            // a plate that only the pointer brings out: does it really come?
+            const el = w.page.locator(`[data-lines-hover="${f.hover}"]`).first();
+            const b = await el.boundingBox();
+            if (!b) continue;
+            await w.page.mouse.move(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
+            if (!(await el.evaluate((e) => window.__lines.painted(e)))) continue;
+          }
+          if (known) {
+            known.scenes.push(label);
+            known.off = Math.max(known.off, f.off);
+            continue;
+          }
+          const shot = `${String(found.size + 1).padStart(3, "0")}.png`;
+          found.set(key, { ...f, shot, scenes: [label] });
+          const view = w.page.viewportSize();
+          const x = Math.max(0, f.box.x);
+          const y = Math.max(0, f.box.y);
+          const clip = {
+            x,
+            y,
+            width: Math.min(view.width - x, f.box.width),
+            height: Math.min(view.height - y, f.box.height),
+          };
+          await w.page.screenshot({ path: path.join(out, shot), clip }).catch(() => {});
+        }
+      } while (await w.page.evaluate(() => window.__lines.next()));
+      for (const b of await w.page.evaluate(() => window.__lines.sizes())) {
+        const kind = (sizes[b.kind] ??= {});
+        const places = (kind[b.size] ??= {});
+        places[b.where] = (places[b.where] ?? 0) + 1;
+      }
+    } finally {
+      await w.page.context().close();
+    }
+  };
+  const pages = Number(arg("--pages")) || 12;
+  await Promise.all(
+    Array.from({ length: pages }, async () => {
+      while (jobs.length) await one(jobs.shift());
+    }),
+  );
+  const list = [...found.values()].sort((a, b) => b.scenes.length - a.scenes.length);
+  fs.writeFileSync(path.join(out, "lines.json"), JSON.stringify(list, null, 2));
+  fs.writeFileSync(path.join(out, "sizes.json"), JSON.stringify(sizes, null, 2));
+  log(`${list.length} places off their line in ${total} visits: ${path.join(out, "lines.json")}`);
+}
+
 const ffmpeg = (...args) => execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...args], { stdio: "inherit" });
 
 async function film(browser, url) {
@@ -374,20 +455,24 @@ async function film(browser, url) {
   log(`film: ${path.join(out, "film.mp4")}`);
 }
 
-await build({ root: app, logLevel: "warn", build: { outDir: path.join(temp, "dist"), emptyOutDir: true } });
-log("built");
+const dist = path.resolve(arg("--dist") ?? path.join(temp, "dist"));
+if (!arg("--dist")) {
+  await build({ root: app, logLevel: "warn", build: { outDir: dist, emptyOutDir: true } });
+  log("built");
+}
 const server = await preview({
   root: app,
   logLevel: "warn",
-  build: { outDir: path.join(temp, "dist") },
+  build: { outDir: dist },
   preview: { port: await freePort(), host: "127.0.0.1", strictPort: true },
 });
 const browser = await launchBrowser({ headless: true, args: ["--disable-smooth-scrolling"] });
 try {
   fs.mkdirSync(out, { recursive: true });
   const url = server.resolvedUrls.local[0];
-  if (only !== "film") await pictures(browser, url);
-  if (only !== "pictures") await film(browser, url);
+  if (LINES) await lines(browser, url);
+  else if (only !== "film") await pictures(browser, url);
+  if (!LINES && only !== "pictures") await film(browser, url);
 } finally {
   await browser.close();
   await server.close();

@@ -1,7 +1,8 @@
 // `pnpm layout`: the automated layout check. Builds the app, starts a throwaway daemon with seeded
 // data (never the boss's), serves the production build and visits each scenario (scenarios.mjs) in
 // dark and light at 960×600 and 1440×900, asserting shared edges, overflow, overlap, row heights,
-// icon centring and corners (checks.js). Every finding gets a cropped screenshot in the report
+// icon centring and corners (checks.js). Then it goes through every scene of `pnpm look` and measures what stands off
+// its line (lines.js; alone: `--only lines`). Every finding gets a cropped screenshot in the report
 // folder (layout-report/, report.md lists them). Exit code 1 when anything is found.
 //
 // Several pages work side by side, as many as the computer has room for; each takes the next scenario
@@ -9,12 +10,14 @@
 // those with one of these words in their name, `--in "dark 1440"` only those windows, `--list` names them all.
 //
 //   pnpm layout [--only <words,words>] [--in <window>] [--list] [--pages <n>] [--no-build] [--out <dir>] [--headed]
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { findBinary, freePort, startDaemon } from "./daemon.mjs";
+import { KNOWN } from "./lines-known.mjs";
 import { install } from "./overlay.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 import { seed } from "./seed.mjs";
@@ -34,8 +37,10 @@ const only = arg("--only")
   .map((w) => w.trim())
   .filter(Boolean);
 const scenarios = SCENARIOS.filter((s) => !only || only.some((w) => s.name.includes(w)));
-if (flag("--list") || !scenarios.length) {
-  console.log(SCENARIOS.map((s) => s.name).join("\n"));
+const LINES = "lines";
+const withLines = !arg("--in") && (!only || only.includes(LINES));
+if (flag("--list") || !(scenarios.length || withLines)) {
+  console.log([...SCENARIOS.map((s) => s.name), LINES].join("\n"));
   process.exit(flag("--list") ? 0 : 2);
 }
 const tagOf = (cfg) => `${cfg.theme === "paper" ? "light" : "dark"} ${cfg.w}×${cfg.h}`;
@@ -63,6 +68,47 @@ try {
   if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
   console.error(`pnpm layout: ${e.message.split("\n")[0]}\nRun \`pnpm install\` in ${app} first.`);
   process.exit(2);
+}
+
+/** Measures what stands off its line in every scene of `pnpm look`; each place is found once, with its scenes. */
+async function measureLines(pages) {
+  const from = Date.now();
+  const dir = path.join(out, LINES);
+  const args = [
+    path.join(app, "scripts/look/shoot.mjs"),
+    dir,
+    "--lines",
+    "--dist",
+    path.join(app, "dist"),
+    "--pages",
+    String(pages),
+  ];
+  const child = spawn(process.execPath, args, { stdio: "inherit" });
+  const code = await new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("exit", done);
+  });
+  const file = path.join(dir, "lines.json");
+  const places = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, "utf8"))
+    : [{ check: "scenario failed", detail: `the measuring ended with code ${code}`, scenes: [] }];
+  const known = new Set();
+  for (const { check, detail, where, scenes, shot } of places) {
+    const entry = KNOWN.find((k) => where?.includes(k.place));
+    if (entry) {
+      known.add(entry);
+      console.log(`known ${LINES}: ${detail} (${entry.why})`);
+      continue;
+    }
+    const seenIn = `${scenes.slice(0, 2).join(", ")}${scenes.length > 2 ? ` and ${scenes.length - 2} more` : ""}`;
+    findings.push({ config: seenIn, scenario: LINES, check, detail, shot: shot ? `${LINES}/${shot}` : null });
+  }
+  visits += 1;
+  took.push([Date.now() - from, LINES]);
+  for (const k of KNOWN)
+    if (!known.has(k)) console.log(`repaired: take "${k.place}" out of lines-known.mjs (${k.why})`);
+  const fresh = findings.filter((f) => f.scenario === LINES).length;
+  console.log(`${fresh ? "FAIL" : "ok  "} ${LINES}: ${fresh} place(s) off their line (${secs(from)})`);
 }
 
 /** How many pages this computer has room for now: each takes about two threads and 700 MB. */
@@ -222,6 +268,8 @@ try {
   visits = passes.reduce((n, p) => n + p.left.length, 0);
   const pages = Math.min(visits, Number(arg("--pages")) || room());
   console.log(`${visits} visits on ${pages} page(s) side by side`);
+  // (beside the visits, on what they leave of the computer: its scenes have a clock of their own, so load does not change them)
+  const measured = withLines && measureLines(Math.max(2, Math.min(12, Math.floor(os.cpus().length / 2) - pages)));
   await Promise.all(
     Array.from({ length: pages }, async () => {
       for (;;) {
@@ -231,6 +279,7 @@ try {
       }
     }),
   );
+  await measured;
 } finally {
   await browser?.close();
   await server?.close();
