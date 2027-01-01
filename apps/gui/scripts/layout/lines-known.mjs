@@ -5,7 +5,4 @@ export const KNOWN = [
   { place: "section.panel-card.stack.runs > button", why: "#card-1733" },
   { place: "div.stats-more", why: "#card-1733" },
   { place: ".stats-bar-track", why: "#card-1733" },
-  { place: "div.line.modal-title-lead", why: "#card-1728" },
-  { place: "p.confirm-body", why: "#card-1728" },
-  { place: "div.task-hold", why: "#card-1728" },
 ];

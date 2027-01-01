@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../design";
 import { type ConfirmRequest, setConfirmHost } from "./confirmAction";
 import { Dialog } from "./Dialog";
 
@@ -24,13 +23,6 @@ export function ConfirmHost() {
   return (
     <Dialog
       title={req.title}
-      lead={
-        req.danger ? (
-          <span className="danger-sign center" aria-hidden="true">
-            <Icon name="warning" size={20} />
-          </span>
-        ) : undefined
-      }
       width={420}
       name="confirm"
       onClose={() => done(false)}

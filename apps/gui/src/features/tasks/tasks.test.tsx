@@ -118,7 +118,9 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
 });
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (k: string) => k }),
+  useTranslation: () => ({
+    t: (k: string, p?: Record<string, unknown>) => (k === "saidOpen" && p ? `${String(p.what)}: ${String(p.text)}` : k),
+  }),
   initReactI18next: { type: "3rdParty", init() {} },
 }));
 
@@ -557,11 +559,15 @@ describe("Silver D6 tasks", () => {
     let page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
     expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.needs");
     const holds = [...page.querySelectorAll(".task-hold")];
-    expect(holds).toHaveLength(2);
+    expect(holds).toHaveLength(1);
     expect(holds[0]?.textContent).toContain("Should checkout accept gift cards?");
-    expect(holds[1]?.textContent).toContain("Gateway timed out");
-    // A state is said once: only the card whose state the title line does not say names it
-    expect(holds.map((h) => h.querySelector(".task-hold-label")?.textContent)).toEqual([undefined, "open.problem"]);
+    expect(holds[0]?.querySelector(".task-hold-label")).toBeNull();
+    // Blocked / problem asks nothing of the boss: one quiet line, no tinted box or icon
+    const quiet = page.querySelector<HTMLElement>(".task-hold-quiet")!;
+    expect(quiet).toBeTruthy();
+    expect(quiet.textContent).toContain("Gateway timed out");
+    expect(quiet.querySelector("svg")).toBeNull();
+    expect(quiet.querySelector("button")?.textContent).toBe("openInChat");
     // How far it is (its subtasks) comes before the long description
     const summary = page.querySelector(".task-summary")!;
     const subtasksSec = page.querySelector(".subtask-sec")!;
@@ -604,6 +610,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
     const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
     expect(failedHold.textContent).toContain("429 quota exceeded");
+    expect(failedHold.querySelector<HTMLElement>("[data-icon]")?.dataset.icon).toBe("error");
     // The line above the title says "failed" already: the card starts with who and when
     expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
@@ -641,14 +648,15 @@ describe("Silver D6 tasks", () => {
     expect(el().querySelector(".task-facts")?.textContent).toContain(result.text);
     expect(el().querySelector(".task-hold")).toBeNull();
 
-    // an older daemon gives no result, and a problem is another message: both stay above
+    // an older daemon gives no result, and a problem is another message: both stay above as quiet lines
     for (const card of [
       { ...handed, result: undefined },
       { ...handed, open: { kind: "problem", by: "iris", at, message: 701, text: "Gateway timed out" } } as Card,
     ]) {
       act(() => root!.unmount());
       render(<TaskDetail card={card} />);
-      expect(el().querySelector(".task-hold")?.textContent).toContain(card.open!.text);
+      expect(el().querySelector(".task-hold")).toBeNull();
+      expect(el().querySelector(".task-hold-quiet")?.textContent).toContain(card.open!.text);
     }
   });
 
@@ -1124,25 +1132,27 @@ describe("Silver D6 tasks", () => {
       render(<TaskDetail card={card} />);
       const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
       const holds = [...page.querySelectorAll<HTMLElement>(".task-hold")];
-      expect(holds).toHaveLength(2);
+      expect(holds).toHaveLength(1);
 
-      // First hold (same sender as owner): reason + action precede footer; owner is not repeated; date is named and focusable
+      // Question hold (same sender as owner): reason, inline named date, and action share the main line; no footer when owner and state match
       const main0 = holds[0].querySelector(".task-hold-main")!;
-      const foot0 = holds[0].querySelector(".task-hold-foot")!;
-      expect(main0.compareDocumentPosition(foot0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(holds[0].querySelector(".task-hold-foot")).toBeNull();
       expect(main0.querySelector(".task-hold-text")?.textContent).toBe("Keep the old export?");
       expect(main0.querySelector("button")?.textContent).toBe("answer");
-      expect(foot0.textContent).not.toContain("Iris");
-      const time0 = foot0.querySelector<HTMLElement>("time.task-time")!;
+      expect(holds[0].textContent).not.toContain("Iris");
+      const time0 = main0.querySelector<HTMLElement>("time.task-time")!;
       expect(time0.tabIndex).toBe(0);
       expect(time0.textContent).not.toContain("/");
       expect(time0.hasAttribute("data-tip")).toBe(true);
       expect(time0.getAttribute("aria-description")).toBeTruthy();
 
-      // Second hold (different sender): sender with job appears below; missing reason falls back without duplicate label
-      const foot1 = holds[1].querySelector(".task-hold-foot")!;
-      expect(foot1.textContent).toContain("Mira · App");
-      expect(holds[1].querySelector(".task-hold-text")?.textContent).toBe("Check narrow width");
+      // Quiet hold (sent_back, different sender): one quiet line with sender, named date, and View in chat link
+      const quiet1 = page.querySelector<HTMLElement>(".task-hold-quiet")!;
+      expect(quiet1).toBeTruthy();
+      expect(quiet1.querySelector("svg")).toBeNull();
+      expect(quiet1.textContent).toContain("Mira · App");
+      expect(quiet1.textContent).toContain("Check narrow width");
+      expect(quiet1.querySelector("button")?.textContent).toBe("openInChat");
 
       act(() => root!.unmount());
       STORE_STATE.asks = { 1: [] };
@@ -1152,9 +1162,9 @@ describe("Silver D6 tasks", () => {
         open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 802, text: "" },
       };
       render(<TaskDetail card={missingReason} />);
-      const fallbackHold = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold")!;
+      const fallbackHold = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold-quiet")!;
       expect(fallbackHold.querySelector(".task-hold-text")?.textContent).toBe("open.problem");
-      expect(fallbackHold.querySelector(".task-hold-label")).toBeNull();
+      expect(document.querySelector(".detail-page:not(.leaving) .task-hold")).toBeNull();
     } finally {
       MEMBERS[2].title = prevTitle;
     }

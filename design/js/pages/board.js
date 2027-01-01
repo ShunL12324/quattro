@@ -323,10 +323,7 @@
     const waiting = done ? [] : dependencies.filter(([before, after]) =>
       after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
     const { label, tone } = taskState(stage, flag);
-    const reason = flag === "受阻" ? `<div class="task-hold bad">
-      <div class="task-hold-main">${i("stage-blocked", 14)}
-        <p class="task-hold-text">等待旧项目数据的访问权限。</p>
-      </div></div>` : "";
+    const reason = flag === "受阻" ? `<p class="task-hold-quiet"><span class="task-hold-text">等待旧项目数据的访问权限。</span><span class="task-hold-sep" aria-hidden="true">·</span><time class="task-time task-hold-quiet-meta">09:42</time><span class="task-hold-sep" aria-hidden="true">·</span><button type="button" class="task-hold-link">在对话中查看</button></p>` : "";
     const waits = waiting.map((before) => {
       const name = taskById(before, finished)[1];
       return `<button class="waiting-chip" data-act="task" data-id="${before}" ${Q.tip(name)}>
