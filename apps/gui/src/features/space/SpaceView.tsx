@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { actions, useStore, useTeam } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { floorThreads } from "../office/band/who";
+import { ThreadMap } from "./crystal/ThreadMap";
 import { FlatOverview } from "./FlatOverview";
-import { FlatPlan } from "./FlatPlan";
 import { modelReader, nowReader } from "./model";
 
 export function SpaceView({ project, active }: { project: number; active: number }) {
@@ -63,7 +63,7 @@ export function SpaceView({ project, active }: { project: number; active: number
   return (
     <section className="band" aria-label={t("space.title")}>
       {activeZone ? (
-        <FlatPlan zone={activeZone} project={project} />
+        <ThreadMap zone={activeZone} project={project} />
       ) : (
         <FlatOverview model={model} project={project} known={known} now={now} />
       )}

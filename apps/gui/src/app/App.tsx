@@ -130,7 +130,7 @@ function useResponsiveChrome(threaded: boolean, appRef: RefObject<HTMLDivElement
   return { railCompact: rail.compact, railFlying: rail.flying, toggleRail };
 }
 
-/** Resizable right dock (252–600 px), persisted to localStorage. */
+/** Resizable right dock (252–1000 px), persisted to localStorage. */
 function useDockResize(appRef: RefObject<HTMLDivElement | null>, railCompact: boolean) {
   const [dockWidth, setDockWidth] = useState<number | null>(loadDockWidth);
   const saveDock = useCallback((w: number | null) => {
@@ -143,7 +143,8 @@ function useDockResize(appRef: RefObject<HTMLDivElement | null>, railCompact: bo
 
   const onResizeKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const dockEl = appRef.current?.querySelector<HTMLElement>(".side-dock");
-    const current = dockWidth ?? (dockEl ? Math.round(dockEl.getBoundingClientRect().width) : 320);
+    // (what stands there: in a small window that is less than the width that was saved)
+    const current = dockEl ? Math.round(dockEl.getBoundingClientRect().width) : (dockWidth ?? 320);
     if (e.key === "ArrowLeft") {
       e.preventDefault();
       saveDock(Math.min(DOCK_MAX, current + 16));

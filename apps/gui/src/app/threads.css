@@ -396,11 +396,11 @@
 
   /* Keep at least 400 px for chat beside the 272 px thread column when the user saved a wide dock. */
   .desktop.threaded[style*="--dock-size"] {
-    --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail) - 672px)));
+    --dock: clamp(252px, var(--dock-size), min(var(--dock-max), calc(100vw - var(--rail) - 672px)));
   }
 
   .desktop.threaded.compact[style*="--dock-size"] {
-    --dock: clamp(252px, var(--dock-size), min(600px, calc(100vw - var(--rail-compact) - 672px)));
+    --dock: clamp(252px, var(--dock-size), min(var(--dock-max), calc(100vw - var(--rail-compact) - 672px)));
   }
 
   /* ---------------------------------------------------------------- no room for the side panel: it lies over

@@ -30,6 +30,8 @@ export interface CanvasViewportProps {
   onUserInteract?: () => void;
   /** Fires when the user presses `0` to reset the camera. */
   onUserReset?: () => void;
+  /** What lies behind the map and fills the view; the dots when there is nothing else. */
+  backdrop?: ReactNode;
   ref?: Ref<CanvasViewportHandle>;
   children: ReactNode;
 }
@@ -75,6 +77,7 @@ export function CanvasViewport({
   onBackgroundClick,
   onUserInteract,
   onUserReset,
+  backdrop,
   ref,
   children,
 }: CanvasViewportProps) {
@@ -129,7 +132,7 @@ export function CanvasViewport({
       data-dragging={dragging ? "1" : undefined}
       data-gliding={gliding ? "1" : undefined}
     >
-      <div className="cv-dots" aria-hidden="true" />
+      {backdrop ?? <div className="cv-dots" aria-hidden="true" />}
       <div className="cv-world" data-canvas-world="" style={stageStyle}>
         {children}
       </div>

@@ -261,10 +261,13 @@ const spaceNames = async ({ page, snap }) => {
     await plan.waitFor();
     await page.waitForTimeout(300);
     out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
-    // Finished tasks are not on the map: only the goal counts them.
+    // Finished tasks are not on the plain map: only the goal counts them. The crystal one says how many it leaves out.
     const [done, total] = (await plan.locator("[data-flat-sum]").innerText()).match(/\d+/g).map(Number);
     const shown = await plan.locator("[data-flat-task]").count();
-    if (!(done > 0) || total !== 12 || shown !== total - done)
+    const crystal = (await plan.getAttribute("data-map-look")) === "crystal";
+    const more = (await plan.locator(".cm-more").allInnerTexts()).flatMap((text) => text.match(/\d+/g) ?? []);
+    const wanted = crystal ? total - more.reduce((sum, count) => sum + Number(count), 0) : total - done;
+    if (!(done > 0) || total !== 12 || shown !== wanted)
       fail(`the busy thread shows ${shown} tasks, with ${done} of ${total} done`);
     await openMain(page);
     await overview.waitFor();
