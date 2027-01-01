@@ -269,7 +269,8 @@
 
 .decision-stack .choice {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: max-content max-content minmax(0, max-content) max-content;
+  justify-content: start;
   align-items: start;
   align-content: center;
   row-gap: var(--u1);
@@ -284,11 +285,14 @@
   line-height: var(--line-label);
 }
 
+/* right after the option's words, on a tone of its own so it does not read as one of them */
 .decision-stack .choice small {
-  margin-left: var(--u4);
-  text-align: end;
+  padding-inline: var(--u3);
+  border-radius: var(--r-inline);
+  background: var(--surface-hover);
   font: var(--meta);
   line-height: var(--line-label);
+  color: var(--body-ink);
 }
 
 .decision-stack .decision-foot {
@@ -307,13 +311,12 @@
 
 @container answers (max-width: 340px) {
   .decision-stack .choice {
-    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-columns: max-content max-content minmax(0, 1fr);
   }
 
   .decision-stack .choice small {
     grid-column: 3;
-    margin-left: 0;
-    text-align: start;
+    justify-self: start;
     line-height: var(--line-meta);
   }
 }
@@ -441,8 +444,8 @@
 
 .answer-options small {
   margin-left: var(--u3);
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
 }
 
 .answer-given {
