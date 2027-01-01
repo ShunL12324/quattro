@@ -21,7 +21,7 @@ export interface TreeNode {
 
 export type TaskGraph = ReadonlyMap<TreeId, TreeNode>;
 
-type Needs = Map<TreeId, TreeId[]>;
+export type Needs = Map<TreeId, TreeId[]>;
 
 const LIVE: ReadonlySet<Job["state"]> = new Set<Job["state"]>(["ask", "bad", "question", "run", "handed"]);
 
@@ -29,7 +29,7 @@ const LIVE: ReadonlySet<Job["state"]> = new Set<Job["state"]>(["ask", "bad", "qu
 export const isLive = (job: Pick<Job, "state">): boolean => LIVE.has(job.state);
 
 /** Leaves out links to tasks that are gone, and the link that closes a ring. */
-function withoutRings(needs: Needs): Needs {
+export function withoutRings(needs: Needs): Needs {
   const out: Needs = new Map();
   const above = new Set<TreeId>();
   const visit = (id: TreeId) => {
@@ -48,14 +48,14 @@ function withoutRings(needs: Needs): Needs {
   return out;
 }
 
-function neededBy(needs: Needs): Needs {
+export function neededBy(needs: Needs): Needs {
   const up: Needs = new Map([...needs.keys()].map((id) => [id, []]));
   for (const [id, list] of needs) for (const need of list) up.get(need)!.push(id);
   return up;
 }
 
 /** How many tasks lie between each and the goal, on the longest way. */
-function distances(up: Needs): (id: TreeId) => number {
+export function distances(up: Needs): (id: TreeId) => number {
   const known = new Map<TreeId, number>();
   const way = (id: TreeId): number => {
     const seen = known.get(id);
@@ -68,7 +68,7 @@ function distances(up: Needs): (id: TreeId) => number {
 }
 
 /** Without the links that another one already says. */
-function reduced(needs: Needs): Needs {
+export function reduced(needs: Needs): Needs {
   const known = new Map<TreeId, Set<TreeId>>();
   const behind = (id: TreeId): Set<TreeId> => {
     const seen = known.get(id);
@@ -86,8 +86,8 @@ function reduced(needs: Needs): Needs {
   );
 }
 
-/** Without the finished tasks: what one of them needed is needed by the task after it. */
-function unfinished(needs: Needs, done: ReadonlySet<TreeId>): Needs {
+/** Without some tasks (the finished ones): what one of them needed is needed by the task after it. */
+export function without(needs: Needs, done: ReadonlySet<TreeId>): Needs {
   const known = new Map<TreeId, TreeId[]>();
   const open = (id: TreeId): TreeId[] => {
     const seen = known.get(id);
@@ -101,7 +101,7 @@ function unfinished(needs: Needs, done: ReadonlySet<TreeId>): Needs {
 
 export function taskGraph(jobs: readonly Job[]): TaskGraph {
   const all = withoutRings(new Map<TreeId, TreeId[]>(jobs.map((job) => [job.id, job.after])));
-  const needs = unfinished(all, new Set(jobs.filter((job) => job.state === "done").map((job) => job.id)));
+  const needs = without(all, new Set(jobs.filter((job) => job.state === "done").map((job) => job.id)));
   const last = [...neededBy(needs)].filter(([, list]) => list.length === 0).map(([id]) => id);
   needs.set("goal", last);
   return treeOf(reduced(needs), new Map(jobs.map((job) => [job.id, job])));
