@@ -608,7 +608,7 @@ export const SETTINGS_SCREENS = [
       await openPanel(w);
       await chooseTab(w, "settings");
       await w.run(0.4);
-      await w.click(at(w, ".danger-zone .btn.danger"));
+      await w.click(at(w, ".danger-zone .btn.destructive"));
       await w.run(0.4);
     },
   },
