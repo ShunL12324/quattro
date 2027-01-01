@@ -68,17 +68,23 @@ function FailureOwner({
     <div className="failure-owner">
       <span className="failure-who clip">{whoLabel}</span>
       {card ? (
-        <button
-          type="button"
-          className="failure-task"
-          {...tip(`#${card.id} ${card.title}`)}
-          onClick={() => actions.openCard(card.id)}
-        >
-          <span className="clip">{card.title}</span>
-          <Icon name="chevron-right" size={14} />
-        </button>
+        <>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="failure-task"
+            {...tip(`#${card.id} ${card.title}`)}
+            onClick={() => actions.openCard(card.id)}
+          >
+            <span className="clip">{card.title}</span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        </>
       ) : thread ? (
-        <span className="clip">{thread}</span>
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="clip">{thread}</span>
+        </>
       ) : null}
     </div>
   );
@@ -126,8 +132,7 @@ function FailureNotice({
   const { t } = useTranslation(["chat", "common", "app"]);
   const duration = useDuration();
   const { seconds, card } = failed;
-  const durationLabel =
-    seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) });
+  const durationLabel = seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) });
   const causeTip = tip(error || cause, { clipped: !error || error === line });
 
   if (!retries) {

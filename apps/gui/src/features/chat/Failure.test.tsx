@@ -72,9 +72,7 @@ const primaryButton = () => host.querySelector<HTMLButtonElement>(".failure-acti
 const click = (words: string) => act(async () => button(words)!.click());
 const openMore = () => act(async () => moreButton().click());
 const toggleOpen = () =>
-  act(async () =>
-    (host.querySelector<HTMLButtonElement>(".failure-cause, .failure-line")!).click(),
-  );
+  act(async () => host.querySelector<HTMLButtonElement>(".failure-cause, .failure-line")!.click());
 const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 const choose = (name: string) =>
   act(async () =>

@@ -171,7 +171,8 @@
   outline-offset: var(--focus-gap);
 }
 
-.failure-line > :is(svg, .svgbox) {
+.failure-line > svg,
+.failure-line > .svgbox {
   flex: none;
   margin-inline: calc((var(--avatar-chat) - var(--icon-row)) / 2)
     calc((var(--avatar-chat) - var(--icon-row)) / 2 + var(--column-gap) - var(--u4));
@@ -244,7 +245,8 @@
   user-select: text;
 }
 
-.failure-cause > :is(svg, .svgbox) {
+.failure-cause > svg,
+.failure-cause > .svgbox {
   position: absolute;
   left: calc((var(--avatar-chat) - var(--icon-row)) / 2 - var(--failure-edge));
   top: calc((var(--line-label) - var(--icon-row)) / 2);
@@ -292,15 +294,16 @@
 .failure-task {
   flex: 0 1 auto;
   gap: var(--u2);
-  margin-inline-start: calc(-1 * var(--u2));
   padding: var(--u1) var(--u2);
+  margin-block: calc(-1 * var(--u1));
   max-width: 100%;
   border-radius: var(--r-row);
   color: var(--muted);
   font: var(--meta);
 }
 
-.failure-task > :is(svg, .svgbox) {
+.failure-task > svg,
+.failure-task > .svgbox {
   flex: none;
   color: var(--muted);
 }
@@ -326,7 +329,7 @@
 .failure-compact > .failure-record {
   grid-column: 1 / -1;
   padding-top: var(--u2);
-  border-top: var(--divider);
+  border-top: var(--divider-row);
 }
 
 .failure-quiet > .failure-record {

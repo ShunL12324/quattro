@@ -574,6 +574,7 @@ export interface Resources {
       "failed": "Failed";
       "failedDuration": "Failed after {{time}}";
       "retrying": "Trying again";
+      "recovered": "Recovered";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
