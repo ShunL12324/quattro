@@ -4,7 +4,7 @@
 import { useTranslation } from "react-i18next";
 
 import { EngineMark, Icon } from "../../design";
-import { type Engine, engineFacts, ENGINES, type ModelInfo } from "../../lib/api";
+import { type Engine, engineFacts, ENGINES, type Member, type ModelInfo } from "../../lib/api";
 import { Field } from "../../ui/Form";
 import { Select } from "../../ui/Select";
 import { tip } from "../../ui/tooltip";
@@ -56,6 +56,38 @@ const modelName = (m: ModelInfo) => {
   const first = m.description?.split(" · ")[0]?.trim();
   return first && m.label && first.startsWith(m.label) && first.length <= 32 ? first : m.label || m.id;
 };
+
+/** Who a member is, in one line: title · engine · model · reasoning effort. What is left to the default says so;
+ *  what the model does not have, or nobody knows yet, is left out. */
+export function SetupLine({ m }: { m: Member }) {
+  const { t } = useTranslation("members");
+  const { models } = useModels(m.engine);
+  const def = models.find((x) => x.default);
+  const chosen = m.model ? models.find((x) => x.id === m.model) : def;
+  const byDefault = (value: string) => t("setup.byDefault", { value });
+  const model = m.model
+    ? chosen
+      ? modelName(chosen)
+      : m.model
+    : chosen
+      ? byDefault(modelName(chosen))
+      : t("setup.defaultModel");
+  const level = (e: string) => t("setup.effortIs", { level: effortLabel(e) });
+  let effort: string | null = null;
+  if (m.effort && (!chosen || chosen.efforts.includes(m.effort))) effort = level(m.effort);
+  else if (chosen?.efforts.length)
+    effort =
+      chosen.default_effort && chosen.efforts.includes(chosen.default_effort)
+        ? byDefault(level(chosen.default_effort))
+        : t("setup.defaultEffort");
+  return (
+    <p className="profile-facts">
+      {[m.title, engineFacts(m.engine).name, model, effort].filter(Boolean).map((fact, i) => (
+        <span key={i}>{fact}</span>
+      ))}
+    </p>
+  );
+}
 
 export function ModelPicker({
   engine,
