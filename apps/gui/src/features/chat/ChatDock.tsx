@@ -40,8 +40,9 @@ export function JumpLatest({
   );
 }
 
-/** How the thread ended, when its owner said so, and below it that it is closed. */
-function ClosedWords({ result, text }: { result: string | null | undefined; text: string }) {
+/** How the thread ended, when its owner said so; `text`: what else is to be known. (Who led it and when it closed
+ *  stand over the chat.) */
+function ClosedWords({ result, text }: { result: string | null | undefined; text?: string }) {
   const ended = result ? plain(result) : "";
   return (
     <span className="fill">
@@ -50,12 +51,12 @@ function ClosedWords({ result, text }: { result: string | null | undefined; text
           {ended}
         </span>
       )}
-      <span className="closed-thread-text">{text}</span>
+      {text && <span className="closed-thread-text">{text}</span>}
     </span>
   );
 }
 
-/** A closed thread takes no messages: in the composer's place, that it is done and the way to open it again. */
+/** A closed thread takes no messages: in the composer's place, how it ended and the way to open it again. */
 function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean }) {
   const { t } = useTranslation("chat");
   const api = useStore((s) => s.api);
@@ -83,7 +84,6 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
       : "";
     return (
       <div className="closed-thread">
-        <Icon name="done" size={16} />
         <ClosedWords result={result} text={t("closedThread.merged")} />
         {target && (
           <span className="closed-thread-do">
@@ -104,8 +104,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
   const backText = told ? t("closedThread.back", { thread: threadTitle(told) }) : "";
   return (
     <div className="closed-thread">
-      <Icon name="done" size={16} />
-      <ClosedWords result={result} text={t("closedThread.text")} />
+      <ClosedWords result={result} text={result ? undefined : t("closedThread.text")} />
       <span className="closed-thread-do">
         {told && (
           <button

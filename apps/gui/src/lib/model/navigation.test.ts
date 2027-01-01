@@ -59,9 +59,9 @@ describe("project tab definitions", () => {
 });
 
 describe("the tabs of the side panel", () => {
-  it("has the tasks and the members before the project's tabs, commits and settings in the menu", () => {
+  it("has the tasks before the project's tabs, commits and settings in the menu, and not what its head opens", () => {
     expect(panelPlaces([...PANEL_TABS])).toEqual({
-      row: ["tasks", "members", "changes", "files", "library"],
+      row: ["tasks", "changes", "files"],
       menu: ["graph", "settings"],
     });
   });

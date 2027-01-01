@@ -65,13 +65,30 @@ async function confirmPadding(page, found) {
 
 /** A tab of the side panel is chosen. */
 const view = async (page, name) => {
-  // (in a small window the panel may be folded away)
+  if (name === "members" || name === "library") return projectPlace(page, name);
+  const back = page.locator(".panel-tabs-row:visible:has(.panel-place-name) > .btn");
+  if (await back.count()) {
+    await back.click();
+    await page.waitForTimeout(350);
+  }
+  // (in a small window the panel may be folded away, also by the way back)
   const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
   if (await folded.count()) {
     await folded.click();
     await page.waitForTimeout(400);
   }
   await place(page, name);
+};
+
+/** The project's members or documents, from its head; in a slim window that is behind the title. */
+const projectPlace = async (page, id) => {
+  const button = page.locator(`.project-places:visible [data-place="${id}"]`);
+  if (!(await button.count())) {
+    await page.locator(".conversation-title:visible > button").click();
+    await page.waitForTimeout(300);
+  }
+  if ((await button.first().getAttribute("aria-pressed")) !== "true") await button.first().click();
+  await page.waitForTimeout(350);
 };
 
 /** A tab of the side panel by its id, from "…" when it does not fit. */

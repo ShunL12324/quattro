@@ -9,7 +9,7 @@ const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasTe
 const tab = (w, id) => w.page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
 /** A tab of the right side, from "…" when it does not fit. */
 const choose = async (w, id) => {
-  await panel(w);
+  if (id !== "members" && id !== "library") await panel(w);
   await chooseTab(w, id);
 };
 const task = (w, title) => at(w, ".task-card .task-body", title);
@@ -96,6 +96,11 @@ All three bring a parcel in two days. They differ in price and in what happens w
 
 export const SCREENS = [
   { name: "main window", go: async () => {} },
+  { name: "the whole goal", go: (w) => w.click(at(w, ".heading-goal")) },
+  {
+    name: "knowledge from the head",
+    go: (w) => choose(w, "library"),
+  },
   { name: "schedules", go: (w) => w.click(at(w, ".rail-schedules")) },
   {
     name: "list under the title",
@@ -277,7 +282,7 @@ export const SCREENS = [
     name: "tasks and project",
     async go(w) {
       await panel(w);
-      await together(w, "project");
+      await together(w, "changes");
     },
   },
   {
@@ -923,7 +928,7 @@ export const MOMENTS = [
       await panel(w);
     },
     async go(w) {
-      for (const name of ["members", "files", "tasks"]) await tab(w, name).click();
+      for (const name of ["changes", "files", "tasks"]) await tab(w, name).click();
       await w.run(0.05);
       await tab(w, "changes").click();
       await w.run(0.05);

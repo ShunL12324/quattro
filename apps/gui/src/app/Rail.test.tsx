@@ -152,7 +152,7 @@ it("gives Search, Decisions and Schedules accessible names and tooltips when the
   expect(inbox.hasAttribute("data-tip")).toBe(true);
   expect(inbox.getAttribute("aria-description")).toBe("rail.inbox · rail.needYou");
 
-  expect(schedules.getAttribute("aria-label")).toBe("rail.schedules · rail.schedulesCount");
+  expect(schedules.getAttribute("aria-label")).toBe("rail.schedules");
   expect(schedules.hasAttribute("data-tip")).toBe(true);
-  expect(schedules.getAttribute("aria-description")).toBe("rail.schedules · rail.schedulesCount");
+  expect(schedules.getAttribute("aria-description")).toBe("rail.schedules");
 });

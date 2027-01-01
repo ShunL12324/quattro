@@ -246,6 +246,9 @@ function failureSummary(
   return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
 }
 
+/** The time the list is ordered by. */
+const lastAt = (g: Group) => g.closed_at ?? g.last_at ?? undefined;
+
 /** What the boss is asked there, the latest. */
 const useQuestion = (id: number, count: number) =>
   useStore((s) => {
@@ -341,12 +344,15 @@ export function ThreadRow({
   const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
   const splitTip = from?.project !== undefined ? t("threads.split", { thread: threadTitle(from) }) : undefined;
   const indicator = rowIndicator(input);
+  // open beside it, a closed one says over the chat when it closed, and under it how it ended
+  const nameOnly = here && !!g.closed_at;
 
   return (
     <button
       type="button"
       data-group={g.id}
       data-state={indicator.state}
+      data-name-only={nameOnly ? "" : undefined}
       data-draft={draft && !g.closed_at ? "" : undefined}
       tabIndex={tabStop ? 0 : -1}
       className={threadRowClass(part, here, unread, standing, !!retrying, menuOpen)}
@@ -363,12 +369,12 @@ export function ThreadRow({
         g={g}
         ended={!!g.closed_at || part === "result"}
         indicator={indicator}
-        at={g.closed_at ?? g.last_at ?? undefined}
+        at={nameOnly ? undefined : lastAt(g)}
         work={work}
         state={state}
         stateWord={stateWord}
       />
-      <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />
+      {!nameOnly && <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />}
     </button>
   );
 }

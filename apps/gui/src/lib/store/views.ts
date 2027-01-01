@@ -1,70 +1,12 @@
-import {
-  PANEL_TAB_SPECS,
-  type PanelPlace,
-  type PanelTab,
-  SETTINGS_SECTIONS,
-  type SettingsSection,
-} from "../model/navigation";
-import { refreshChanges } from "./changes";
+import { SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
+import { showTab } from "./panel";
 import { findCard } from "./selectors";
-import {
-  PANEL_KEY,
-  PANEL_VIEWS,
-  type PanelView,
-  set,
-  type State,
-  state,
-  TASK_VIEWS_KEY,
-  type TaskView,
-  type ViewerImage,
-} from "./state";
-
-type Views = Record<PanelView, boolean>;
-const only = (view: PanelView): Views => ({ tasks: false, members: false, project: false, [view]: true });
-const several = (views: Views) => PANEL_VIEWS.filter((v) => views[v]).length > 1;
-
-/** What the side panel shows, kept for the next start. */
-function setPanel(panelViews: Views, panelTab = state.panelTab) {
-  localStorage.setItem(PANEL_KEY, JSON.stringify({ ...panelViews, tab: panelTab }));
-  set({ panelViews, panelTab });
-}
-
-function readFor(tab: PanelTab) {
-  if (PANEL_TAB_SPECS[tab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
-}
-
-/** A tab of the side panel was chosen: it has the panel to itself. */
-export function choosePlace(place: PanelPlace) {
-  if (place === "tasks" || place === "members") return setPanel(only(place));
-  readFor(place);
-  setPanel(only("project"), place);
-}
-
-/** A link leads to one of the project's tabs. Views that are shown together stay. */
-export function showTab(panelTab: PanelTab) {
-  readFor(panelTab);
-  setPanel(several(state.panelViews) ? { ...state.panelViews, project: true } : only("project"), panelTab);
-  set({ panelOpen: true, schedulesOpen: false });
-}
-
-/** A link leads to the tasks or the members. */
-export function showView(view: "tasks" | "members") {
-  setPanel(several(state.panelViews) ? { ...state.panelViews, [view]: true } : only(view));
-  set({ panelOpen: true, schedulesOpen: false });
-}
+import { set, type State, state, TASK_VIEWS_KEY, type TaskView, type ViewerImage } from "./state";
 
 /** The changes, from their list. */
 export function showChanges() {
   showTab("changes");
   set((s) => ({ changesSeq: s.changesSeq + 1 }));
-}
-
-/** Adds a view to those shown together, or takes it away; the last one stays. */
-export function toggleView(view: PanelView) {
-  const next = { ...state.panelViews, [view]: !state.panelViews[view] };
-  if (!PANEL_VIEWS.some((v) => next[v])) return;
-  if (view === "project" && next.project) readFor(state.panelTab);
-  setPanel(next);
 }
 
 export function setTaskView(place: keyof State["taskViews"], view: TaskView) {
@@ -74,10 +16,10 @@ export function setTaskView(place: keyof State["taskViews"], view: TaskView) {
 }
 
 /** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. It lies
- *  over the chat; the side panel stays as it is. */
+ *  over the chat, and the side panel is there beside it where there is room. */
 export function openCard(id: number) {
   if (!findCard(state, id)) return;
-  set({ member: null, taskDetail: id, schedulesOpen: false });
+  set((s) => ({ member: null, taskDetail: id, schedulesOpen: false, panelOpen: s.panelOpen || !s.panelOver }));
 }
 
 /** Leaves a card's page; its row on the board comes into view, briefly marked. */
@@ -103,10 +45,6 @@ export function appSettings(open: boolean | SettingsSection) {
 
 export function newGroup(open: boolean) {
   set({ creating: open });
-}
-
-export function togglePanel() {
-  set((s) => ({ panelOpen: !s.panelOpen }));
 }
 
 /** A library document in the 资料 tab (a `lib:` link). */

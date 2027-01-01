@@ -34,6 +34,7 @@ import {
   withRetrying,
   withRun,
 } from "./merge";
+import { moveFold, panelFor } from "./panel";
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
 import { fail, failReading, forgetFailedRead, type RetryingMember, saveClosings, SEEN_KEY, set, state } from "./state";
@@ -147,7 +148,9 @@ function applyGroupRemoved(groupId: number) {
       schedules: s.schedules.filter((w) => w.group_id !== groupId && w.project_id !== groupId),
     };
   });
+  moveFold(groupId, null);
   if (wasActive && next !== null) {
+    panelFor(next);
     void loadGroup(next).catch((err) => {
       if (state.active === next) failReading(next, errorText(err));
     });

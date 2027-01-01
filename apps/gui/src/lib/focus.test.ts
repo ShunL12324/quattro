@@ -18,7 +18,7 @@ vi.mock("./store", () => ({
     closeTask: () => closeTaskSpy(),
     loadThrough: vi.fn(async () => {}),
     fail: vi.fn(),
-    togglePanel: vi.fn(),
+    foldPanel: vi.fn(),
   },
 }));
 
