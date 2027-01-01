@@ -9,6 +9,7 @@ import i18n, { currentLocale } from "../../i18n";
 import { type Action, type Member, type Run, type Tokens, type Waiting } from "../../lib/api";
 import { fileName, toolKind } from "../../lib/format";
 import { readableRun, type RunStep } from "../../lib/runlog";
+import { rough } from "../../lib/span";
 import { actions, liveKey, useStore } from "../../lib/store";
 
 /** Latest steps shown (the daemon keeps 5 on `Run.recent`). */
@@ -205,10 +206,16 @@ export function useLastRun(groupId: number, m: Pick<Member, "name" | "status">, 
 }
 
 /** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */
-export function waitingText(w: Waiting, short = false) {
+export function waitingText(w: Waiting, short = false, now = Date.now()) {
   if (short) {
     if (w.kind === "memory" || w.kind === "place") return i18n.t("members:row.queued");
-    if (w.kind === "wakeup") return i18n.t("members:row.check");
+    if (w.kind === "wakeup") {
+      const at = w.until ? Date.parse(w.until) : NaN;
+      if (!Number.isNaN(at)) {
+        return i18n.t("members:time.wakes", { time: rough(Math.max(0, (at - now) / 1000), true) });
+      }
+      return i18n.t("members:row.check");
+    }
     if (w.kind === "review") return i18n.t("members:row.review");
     if (w.kind === "card" && w.what) return i18n.t("members:row.card", { what: w.what });
   }
