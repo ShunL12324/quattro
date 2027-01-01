@@ -3,23 +3,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { fitPlaces, type PanelPlace, panelPlaces, visiblePanelTabs } from "../../lib/model/navigation";
-import { actions, groupChanges, PANEL_VIEWS, useStore } from "../../lib/store";
+import { fitPlaces, type PanelPlace, panelPlaces } from "../../lib/model/navigation";
+import { actions, PANEL_VIEWS, useStore } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { Seg } from "../../ui/Seg";
-
-/** The project's tabs there are, and the one that is chosen among them. */
-export function useProjectTabs(project: number) {
-  const hasChanges = useStore((s) => !!groupChanges(s, project)?.roots.length);
-  // (a first read that failed: the tab says why)
-  const firstChangesReadFailed = useStore((s) => {
-    const changes = groupChanges(s, project);
-    return !!changes?.partial && !!changes.error;
-  });
-  const selected = useStore((s) => s.panelTab);
-  const shown = visiblePanelTabs({ hasChanges, firstChangesReadFailed });
-  return { shown, tab: shown.includes(selected) ? selected : shown[0] };
-}
+import { useProjectTabs } from "./useProjectTabs";
 
 export function PanelTabs({ project }: { project: number }) {
   const { t } = useTranslation("panel");

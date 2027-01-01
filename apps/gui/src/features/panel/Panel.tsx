@@ -10,10 +10,11 @@ import { useTranslation } from "react-i18next";
 import { ChatGroup, PANEL_VIEWS, type PanelView, useStore } from "../../lib/store";
 import { MembersTab } from "./MembersTab";
 import { PanelSplit } from "./PanelSplit";
-import { PanelTabs, useProjectTabs } from "./PanelTabs";
+import { PanelTabs } from "./PanelTabs";
 import { usePanelShares } from "./shares";
 import { TabPane } from "./TabPane";
 import { TasksTab } from "./TasksTab";
+import { useProjectTabs } from "./useProjectTabs";
 
 /** `tasks`: the open thread's as a list (App keeps those of the last threads). */
 export function Panel({ project, active, tasks }: { project: number; active: number; tasks: ReactNode }) {
