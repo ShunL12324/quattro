@@ -102,12 +102,22 @@
   min-height: 0;
   width: 100%;
   height: 100%;
-  mask-image: linear-gradient(
-    transparent,
-    #000 14px,
-    #000 calc(100% - 22px),
-    transparent 100%
-  );
+  /* It fades out only at the sides where the map goes on. */
+  mask-image:
+    linear-gradient(
+      transparent,
+      #000 var(--ft),
+      #000 calc(100% - var(--fb)),
+      transparent 100%
+    ),
+    linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fl),
+      #000 calc(100% - var(--fr)),
+      transparent 100%
+    );
+  mask-composite: intersect;
 }
 
 .fp-world {

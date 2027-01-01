@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { MIN_WHOLE_SCALE } from "./canvas-viewport-math";
 import type { Job } from "./model";
 import { taskGraph, type TreeId } from "./task-graph";
 import { layTree, TREE, type TreeLayout, type TreeSizes } from "./tree-layout";
@@ -140,9 +141,16 @@ describe("layTree", () => {
     for (const view of VIEWS) {
       const { tree } = lay(PLANS.huge, view);
       const goal = tree.boxes.get("goal")!;
-      expect(goal.width).toBeLessThanOrEqual(view - 2 * TREE.goal.beside);
+      const fits = view / tree.width >= MIN_WHOLE_SCALE;
+      expect(goal.width).toBeLessThanOrEqual(fits ? tree.width : view - 2 * TREE.goal.beside);
       expect(goal.y + goal.height + TREE.bottom).toBe(tree.height);
     }
+  });
+
+  it("is no wider than can be read in the view, down to the narrowest panel", () => {
+    for (const view of [252, 340, 600])
+      for (const name of ["one", "small", "busy", "many", "long", "wide", "apart"])
+        expect(view / lay(PLANS[name], view).tree.width, `${name} ${view}`).toBeGreaterThanOrEqual(MIN_WHOLE_SCALE);
   });
 
   it("puts one task right above the goal, and draws only the goal for none", () => {

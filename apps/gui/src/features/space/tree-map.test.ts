@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { togetherTransform } from "./canvas-focus-logic";
+import { MIN_HOME_SCALE } from "./canvas-viewport-math";
 import type { Job } from "./model";
 import { buildTreeMap, endsOf, sameLayout, traceOf, TREE_HEAD, treeHome, type TreeWords } from "./tree-map";
 
@@ -63,30 +64,61 @@ describe("the map of a thread", () => {
     );
     const large = buildTreeMap(many, 389, WORDS);
     const home = treeHome(large, space(large));
-    expect(home.scale).toBeGreaterThanOrEqual(0.92);
+    expect(home.scale).toBeGreaterThanOrEqual(MIN_HOME_SCALE);
     const asks = large.nodes.find((node) => node.id === 25)!;
     const left = home.x + asks.x * home.scale;
     const top = home.y + asks.y * home.scale;
     expect(left).toBeGreaterThanOrEqual(0);
     expect(left + asks.width * home.scale).toBeLessThanOrEqual(389);
     expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThan(250);
+    expect(top + asks.height * home.scale).toBeLessThanOrEqual(500);
   });
 
-  it.each([360, 389])("cuts no task somebody is at, %i px wide, on a map wider than that", (width) => {
-    // Six ways of three tasks, with somebody at the first of two neighbours.
-    const jobs = Array.from({ length: 18 }, (_, i) =>
-      job(i + 1, i % 3 ? [i] : [], i === 0 ? { state: "ask", askId: 1 } : i === 3 ? { state: "run" } : {}),
+  it.each([252, 340, 600])("opens with no card cut in half, %i px wide, whole or on a part of the map", (width) => {
+    const state = (i: number): Partial<Job> => (i === 4 ? { state: "ask", askId: 1 } : i % 3 ? {} : { state: "run" });
+    // Each task waits for two others (a tree that needs many columns), or for none.
+    const pairs = (i: number) => [2 * i + 2, 2 * i + 3].filter((id) => id <= 31);
+    const plans = [
+      ...[3, 9, 18].map((length) => Array.from({ length }, (_, i) => job(i + 1, [], state(i)))),
+      Array.from({ length: 31 }, (_, i) => job(i + 1, pairs(i), state(i))),
+    ];
+    for (const jobs of plans) {
+      const map = buildTreeMap(jobs, width, WORDS);
+      const home = treeHome(map, space(map, width, 740));
+      expect(home.scale).toBeGreaterThanOrEqual(MIN_HOME_SCALE);
+      const cards = [
+        ...map.nodes.map((node) => ({ ...node, head: node.seated ? TREE_HEAD : 0 })),
+        { ...map.goal, head: 0 },
+      ];
+      const cut = cards.filter(({ x, y, width: wide, height, head }) => {
+        const [left, right] = [x * home.scale + home.x, (x + wide) * home.scale + home.x];
+        const [top, bottom] = [(y - head) * home.scale + home.y, (y + height) * home.scale + home.y];
+        if (right <= 1 || left >= width - 1 || bottom <= 1 || top >= 739) return false;
+        return left < -1 || right > width + 1 || top < -1 || bottom > 741;
+      });
+      expect(cut, `${jobs.length} tasks`).toEqual([]);
+      if (jobs.length === 3) expect(map.height * home.scale + home.y).toBeLessThanOrEqual(740);
+    }
+  });
+
+  it.each([252, 300])("cuts no task somebody is at, %i px wide, on a map wider than that", (width) => {
+    // Every task waits for two others, with somebody at two neighbours.
+    const jobs = Array.from({ length: 15 }, (_, i) =>
+      job(
+        i + 1,
+        i < 7 ? [2 * i + 2, 2 * i + 3] : [],
+        i === 7 ? { state: "ask", askId: 1 } : i === 8 ? { state: "run" } : {},
+      ),
     );
     const map = buildTreeMap(jobs, width, WORDS);
     expect(width / map.width).toBeLessThan(0.8);
     const home = treeHome(map, space(map, width));
-    for (const node of map.nodes.filter(({ id }) => id === 1 || id === 4)) {
+    for (const node of map.nodes.filter(({ id }) => id === 8 || id === 9)) {
       const left = home.x + node.x * home.scale;
       const right = left + node.width * home.scale;
       const top = home.y + node.y * home.scale;
       const seen = right > 0 && left < width && top < 500 && top + node.height * home.scale > 0;
-      if (node.id === 1) expect(seen).toBe(true);
+      if (node.id === 8) expect(seen).toBe(true);
       if (seen) expect([left >= 0, right <= width]).toEqual([true, true]);
     }
   });

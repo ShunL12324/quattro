@@ -37,6 +37,8 @@ export interface CanvasViewportProps {
 interface ViewportStyle extends CSSProperties {
   "--ft": string;
   "--fb": string;
+  "--fl": string;
+  "--fr": string;
   "--dot-gap": string;
   "--dot-at": string;
 }
@@ -96,6 +98,8 @@ export function CanvasViewport({
   const viewportStyle: ViewportStyle = {
     "--ft": overflow.top ? "16px" : "0px",
     "--fb": overflow.bottom ? "16px" : "0px",
+    "--fl": overflow.left ? "16px" : "0px",
+    "--fr": overflow.right ? "16px" : "0px",
     "--dot-gap": `${dotGap(transform.scale)}px`,
     "--dot-at": `${transform.x}px ${transform.y}px`,
   };

@@ -4,6 +4,7 @@ import { measureMetaLines, readMetaFontMetrics, type TextWeight } from "./canvas
 import {
   clampTransform,
   fitTransform,
+  MIN_HOME_SCALE,
   MIN_WHOLE_SCALE,
   revealWorldRect,
   type ViewportSpace,
@@ -160,54 +161,126 @@ export function sameLayout(a: readonly Job[], b: readonly Job[]): boolean {
   return a === b || (a.length === b.length && a.every((job, i) => job === b[i] || facts(job) === facts(b[i])));
 }
 
+/** Free above the map when it starts at the top. */
+const TOP = 8;
+
+/** A card as the camera sees it, with who sits on it. */
+interface Card {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  live: boolean;
+}
+
+/** What a view that opens on a part of the map costs: a card cut in half by far the most, then one that the fade at
+ *  the edge takes; the more of them whole the better, and as little as can be for going away from where the work of now is best seen or for smaller words. */
+const VIEW = {
+  cut: 300,
+  cutLive: 1000,
+  faded: 100,
+  whole: 1,
+  wholeLive: 10,
+  away: 0.02,
+  smaller: 60,
+  air: 16,
+  hair: 1,
+};
+
+function viewCost(
+  cards: readonly Card[],
+  { x, y, scale }: ViewportTransform,
+  size: { wide: number; high: number; end: number },
+): number {
+  const { wide, high, end } = size;
+  const first = y < -VIEW.hair ? VIEW.air - VIEW.hair : 0;
+  const last = y + end * scale > high + VIEW.hair ? high - VIEW.air + VIEW.hair : high;
+  let sum = 0;
+  for (const { left, right, top, bottom, live } of cards) {
+    const [from, to] = [left * scale + x, right * scale + x];
+    const [above, below] = [top * scale + y, bottom * scale + y];
+    if (to <= VIEW.hair || from >= wide - VIEW.hair || below <= VIEW.hair || above >= high - VIEW.hair) continue;
+    const whole = from >= -VIEW.hair && to <= wide + VIEW.hair && above >= -VIEW.hair && below <= high + VIEW.hair;
+    if (whole && (above < first - VIEW.hair || below > last + VIEW.hair)) sum += VIEW.faded;
+    else if (whole) sum -= live ? VIEW.wholeLive : VIEW.whole;
+    else sum += live ? VIEW.cutLive : VIEW.cut;
+  }
+  return sum;
+}
+
+/** The view moved up or down to where the fewest cards are cut, with `task` still whole. */
+function settle(view: ViewportTransform, cards: readonly Card[], task: TreeBox, height: number, space: ViewportSpace) {
+  const { scale } = view;
+  const wide = space.viewport.width;
+  const high = space.viewport.height - (space.bottomInset ?? 0);
+  // No empty ground above the first task or below the goal, while there is more to see on the other side.
+  const highest = Math.max(TOP, (high - height * scale) / 2);
+  const lowest = Math.min(highest, high - height * scale);
+  const inMap = (y: number) => Math.min(highest, Math.max(lowest, y));
+  const from = inMap(view.y);
+  const isTaskWhole = (y: number) => task.y * scale + y >= 0 && (task.y + task.height) * scale + y <= high;
+  const stops = cards.flatMap(({ top, bottom }) => [
+    VIEW.air - top * scale,
+    -bottom * scale,
+    high - VIEW.air - bottom * scale,
+    high - top * scale,
+  ]);
+  let best = { view: { ...view, y: from }, cost: Infinity };
+  for (const y of new Set([from, ...stops.map(inMap)])) {
+    if (y !== from && !isTaskWhole(y)) continue;
+    const now = { ...view, y };
+    const cost =
+      viewCost(cards, now, { wide, high, end: height }) +
+      Math.abs(y - from) * VIEW.away +
+      Math.max(0, 1 - scale) * VIEW.smaller;
+    if (cost < best.cost) best = { view: now, cost };
+  }
+  return best;
+}
+
 /** Where the map opens: whole when that can be read, else on the task that waits for the boss, or that somebody is at.
- *  A map wider than the view opens on whole columns, so that no task somebody is at is cut at a side. */
-export function treeHome({ width, nodes, focus }: TreeMap, space: ViewportSpace): ViewportTransform {
+ *  It is then as wide as the view if it can be, and on whole columns if not; and it ends between the cards, so that
+ *  none of them is cut in half. */
+export function treeHome({ width, height, nodes, goal, focus }: TreeMap, space: ViewportSpace): ViewportTransform {
   const whole = fitTransform(space);
-  if (whole.scale >= MIN_WHOLE_SCALE || !focus) return whole;
-  const { task, top } = focus;
+  if (whole.scale >= MIN_HOME_SCALE) return whole;
+  const at: TreeMap["focus"] = focus ?? { task: goal, top: goal.y };
+  const { task, top } = at;
   const room = space.viewport.width;
   const show = (x: number, scale: number) =>
     revealWorldRect(clampTransform({ x, y: -(top - HOME.above) * scale, scale }, space), task, space);
   const middle = (left: number, right: number, scale: number) => show(room / 2 - ((left + right) / 2) * scale, scale);
-  if (room / width >= MIN_WHOLE_SCALE) return middle(0, width, Math.min(1, room / width));
 
-  const high = space.viewport.height - (space.bottomInset ?? 0);
-  const boxes = nodes.map(({ x, y, width: wide, height, node }) => {
-    return { left: x, right: x + wide, y, height, live: Boolean(node.job && isLive(node.job)) };
-  });
-  const cost = (view: ViewportTransform) => {
-    let sum = 0;
-    for (const { left, right, y, height, live } of boxes) {
-      if ((y + height) * view.scale + view.y < 0 || y * view.scale + view.y > high) continue;
-      const [from, to] = [left * view.scale + view.x, right * view.scale + view.x];
-      if (from >= 0 && to <= room) sum -= live ? 10 : 1;
-      else if (from < room && to > 0) sum += live ? 1000 : 1;
-    }
-    return sum;
-  };
-  const lefts = [...new Set(boxes.map(({ left }) => left))].filter((left) => left <= task.x);
-  const rights = [...new Set(boxes.map(({ right }) => right))].filter((right) => right >= task.x + task.width);
-  let best = middle(task.x, task.x + task.width, HOME.least);
-  let least = cost(best);
-  for (const left of lefts)
-    for (const right of rights) {
-      // (the columns beside it stay out of sight where there is room for the gaps, else they are cut)
-      for (const beside of [TREE.gap, TREE.edge]) {
-        const scale = Math.min(HOME.most, room / (right - left + 2 * beside));
-        if (scale < HOME.least) continue;
-        const views = [
-          middle(left, right, scale),
-          show(-(left - beside) * scale, scale),
-          show(room - (right + beside) * scale, scale),
-        ];
-        for (const view of views) {
-          const now = cost(view);
-          if (now < least) [best, least] = [view, now];
+  const views: ViewportTransform[] = [];
+  if (room / width >= MIN_WHOLE_SCALE) {
+    const most = Math.min(1, room / width);
+    // (a little smaller may be what it takes to end between the cards)
+    for (let scale = most; scale >= MIN_HOME_SCALE; scale -= 0.01)
+      views.push({ ...middle(0, width, scale), x: (room - width * scale) / 2 });
+  } else {
+    views.push(middle(task.x, task.x + task.width, HOME.least));
+    const lefts = [...new Set(nodes.map(({ x }) => x))].filter((left) => left <= task.x);
+    const rights = [...new Set(nodes.map((node) => node.x + node.width))].filter((r) => r >= task.x + task.width);
+    for (const left of lefts)
+      for (const right of rights)
+        // (the columns beside it stay out of sight where there is room for the gaps, else they are cut)
+        for (const beside of [TREE.gap, TREE.edge]) {
+          const scale = Math.min(HOME.most, room / (right - left + 2 * beside));
+          if (scale < MIN_WHOLE_SCALE) continue;
+          views.push(
+            middle(left, right, scale),
+            show(-(left - beside) * scale, scale),
+            show(room - (right + beside) * scale, scale),
+          );
         }
-      }
-    }
-  return best;
+  }
+  const cards = nodes.map(({ x, y, width: wide, height: high, node, seated }): Card => {
+    const live = Boolean(node.job && isLive(node.job));
+    return { left: x, right: x + wide, top: y - (seated ? TREE_HEAD : 0), bottom: y + high, live };
+  });
+  cards.push({ left: goal.x, right: goal.x + goal.width, top: goal.y, bottom: goal.y + goal.height, live: false });
+  const settled = views.map((view) => settle(view, cards, task, height, space));
+  return settled.reduce((best, next) => (next.cost < best.cost ? next : best)).view;
 }
 
 export interface TreeTrace {
