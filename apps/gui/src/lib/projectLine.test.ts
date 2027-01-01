@@ -2,6 +2,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
+import en from "../i18n/locales/en/app.json";
+import zh from "../i18n/locales/zh-CN/app.json";
 import type { Group, Message } from "./api";
 import { projectLine } from "./projectLine";
 
@@ -19,8 +21,8 @@ const line = (groups: Group[], asks: Record<number, Message[]> = {}) =>
 const retrying = [{ name: "lead", at }];
 
 describe.each([
-  ["en", "Everybody is free", "Lead: Tries again at 17:15"],
-  ["zh-CN", "大家都空闲", "17:15"],
+  ["en", en.office.allFree, "Lead: Tries again at 17:15"],
+  ["zh-CN", zh.office.allFree, "17:15"],
 ])("the project's line in %s", (locale, free, again) => {
   beforeAll(async () => {
     await initI18n("en");
