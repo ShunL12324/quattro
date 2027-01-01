@@ -3,7 +3,8 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { initI18n } from "../../i18n";
+import i18n, { initI18n } from "../../i18n";
+import zhChat from "../../i18n/locales/zh-CN/chat.json";
 import type { Message } from "../../lib/api";
 import type { NoticeParams } from "../../lib/notice";
 import { Failure } from "./Failure";
@@ -11,8 +12,8 @@ import { Failure } from "./Failure";
 const { api, actions, state } = vi.hoisted(() => {
   const done = () => Promise.resolve();
   const api = { memberAction: vi.fn(done), updateCard: vi.fn(done), updateWork: vi.fn(done) };
-  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn() };
-  const state: Record<string, unknown> = { api, groups: [], members: {}, cards: {}, messages: {} };
+  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn(), retryMember: vi.fn(done) };
+  const state: Record<string, unknown> = { api, groups: [], members: {}, cards: {}, messages: {}, retrying: {} };
   return { api, actions, state };
 });
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
@@ -20,6 +21,7 @@ vi.mock("../../lib/store", () => ({
   useStore: (pick: (s: unknown) => unknown) => pick(state),
   useTeam: (id: number) => (state.members as Record<number, unknown[]>)[id] ?? [],
   getState: () => state,
+  liveKey: (groupId: number, name: string) => `${groupId}:${name}`,
   actions,
 }));
 
@@ -53,6 +55,7 @@ beforeEach(() => {
   };
   state.cards = { 2: [{ id: 12, assignee: "rex", status: "doing" }] };
   state.messages = { 2: [message] };
+  state.retrying = {};
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -101,7 +104,7 @@ it("shows Retry as the primary button when eligible and keeps Open log, Give and
   show(failed);
   expect(primaryButton().textContent).toBe("Retry");
   await click("Retry");
-  expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
+  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", { messageId: 9, runId: 71 });
 
   await openMore();
   expect(menuItems().map((x) => x.textContent?.replace(/C$/, ""))).toEqual([
@@ -195,4 +198,46 @@ it("offers only what still has something behind it", async () => {
   expect(actions.showMemberLog).toHaveBeenCalledWith("rex", undefined);
   await openMore();
   expect(menuItems().map((x) => x.dataset.actionId)).toEqual(["log", "copy"]);
+});
+
+it("shows Trying again while a retry is queued and restores the failed duration once the new turn runs", async () => {
+  state.members = { 2: [{ name: "rex", title: "Performance", status: "idle" }] };
+  state.retrying = { "2:rex": { messageId: 9, runId: 71, accepted: true, token: 1 } };
+  show(failed);
+  const badge = host.querySelector(".failure-state")!;
+  expect(badge.textContent).toBe("Trying again");
+  expect(badge.classList.contains("retrying")).toBe(true);
+  expect(primaryButton().textContent).toBe("Open log");
+
+  await act(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+  show(failed);
+  expect(host.querySelector(".failure-state")?.textContent).toBe(zhChat.notice.retrying);
+
+  await act(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  // an older failure card for the same member does not show Trying again when a newer card is retried
+  state.retrying = { "2:rex": { messageId: 10, runId: 72, accepted: true, token: 2 } };
+  show(failed);
+  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed after 12m 05s");
+  expect(host.querySelector(".failure-state")?.classList.contains("retrying")).toBe(false);
+
+  // once the member starts working, the card returns to its historical failure duration
+  state.members = { 2: [{ name: "rex", title: "Performance", status: "working" }] };
+  state.retrying = { "2:rex": { messageId: 9, runId: 71, accepted: true, token: 3 } };
+  show(failed);
+  expect(host.querySelector(".failure-state")?.textContent).toBe("Failed after 12m 05s");
+});
+
+it("strips raw backticks from failure text in the card", () => {
+  show({
+    ...failed,
+    error: "Sign-in for Codex has expired. Run `codex login` on this computer, then try again.",
+  });
+  expect(host.querySelector(".failure-cause b")?.textContent).toBe(
+    "Sign-in for Codex has expired. Run codex login on this computer, then try again.",
+  );
 });

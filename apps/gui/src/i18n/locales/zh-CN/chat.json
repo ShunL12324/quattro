@@ -40,6 +40,7 @@
     "giveThread": "以后由你选的人负责这件事",
     "failed": "失败",
     "failedDuration": "运行 {{time}} 后失败",
+    "retrying": "再次尝试中",
     "failedAfter": "{{name}} 做了 {{time}} 后失败",
     "failedNow": "{{name}} 本轮失败",
     "more": "显示完整备注",

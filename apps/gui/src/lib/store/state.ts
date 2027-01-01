@@ -85,6 +85,9 @@ export interface State {
   /** Each working member's running turn (its steps and changed files grow as it goes), keyed by
    *  liveKey(group, member); filled by run events, seeded by the member list when it opens. */
   liveRuns: Record<string, Run>;
+  /** Members whose failed turn was just retried, keyed by liveKey(group, member), until the new
+   *  turn starts or ends (kept while the retry stays queued). */
+  retrying: Record<string, RetryingMember>;
   /** The daemon is handing over to a newer one (after an update). */
   draining: boolean;
   /** Members whose turns that waits for (an older daemon does not say). */
@@ -113,6 +116,18 @@ export interface State {
   schedulesLoaded: boolean;
   /** The left-rail all-projects Schedules view is open in the main pane. */
   schedulesOpen: boolean;
+}
+
+/** A member whose failed turn was just retried from the app. */
+export interface RetryingMember {
+  /** The failure notice message being retried, when started from that card. */
+  messageId?: number;
+  /** The failed run's id (if known), so an event for that old run does not clear retrying. */
+  runId?: number;
+  /** True once the daemon accepted the retry request. */
+  accepted: boolean;
+  /** Monotonic id for this retry attempt so stale responses never overwrite newer events. */
+  token: number;
 }
 
 /** A file attached in the composer: uploading, uploaded (path) or failed (error). */
@@ -234,6 +249,7 @@ export let state: State = {
   attention: {},
   runSeq: 0,
   liveRuns: {},
+  retrying: {},
   draining: false,
   waitsFor: [],
   pause: { all: null, projects: [], waiting: [] },

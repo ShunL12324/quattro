@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
-import { askPrompt, dayKey, fileNames, namedWhen, shortTitle } from "./format";
+import { askPrompt, dayKey, fileNames, namedWhen, runError, shortTitle } from "./format";
 
 describe("dayKey", () => {
   it("works out each timestamp once, however many a chat holds", () => {
@@ -85,5 +85,16 @@ describe("namedWhen", () => {
     expect(zh).toBe(new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" }).format(new Date(earlier)));
 
     await i18n.changeLanguage("en");
+  });
+});
+
+describe("runError", () => {
+  it("strips raw backticks cleanly while keeping the command text and line breaks", () => {
+    expect(runError("Sign-in for Codex has expired. Run `codex login` on this computer, then try again.")).toBe(
+      "Sign-in for Codex has expired. Run codex login on this computer, then try again.",
+    );
+    expect(runError("Check ``foo`` and `bar`\n```\ncodex login\n```\nUnclosed `cmd")).toBe(
+      "Check foo and bar\ncodex login\n\nUnclosed cmd",
+    );
   });
 });

@@ -207,7 +207,13 @@ function failureSummary(
   owner: string | undefined,
   t: TFunction<["app", "common"]>,
 ) {
-  const error = standing === "failed" && runErrorText ? runError(runErrorText).split("\n")[0] : "";
+  const error =
+    standing === "failed" && runErrorText
+      ? (runError(runErrorText)
+          .split("\n")
+          .find((l) => l.trim())
+          ?.trim() ?? "")
+      : "";
   // (a helper is named, the owner is who a thread's line is about)
   return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
 }
