@@ -158,10 +158,21 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 0 var(--u8) var(--u8);
+  padding: var(--u1) var(--u8) var(--u8);
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+}
+
+.settings-content.scrolled {
+  --fade-top: var(--section);
+}
+
+.settings-content.more {
+  --fade-bottom: var(--u8);
 }
 
 /* each section mounts its own stack, so a section switch fades the new one in */
@@ -371,7 +382,6 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-inline: var(--u2);
 }
 
 .appearance button[aria-pressed="true"] .theme-card-label .svgbox {
@@ -491,10 +501,12 @@
   background: var(--surface-hover);
 }
 
-/* what works is said in a word, not in a box */
-.settings-body .badge.good {
+/* engine statuses are plain coloured words, not boxed pills */
+.engine-head .badge {
+  height: auto;
   padding: 0;
   background: none;
+  border-radius: 0;
 }
 
 .radio-option[aria-checked="true"] {
@@ -567,11 +579,14 @@
 
 .update-note-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--u5);
 }
 
 .update-note-icon {
+  display: inline-flex;
+  align-items: center;
+  height: var(--hit-s);
   flex: none;
   color: var(--good);
 }
@@ -582,6 +597,7 @@
   gap: var(--u1);
   flex: 1;
   min-width: 0;
+  padding-top: calc((var(--hit-s) - var(--line-label)) / 2);
 }
 
 .update-note-copy b {
@@ -598,7 +614,7 @@
 .aset-notes {
   max-height: 160px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 calc(20px + var(--u5));
   overflow: auto;
   font: var(--control);
   color: var(--muted);
@@ -611,6 +627,10 @@
 .aset-notes ul,
 .aset-notes ol {
   margin: 0;
+  padding-left: 0;
+}
+
+.aset-notes :is(ul, ol) :is(ul, ol) {
   padding-left: 1.25em;
 }
 
@@ -641,8 +661,18 @@
   gap: var(--u4);
 }
 
-.wx-panel > .badge {
-  justify-self: start;
+.wx-panel > .row-setting {
+  align-items: flex-start;
+}
+
+.wx-panel > .row-setting > .row-setting-copy {
+  padding-top: calc((var(--hit-s) - var(--line-label)) / 2);
+}
+
+.aset-im-held {
+  margin: 0;
+  font: var(--meta);
+  color: var(--warn);
 }
 
 .aset-im-step-title {
@@ -738,13 +768,10 @@
 }
 
 .aset-im-group.is-focus {
-  background: var(--surface-signal);
-  box-shadow: var(--edge-signal);
   color: var(--ink);
 }
 
 .aset-im-focus {
-  font: var(--micro);
   color: var(--dim);
 }
 
