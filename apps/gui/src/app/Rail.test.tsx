@@ -106,3 +106,34 @@ it("slides the rail highlight by root project when switching from an open thread
     HTMLElement.prototype.animate = orig;
   }
 });
+
+it("gives Search, Decisions and Schedules accessible names and tooltips when the rail collapses", () => {
+  store.state = {
+    api: null,
+    groups: [project, { ...thread(2), waiting: 2 }, other],
+    groupsLoaded: true,
+    active: 1,
+    schedulesOpen: false,
+    schedules: [{ id: 1, due_at: "2027-01-02T09:00:00Z" }],
+    seen: {},
+    unread: {},
+    hosts: [],
+  };
+  act(() => root.render(<Rail onOpenInbox={() => {}} />));
+
+  const search = host.querySelector<HTMLButtonElement>(".search-trigger")!;
+  const inbox = host.querySelector<HTMLButtonElement>(".inbox")!;
+  const schedules = host.querySelector<HTMLButtonElement>(".rail-schedules")!;
+
+  expect(search.getAttribute("aria-label")).toBe("rail.search");
+  expect(search.hasAttribute("data-tip")).toBe(true);
+  expect(search.getAttribute("aria-description")).toBe("rail.searchKeys");
+
+  expect(inbox.getAttribute("aria-label")).toBe("rail.inbox · rail.waiting");
+  expect(inbox.hasAttribute("data-tip")).toBe(true);
+  expect(inbox.getAttribute("aria-description")).toBe("rail.inbox · rail.waiting");
+
+  expect(schedules.getAttribute("aria-label")).toBe("rail.schedules · rail.schedulesCount");
+  expect(schedules.hasAttribute("data-tip")).toBe(true);
+  expect(schedules.getAttribute("aria-description")).toBe("rail.schedules · rail.schedulesCount");
+});

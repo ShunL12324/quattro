@@ -232,6 +232,7 @@ function RailFooter() {
           type="button"
           className="nav-row rail-util update-row"
           disabled={update.kind !== "ready"}
+          aria-label={updateLabel}
           {...tip(update.kind === "ready" ? t("update.title", { version: update.update.version }) : updateLabel)}
           onClick={() => void installUpdate()}
         >
@@ -281,11 +282,18 @@ function RailTopButtons({
   onOpenInbox: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
+  const inboxLabel =
+    totalWaiting > 0 ? `${t("rail.inbox")} · ${t("rail.waiting", { count: totalWaiting })}` : t("rail.inbox");
+  const schedulesLabel =
+    timedSchedules > 0
+      ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
+      : t("rail.schedules");
   return (
     <>
       <button
         type="button"
         className="search search-trigger nav-row"
+        aria-label={t("rail.search")}
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
         {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={onOpenPalette}
@@ -298,9 +306,8 @@ function RailTopButtons({
       <button
         type="button"
         className={`inbox nav-row ${totalWaiting > 0 ? "has-pending" : ""}`}
-        {...tip(
-          totalWaiting > 0 ? `${t("rail.inbox")} · ${t("rail.waiting", { count: totalWaiting })}` : t("rail.inbox"),
-        )}
+        aria-label={inboxLabel}
+        {...tip(inboxLabel)}
         onClick={onOpenInbox}
       >
         <Icon name="inbox" size={18} />
@@ -312,11 +319,8 @@ function RailTopButtons({
         type="button"
         className={`nav-row rail-schedules ${schedulesOpen ? "selected chosen" : ""}`}
         aria-current={schedulesOpen ? "page" : undefined}
-        {...tip(
-          timedSchedules > 0
-            ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
-            : t("rail.schedules"),
-        )}
+        aria-label={schedulesLabel}
+        {...tip(schedulesLabel)}
         onClick={() => actions.openSchedules()}
       >
         <Icon name="clock" size={18} />
