@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { initI18n } from "../../i18n";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import { AliveRow } from "./AliveRow";
@@ -119,6 +120,7 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
+  initReactI18next: { type: "3rdParty", init() {} },
 }));
 
 vi.mock("../../design", () => ({
@@ -420,6 +422,32 @@ describe("Silver D6 tasks", () => {
     await act(async () => savePage.querySelector<HTMLButtonElement>(".task-editor button[type=submit]")!.click());
     expect(updateCardSpy).toHaveBeenLastCalledWith(1, 10, { body: "Whole" });
     expect(editor(open(CARDS[0]))).toBeNull();
+  });
+
+  it("shows a plain timer as Back in 2 h in Tasks, and only a condition wake-up as Waits for a condition", async () => {
+    await initI18n("en");
+    const mira = MEMBERS.find((m) => m.name === "mira")!;
+    const prev = mira.waiting;
+    onTestFinished(() => {
+      mira.waiting = prev;
+    });
+    const until = new Date(Date.now() + 2 * 3600_000 + 60_000).toISOString();
+    mira.waiting = {
+      kind: "wakeup",
+      what: "check build",
+      since: new Date().toISOString(),
+      until,
+      wakeup: 1,
+      card: null,
+      pid: null,
+    };
+    const timerRow = render(<AliveRow card={CARDS[3]} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    expect(timerRow.querySelector(".task-now")?.textContent).toContain("Back in 2 h");
+    act(() => root!.unmount());
+
+    mira.waiting = { ...mira.waiting, until: null };
+    const condRow = render(<AliveRow card={CARDS[3]} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    expect(condRow.querySelector(".task-now")?.textContent).toContain("Waits for a condition");
   });
 
   it("offers Retry in the list only on the task that failed, and shows Trying again while retrying", () => {

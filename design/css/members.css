@@ -122,10 +122,16 @@
   color: var(--ink);
 }
 
-/* ---- Member window: who it is in the title row, its .profile under it. One height, so that it stays in
-   place while runs load, a log unfolds or the settings open. */
+/* ---- Member window: who it is in the title row, its .profile under it. As tall as what it shows, up to
+   720px; its top edge stands where the tallest one's does, so that it grows downward and stays in place
+   while runs load, a log unfolds or the settings open. */
+.dialog-layer:has(> [data-dialog="member"]) {
+  grid-template-rows: minmax(0, min(720px, 100% - 2 * var(--u8)));
+  align-content: center;
+}
 .sheet-dialog[data-dialog="member"] {
-  height: min(720px, 100%);
+  align-self: start;
+  max-height: 100%;
   padding: 0;
   gap: 0;
   overflow: hidden;
@@ -136,7 +142,7 @@
   align-items: flex-start;
 }
 .sheet-dialog[data-dialog="member"] > .stack {
-  flex: 1;
+  flex: 0 1 auto;
   margin: 0;
   padding: var(--u2) calc(var(--dialog-pad) - var(--scroll-inset, 0px))
     var(--dialog-pad);
@@ -200,14 +206,16 @@
   font: var(--meta);
   color: var(--dim);
 }
+.profile-state.failure-text {
+  flex: none;
+  font: var(--label);
+  overflow-wrap: anywhere;
+}
 .profile-detail {
   margin: var(--u1) 0 0;
   font: var(--label);
   color: var(--ink);
   overflow-wrap: anywhere;
-}
-.profile-detail.alert {
-  color: var(--bad);
 }
 .profile-thread {
   font: var(--meta);
@@ -610,8 +618,12 @@
 .profile .runlog-title.mono {
   font: var(--code);
 }
+/* the hover plate grows outwards so "Output" stays on the step's text edge */
 .profile .runlog-body details summary {
-  margin-top: var(--u2);
+  width: fit-content;
+  max-width: calc(100% + 2 * var(--u3));
+  margin: calc(var(--u2) - var(--u1)) calc(-1 * var(--u3)) calc(-1 * var(--u1));
+  padding: var(--u1) var(--u3);
   font: var(--meta);
   color: var(--dim);
   cursor: pointer;

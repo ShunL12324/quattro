@@ -192,10 +192,25 @@ it("shows the current failure in the header only when the latest loaded turn mat
       ended_at: "2026-12-26T04:01:00Z",
       error: "Sign-in expired",
     },
+    {
+      id: 74,
+      group_id: 2,
+      member: "rex",
+      engine: "claude",
+      status: "failed",
+      steps: 1,
+      started_at: "2026-12-26T03:00:00Z",
+      ended_at: "2026-12-26T03:01:00Z",
+      error: "Connection lost",
+    },
   ]);
   state.runSeq = 1;
   await show();
-  expect(document.querySelector(".profile-detail.alert")!.textContent).toBe("Sign-in expired");
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Failed: Sign-in expired");
+  // said once: not in a second line, nor in the newest run's row; an older run keeps its reason
+  expect(document.querySelector(".profile-detail")).toBeNull();
+  expect(document.querySelector("#run-75 .run-error")).toBeNull();
+  expect(document.querySelector("#run-74 .run-error")!.textContent).toBe("Connection lost");
 
   // Mismatched engine (e.g. member switched engine since last failed run): show just the state
   api.runs.mockResolvedValueOnce([
@@ -213,7 +228,8 @@ it("shows the current failure in the header only when the latest loaded turn mat
   ]);
   state.runSeq = 2;
   await show();
-  expect(document.querySelector(".profile-detail")).toBeNull();
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Failed");
+  expect(document.querySelector("#run-76 .run-error")!.textContent).toBe("Old engine error");
 });
 
 it("puts Stop and the newest step first while working; earlier steps, changed files and usage figures unfold", async () => {

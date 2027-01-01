@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { edgeOf, figureFor } from "../../design/figures";
-import { type Card, errorText, type Member, type Waiting } from "../../lib/api";
+import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
 import { failedTasks, isRetrying, retryingCard, retryTurn } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
@@ -59,8 +59,13 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   const retrying = useStore((s) => isRetrying(s, groupId, name));
   const { busyAct, resetDone, act, dismiss } = useMemberActions(groupId, name);
 
+  const latestRun = runState.runs[0];
+  // what went wrong stands once: in the head, and then not in that run's row
+  const failureText = m && !asked && !retrying ? failureOf(m, groupId, latestRun) : null;
+
   const runList = (
     <MemberRunList
+      toldRun={failureText ? latestRun.id : null}
       runs={runState.runs}
       runsRead={runState.runsRead}
       runsError={runState.runsError}
@@ -108,18 +113,6 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
     );
   }
 
-  const latestRun = runState.runs[0];
-  const failureText =
-    !retrying &&
-    m.status === "error" &&
-    latestRun &&
-    latestRun.status === "failed" &&
-    latestRun.member === m.name &&
-    latestRun.group_id === groupId &&
-    latestRun.engine === m.engine &&
-    latestRun.error?.trim()
-      ? runError(latestRun.error.trim())
-      : null;
   const lastContext =
     m.status !== "working" && latestRun?.context && latestRun.engine === m.engine && m.session_id
       ? latestRun.context
@@ -183,6 +176,13 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
       </div>
     </Dialog>
   );
+}
+
+/** Why a member's turn failed, when their newest run is the one that did. */
+function failureOf(m: Member, groupId: number, run: Run | undefined): string | null {
+  const theirs = run?.member === m.name && run.group_id === groupId && run.engine === m.engine;
+  const error = run?.error?.trim();
+  return m.status === "error" && run?.status === "failed" && theirs && error ? runError(error) : null;
 }
 
 function useMemberActions(groupId: number, name: string) {
@@ -266,8 +266,9 @@ function MemberHeading({
   const { t } = useTranslation(["members", "common", "chat", "app"]);
   const waiting = m.status === "idle" ? (m.waiting ?? null) : null;
   const { tone, label } = statusDisplay(m, waiting, askedText, retrying, t);
-  const detail = askedText || failureText || null;
-  const isFailure = !askedText && !!failureText;
+  // "Failed: <reason>" in one piece, as in the member's row
+  const state = failureText ? t("app:threads.line", { who: label, text: failureText }) : label;
+  const ownLine = !!askedText || !!failureText;
   return (
     <div className="profile-intro" style={{ "--edge": edgeOf(form || figureFor(m.name)) } as CSSProperties}>
       <Avatar form={form} seed={m.name} size="lg" />
@@ -283,14 +284,14 @@ function MemberHeading({
         </div>
         <SetupLine m={m} />
         <span
-          className="profile-state clip"
-          {...tip(!detail && thread ? `${label} · ${thread}` : label, { clipped: true })}
+          className={`profile-state ${failureText ? "failure-text" : "clip"}`}
+          {...(failureText ? {} : tip(!ownLine && thread ? `${label} · ${thread}` : label, { clipped: true }))}
         >
-          <span className={`state-word ${tone}`}>{label}</span>
-          {!detail && thread ? ` · ${thread}` : null}
+          <span className={`state-word ${tone}`}>{state}</span>
+          {!ownLine && thread ? ` · ${thread}` : null}
         </span>
-        {detail && <p className={`profile-detail ${isFailure ? "alert failure-text" : "text"}`}>{detail}</p>}
-        {detail && thread && (
+        {askedText && <p className="profile-detail text">{askedText}</p>}
+        {ownLine && thread && (
           <span className="profile-thread clip" {...tip(thread, { clipped: true })}>
             {thread}
           </span>

@@ -17,8 +17,11 @@ export async function chooseTab(w, id) {
 export async function taskList(w) {
   if (!(await w.page.locator(".tasks-tab:visible").count())) await chooseTab(w, "tasks");
   await w.run(0.3);
-  await w.click(w.page.locator('.tasks-head:visible [data-v="list"]').first());
-  await w.run(0.4);
+  const toggle = w.page.locator('.tasks-head:visible [data-v="list"]');
+  if (await toggle.count()) {
+    await w.click(toggle.first());
+    await w.run(0.4);
+  }
 }
 
 /** One more view ("members", "tasks", "project") under what is shown. */

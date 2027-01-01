@@ -28,10 +28,14 @@ vi.mock("../../lib/store", async (load) => ({
   },
 }));
 
+const iconCalls = vi.hoisted(() =>
+  vi.fn((name: string, opts?: { size?: number }) => `<svg data-icon="${name}" data-size="${opts?.size ?? ""}" />`),
+);
+
 beforeAll(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("QAvatars", { pulsePhase: () => 0 });
-  vi.stubGlobal("QIcons", { icon: () => "" });
+  vi.stubGlobal("QIcons", { icon: iconCalls });
   await initI18n("en");
 });
 
@@ -90,10 +94,21 @@ it("reads the tasks of the project itself: nothing else may have shown them yet"
   expect(store.loadProjectCards).toHaveBeenCalledWith(shop.project);
 });
 
-it("says why a turn broke off", () => {
+it("says why a turn broke off and shows the retry icon on Retry", () => {
   const broke = { status: "error", waiting: null, activity: "The connection was lost" };
   expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
   expect(listed(4, sam({ ...broke, activity: "" }))[0]).toEqual(["sam", "stuck", "Failed"]);
+
+  iconCalls.mockClear();
+  store.state = { ...sam(broke), connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
+  const retryBtn = host.querySelector<HTMLButtonElement>('.member[data-who="sam"] .member-act');
+  expect(retryBtn?.textContent).toBe("Retry");
+  expect(retryBtn?.querySelector('svg[data-icon="retry"][data-size="14"]')).toBeTruthy();
+  act(() => root.unmount());
+  host.remove();
 });
 
 it("shows Trying again without a second Retry while a member is retrying (also when queued idle)", () => {

@@ -12,6 +12,7 @@ import { LONG } from "../../lib/span";
 import { actions, findCard, liveKey, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
+import { useNow } from "../chat/runs";
 import { currentAction, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { line } from "../space/model";
@@ -54,13 +55,15 @@ const memberOf = (s: { members: Record<number, Member[]> }, card: Card) =>
 function useStanding(card: Card, sole: boolean, progress: string, m: Member | undefined): string {
   const { t } = useTranslation("tasks");
   const held = card.open && card.open.kind !== "problem" ? card.open : null;
+  const waiting = !held && !progress && m?.status !== "working" && sole ? (m?.waiting ?? null) : null;
+  const now = useNow(!!waiting?.until, 60_000);
   if (held) {
     const what = t(`open.${held.kind}`);
     const said = held.kind === "question" ? line(held.text ?? "") : "";
     return said ? t("saidOpen", { what, text: said }) : what;
   }
   if (progress) return progress;
-  return m?.status !== "working" && m?.waiting && sole ? waitingText(m.waiting, true) : "";
+  return waiting ? waitingText(waiting, true, now) : "";
 }
 
 /** Under the title: who, and what they do at it right now, else how it stands; at the right, since when. It reads the
