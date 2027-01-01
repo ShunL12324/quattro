@@ -255,8 +255,8 @@
   }
 }
 
-/* One answer for the whole question. Keep the recommendation in its own
- * column. On small cards it follows the option on a separate line. */
+/* One answer for the whole question. The recommendation stands right
+ * after its option's words; on small cards it follows on a line of its own. */
 .decision-stack {
   --decision-option-h: var(--hit);
 
