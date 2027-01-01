@@ -1,4 +1,5 @@
 import type { Card, Group, Member, Message, Run } from "./api";
+import type { RetryingMember } from "./store/state";
 
 /** The parts of the app's state a member's name is written in. */
 interface Named {
@@ -8,6 +9,7 @@ interface Named {
   asks: Record<number, Message[]>;
   cards: Record<number, Card[]>;
   liveRuns: Record<string, Run>;
+  retrying?: Record<string, RetryingMember>;
   member: { name: string; group: number } | null;
 }
 
@@ -61,6 +63,15 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
         run.group_id === id && run.member === from ? [`${id}:${to}`, { ...run, member: to }] : [key, run],
       ),
     ),
+    ...(s.retrying
+      ? {
+          retrying: Object.fromEntries(
+            Object.entries(s.retrying).map(([key, entry]) =>
+              key === `${id}:${from}` ? [`${id}:${to}`, entry] : [key, entry],
+            ),
+          ),
+        }
+      : {}),
     member: selected && (selected.group === id || inDraft) ? { ...selected, name: now(selected.name) } : selected,
   };
 }

@@ -461,6 +461,9 @@ describe("Decision stack interaction", () => {
     expect(details.querySelector(".decision-done-q")?.textContent).toBe("Who pays the fee?");
     expect(details.querySelector(".decision-done-a")?.textContent).toBe("The shop pays it");
     expect(details.querySelectorAll(".answer-options li")).toHaveLength(2);
-    expect(details.querySelector(".answer-given")?.textContent).toContain("The shop pays it");
+    // each once below the line: the question is not repeated, the answer is the marked option
+    expect(details.querySelector(".answer-body")?.textContent).not.toContain("Who pays the fee?");
+    expect(details.querySelector(".answer-body")?.textContent?.split("The shop pays it")).toHaveLength(2);
+    expect(details.querySelector("li.answer-given")?.textContent).toContain("The shop pays it");
   });
 });

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "../../design";
 import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
-import { type FailedTask, failedTasks } from "../../lib/failed";
+import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
@@ -190,9 +190,10 @@ interface TaskSubtasksSectionProps {
   forms: Record<string, string>;
   busy: Set<string>;
   failures: FailedTask[];
+  retrying: Set<number>;
 }
 
-function TaskSubtasksSection({ kids, cards, members, forms, busy, failures }: TaskSubtasksSectionProps) {
+function TaskSubtasksSection({ kids, cards, members, forms, busy, failures, retrying }: TaskSubtasksSectionProps) {
   const { t } = useTranslation(["tasks", "common"]);
   const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
   const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
@@ -212,6 +213,7 @@ function TaskSubtasksSection({ kids, cards, members, forms, busy, failures }: Ta
       forms={forms}
       busy={busy}
       failed={failures.some((f) => f.card === k.id)}
+      retrying={retrying.has(k.id)}
     />
   );
 
@@ -301,8 +303,25 @@ function useTaskDetailActions(card: Card) {
   return { moving, copiedId, move, handOver, cite, copyId };
 }
 
+function useTaskFailures(card: Card) {
+  // (as text: a new object each time would draw the page again)
+  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
+  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
+  const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
+  const retryingKidsText = useStore((s) =>
+    JSON.stringify(
+      (s.members[card.group_id] ?? EMPTY).flatMap((m) => {
+        const id = retryingCard(s, card.group_id, m.name);
+        return id != null ? [id] : [];
+      }),
+    ),
+  );
+  const retryingKids = useMemo(() => new Set(JSON.parse(retryingKidsText) as number[]), [retryingKidsText]);
+  return { failures, retrying, retryingKids };
+}
+
 export function TaskDetail({ card }: { card: Card }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "chat"]);
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
   const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
@@ -337,9 +356,7 @@ export function TaskDetail({ card }: { card: Card }) {
   const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
   const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
 
-  // (as text: a new object each time would draw the page again)
-  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
-  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
+  const { failures, retrying, retryingKids } = useTaskFailures(card);
   const presentation = useMemo(
     () =>
       taskPresentation(
@@ -375,7 +392,15 @@ export function TaskDetail({ card }: { card: Card }) {
     onToggleDone: () => void move(done ? "doing" : "done"),
   });
 
-  const state = flag ? t(`common:flag.${flag}`) : openKind ? t(`open.${openKind}`) : t(`common:stage.${stageOf(card)}`);
+  const state =
+    retrying && !done
+      ? t("chat:notice.retrying")
+      : flag
+        ? t(`common:flag.${flag}`)
+        : openKind
+          ? t(`open.${openKind}`)
+          : t(`common:stage.${stageOf(card)}`);
+  const stateTone = retrying && !done ? "doing" : tone;
 
   return (
     <DetailPage
@@ -397,7 +422,7 @@ export function TaskDetail({ card }: { card: Card }) {
           forms={forms}
           busy={busy}
           done={done}
-          tone={tone}
+          tone={stateTone}
           state={state}
         />
       }
@@ -438,6 +463,7 @@ export function TaskDetail({ card }: { card: Card }) {
               forms={forms}
               busy={busy}
               failures={failures}
+              retrying={retryingKids}
             />
           )}
         </TaskReader>

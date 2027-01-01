@@ -173,7 +173,7 @@ function EnginesBreakdown({ engines }: { engines: TokenStats["engines"] }) {
   return (
     <section className="stats-group" aria-label={t("stats.enginesHeading")}>
       <h3 className="stats-heading">{t("stats.enginesHeading")}</h3>
-      <div className="stats-list">
+      <div className="stats-list stats-list--bars">
         {engines.map((e) => {
           const used = totalTokens(e.total);
           const allUnreported = isAllUnreported(e);
@@ -190,7 +190,7 @@ function EnginesBreakdown({ engines }: { engines: TokenStats["engines"] }) {
           return (
             <div key={e.engine} className="stats-bar-row" {...tip(detail)}>
               <span className="stats-name clip">
-                <EngineMark id={e.engine} size={15} color />
+                <EngineMark id={e.engine} size={14} color />
                 <span className="clip">{engineFacts(e.engine).name}</span>
               </span>
               {allUnreported ? (
@@ -243,7 +243,7 @@ function ModelsBreakdown({
   return (
     <section className="stats-group" aria-label={t("stats.modelsHeading")}>
       <h3 className="stats-heading">{t("stats.modelsHeading")}</h3>
-      <div className="stats-list">
+      <div className="stats-list stats-list--bars">
         {models.map((m) => {
           const used = totalTokens(m.total);
           const ratio = Math.max(used > 0 ? 0.02 : 0, used / maxModel);
@@ -294,7 +294,7 @@ function ThreadsBreakdown({ threads, range }: { threads: TokenStats["threads"]; 
   return (
     <section className="stats-group" aria-label={t("stats.threadsHeading")}>
       <h3 className="stats-heading">{t("stats.threadsHeading")}</h3>
-      <div className="stats-list">
+      <div className="stats-list stats-list--threads">
         {visibleThreads.map((th) => {
           const used = totalTokens(th.total);
           const allUnreported = isAllUnreported(th);
