@@ -88,5 +88,8 @@
     "line": "已完成",
     "find": "查找已完成的任务",
     "none": "没有找到匹配的任务。"
-  }
+  },
+  "questionInChat": "对话里的问题",
+  "seeQuestion": "查看对话里的问题",
+  "seeFailure": "查看对话里的报错"
 }

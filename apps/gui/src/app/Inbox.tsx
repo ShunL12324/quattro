@@ -1,19 +1,20 @@
-// Cross-group 待我决定 inbox dialog (Silver design-next/pages.js inboxDialog(), design/css/decision.css):
-// collects open decisions from every group (fetching asks for groups not opened yet) and lets the
-// boss answer any of them directly or jump into that group's conversation.
+// Decisions: all that waits for the boss in every project. The open questions (read here for threads not opened yet)
+// are answered in it, and what only the boss can repair is tried again from it; each leads to its message in the chat.
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { GroupMark, Icon } from "../design";
+import { Icon } from "../design";
 import { Decision } from "../features/chat/Decision";
 import { type Group, groupRef, type Message } from "../lib/api";
+import { goToFailure } from "../lib/failed";
 import { goTo } from "../lib/focus";
-import { fullTime, hhmm, shownName } from "../lib/format";
+import { type Repair, useRepairs } from "../lib/repairs";
 import { actions, ChatGroup, useStore } from "../lib/store";
-import { projectOf, several, threadTitle } from "../lib/threads";
+import { projectOf } from "../lib/threads";
 import { Dialog } from "../ui/Dialog";
 import { PaneState } from "../ui/PaneState";
-import { tip } from "../ui/tooltip";
+import { InboxRepair } from "./InboxRepair";
+import { InboxSource } from "./InboxSource";
 
 interface AnsweredRecord {
   choice?: string;
@@ -22,9 +23,6 @@ interface AnsweredRecord {
 
 interface InboxEntry {
   g: Group;
-  groupName: string;
-  thread: string;
-  hostName: string | null;
   m: Message;
   open: boolean;
 }
@@ -61,47 +59,14 @@ function InboxRow({
   onJump: (groupId: number, messageId: number) => void;
   onAnswered: (choice?: string, reply?: string) => void;
 }) {
-  const { t } = useTranslation(["app", "common"]);
-  const { g, groupName, thread, hostName, m, open } = entry;
+  const { g, m, open } = entry;
   const groupId = g.id;
   const roster = membersFor(g, groups, membersByGroup);
   const names = new Set(roster.map((x) => x.name));
   const sender = roster.find((x) => x.name === m.sender);
-  const displayName = shownName(m.sender);
-  const senderTitle = sender?.title || (sender?.is_lead ? t("common:role.lead") : "");
-  const senderLabel =
-    senderTitle && senderTitle.toLowerCase() !== displayName.toLowerCase()
-      ? `${displayName} · ${senderTitle}`
-      : displayName;
-  const parts = [groupName, thread].filter(Boolean);
-  const destination = hostName ? (parts.length ? `${parts.join(" / ")} · ${hostName}` : hostName) : parts.join(" / ");
-  const openLabel = t("inbox.openInGroup", { group: destination });
-
   return (
     <div className="inbox-item">
-      <div className="inbox-group-head inbox-source">
-        <button
-          type="button"
-          className="inbox-group-link"
-          aria-label={openLabel}
-          {...tip(openLabel)}
-          onClick={() => onJump(groupId, m.id)}
-        >
-          <GroupMark id={projectOf(g)} />
-          {groupName && <span className="clip">{groupName}</span>}
-          {groupName && thread && (
-            <span className="inbox-separator" aria-hidden="true">
-              /
-            </span>
-          )}
-          {thread && <span className="clip inbox-thread">{thread}</span>}
-          {hostName && <span className="inbox-host">{parts.length ? `· ${hostName}` : hostName}</span>}
-          <Icon name="arrow-right" size={14} />
-        </button>
-        <small className="inbox-meta" {...tip(fullTime(m.created_at))}>
-          {senderLabel} · <time>{hhmm(m.created_at)}</time>
-        </small>
-      </div>
+      <InboxSource g={g} name={m.sender} who={sender} at={m.created_at} onOpen={() => onJump(groupId, m.id)} />
       <ChatGroup value={groupId}>
         <Decision
           m={m}
@@ -122,9 +87,10 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation("app");
   const api = useStore((s) => s.api);
   const groups = useStore((s) => s.groups);
-  const hosts = useStore((s) => s.hosts);
   const storeAsks = useStore((s) => s.asks);
   const membersByGroup = useStore((s) => s.members);
+  const repairs = useRepairs();
+  const [tried, setTried] = useState<Repair[]>([]);
   const [fetched, setFetched] = useState<Record<number, Message[]>>({});
   const [answered, setAnswered] = useState<Record<string, AnsweredRecord>>({});
 
@@ -157,30 +123,17 @@ export function Inbox({ onClose }: { onClose: () => void }) {
     };
   }, [api, missingKey]); // eslint-disable-line react-hooks/exhaustive-deps -- missingKey serializes the missing group ids so fresh array references do not re-fetch
 
-  const hostNames = useMemo(() => new Map(hosts.map((h) => [h.id, h.name])), [hosts]);
-
   // Build flat list of open decisions (plus any just answered during this inbox visit so their
   // collapse animation finishes smoothly in place).
   const items = useMemo(() => {
     const out: InboxEntry[] = [];
     const seen = new Set<string>();
-    // the project, and the thread where it has others beside it
-    const namesOf = (g: Group) => ({
-      g,
-      groupName: (groups.find((x) => x.id === projectOf(g))?.name ?? g.name).trim(),
-      thread: several(groups, g.id) ? threadTitle(g).trim() : "",
-    });
-    const hostOf = (g: Group) => {
-      const hostId = groupRef(g.id).host;
-      return hostId !== null ? hostNames.get(hostId)?.trim() || null : null;
-    };
     for (const g of groups) {
       const list = storeAsks[g.id] ?? fetched[g.id] ?? [];
-      const hostName = hostOf(g);
       for (const m of list) {
         const key = `${g.id}:${m.id}`;
         seen.add(key);
-        out.push({ ...namesOf(g), hostName, m, open: !(key in answered) });
+        out.push({ g, m, open: !(key in answered) });
       }
     }
     // Keep decisions that were answered inside this dialog after SSE removes them from storeAsks
@@ -192,10 +145,19 @@ export function Inbox({ onClose }: { onClose: () => void }) {
       const g = groups.find((x) => x.id === gid);
       const m = fetched[gid]?.find((x) => x.id === mid);
       if (!g || !m) continue;
-      out.push({ ...namesOf(g), hostName: hostOf(g), m, open: false });
+      out.push({ g, m, open: false });
     }
     return out;
-  }, [groups, storeAsks, fetched, hostNames, answered]);
+  }, [groups, storeAsks, fetched, answered]);
+
+  // (one tried again from here keeps its place until Decisions is closed)
+  const shown = [...repairs, ...tried.filter((r) => !repairs.some((x) => x.key === r.key))];
+  // in the order of the projects and threads, what was asked in a thread before what broke off there
+  const place = (g: Group) => groups.findIndex((x) => x.id === g.id);
+  const rows = [
+    ...items.map((entry) => ({ entry, repair: null, at: place(entry.g) })),
+    ...shown.map((repair) => ({ entry: null, repair, at: place(repair.stopped[0].g) })),
+  ].sort((a, b) => a.at - b.at);
 
   const loading = !!api && missing.length > 0;
   const jumpTo = (groupId: number, messageId: number) => {
@@ -207,9 +169,9 @@ export function Inbox({ onClose }: { onClose: () => void }) {
   return (
     <Dialog name="inbox" title={t("rail.inbox")} focusField={false} onClose={onClose}>
       <div className="inbox-dialog">
-        {loading && items.length === 0 ? (
+        {loading && rows.length === 0 ? (
           <PaneState text={t("inbox.loading")} loading />
-        ) : items.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className="inbox-empty">
             <span className="inbox-done-mark" aria-hidden="true">
               <Icon name="done" size={24} />
@@ -218,7 +180,21 @@ export function Inbox({ onClose }: { onClose: () => void }) {
             <p>{t("inbox.emptyBody")}</p>
           </div>
         ) : (
-          items.map((entry) => {
+          rows.map(({ entry, repair }) => {
+            if (repair)
+              return (
+                <InboxRepair
+                  key={repair.key}
+                  repair={repair}
+                  stands={repairs.includes(repair)}
+                  onOpen={(thread, member) => {
+                    onClose();
+                    actions.closeMember();
+                    void goToFailure(thread, member);
+                  }}
+                  onRetry={() => setTried((prev) => [...prev.filter((r) => r.key !== repair.key), repair])}
+                />
+              );
             const { g, m } = entry;
             const key = `${g.id}:${m.id}`;
             return (

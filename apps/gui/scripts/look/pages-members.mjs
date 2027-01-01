@@ -103,7 +103,7 @@ const HISTORY = Array.from({ length: 20 }, (_, i) => ({
   status: i === 0 || i === 6 ? "failed" : i === 3 ? "stopped" : "ok",
   error:
     i === 0
-      ? "Sign-in for Antigravity has expired"
+      ? "agy session/new: Authentication required"
       : i === 6
         ? "The connection to the mail server was closed before the answer was complete; nothing was sent"
         : null,

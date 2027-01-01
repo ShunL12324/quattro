@@ -7,12 +7,13 @@ import type { Group } from "../lib/api";
 import { Rail } from "./Rail";
 
 const store = vi.hoisted(() => ({ state: {} }));
+const loadMembers = vi.hoisted(() => vi.fn());
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   threadToOpen: (id: number) => id,
-  actions: {},
+  actions: { loadMembers },
 }));
 vi.mock("../design", () => ({ Avatar: () => null, GroupMark: () => null, Icon: () => null }));
 vi.mock("../lib/updater", () => ({ useUpdate: () => ({ kind: "idle" }), installUpdate: vi.fn() }));
@@ -60,6 +61,23 @@ it("keeps the @ while a message to the boss is unread in the project or an open 
   expect(badge([thread(2)], { 1: 9, 2: 20 }, { 1: 1 })).toBe("@");
   expect(badge([thread(2)], { 1: 10, 2: 19 }, { 2: 1 })).toBe("@");
   expect(badge([thread(2)], { 1: 10, 2: 20 })).toBe("");
+});
+
+it("counts a failure only the boss can repair with the questions, and reads why somebody failed where it is not known", () => {
+  const count = (activity?: string) => {
+    store.state = {
+      ...{ api: null, groupsLoaded: true, active: other.id, schedulesOpen: false, schedules: [] },
+      ...{ seen: {}, unread: {}, hosts: [], messages: {}, retrying: {} },
+      groups: [project, thread(2, { waiting: 2 }), thread(3, { failed: ["dawei"] }), other],
+      members: activity === undefined ? {} : { 3: [{ name: "dawei", engine: "agy", status: "error", activity }] },
+    };
+    act(() => root.render(<Rail onOpenInbox={() => {}} />));
+    return host.querySelector(".inbox .counter")?.textContent;
+  };
+  expect(count()).toBe("2");
+  expect(loadMembers).toHaveBeenCalledWith([3]);
+  expect(count("agy session/new: Authentication required")).toBe("3");
+  expect(count("API Error: 502")).toBe("2");
 });
 
 it("shows nothing for what was left unread in a finished thread", () => {
@@ -130,9 +148,9 @@ it("gives Search, Decisions and Schedules accessible names and tooltips when the
   expect(search.hasAttribute("data-tip")).toBe(true);
   expect(search.getAttribute("aria-description")).toBe("rail.searchKeys");
 
-  expect(inbox.getAttribute("aria-label")).toBe("rail.inbox · rail.waiting");
+  expect(inbox.getAttribute("aria-label")).toBe("rail.inbox · rail.needYou");
   expect(inbox.hasAttribute("data-tip")).toBe(true);
-  expect(inbox.getAttribute("aria-description")).toBe("rail.inbox · rail.waiting");
+  expect(inbox.getAttribute("aria-description")).toBe("rail.inbox · rail.needYou");
 
   expect(schedules.getAttribute("aria-label")).toBe("rail.schedules · rail.schedulesCount");
   expect(schedules.hasAttribute("data-tip")).toBe(true);

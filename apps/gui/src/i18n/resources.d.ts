@@ -87,6 +87,8 @@ export interface Resources {
       "newGroupHere": "New project on {{where}}";
       "waiting_one": "{{count}} decision waiting for you";
       "waiting_other": "{{count}} decisions waiting for you";
+      "needYou_one": "{{count}} waiting for you";
+      "needYou_other": "{{count}} waiting for you";
       "unread_one": "{{count}} unread";
       "unread_other": "{{count}} unread";
       "mentioned": "Someone @-mentioned you";
@@ -210,8 +212,29 @@ export interface Resources {
     "inbox": {
       "loading": "Loading pending decisions…";
       "emptyTitle": "All caught up";
-      "emptyBody": "New decisions from any project will appear here.";
+      "emptyBody": "New questions, and failures only you can repair, will appear here.";
       "openInGroup": "Open in chat · {{group}}";
+      "repair": {
+        "here": "this computer";
+        "there": "the other computer";
+        "tried": "Tried again";
+        "signIn": {
+          "title": "{{engine}} is not signed in";
+          "how": "Sign in on {{where}}, then retry.";
+        };
+        "usage": {
+          "title": "{{engine}} has reached its usage limit";
+          "how": "Wait until the limit resets or add credit, then retry.";
+        };
+        "missing": {
+          "title": "{{engine}} was not found";
+          "how": "Install it on {{where}} or add it to PATH, then retry.";
+        };
+        "certificate": {
+          "title": "{{engine}} does not trust the certificate of its connection";
+          "how": "Check the proxy or certificates on {{where}}, then retry.";
+        };
+      };
     };
     "threads": {
       "list": "Threads of {{project}}";
@@ -1063,11 +1086,9 @@ export interface Resources {
       "thisTurn": "this turn";
       "total": "total";
       "recent": "Recent steps";
-      "openAsk": "Open this decision";
       "limited": "Out of quota";
       "limitedTip": "{{engine}} has used up its allowance; no new turns for now";
       "asks": "Waiting for you";
-      "answer": "Answer";
       "queued": "Queued";
       "check": "Waits for a condition";
       "review": "Waits for review";
@@ -1830,5 +1851,8 @@ export interface Resources {
       "find": "Find a finished task";
       "none": "No finished task matches.";
     };
+    "questionInChat": "Question in chat";
+    "seeQuestion": "See question in chat";
+    "seeFailure": "See failure in chat";
   };
 }

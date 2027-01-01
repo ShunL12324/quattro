@@ -112,7 +112,7 @@ it("marks who has asked the boss and works on, and still says what they do", () 
     host.remove();
     return said;
   };
-  expect(row([ask])).toEqual(["ask", "Answer", true]);
+  expect(row([ask])).toEqual(["ask", "Question in chat", true]);
   expect(row([])).toEqual([undefined, undefined, true]);
 });
 
@@ -122,33 +122,39 @@ it("reads the tasks of the project itself: nothing else may have shown them yet"
   expect(store.loadProjectCards).toHaveBeenCalledWith(shop.project);
 });
 
-it("says why a turn broke off and shows the retry icon on Retry", () => {
+it("says why a turn broke off in the link to it in the chat, without a second Retry", () => {
   const broke = { status: "error", waiting: null, activity: "The connection was lost" };
-  expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
-  expect(listed(4, sam({ ...broke, activity: "" }))[0]).toEqual(["sam", "stuck", "Failed"]);
-
-  iconCalls.mockClear();
-  store.state = { ...sam(broke), connected: true, api: { runs: async () => [] }, quota: {}, member: null };
-  const host = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(host);
-  act(() => root.render(<MembersTab project={shop.project} active={4} />));
-  const retryBtn = host.querySelector<HTMLButtonElement>('.member[data-who="sam"] .member-act');
-  expect(retryBtn?.textContent).toBe("Retry");
-  expect(retryBtn?.querySelector('svg[data-icon="retry"][data-size="14"]')).toBeTruthy();
-  act(() => root.unmount());
-  host.remove();
+  const row = (activity: string) => {
+    store.state = {
+      ...sam({ ...broke, activity }),
+      ...{ connected: true, api: { runs: async () => [] }, quota: {}, member: null },
+    };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<MembersTab project={shop.project} active={4} />));
+    const el = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
+    const said = [
+      el.dataset.need,
+      el.querySelector(".member-act .chat-link.bad")?.textContent,
+      el.querySelector(".member-why")?.textContent,
+    ];
+    expect([...el.querySelectorAll("button")].some((b) => b.textContent === "Retry")).toBe(false);
+    act(() => root.unmount());
+    host.remove();
+    return said;
+  };
+  expect(row("The connection was lost")).toEqual(["stuck", "Failed: The connection was lost", undefined]);
+  expect(row("")).toEqual(["stuck", "Failed", undefined]);
+  expect(row("Not logged in · Please run /login")[1]).toMatch(/ is not signed in$/);
 });
 
-it("shows Trying again without a second Retry while a member is retrying (also when queued idle)", () => {
-  store.retryMember.mockClear();
+it("shows Trying again without a link to the failure while a member is retrying (also when queued idle)", () => {
   const broke = sam({ status: "error", waiting: null, activity: "The connection was lost" });
   store.state = { ...broke, connected: true, api: { runs: async () => [] }, quota: {}, member: null, retrying: {} };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   act(() => root.render(<MembersTab project={shop.project} active={4} />));
-  const retryBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
-  act(() => retryBtn.click());
-  expect(store.retryMember).toHaveBeenCalledWith(4, "sam", undefined);
+  expect(host.querySelector(".chat-link.bad")).not.toBeNull();
 
   // while retrying (even once status flips to idle while queued), Sam stays in the active list with Trying again
   const queued = sam({ status: "idle", waiting: null, activity: "" });
@@ -163,9 +169,7 @@ it("shows Trying again without a second Retry while a member is retrying (also w
   act(() => root.render(<MembersTab project={shop.project} active={4} />));
   const samRow = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
   expect(samRow.querySelector(".member-why")?.textContent).toBe("Trying again");
-  expect(
-    [...samRow.querySelectorAll("button")].find((b) => !b.closest(".outgoing") && b.textContent === "Retry"),
-  ).toBeUndefined();
+  expect([...samRow.querySelectorAll(".chat-link")].filter((b) => !b.closest(".outgoing"))).toEqual([]);
   expect([...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent)).not.toContain("1 failed");
   act(() => root.unmount());
   host.remove();
@@ -224,8 +228,7 @@ it("shows a member waiting for an automatic retry in ordinary grey and leaves th
   const whyEl = row.querySelector<HTMLElement>(".member-why")!;
   expect(whyEl.textContent).toBe("Tries again at 14:35");
   expect(whyEl.classList.contains("alert")).toBe(false);
-  const retryBtn = row.querySelector<HTMLButtonElement>(".member-act")!;
-  expect(retryBtn.classList.contains("ghost")).toBe(true);
+  expect(row.querySelector(".member-act")).toBeNull();
   expect([...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent)).not.toContain("1 failed");
   act(() => root.unmount());
   host.remove();

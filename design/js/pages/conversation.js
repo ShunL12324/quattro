@@ -99,7 +99,7 @@
         ${group(text("Need you", "需要你"), answer ? [2, 3] : [1, 2, 3], true)}
         ${group(text("New result", "新结果"), [8], true)}
         ${group(text("In progress", "进行中"), answer ? [1, 4, 5] : [4, 5])}
-        ${group(text("Quiet", "安静"), [6, 7])}
+        ${group(text("Quiet", "休息中"), [6, 7])}
         <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", 14)}</button>
       </div>
     </nav>`;

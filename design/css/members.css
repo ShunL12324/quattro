@@ -884,9 +884,12 @@
 .row-word:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-/* the row's action stands where the time would */
+/* the link to the chat stands where the time would; long words give way to the name */
 .member-act {
-  flex: none;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
 }
 .member:has(> .member-act) > .member-summary {
   padding-right: 0;
@@ -957,9 +960,6 @@
 }
 .team-list .member-doing .action > :is(svg, .svgbox) {
   display: none;
-}
-.member-why.ask {
-  color: var(--warn);
 }
 /* the ones at rest, by name */
 .team-rest {

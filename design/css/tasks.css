@@ -839,6 +839,41 @@ button.task-face:hover {
   flex: none;
   margin-right: var(--row-pad);
 }
+/* From a task to what the chat says of it */
+.chat-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--u2);
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--r-inline);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.modal-title-tools > .chat-link {
+  align-self: center;
+}
+.chat-link.warn {
+  color: var(--warn);
+}
+.chat-link.bad {
+  color: var(--bad);
+}
+.chat-link > span {
+  min-width: 0;
+}
+.chat-link > :is(svg, .svgbox) {
+  flex: none;
+}
+.chat-link:is(:hover, :focus-visible) > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .task-ring-box {
   display: inline-flex;
   align-items: center;

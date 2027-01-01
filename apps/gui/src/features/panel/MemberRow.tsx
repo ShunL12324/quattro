@@ -1,15 +1,16 @@
 // Active member row and hover peek popover for MemberList: live command, waiting/blocked reason,
-// context menu, retry/answer buttons, and popover with recent steps and turn/total token counts.
+// context menu, the link to a question or failure in the chat, and popover with recent steps and turn/total token counts.
 import { type TFunction } from "i18next";
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Icon, Reshape } from "../../design";
+import { Avatar, Reshape } from "../../design";
 import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
-import { isRetrying, retryTurn } from "../../lib/failed";
+import { goToFailure, isRetrying } from "../../lib/failed";
 import { besideName, nameAndTitle, roleLabel, shownName, triesAgainText } from "../../lib/format";
+import { repairTitle } from "../../lib/repairs";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -22,6 +23,7 @@ import { useAsked } from "../members/asked";
 import { useEngineLimited } from "../quota/limits";
 import { amount, currentAction, recentSteps, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
+import { ChatLink } from "../tasks/ChatLink";
 
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
@@ -79,6 +81,10 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
   const open = () => actions.openMember(m.name, groupId);
   // 待你决定: the card it waits on, or the question it asked
   const asked = useAsked(groupId, m, open);
+  const failed =
+    m.status === "error" && !retrying && !autoRetry && !asked
+      ? { name: m.name, words: (stuck && repairTitle(m.engine, stuck)) || held || t("list.error") }
+      : null;
   const contextItems = rowMenuItems(baseMenu(t, m.name, groupId), working, busy, t, () => void stop());
 
   const now = useNow(live || !!waiting, 60_000);
@@ -119,7 +125,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         liveRun={live ? run : undefined}
         asked={asked}
         waiting={waiting}
-        held={held}
+        held={failed ? "" : held}
         hint={hint}
         now={now}
         peeking={peeking}
@@ -128,7 +134,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         onHidePeek={hide}
         onOpenMenu={setMenuPos}
       />
-      <MemberRowActions groupId={groupId} m={m} retrying={retrying} asked={asked} waiting={waiting} busy={busy} />
+      <MemberRowLink groupId={groupId} asked={asked} failed={failed} />
       {working && (
         <MemberPeek
           id={peekId(groupId, m.name)}
@@ -156,46 +162,30 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
   );
 });
 
-function MemberRowActions({
+/** Where the question or the failure is answered: the link says what it is, so the row does not say it again. */
+function MemberRowLink({
   groupId,
-  m,
-  retrying,
   asked,
-  waiting,
-  busy,
+  failed,
 }: {
   groupId: number;
-  m: Member;
-  retrying: boolean;
-  asked: { answer: () => void } | null;
-  waiting: Waiting | null;
-  busy: boolean;
+  asked: { text: string; answer: () => void } | null;
+  failed: { name: string; words: string } | null;
 }) {
-  const { t } = useTranslation(["members", "common"]);
+  const { t } = useTranslation("tasks");
+  if (!asked && !failed) return null;
   return (
-    <>
-      {asked && (
-        <button
-          type="button"
-          className="btn primary mini member-act"
-          {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
-          onClick={asked.answer}
-        >
-          {t("row.answer")}
-        </button>
+    <span className="member-act">
+      {asked ? (
+        <ChatLink tone="warn" hint={asked.text || undefined} onClick={asked.answer}>
+          {t("questionInChat")}
+        </ChatLink>
+      ) : (
+        <ChatLink tone="bad" hint={t("seeFailure")} onClick={() => void goToFailure(groupId, failed!.name)}>
+          {failed!.words}
+        </ChatLink>
       )}
-      {m.status === "error" && !retrying && (
-        <button
-          type="button"
-          className={m.retry ? "btn ghost mini member-act" : "btn mini member-act"}
-          disabled={busy}
-          onClick={() => void retryTurn(groupId, m.name)}
-        >
-          <Icon name="retry" size={14} />
-          {t("common:action.retry")}
-        </button>
-      )}
-    </>
+    </span>
   );
 }
 
@@ -428,13 +418,7 @@ function MemberStatusCopy({
       </span>
     );
   }
-  if (asked) {
-    return (
-      <span className="member-why ask">
-        <span className="clip">{asked.text || t("row.asks")}</span>
-      </span>
-    );
-  }
+  if (asked) return null;
   if (waiting) {
     return (
       <span className="member-why">
@@ -479,7 +463,7 @@ function MemberStamp({
           )}
         </span>
       )}
-      {/* (a question has its answer there instead) */}
+      {/* (a question has its link there instead) */}
       {waiting && waiting.kind !== "boss" && !hasFutureWake && (
         <span className="member-stamp">
           <Since at={waiting.since} from={60} long={LONG.waits} />

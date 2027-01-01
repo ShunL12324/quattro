@@ -11,6 +11,7 @@ import { QuotaChip } from "../features/quota/Quota";
 import { type Api, errorText, type Group, inTauri, type RemoteHost } from "../lib/api";
 import { focusComposer } from "../lib/focus";
 import { isMac } from "../lib/platform";
+import { useFailureReasons, useRepairs } from "../lib/repairs";
 import { reveal } from "../lib/reveal";
 import { actions, getState, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, threadsOn } from "../lib/threads";
@@ -285,7 +286,7 @@ function RailTopButtons({
 }) {
   const { t } = useTranslation(["app", "common"]);
   const inboxLabel =
-    totalWaiting > 0 ? `${t("rail.inbox")} · ${t("rail.waiting", { count: totalWaiting })}` : t("rail.inbox");
+    totalWaiting > 0 ? `${t("rail.inbox")} · ${t("rail.needYou", { count: totalWaiting })}` : t("rail.inbox");
   const schedulesLabel =
     timedSchedules > 0
       ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
@@ -364,9 +365,10 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       return next;
     });
 
+  useFailureReasons();
   const totalWaiting = groups
     .filter((g) => g.project === undefined || threadsOn(groups, g.id))
-    .reduce((sum, g) => sum + (g.waiting ?? 0), 0);
+    .reduce((sum, g) => sum + (g.waiting ?? 0), useRepairs().length);
   const localGroups = groups.filter((g) => g.host === undefined && g.project === undefined);
   const remoteHosts = hosts.filter((h) => h.name);
 
