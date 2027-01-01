@@ -1315,14 +1315,15 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   flex-direction: column;
   gap: var(--u1);
 }
+/* (a name of two lines: clock and "Waits for" stand at its first line) */
 .waiting-chip {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--u3);
   width: calc(100% + 2 * var(--row-pad));
   min-width: 0;
   min-height: var(--hit);
-  padding: 0 var(--row-pad);
+  padding: calc((var(--hit) - var(--line-label)) / 2) var(--row-pad);
   margin-inline: calc(-1 * var(--row-pad));
   border-radius: var(--r-row);
   color: var(--body-ink);
@@ -1332,6 +1333,10 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
 .waiting-chip > :is(svg, .svgbox) {
   flex: none;
   color: var(--dim);
+}
+.waiting-chip svg {
+  align-self: flex-start;
+  margin-top: calc((var(--line-label) - 14px) / 2);
 }
 .waiting-label {
   flex: none;
