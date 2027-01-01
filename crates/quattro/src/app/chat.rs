@@ -385,7 +385,10 @@ impl App {
         let moving = original.map(|source| db.begin_move(source, &here)).transpose()?;
         let waking = (!extra.wakeups.is_empty()).then(|| db.begin_wakeups(&extra.wakeups)).transpose()?;
         let msg = db.insert_message(group_id, sender, text, &mentions, kind, &extra)?;
-        let asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
+        let mut asked = asked.map(|a| db.asked_since(group_id, &a)).transpose()?.unwrap_or_default();
+        if sender == BOSS {
+            crate::work::answered(&db, &mut asked)?;
+        }
         let group = if sender == BOSS {
             db.reset_chain(group_id)?;
             Some(db.group(group_id)?)
@@ -804,6 +807,62 @@ mod tests {
 
         app.post(g.id, BOSS, "yes", &MessageExtra { reply_to: Some(asked.id), ..Default::default() }).unwrap();
         assert_eq!(status(one), CardStatus::Doing);
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// The boss's answer takes the hand-set "needs" off the card it was about, however it is given,
+    /// unless another question about it is still open. A flag nobody asked about stays.
+    #[test]
+    fn an_answer_takes_needs_off_its_card() {
+        let (app, g, home) = team_app("ask-needs");
+        let card = || {
+            let id = app.create_card(g.id, "lead", "Fees", "", Some("kai"), None, &[]).unwrap().id;
+            let flags = Some(vec!["blocked".into(), "needs".into()]);
+            app.update_card(g.id, "lead", id, crate::store::CardPatch { flags, ..Default::default() }).unwrap();
+            id
+        };
+        let ask = |card| {
+            let options = vec!["flat".into(), "by weight".into()];
+            let x = MessageExtra { ask: true, card: Some(card), options, ..Default::default() };
+            app.post(g.id, "lead", "which fee?", &x).unwrap().id
+        };
+        let answer = |text: &str, reply_to, choice: Option<&str>| {
+            let x = MessageExtra { reply_to, choice: choice.map(Into::into), ..Default::default() };
+            app.post(g.id, BOSS, text, &x).unwrap()
+        };
+        let flags = |id| app.db().card(g.id, id).unwrap().flags;
+        let (kept, gone) = (["blocked", "needs"], ["blocked"]);
+
+        let (other, one) = (card(), card());
+        let first = ask(one);
+        let second = ask(one);
+        assert_eq!(flags(one), kept, "asking takes nothing off");
+        answer("@kai look at this", None, None);
+        assert_eq!(flags(one), kept, "not an answer");
+        answer("", Some(second), Some("a"));
+        assert_eq!(flags(one), kept, "one is still open");
+        let mut events = app.events.subscribe();
+        answer("flat, for now", Some(first), None);
+        assert_eq!(flags(one), gone);
+        let mut told = None;
+        while let Ok(e) = events.try_recv() {
+            if let Event::Card { card, .. } = e
+                && card.id == one
+            {
+                told = Some(card.flags);
+            }
+        }
+        assert_eq!(told.as_deref(), Some(&["blocked".to_string()][..]), "the app hears of it");
+
+        let two = card();
+        ask(two);
+        answer("go on", None, None);
+        assert_eq!(flags(two), gone, "a plain message answers too");
+        let three = card();
+        let asked = ask(three);
+        answer("but tell them", Some(asked), Some("b"));
+        assert_eq!(flags(three), gone, "an option with a note, as from the phone");
+        assert_eq!(flags(other), kept, "nobody asked about it");
         let _ = std::fs::remove_dir_all(home);
     }
 

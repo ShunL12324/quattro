@@ -41,7 +41,7 @@ use crate::changes::Shared;
 use crate::coded::Notice;
 use crate::model::{Event, Shares, ThreadWork};
 
-pub(crate) use at_hand::{asked_on, begin, meant, tick};
+pub(crate) use at_hand::{answered, asked_on, begin, meant, tick};
 pub(crate) use routing::{HELD, carry_out, holds, plan};
 pub(crate) use threads::{To, check_unmoved, link_move};
 
