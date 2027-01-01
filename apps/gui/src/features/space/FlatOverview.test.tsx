@@ -5,6 +5,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { initI18n } from "../../i18n";
+import { set, state } from "../../lib/store/state";
 import { firstTasks } from "./flat-plan-helpers";
 import { FlatOverview } from "./FlatOverview";
 import { type Model, modelOf } from "./model";
@@ -18,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k) }),
 }));
 vi.mock("../../design", () => ({
@@ -234,6 +237,22 @@ describe("FlatOverview", () => {
       ),
     );
     expect(host.querySelector(".flat-ov-empty")?.textContent).toBe("office.allFree");
+
+    // with nothing to draw, a lead who is tried again is still not free
+    await initI18n("en");
+    const before = state.groups;
+    const at = new Date(2027, 0, 1, 17, 15).toISOString();
+    await act(async () =>
+      set({
+        groups: [
+          { id: 999, name: "Orchard", cwd: "", created_at: at, threads: true, retrying: [{ name: "lead", at }] },
+        ],
+      }),
+    );
+    expect(host.querySelector(".flat-ov-empty")?.textContent).toBe(
+      'threads.line:{"who":"Lead","text":"Tries again at 17:15"}',
+    );
+    await act(async () => set({ groups: before }));
 
     act(() => root.unmount());
   });
