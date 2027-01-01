@@ -38,7 +38,8 @@ function Face({ zone, project, who, job }: { zone: Zone; project: number; who: s
   );
 }
 
-/** What stands below the name of a task that is at work, waits or failed. */
+/** What stands below the name of a task that is at work, waits or failed. What matters least goes first when the room
+ *  is short: it is at the end. */
 function Second({ zone, job, kind }: { zone: Zone; job: Job; kind: JobKind }) {
   const { t } = useTranslation("app");
   const count = checkpointCount(job);
@@ -55,7 +56,6 @@ function Second({ zone, job, kind }: { zone: Zone; job: Job; kind: JobKind }) {
   if (failed || isAnswerable(job))
     return (
       <span className="cm-second">
-        {steps}
         <button
           type="button"
           className="cm-go"
@@ -64,16 +64,17 @@ function Second({ zone, job, kind }: { zone: Zone; job: Job; kind: JobKind }) {
         >
           {failed ? t("flatPlan.crystal.seeWhy") : status}
         </button>
+        {steps}
       </span>
     );
-  const words =
-    kind === "run" && !job.idle
-      ? [shownName(job.who), Number.isNaN(started) ? "" : rough(Math.max(0, (now - started) / 1000))]
-      : [status, kind === "run" || kind === "handed" ? shownName(job.who) : job.says];
+  const working = kind === "run" && !job.idle;
+  const more = working || kind === "handed" ? "" : kind === "run" ? shownName(job.who) : job.says;
   return (
     <span className="cm-second" {...tip(job.says || undefined)}>
+      <span className="cm-say">{working ? shownName(job.who) : status}</span>
       {steps}
-      <span className="cm-say">{words.filter(Boolean).join(" · ")}</span>
+      {working && !Number.isNaN(started) && <span>{rough(Math.max(0, (now - started) / 1000))}</span>}
+      {Boolean(more) && <span className="cm-also">{more}</span>}
     </span>
   );
 }
@@ -97,7 +98,7 @@ function TaskWords({ zone, project, place, job, byId, faint, onHover }: TaskWord
   const open = () => openJob(zone, job);
   return (
     <div
-      className={`cm-task is-${place.state}${place.big ? " is-big" : ""}${faint ? " is-faint" : ""}`}
+      className={`cm-task is-${place.state}${place.big ? " is-big" : ""}${place.tall ? " is-tall" : ""}${faint ? " is-faint" : ""}`}
       data-row-key={`task:${job.id}`}
       data-flat-task=""
       data-card-id={job.id > 0 ? job.id : undefined}
@@ -173,6 +174,10 @@ function TierWords({ tier }: { tier: TierPlace }) {
   );
 }
 
+/** Rounded, but never whole before it is. */
+const percentOf = (done: number, total: number) =>
+  done >= total ? 100 : Math.min(99, Math.round((done / total) * 100));
+
 export interface Resting {
   name: string;
   asleep: boolean;
@@ -184,7 +189,7 @@ function GoalWords({ zone, project, goal, rests, place }: GoalProps & { place: B
   const { done, total } = zone;
   return (
     <div className="cm-goal" style={placeOf(place)} data-flat-goal="">
-      {total > 0 && <span className="cm-percent">{Math.floor((done / total) * 100)}%</span>}
+      {total > 0 && <span className="cm-percent">{percentOf(done, total)}%</span>}
       <h2 className="cm-goal-name" {...tip(goal, { clipped: true })}>
         {goal}
       </h2>
@@ -224,7 +229,7 @@ export function CrystalWords({ layout, byId, trace, onHover, ...goal }: CrystalW
   const { zone, project } = goal;
   const sizes = { width: layout.width, height: layout.height };
   return (
-    <div className={`cm-world${layout.narrow ? " is-narrow" : ""}`} style={sizes}>
+    <div className={`cm-world${layout.narrow ? " is-narrow" : ""}${layout.stacked ? " is-stacked" : ""}`} style={sizes}>
       <GoalWords {...goal} place={layout.goal.label} />
       {layout.tiers.map((tier) => (
         <TierWords key={tier.id} tier={tier} />

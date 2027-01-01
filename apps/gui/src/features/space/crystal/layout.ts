@@ -9,7 +9,8 @@ import { type Ground, narrowRoutes, type Spot, wideRoutes } from "./routes";
 /** Below this width the order runs from top to bottom. */
 export const NARROW = 620;
 const MOST_ROUTES = 40;
-const MOST_PLATES = 24;
+/** (a tower in a narrow map leaves the height to the tasks) */
+const MOST_PLATES = { wide: 24, narrow: 10 };
 
 /** From the middle of the outermost rows and columns to the edge of the platform. */
 const EDGE = { side: 0.42, front: 0.72, back: 1 };
@@ -29,6 +30,8 @@ export interface TaskPlace {
   state: MapState;
   /** With a portrait and a second line. */
   big: boolean;
+  /** Its name takes two lines. */
+  tall: boolean;
   /** The blocks in the picture. */
   blocks: Box;
   /** The room for its words. */
@@ -47,6 +50,8 @@ export interface TierPlace {
 }
 export interface CrystalLayout {
   narrow: boolean;
+  /** Little room beside the portraits: what is the matter stands below them, over the whole width. */
+  stacked: boolean;
   scene: MapScene;
   camera: Omit<MapCamera, "view">;
   width: number;
@@ -103,23 +108,70 @@ export const lineHeights = (uiSize: number) => ({
   percent: Math.round(uiSize * 2.7),
 });
 
+/** What is known only once everything stands. */
+interface Loose {
+  tall: ReadonlySet<number>;
+  stacked: boolean;
+  /** How much farther apart the rows are, to fill the height. */
+  spread: number;
+}
+const headHeight = ({ tall, stacked }: Loose, lines: ReturnType<typeof lineHeights>, id: number, big: boolean) => {
+  const name = lines.name * (tall.has(id) ? 2 : 1);
+  return big ? Math.max(name, stacked ? SMALL_FACE : 0) + lines.second : name;
+};
+
 interface Words {
   input: CrystalInput;
   grid: Grid;
   spots: Map<number, Spot>;
   ground: Ground;
   narrow: boolean;
+  loose: Loose;
   tower: { x: number; z: number; high: number };
+  /** The lines that run from back to front. */
+  across: [Point, Point][];
 }
 
 const SIDE = 12;
-/** Blocks show again in the platform before them: words keep off the strongest part of that. */
-const MIRROR = 0.2;
+/** A portrait and the gap after it. */
+const FACE = 50;
+/** The portrait where there is little room, and its gap. */
+const SMALL_FACE = 32;
+const SMALL_GAP = 6;
+/** About the longest word for what is the matter. */
+const SAYS = 100 / 13;
+const unitOf = (uiSize: number) => (58 * uiSize) / 13;
+/** Blocks show again in the platform before them: what comes next keeps off that, and nearer to its own blocks. */
+const MIRROR = 0.75;
+/** The most a row of a wide map moves from the one behind it to fill the height. */
+const MOST_SPREAD = 0.9;
 /** About how wide a name is, rather too much than too little. */
 const lengthOf = (text: string, uiSize: number) =>
   [...text].reduce((sum, letter) => sum + (letter > "\u2e7f" ? 1 : 0.58), 0) * small(uiSize);
 
-function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: Project) {
+/** No line runs behind a name: it ends before one at its right, and begins after one at its left. */
+function keepOff({ label, blocks }: TaskPlace, ways: readonly [Flat, Flat][], centred: boolean) {
+  const middle = blocks.x + blocks.width / 2;
+  for (const [a, b] of ways) {
+    const [back, front] = a[1] < b[1] ? [a, b] : [b, a];
+    const at = label.y + label.height / 2;
+    if (front[1] <= label.y || back[1] >= label.y + label.height) continue;
+    const part = Math.min(1, Math.max(0, (at - back[1]) / (front[1] - back[1])));
+    const x = back[0] + (front[0] - back[0]) * part;
+    if (x <= label.x - 5 || x >= label.x + label.width + 5) continue;
+    if (x > blocks.x + blocks.width) {
+      const width = x - 6 - label.x;
+      if (centred) label.x += label.width - width;
+      label.width = centred ? 2 * width - label.width : width;
+    } else if (x < blocks.x && x < middle) {
+      const cut = x + 6 - label.x;
+      label.x += cut;
+      label.width -= centred ? 2 * cut : cut;
+    }
+  }
+}
+
+function wordsOf({ input, grid, spots, ground, narrow, loose, tower, across }: Words, project: Project) {
   const lines = lineHeights(input.uiSize);
   const [left] = project(ground.x0, lastOf(ground.tiers).top, lastOf(ground.tiers).z1);
   const tasks = [...spots.values()].map((spot): TaskPlace & { spot: Spot } => {
@@ -134,9 +186,15 @@ function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: 
       [top, top + (state === "todo" ? 0.34 : BLOCK.high)],
       [spot.z - BLOCK.depth / 2, spot.z + BLOCK.depth / 2],
     );
-    const height = big ? lines.name + lines.second : lines.name;
-    return { id: job.id, state, big, blocks, label: { x: 0, y: blocks.y - height - 4, width: 0, height }, spot };
+    const height = headHeight(loose, lines, job.id, big);
+    return {
+      ...{ id: job.id, state, big, tall: loose.tall.has(job.id) },
+      blocks,
+      label: { x: 0, y: blocks.y - height - 4, width: 0, height },
+      spot,
+    };
   });
+  const ways = across.map(([a, b]): [Flat, Flat] => [project(...a), project(...b)]);
   // each label takes the room up to the next one in its row
   const edge = (tier: Tier, x: number, z: number) => project(x, tier.top, z)[0];
   const middleOf = ({ blocks }: TaskPlace) => blocks.x + blocks.width / 2;
@@ -166,6 +224,7 @@ function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: 
       label.x = place.big ? Math.max(x0, blocks.x - 18) : middle - half;
       label.width = place.big ? Math.min(x1 - label.x, 280) : 2 * half;
     }
+    keepOff(place, ways, !narrow && !place.big);
   }
   const tiers = ground.tiers.map((tier, i): TierPlace => {
     const { name, jobs } = grid.tiers[i];
@@ -204,9 +263,9 @@ function wordsOf({ input, grid, spots, ground, narrow, tower }: Words, project: 
   return { tasks, tiers, goal: { label: goal, tower: body }, rest };
 }
 
-function towerOf(input: CrystalInput) {
+function towerOf(input: CrystalInput, narrow: boolean) {
   const total = Math.max(1, input.total);
-  const plates = Math.min(MOST_PLATES, total);
+  const plates = Math.min(narrow ? MOST_PLATES.narrow : MOST_PLATES.wide, total);
   // (the last plate is there only when all of it is done)
   const done = input.done >= total ? plates : Math.min(plates - 1, Math.round((input.done / total) * plates));
   return { plates, done, high: TOWER.base + plates * TOWER.plate };
@@ -214,54 +273,75 @@ function towerOf(input: CrystalInput) {
 
 const quarter = (value: number) => Math.round(value * 4) / 4;
 
+/** Names that need two lines and the height that is left are known only when everything stands: so it is laid again. */
 export function crystalLayout(input: CrystalInput): CrystalLayout {
+  const tall = new Set<number>();
+  const first = arrange(input, { tall, stacked: false, spread: 0 });
+  const stacked = first.tasks.some(({ big, label }) => big && label.width - FACE < SAYS * input.uiSize);
+  const loose: Loose = { tall, stacked, spread: 0 };
+  const face = stacked ? SMALL_FACE + SMALL_GAP : FACE;
+  const titles = new Map(input.steps.map((job) => [job.id, job.title]));
+  for (const { id, label, big } of first.tasks)
+    if (lengthOf(titles.get(id)!, input.uiSize) > label.width - (big ? face : 0)) tall.add(id);
+  const second = tall.size || stacked ? arrange(input, loose) : first;
+  const rows = new Set(second.scene.tasks.map(({ z }) => z)).size;
+  const left = (input.height - second.height) / unitOf(input.uiSize) / SIN;
+  if (second.narrow || rows < 2 || left <= 0) return second;
+  return arrange(input, { ...loose, spread: Math.min(MOST_SPREAD, left / (rows - 1)) });
+}
+
+function arrange(input: CrystalInput, loose: Loose): CrystalLayout {
   const { width, uiSize } = input;
   const narrow = width < NARROW;
-  const base = (58 * uiSize) / 13;
+  const base = unitOf(uiSize);
   const lines = lineHeights(uiSize);
   const room = Math.max(240, width - 2 * SIDE) / base;
   const sides = 2 * EDGE.side;
   // ---- how many stand side by side, and how far apart
-  const across = narrow
+  const beside = narrow
     ? room >= sides + 2 * BLOCK.width + 0.7
       ? 2
       : 1
     : Math.max(2, Math.floor((room - sides - BLOCK.width - 4.6) / 2.6) + 1);
-  const grid = choose(input, narrow, across);
+  const grid = choose(input, narrow, beside);
   const spare = narrow ? room - 0.1 : room - 4.6;
   const colStep =
     grid.cols > 1
       ? Math.min(
-          narrow ? Math.max(2.35, (room - EDGE.side) / 2) : 3.25,
+          narrow ? Math.max(2.35, (room - sides) / 2) : 3.25,
           Math.max(2.35, quarter((spare - sides - BLOCK.width) / (grid.cols - 1) - 0.1)),
         )
       : 0;
   /** From the front of one row's words to the middle of its blocks. */
-  const roomFor = (big: boolean) =>
-    (BLOCK.high * COS + (lines.name + (big ? lines.second : 0) + 12) / base) / SIN + BLOCK.depth / 2;
+  const roomFor = (words: number) => (BLOCK.high * COS + (words + 12) / base) / SIN + BLOCK.depth / 2;
   // (a wide platform with few tasks still has room for its name)
-  const inner = Math.max((grid.cols - 1) * colStep + BLOCK.width, narrow ? Math.min(5, room - sides - 0.1) : 3.4);
+  const inner = Math.max(
+    (grid.cols - 1) * colStep + BLOCK.width,
+    narrow ? room - sides - (grid.cols > 1 ? 0.35 : 0.1) : 3.4,
+  );
 
   // ---- the platforms, from back to front
   const x1 = inner + sides;
-  const tower = towerOf(input);
+  const tower = towerOf(input, narrow);
   const goalSize = tower.high;
   const count = grid.tiers.length;
   const lift = count > 1 ? Math.min(0.45, 0.9 / (count - 1)) : 0;
   // (narrow: behind the first platform stands the goal, and what is higher is also higher in the picture)
-  let z = narrow ? TOWER.depth / 2 + 0.85 + ((0.5 + lift * (count - 1)) * COS) / SIN : 0;
+  let z = narrow ? TOWER.depth / 2 + 1.05 + ((0.5 + lift * (count - 1)) * COS) / SIN : 0;
   const rowsAt = grid.tiers.map((): number[] => []);
   const tiers = grid.tiers.map(({ rows }, i): Tier => {
     const z0 = z;
     let at = z0;
     for (let row = 0; row < rows; row++) {
-      const big = grid.cells.some(
-        (cell) => cell.tier === i && (narrow ? cell.col : cell.row) === row && isBig(stateOf(cell.job)),
+      const here = grid.cells.filter((cell) => cell.tier === i && (narrow ? cell.col : cell.row) === row);
+      const words = Math.max(
+        ...here.map(({ job }) => roomFor(headHeight(loose, lines, job.id, isBig(stateOf(job))))),
+        roomFor(lines.name),
       );
       // (the words of the first row may reach into the gap behind the platform, where there is one)
       at += row
-        ? roomFor(big) + BLOCK.depth / 2 + MIRROR
-        : Math.max(EDGE.back, roomFor(big) - (i || !narrow ? 0.24 : 0));
+        ? words + BLOCK.depth / 2 + MIRROR + loose.spread
+        : Math.max(EDGE.back, words - (narrow ? (i ? 0.12 : 0) : 0.24));
       rowsAt[i].push(at);
     }
     const z1 = at + EDGE.front;
@@ -300,7 +380,10 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
   scene.routes = routes.sort((a, b) => rank[a.state] - rank[b.state]).slice(0, MOST_ROUTES);
 
   // ---- the camera looks at the middle of all there is to see, words included
-  const words: Words = { input, grid, spots, ground, narrow, tower: { ...goal, high: goalSize } };
+  const across = scene.routes.flatMap(({ points }) =>
+    points.slice(1).flatMap((b, i): [Point, Point][] => (points[i][2] === b[2] ? [] : [[points[i], b]])),
+  );
+  const words: Words = { input, grid, spots, ground, narrow, loose, across, tower: { ...goal, high: goalSize } };
   const depth = lastOf(tiers).z1 - tiers[0].z0 + goalSize;
   // (a ray of the picture ends after 120)
   const far = Math.min(Math.max(34, depth * (narrow ? 7 : 3.4)), 112 - Math.hypot(depth, x1) / 2);
@@ -341,6 +424,7 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
   const hiddenDone = grid.left.filter((job) => job.state === "done").length;
   return {
     narrow,
+    stacked: loose.stacked,
     scene,
     camera: {
       position: camera.position,
@@ -349,8 +433,8 @@ export function crystalLayout(input: CrystalInput): CrystalLayout {
       picture: size,
     },
     ...size,
-    tasks: places.tasks.map(({ id, state, big, blocks, label }) => ({
-      ...{ id, state, big },
+    tasks: places.tasks.map(({ id, state, big, tall: two, blocks, label }) => ({
+      ...{ id, state, big, tall: two },
       blocks: move(blocks),
       label: move(label),
     })),
