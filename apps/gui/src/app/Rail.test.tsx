@@ -13,6 +13,7 @@ vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   threadToOpen: (id: number) => id,
+  liveKey: (thread: number, member: string) => `${thread}:${member}`,
   actions: { loadMembers },
 }));
 vi.mock("../design", () => ({ Avatar: () => null, GroupMark: () => null, Icon: () => null }));
