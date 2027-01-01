@@ -862,6 +862,12 @@ button.task-face:hover {
 .task-flag.dim {
   color: var(--dim);
 }
+.task-waits-on {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+}
 /* On the task page, the subtask's own title gets space first; the prerequisite name yields first. */
 .subtask-sec .task-body > .task-title {
   flex: 1 1 auto;
