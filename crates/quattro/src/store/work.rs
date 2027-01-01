@@ -71,7 +71,7 @@ impl Store {
             )?
             .exists(params![thread, result.at])?;
         let down = "SELECT 1 FROM members WHERE group_id = ? AND is_lead = 1 AND removed = 0
-                    AND status IN ('error', 'stopped')";
+                    AND (status = 'stopped' OR (status = 'error' AND json_extract(retry, '$.at') IS NULL))";
         let holds = !worked
             && (!self.conn.prepare_cached(down)?.exists([thread])? || self.nothing_new(thread, result.message)?);
         Ok(holds.then_some(result))
@@ -226,7 +226,8 @@ impl Store {
         }
         // (not a program left running: its end wakes nobody)
         let awaited = |m: &crate::model::Member| {
-            m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
+            m.retry.is_some()
+                || m.waiting.as_ref().is_some_and(|w| matches!(w.kind.as_str(), "wakeup" | "memory" | "place"))
         };
         // (what a watch here sees wakes somebody, however long it takes)
         let watched = self.wakeups(g.id)?.iter().any(|w| w.kind() == Kind::Watch);

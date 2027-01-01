@@ -355,6 +355,7 @@ mod tests {
             cursor: 0,
             created_at: String::new(),
             waiting: None,
+            retry: None,
             tokens_total: None,
             last_turn_at: None,
         }

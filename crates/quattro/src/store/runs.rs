@@ -57,11 +57,12 @@ impl Store {
         self.run(id)
     }
 
-    /// Commit the turn, delivery disposition and schedule status together.
-    pub fn settle_run(&self, id: i64, status: &str, error: Option<&str>, paused: bool) -> Result<(Run, bool)> {
+    /// Commit the turn, delivery disposition and schedule status together. `goes_on`: the same work is
+    /// taken up again by itself (after a pause, or a broken connection), a scheduled one too.
+    pub fn settle_run(&self, id: i64, status: &str, error: Option<&str>, goes_on: bool) -> Result<(Run, bool)> {
         let tx = self.conn.unchecked_transaction()?;
         let run = self.finish_run(id, status, error)?;
-        let changed = !paused && self.finish_wakeups(&run)?;
+        let changed = !goes_on && self.finish_wakeups(&run)?;
         if status == "ok" {
             self.ack_run(id)?;
         } else {

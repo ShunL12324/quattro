@@ -115,7 +115,8 @@ async fn rejoin(
 
 /// How a turn ended, from the turn `turn/completed` or `thread/turns/list` gives.
 fn ended(turn: &Value, stopping: bool, last_error: Option<String>) -> Outcome {
-    let mut out = Outcome::default();
+    let mut out =
+        Outcome { passing: crate::engine::passing::codex(&turn["error"]["codexErrorInfo"]), ..Default::default() };
     match str_at(turn, "/status") {
         Some("completed") => {
             out.ok = last_error.is_none();
@@ -162,6 +163,8 @@ struct Run<'a> {
     posting_failed: bool,
     reminded: bool,
     last_error: Option<String>,
+    /// Whether that passes by itself, when Codex says so.
+    passing: Option<bool>,
     rerouted: Option<(String, String)>,
     out: Outcome,
 }
@@ -283,6 +286,7 @@ impl Run<'_> {
             }
             "error" => {
                 self.last_error = str_at(p, "/error/message").map(|m| one_line(m, 300));
+                self.passing = crate::engine::passing::codex(&p["error"]["codexErrorInfo"]);
             }
             "turn/completed" if str_at(p, "/turn/id") == Some(self.turn.as_str()) => {
                 return self.complete(srv, ctx, &p["turn"]).await;
@@ -372,7 +376,7 @@ impl Run<'_> {
             }
         }
         let end = ended(finished, self.stopping, self.last_error.take());
-        Ok(Some(Outcome { did_work: self.out.did_work, ..end }))
+        Ok(Some(Outcome { did_work: self.out.did_work, passing: end.passing.or(self.passing.take()), ..end }))
     }
 }
 

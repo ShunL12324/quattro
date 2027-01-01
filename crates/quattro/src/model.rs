@@ -252,6 +252,10 @@ pub struct Member {
     /// What an idle member waits on (crate::work::waiting); `None` while it works, or when nothing.
     #[serde(default)]
     pub waiting: Option<Waiting>,
+    /// Its connection failed and it is tried again by itself (store/retry.rs): which try comes, and when.
+    /// Its status stays `error` until then.
+    #[serde(default)]
+    pub retry: Option<Retry>,
     /// The tokens of all its finished turns, as the app shows the member (App::with_tokens); the app
     /// adds the running turn's. `None` when no turn reported any, or not filled in (not stored).
     #[serde(default)]
@@ -260,6 +264,28 @@ pub struct Member {
     /// the app shows who was at work here lately. `None` when it had none, or not filled in.
     #[serde(default)]
     pub last_turn_at: Option<String>,
+}
+
+/// The next try of a member whose connection failed.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Retry {
+    /// The number of the try that comes, of how many.
+    pub n: usize,
+    pub of: usize,
+    /// When (RFC 3339).
+    pub at: String,
+}
+
+impl Retry {
+    /// `tries again at 14:30 (2 of 5)`
+    pub fn told(&self) -> String {
+        format!("tries again at {} ({} of {})", self.clock(), self.n, self.of)
+    }
+
+    pub fn clock(&self) -> String {
+        chrono::DateTime::parse_from_rfc3339(&self.at)
+            .map_or_else(|_| self.at.clone(), |t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
+    }
 }
 
 /// What a member between turns waits on, from what the daemon knows (crate::work::waiting).
@@ -611,6 +637,7 @@ impl Member {
             cursor: 0,
             created_at: String::new(),
             waiting: None,
+            retry: None,
             tokens_total: None,
             last_turn_at: None,
         }

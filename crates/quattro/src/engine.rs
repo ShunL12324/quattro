@@ -33,6 +33,7 @@ pub(crate) mod env;
 pub mod holder;
 mod kind;
 pub mod launch;
+pub mod passing;
 pub(crate) mod quota;
 pub(crate) mod usage;
 
@@ -173,6 +174,9 @@ pub struct Outcome {
     pub session: Option<String>,
     /// The agent did something (a tool call or text), so a retry could repeat work.
     pub did_work: bool,
+    /// What failed passes by itself, or does not, when the engine says so beside its message
+    /// (crate::engine::passing).
+    pub passing: Option<bool>,
 }
 
 /// Whether the engine takes messages while a turn runs.

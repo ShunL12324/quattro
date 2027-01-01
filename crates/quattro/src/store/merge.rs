@@ -99,7 +99,7 @@ impl Store {
     }
 
     /// Who has not ended the turn yet that `asked` woke them for, or another there (one whose engine
-    /// fails is not waited for).
+    /// fails is not waited for, also when it is tried again: that can be hours, and its messages go along).
     pub fn still_writing(&self, m: &Merge) -> Result<Vec<String>> {
         let mut st = self.conn.prepare(
             "SELECT p.name FROM inbox i JOIN members p ON p.id = i.member_id WHERE i.message_id = ? AND i.acked = 0
@@ -197,6 +197,8 @@ impl Store {
             "UPDATE groups SET closed_at = ?, result = ?, merged_into = ? WHERE id = ?",
             params![now(), ready.summary, into, from],
         )?;
+        // (what waited for a try there has its messages here now)
+        self.conn.execute("UPDATE members SET retry = NULL WHERE group_id = ?", [from])?;
         self.end_merge(from)?;
         Ok(asks)
     }

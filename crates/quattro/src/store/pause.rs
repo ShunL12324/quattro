@@ -87,13 +87,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// How many members of each paused project go on once the pause ends: those cut short and those
-    /// with messages. One at work in several threads counts once.
+    /// How many members of each paused project go on once the pause ends: those cut short, those
+    /// with messages and those whose connection failed. One at work in several threads counts once.
     pub fn paused_waiting(&self) -> Result<Vec<(i64, i64)>> {
         let mut st = self.conn.prepare(&format!(
             "SELECT COALESCE(g.project, g.id) AS p, COUNT(DISTINCT m.name) FROM members m JOIN groups g ON g.id = m.group_id
              WHERE m.removed = 0 AND g.closed_at IS NULL AND g.id IN ({PAUSED})
                AND (m.id IN (SELECT member FROM pause_cut)
+                    OR (m.status = 'error' AND json_extract(m.retry, '$.at') IS NOT NULL)
                     OR (m.status = 'idle' AND m.id IN (SELECT member_id FROM inbox WHERE acked = 0 AND run_id IS NULL)))
              GROUP BY p ORDER BY p"
         ))?;

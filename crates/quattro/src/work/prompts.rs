@@ -209,11 +209,32 @@ fn format_team_lines(team: &[Member], verbose: bool, more: impl Fn(&Member) -> (
             ("working", _) if verbose && !m.activity.is_empty() => format!("working: {}", m.activity),
             ("working", _) => working_summary(m).to_string(),
             ("idle", Some(w)) => format!("waiting: {}", crate::work::waiting::describe(w)),
-            (other, _) => other.to_string(),
+            (other, _) => {
+                m.retry.as_ref().map_or_else(|| other.to_string(), |r| format!("connection failed, {}", r.told()))
+            }
         };
         let (inside, after) = more(m);
         s.push_str(&format!("- {} [{state}{inside}]{after}\n", member_head(m)));
     }
+    s
+}
+
+/// For a member whose turn a broken connection ended, with what it had done by then.
+pub fn try_again(member: &str, run: i64, steps: i64, files: &[&str], posted: &[i64]) -> String {
+    let mut s = format!(
+        "[for you only] {member}, the connection to your model failed in run #{run}, and your turn ended there."
+    );
+    if steps > 0 {
+        s.push_str(&format!(" Quattro recorded {steps} tool calls of yours since then or in it."));
+    }
+    if !files.is_empty() {
+        s.push_str(&format!(" Files you changed: {}.", files.join(", ")));
+    }
+    if !posted.is_empty() {
+        let ids: Vec<String> = posted.iter().map(|id| format!("#{id}")).collect();
+        s.push_str(&format!(" Messages you posted: {}.", ids.join(", ")));
+    }
+    s.push_str(" What was done and posted stands. Check the session and the results first, and go on only with what remains. No other member needs to take it over.");
     s
 }
 
@@ -670,6 +691,7 @@ mod tests {
             cursor: 0,
             created_at: String::new(),
             waiting: None,
+            retry: None,
             tokens_total: None,
             last_turn_at: None,
         }

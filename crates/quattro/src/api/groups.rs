@@ -46,7 +46,12 @@ fn in_list(app: &App, db: &crate::store::Store, g: &Group, unread_limit: i64) ->
     v["working"] = json!(at_work.len());
     v["last_mention_id"] = json!(db.last_boss_mention(g.id)?);
     v["at_work"] = json!(at_work);
-    v["failed"] = json!(named("error"));
+    // (one that is tried again by itself needs nobody: it waits)
+    let (retrying, failed): (Vec<_>, Vec<_>) =
+        members.iter().filter(|m| m.status == "error").partition(|m| m.retry.is_some());
+    v["failed"] = json!(failed.iter().map(|m| &m.name).collect::<Vec<_>>());
+    let again = |m: &&Member| json!({ "name": m.name, "at": m.retry.as_ref().map(|r| &r.at) });
+    v["retrying"] = json!(retrying.iter().map(again).collect::<Vec<_>>());
     v["stopped"] = json!(named("stopped"));
     v["waited_for"] = json!(db.waited_for(g.id)?);
     let last = db.last_said(g.id)?;

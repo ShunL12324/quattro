@@ -24,6 +24,7 @@ mod pause;
 mod plan;
 mod ready;
 mod relay;
+mod retry;
 mod runs;
 mod schema;
 mod threads;
@@ -40,6 +41,7 @@ pub use merge::{Merge, Ready};
 pub use messages::{MessageExtra, Told};
 pub use now::AtWork;
 pub use plan::kept_links;
+pub use retry::{Ahead, Next as NextTry};
 pub use work::MergedFolder;
 
 use cards::reaches;
