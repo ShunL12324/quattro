@@ -1131,6 +1131,25 @@ button.task-owner-line:active {
   flex-direction: column;
   gap: var(--u3);
 }
+.task-hold-decision .decision {
+  margin-top: 0;
+  max-width: 100%;
+}
+/* The task header above already states "Waiting for you"; keep the optional Details toggle when long context folds. */
+.task-hold-decision[data-repeat-state] .decision-stack .decision-status,
+.task-hold-decision[data-repeat-state]
+  .decision-stack
+  .decision-heading:not(:has(.decision-explain)) {
+  display: none;
+}
+.task-hold-decision[data-repeat-state] .decision-stack .decision-heading {
+  justify-content: end;
+}
+.task-hold-decision[data-repeat-state]
+  .decision-stack:not(:has(.decision-explain))
+  > :is(h2, h3, .decision-text) {
+  margin-top: 0;
+}
 .task-hold {
   display: flex;
   flex-direction: column;
@@ -1138,9 +1157,6 @@ button.task-owner-line:active {
   padding: var(--u4) var(--u5);
   border-radius: var(--r-row);
   background: var(--surface-decision);
-}
-.task-hold.warn {
-  background: var(--surface-signal);
 }
 .task-hold.bad {
   background: var(--surface-danger-soft);
@@ -1264,7 +1280,8 @@ button.task-owner-line:active {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.task-hold-link:is(:hover, :focus-visible) {
+button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
+  background: transparent;
   color: var(--ink);
   text-decoration-color: currentColor;
 }
