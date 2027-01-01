@@ -17,7 +17,9 @@ import type {
   UsageSettings,
 } from "../api";
 import { PANEL_TABS, type PanelTab, type SettingsSection } from "../model/navigation";
+import type { Closings, LastRead } from "../newResult";
 import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
+import { type Stay, stays } from "../threads";
 import { EMPTY, type Teammate } from "./selectors";
 
 export const CACHED_VIEWS = 4;
@@ -74,6 +76,10 @@ export interface State {
   sending: Record<number, Message[]>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
+  /** The closings the boss has read (persisted), and which were there before. */
+  closings: Closings;
+  /** The open chat, as it was when the boss came to it. */
+  stay: Stay | null;
   /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
   unread: Record<number, number>;
   /** Messages the notification level lets through that came while the boss was elsewhere (the
@@ -212,6 +218,17 @@ const loadSeen = (): Record<number, number> => {
   return seen;
 };
 
+const CLOSINGS_KEY = "quattro.closings";
+const loadClosings = (): Closings => {
+  const { since = {}, read = {} } = parseObject(localStorage.getItem(CLOSINGS_KEY)) as Partial<Closings>;
+  return { since, read };
+};
+export function saveClosings(closings: Closings) {
+  if (closings === state.closings) return;
+  localStorage.setItem(CLOSINGS_KEY, JSON.stringify(closings));
+  set({ closings });
+}
+
 const loadDrafts = (): Record<number, Draft> => {
   const saved = loadSavedChatDrafts();
   const drafts: Record<number, Draft> = {};
@@ -247,6 +264,8 @@ export let state: State = {
   drafts: loadDrafts(),
   sending: {},
   seen: loadSeen(),
+  closings: loadClosings(),
+  stay: null,
   unread: {},
   attention: {},
   runSeq: 0,
@@ -271,8 +290,17 @@ const listeners = new Set<() => void>();
 let waits = false;
 
 export function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const was = state;
   const before = state.members;
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  const { active, groups } = state;
+  if (active !== was.active) state.stay = active === null ? null : { id: active, seen: state.seen[active] ?? 0 };
+  if (state.stay && (active !== was.active || groups !== was.groups))
+    state.stay = stays(
+      state.stay,
+      groups.find((g) => g.id === active),
+      state,
+    );
   // A draft has no daemon ID or events of its own. Mirror every project roster update,
   // including office snapshots, with everyone at rest in the unstarted thread.
   if (state.members !== before) {
@@ -302,6 +330,20 @@ export function together(change: () => void) {
 }
 
 export const getState = () => state;
+
+type Reading = Pick<State, "seen" | "closings" | "stay">;
+let lastRead: { of: Reading; is: LastRead } | null = null;
+/** What the boss has read, in the open chat as it was when they came to it: what is new there stays so until they
+ *  leave. */
+export function lastReadOf(s: Reading): LastRead {
+  const { seen, closings, stay } = s;
+  if (lastRead?.of.seen !== seen || lastRead.of.closings !== closings || lastRead.of.stay !== stay)
+    lastRead = {
+      of: { seen, closings, stay },
+      is: { seen: stay ? { ...seen, [stay.id]: stay.seen } : seen, closings },
+    };
+  return lastRead.is;
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
