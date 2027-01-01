@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { initI18n } from "../../i18n";
 import { type Card } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
 import { Tasks } from "./Tasks";
@@ -39,7 +40,7 @@ const card = (id: number, more: Partial<Card>) =>
 
 let host: HTMLDivElement;
 let root: Root;
-const render = (groupId: number, cards: Card[]) => {
+const render = (groupId: number, cards: Card[], more: object = {}) => {
   Object.assign(state, {
     groups: [
       { id: 1, name: "Shop" },
@@ -57,6 +58,10 @@ const render = (groupId: number, cards: Card[]) => {
     taskFrom: null,
     retrying: {},
     active: groupId,
+    seen: {},
+    closings: { since: {}, read: {} },
+    stay: null,
+    ...more,
   });
   act(() => root.render(<Tasks groupId={groupId} />));
 };
@@ -132,4 +137,44 @@ it("unfolds the finished for a task a link leads to", () => {
   act(() => root.render(<Tasks key="again" groupId={4} />));
   expect(line()!.getAttribute("aria-expanded")).toBe("true");
   expect(host.querySelector("#task-20")!.classList.contains("is-open")).toBe(true);
+});
+
+const part = (name: string) =>
+  [...host.querySelectorAll(`.task-section[data-section="${name}"] .task-copy`)].map((c) =>
+    [...c.children].map((x) => x.textContent),
+  );
+const handedIn = (message: number) => ({ text: "It works", message, by: "iris", at: "2026-12-15T10:00:00Z" });
+
+it("shows a new result near the top until the boss leaves the thread, then under Finished", () => {
+  const cards = [
+    card(20, { assignee: "iris", result: handedIn(40) }),
+    card(21, {}),
+    card(22, { status: "doing", assignee: "mira" }),
+  ];
+  // they came when 30 was the last they had seen, and have read everything since
+  render(4, cards, { seen: { 4: 41 }, stay: { id: 4, seen: 30 } });
+  expect(part("result")).toEqual([["Task 20", "Iris · It works"]]);
+  expect([...host.querySelectorAll(".task-section")].map((s) => s.getAttribute("data-section"))).toEqual([
+    "result",
+    "doing",
+  ]);
+  expect(line()!.querySelector(".board-count")?.textContent).toBe("1");
+  render(4, cards, { seen: { 4: 41 }, stay: { id: 4, seen: 41 } });
+  expect(part("result")).toEqual([]);
+  expect(line()!.querySelector(".board-count")?.textContent).toBe("2");
+});
+
+it("says in the Main thread which thread a new result is from", () => {
+  render(1, [card(20, { assignee: "iris", result: handedIn(40) })]);
+  expect(part("result")).toEqual([["Task 20", "It works", "Iris · Checkout"]]);
+  expect(line()).toBeNull();
+});
+
+it("says in plain words what only the boss can repair", async () => {
+  await initI18n("en");
+  const error = "agy session/new: Authentication required";
+  render(4, [card(20, { status: "doing", assignee: "iris" })], {
+    members: { 4: [{ name: "iris", engine: "agy", status: "error", activity: error }] },
+  });
+  expect(host.querySelector(".chat-link.bad")?.textContent).toBe("Antigravity is not signed in");
 });

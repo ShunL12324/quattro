@@ -1,8 +1,10 @@
 // The task a failed turn was at, by one rule for the task list, the maps and the chat's Retry.
 import i18n from "../i18n";
-import { type Card, type Member, type MemberRetry, type Message } from "./api";
+import { type Card, engineFacts, type Member, type MemberRetry, type Message } from "./api";
 import { cardStanding, leafCards } from "./cards";
+import { repairKind } from "./engineError";
 import { goTo, jumpToMessage } from "./focus";
+import { runError } from "./format";
 import { noticeOf } from "./notice";
 import { actions, getState, liveKey } from "./store";
 import type { RetryingMember } from "./store/state";
@@ -10,6 +12,7 @@ import type { RetryingMember } from "./store/state";
 export interface FailedTask {
   card: number;
   member: string;
+  engine: string;
   /** What went wrong, as the engine said it. */
   error: string;
   /** The run and when it broke off, where the chat tells. */
@@ -68,9 +71,21 @@ export function lostConnection(s: Pick<Of, "messages">, thread: number, member: 
   return isConnectionLost(lastFailure(s.messages?.[thread] ?? [], member) ?? {});
 }
 
-/** Why the last turn of `m` broke off, in words: a lost connection, else what the engine said. */
+/** What is to be repaired after an error of `engine`, in the app's language; null for every other error. */
+export function repairTitle(engine: string, error: string): string | null {
+  const kind = repairKind(error);
+  return kind ? i18n.t(`app:inbox.repair.${kind}.title`, { engine: engineFacts(engine).name }) : null;
+}
+
+/** Why a turn of `engine` broke off, where there is room for one line: what is to be repaired, else the engine's own
+ *  words. The chat's failure, opened, has the full text. */
+export const failureTitle = (engine: string, error: string) => repairTitle(engine, error) ?? runError(error);
+
+/** Why the last turn of `m` broke off, in words: a lost connection, else as `failureTitle` says it. */
 export const failureWords = (s: Pick<Of, "messages">, thread: number, m: Member) =>
-  m.retry || lostConnection(s, thread, m.name) ? i18n.t("chat:notice.connectionLost") : m.activity;
+  m.retry || lostConnection(s, thread, m.name)
+    ? i18n.t("chat:notice.connectionLost")
+    : failureTitle(m.engine, m.activity);
 
 function failedCardFor(all: Card[], messages: Message[], m: Member) {
   const last = lastFailure(messages, m.name);
@@ -107,6 +122,7 @@ export function failedTasks({ members, cards, messages, retrying }: Of, thread: 
       {
         card: found.card.id,
         member: m.name,
+        engine: m.engine,
         error: m.activity,
         run: found.last?.run,
         at: found.last?.at,

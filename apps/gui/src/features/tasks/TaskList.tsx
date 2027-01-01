@@ -1,5 +1,5 @@
-// The open work of a chat, in the order the boss needs it: what waits for them, what is stuck, what is worked on, what
-// comes next; then a line each for the finished and the dropped tasks. In the Main thread its own tasks come first and
+// The open work of a chat, in the order the boss needs it: what waits for them, what is stuck, what came out since they
+// last looked, what is worked on, what comes next; then a line each for the finished and the dropped tasks. In the Main thread its own tasks come first and
 // each thread's after them, under the thread's name.
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,10 +9,10 @@ import { animate, reduced, roll } from "../../design/motion";
 import i18n from "../../i18n";
 import { type Card } from "../../lib/api";
 import { finishedRows, leafCards, stageCards } from "../../lib/cards";
-import { type FailedTask, failedTasks, isConnectionLost } from "../../lib/failed";
+import { type FailedTask, failedTasks, failureTitle, isConnectionLost } from "../../lib/failed";
 import { goTo } from "../../lib/focus";
-import { runError, shownName } from "../../lib/format";
-import { actions, finishedCards, projectCards, type Teammate, useStore, useTeam } from "../../lib/store";
+import { shownName } from "../../lib/format";
+import { actions, finishedCards, lastReadOf, projectCards, type Teammate, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
 import { PaneState } from "../../ui/PaneState";
@@ -26,6 +26,7 @@ import { Dropped } from "./Dropped";
 import { Face } from "./Face";
 import { Finished } from "./Finished";
 import { HostedContext } from "./hosted";
+import { NewResults } from "./NewResults";
 import { TaskShell, UnderName } from "./TaskShell";
 
 /** How many rows a part draws at first, and with each "Show more". */
@@ -34,13 +35,15 @@ const TODO = 5;
 const PAGE = 50;
 
 /** Why a turn broke off, in one line. */
-const whyOf = (f: FailedTask) => (isConnectionLost(f) ? i18n.t("chat:notice.connectionLost") : line(runError(f.error)));
+const whyOf = (f: FailedTask) =>
+  isConnectionLost(f) ? i18n.t("chat:notice.connectionLost") : line(failureTitle(f.engine, f.error));
 
 export function TaskList({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["tasks", "common", "app"]);
   const all = useStore((s) => s.cards);
   const groups = useStore((s) => s.groups);
   const everyAsk = useStore((s) => s.asks);
+  const read = useStore(lastReadOf);
   const members = useTeam(groupId);
   const forms = useForms(members);
   const group = groups.find((g) => g.id === groupId);
@@ -74,26 +77,31 @@ export function TaskList({ groupId }: { groupId: number }) {
     }
     return { errors: errs, autoRetries: retries };
   }, [failed]);
-  const { asked, stuck, parts } = useMemo(() => {
+  const arranged = useMemo(() => {
     const asks = Object.fromEntries([groupId, ...names.keys()].map((id) => [id, everyAsk[id] ?? []]));
-    return arrange(groupId, cards, asks, new Set(errors.keys()));
-  }, [groupId, cards, everyAsk, names, errors]);
+    return arrange(groupId, cards, asks, new Set(errors.keys()), read);
+  }, [groupId, cards, everyAsk, names, errors, read]);
+  const { asked, stuck, fresh, parts } = arranged;
   const soles = useMemo(() => solesOf(cards), [cards]);
 
   const list = useRef<HTMLDivElement>(null);
-  useGlide(list, cards);
+  useGlide(list, cards, fresh);
   // (the Main thread lists whole tasks, a thread also what is finished of an open one)
-  const rows = useMemo(() => (isThread ? finishedRows(cards) : finished), [isThread, cards, finished]);
-  // the same number as over the list, and none where it would only repeat it
+  const rows = useMemo(
+    () => (isThread ? finishedRows(cards) : finished).filter((c) => !fresh.includes(c)),
+    [isThread, cards, finished, fresh],
+  );
+  // the same number as over the list without the new results, and none where it would only repeat it
   const doneCount = useMemo(() => {
-    if (!isThread) return finished.length;
+    if (!isThread) return rows.length;
     const leaves = leafCards(cards);
-    const done = leaves.filter((c) => c.status === "done").length;
-    return done === leaves.length ? undefined : done;
-  }, [isThread, finished.length, cards]);
+    const done = leaves.filter((c) => c.status === "done");
+    const shown = done.filter((c) => !fresh.includes(c)).length;
+    return shown === leaves.length ? undefined : shown;
+  }, [isThread, rows.length, cards, fresh]);
 
   const [own, ...others] = parts;
-  const { opened, hosted } = useOpened(cards, { asked, stuck, parts }, rows, dropped);
+  const { opened, hosted } = useOpened(cards, arranged, rows, dropped);
   const row = (e: Entry) => (
     <AliveRow key={e.card.id} {...e} autoRetries={autoRetries} soles={soles} members={members} forms={forms} />
   );
@@ -111,7 +119,8 @@ export function TaskList({ groupId }: { groupId: number }) {
       forms={forms}
     />
   );
-  const quiet = !asked.length && !stuck.length && parts.every((p) => !p.doing.length && !p.todo.length);
+  const quiet =
+    !asked.length && !stuck.length && !fresh.length && parts.every((p) => !p.doing.length && !p.todo.length);
   return (
     <HostedContext value={hosted}>
       <div className="ptab-body task-tab" ref={list}>
@@ -132,6 +141,11 @@ export function TaskList({ groupId }: { groupId: number }) {
         {blocked.length > 0 && (
           <Section name="stuck" title={t("common:flag.blocked")}>
             {blocked.map(({ card }) => held(card, false))}
+          </Section>
+        )}
+        {fresh.length > 0 && (
+          <Section name="result" title={t("app:threads.parts.result")}>
+            <NewResults cards={fresh} opened={opened} names={names} members={members} forms={forms} />
           </Section>
         )}
         {own.doing.length > 0 && (
@@ -176,13 +190,14 @@ export function TaskList({ groupId }: { groupId: number }) {
 }
 
 /** The row of the unfolded task: its own, else its parent's (`hosted` then stands under that one: TaskShell.tsx). */
-function useOpened(cards: Card[], { asked, stuck, parts }: Arranged, finished: Card[], dropped: Card[]) {
+function useOpened(cards: Card[], { asked, stuck, fresh, parts }: Arranged, finished: Card[], dropped: Card[]) {
   const id = useStore((s) => s.taskDetail);
   return useMemo((): { opened?: number; hosted: Card | null } => {
     if (id === null) return { hosted: null };
     const listed =
       asked.some((a) => a.card?.id === id) ||
       stuck.some((s) => s.card.id === id) ||
+      fresh.some((c) => c.id === id) ||
       parts.some((p) =>
         [...p.doing, ...p.todo].some((e) => e.card.id === id || (!isNext(e) && e.kids.some((k) => k.id === id))),
       ) ||
@@ -190,7 +205,7 @@ function useOpened(cards: Card[], { asked, stuck, parts }: Arranged, finished: C
       dropped.some((c) => c.id === id);
     const card = listed ? undefined : cards.find((c) => c.id === id);
     return card?.parent ? { opened: card.parent, hosted: card } : { opened: id, hosted: null };
-  }, [id, cards, asked, stuck, parts, finished, dropped]);
+  }, [id, cards, asked, stuck, fresh, parts, finished, dropped]);
 }
 
 /** The Main thread shows threads nobody has opened yet: who is in them, their tasks, and the questions of each. */
@@ -219,7 +234,7 @@ function Section({
   count,
   children,
 }: {
-  name: "asked" | "stuck" | "doing" | "todo" | "thread";
+  name: "asked" | "stuck" | "result" | "doing" | "todo" | "thread";
   title: string;
   count?: number;
   children: ReactNode;
@@ -326,9 +341,10 @@ function Count({ value, className }: { value: number; className?: string }) {
   return <span ref={ref} className={className} />;
 }
 
-/** When a task is finished and leaves the list, the rows under it glide to their new places. */
-function useGlide(list: RefObject<HTMLElement | null>, cards: Card[]) {
+/** When a task is finished and leaves the list, or is handed in and moves up, the rows glide to their new places. */
+function useGlide(list: RefObject<HTMLElement | null>, cards: Card[], fresh: Card[]) {
   const seen = useRef(new Map<number, number>());
+  const was = useRef(fresh);
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -337,11 +353,13 @@ function useGlide(list: RefObject<HTMLElement | null>, cards: Card[]) {
     const now = new Map(rows.map((r) => [Number(r.dataset.task), r.offsetTop]));
     const before = seen.current;
     seen.current = now;
+    const came = fresh.some((c) => before.has(c.id) && !was.current.some((w) => w.id === c.id));
+    was.current = fresh;
     const left = cards.some((c) => c.status === "done" && before.has(c.id) && !now.has(c.id));
-    if (!left || reduced()) return;
+    if (!(left || came) || reduced()) return;
     for (const row of rows) {
       const y = (before.get(Number(row.dataset.task)) ?? row.offsetTop) - row.offsetTop;
       if (y) animate(row, [{ translate: `0 ${y}px` }, { translate: "none" }], "step", "ease");
     }
-  }, [list, cards]);
+  }, [list, cards, fresh]);
 }

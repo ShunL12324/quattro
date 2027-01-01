@@ -176,14 +176,15 @@ interface Card {
 /** What a view that opens on a part of the map costs: a card cut in half by far the most, then one that the fade at
  *  the edge takes; the more of them whole the better, and as little as can be for going away from where the work of now is best seen or for smaller words. */
 const VIEW = {
-  cut: 300,
-  cutLive: 1000,
+  cut: 2000,
+  cutLive: 6000,
   faded: 100,
   whole: 1,
   wholeLive: 10,
   away: 0.02,
   smaller: 60,
   air: 16,
+  spare: 32,
   hair: 1,
 };
 
@@ -216,13 +217,16 @@ function settle(view: ViewportTransform, cards: readonly Card[], task: TreeBox, 
   // No empty ground above the first task or below the goal, while there is more to see on the other side.
   const highest = Math.max(TOP, (high - height * scale) / 2);
   const lowest = Math.min(highest, high - height * scale);
-  const inMap = (y: number) => Math.min(highest, Math.max(lowest, y));
-  const from = inMap(view.y);
+  const from = Math.min(highest, Math.max(lowest, view.y));
+  // (a little of it is fine where it keeps a card whole)
+  const inMap = (y: number) => Math.min(highest + VIEW.spare, Math.max(lowest - VIEW.spare, y));
   const isTaskWhole = (y: number) => task.y * scale + y >= 0 && (task.y + task.height) * scale + y <= high;
   const stops = cards.flatMap(({ top, bottom }) => [
     VIEW.air - top * scale,
+    -top * scale,
     -bottom * scale,
     high - VIEW.air - bottom * scale,
+    high - bottom * scale,
     high - top * scale,
   ]);
   let best = { view: { ...view, y: from }, cost: Infinity };
@@ -253,7 +257,9 @@ export function treeHome({ width, height, nodes, goal, focus }: TreeMap, space: 
 
   const views: ViewportTransform[] = [];
   if (room / width >= MIN_WHOLE_SCALE) {
-    const most = Math.min(1, room / width);
+    // (the free ground beside the outer columns may stay out of sight)
+    const sides = Math.min(...nodes.map(({ x }) => x), goal.x);
+    const most = Math.min(1, room / (width - 2 * sides));
     // (a little smaller may be what it takes to end between the cards)
     for (let scale = most; scale >= MIN_HOME_SCALE; scale -= 0.01)
       views.push({ ...middle(0, width, scale), x: (room - width * scale) / 2 });
@@ -265,13 +271,13 @@ export function treeHome({ width, height, nodes, goal, focus }: TreeMap, space: 
       for (const right of rights)
         // (the columns beside it stay out of sight where there is room for the gaps, else they are cut)
         for (const beside of [TREE.gap, TREE.edge]) {
-          const scale = Math.min(HOME.most, room / (right - left + 2 * beside));
-          if (scale < MIN_WHOLE_SCALE) continue;
-          views.push(
-            middle(left, right, scale),
-            show(-(left - beside) * scale, scale),
-            show(room - (right + beside) * scale, scale),
-          );
+          const most = Math.min(HOME.most, room / (right - left + 2 * beside));
+          for (let scale = most; scale >= MIN_WHOLE_SCALE; scale -= 0.04)
+            views.push(
+              middle(left, right, scale),
+              show(-(left - beside) * scale, scale),
+              show(room - (right + beside) * scale, scale),
+            );
         }
   }
   const cards = nodes.map(({ x, y, width: wide, height: high, node, seated }): Card => {
