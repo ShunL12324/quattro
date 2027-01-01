@@ -630,6 +630,46 @@ div.answer-given > small {
   }
 }
 
+/* a failure to repair: what it is and what to do on the left, Retry on the right */
+.inbox-repair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u5);
+}
+
+.inbox-repair > div {
+  min-width: 0;
+}
+
+.inbox-repair h2 {
+  margin: 0;
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--bad);
+  overflow-wrap: anywhere;
+}
+
+.inbox-repair.tried h2 {
+  color: var(--muted);
+}
+
+.inbox-repair p {
+  margin: var(--u2) 0 0;
+  font: var(--label);
+  color: var(--muted);
+}
+
+.inbox-repair > .btn,
+.inbox-repair-state {
+  flex: none;
+}
+
+.inbox-repair-state {
+  font: var(--label);
+  color: var(--muted);
+}
+
 .inbox-empty {
   display: flex;
   flex-direction: column;

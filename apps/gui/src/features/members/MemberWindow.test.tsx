@@ -40,11 +40,12 @@ const { api, actions, state } = vi.hoisted(() => {
   const state: Record<string, unknown> = {};
   return { api, actions, state };
 });
-const { goTo, goToTask } = vi.hoisted(() => ({
-  goTo: vi.fn(() => Promise.resolve()),
+const { goTo, goToTask, jumpToMessage } = vi.hoisted(() => ({
+  goTo: vi.fn(() => Promise.resolve(true)),
   goToTask: vi.fn(() => Promise.resolve()),
+  jumpToMessage: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("../../lib/focus", () => ({ goTo, goToTask }));
+vi.mock("../../lib/focus", () => ({ goTo, goToTask, jumpToMessage }));
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", async (original) => ({
   ...(await original<object>()),
@@ -70,6 +71,7 @@ beforeEach(() => {
     members: { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "error" }] },
     cards: {},
     asks: {},
+    messages: {},
     liveRuns: {},
     retrying: {},
     runSeq: 0,
@@ -141,13 +143,13 @@ it("says Failed on the task whose turn failed, and Blocked only where somebody m
   ]);
 });
 
-it("shows the question a member waits with on its own line, with source thread separate when elsewhere, and answers it", async () => {
+it("shows the question a member waits with on its own line, with source thread separate when elsewhere, and leads to it", async () => {
   const waits = (card: number | null, what: string) =>
     (state.members = {
       2: [{ name: "rex", engine: "claude", status: "idle", waiting: { kind: "boss", card, what, until: null } }],
     });
   const answer = () =>
-    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Answer")!.click());
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "See question in chat")!.click());
   waits(48, "Which colour?");
   await show();
   expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you");
@@ -160,6 +162,7 @@ it("shows the question a member waits with on its own line, with source thread s
   await show();
   answer();
   expect(goTo).toHaveBeenCalledWith(2, 7);
+  expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Answer")).toBe(false);
   state.cards = {};
 
   // asked in the chat from another thread, without a card: question first, thread separate below
@@ -290,20 +293,33 @@ it("opens the run a failure names, not the newest", async () => {
   expect(document.getElementById("run-72")!.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("offers Retry after a failure, and shows Trying again with no second Retry while retrying", async () => {
+it("leads to a failure in the chat, where Retry is, and shows Trying again while retrying", async () => {
   const task = { group_id: 2, assignee: "rex", labels: [], children: [], flags: [] };
   state.cards = { 2: [{ ...task, id: 12, title: "Fix rounding", status: "doing" }] };
+  const meta = { code: "turn_failed", params: { member: "rex", card: { id: 12, title: "Fix rounding" } } };
+  state.messages = { 2: [{ id: 31, sender: "system", kind: "system", text: "", meta }] };
   await show();
-  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click());
-  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", undefined);
+  const named = (words: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === words);
+  expect(named("Retry")).toBeUndefined();
+  await act(async () => named("See failure in chat")!.click());
+  expect(actions.closeMember).toHaveBeenCalled();
+  expect(goTo).toHaveBeenCalledWith(2);
+  expect(jumpToMessage).toHaveBeenCalledWith(2, 31, true);
 
   state.retrying = { "2:rex": { accepted: true, token: 1 } };
   await show();
   expect(document.querySelector(".profile-state")?.textContent).toBe("Trying again");
   expect(document.querySelector(".profile-detail")).toBeNull();
-  expect([...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")).toBeUndefined();
+  expect(named("See failure in chat")).toBeUndefined();
   expect(document.querySelector(".task-link")?.textContent).toContain("Trying again");
   expect(document.querySelector(".task-link")?.textContent).not.toContain("Failed");
+});
+
+it("keeps Retry for a turn that was stopped: the chat has none for it", async () => {
+  state.members = { 2: [{ name: "rex", engine: "claude", status: "stopped" }] };
+  await show();
+  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click());
+  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", undefined);
 });
 
 it("shows the runs of someone who has left", async () => {
@@ -471,8 +487,7 @@ it("shows when the next automatic try comes in neutral tone on the member window
   const statusEl = document.querySelector<HTMLElement>(".profile-state")!;
   expect(statusEl.textContent).toBe("Tries again at 14:35");
   expect(statusEl.className).not.toContain("bad");
-  const retryBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
-  expect(retryBtn.classList.contains("ghost")).toBe(true);
+  expect(document.querySelector(".chat-link")?.className.trim()).toBe("chat-link");
   expect(document.querySelector(".task-link")?.textContent).toBe("Fix the roundingTries again at 14:35");
   expect(document.querySelector(".task-link .task-flag")?.classList.contains("dim")).toBe(true);
 });

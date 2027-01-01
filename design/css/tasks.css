@@ -896,6 +896,9 @@ button.task-face:hover {
   overflow-wrap: anywhere;
   pointer-events: auto;
 }
+.modal-title-tools > .chat-link {
+  align-self: center;
+}
 .chat-link.warn {
   color: var(--warn);
 }

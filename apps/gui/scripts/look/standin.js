@@ -19,11 +19,12 @@
     is_lead: name === "Lin",
     session_id: null,
     status,
-    activity: status === "error" ? "Sign-in for Antigravity has expired" : "",
+    activity: status === "error" ? "agy session/new: Authentication required" : "",
     action,
     waiting,
     cursor: 0,
     created_at: ago(60 * 24 * 9),
+    last_turn_at: status === "error" ? ago(18) : null,
     tokens_total: 1_000_000 + id * 734_000,
   });
   const on = (kind, target, min) => ({ kind, target, since: ago(min) });
@@ -134,7 +135,7 @@
       started_at: ago(min + on * 1.5 + 14 + i * 3 || min + 16),
       ended_at: ago(min + (on || 0)),
       status: m.name === "Dawei" && i === 0 ? "failed" : "ok",
-      error: m.name === "Dawei" && i === 0 ? "Sign-in for Antigravity has expired" : null,
+      error: m.name === "Dawei" && i === 0 ? "agy session/new: Authentication required" : null,
       steps: 18 + i * 11 + m.id,
       files:
         i === 0
@@ -452,7 +453,7 @@ index 81c0f4a..5d11e90 100644
         code: "turn_failed",
         params: {
           member: "Dawei",
-          error: "Sign-in for Antigravity has expired",
+          error: "agy session/new: Authentication required",
           run: runs.find((r) => r.status === "failed").id,
           seconds: 16 * 60,
           card: { id: 49, title: "Send order mails again after the mail server was away" },
@@ -536,6 +537,7 @@ index 81c0f4a..5d11e90 100644
     group(OPEN, "Checkout on one page", {
       at_work: busy,
       waiting: 1,
+      failed: ["Dawei"],
       last_at: ago(6),
       last_line: { who: "Xiaoyu", text: "Who pays the fee when an order is refunded?" },
     }),
@@ -926,7 +928,7 @@ index 81c0f4a..5d11e90 100644
       runs: 3,
       last_fired_at: ago(18),
       last_run_status: "failed",
-      last_run_error: "Sign-in for Antigravity has expired",
+      last_run_error: "agy session/new: Authentication required",
       last_run_at: ago(18),
       last_msg_id: 1003,
       last_skipped_at: null,

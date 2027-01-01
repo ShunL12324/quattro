@@ -14,6 +14,8 @@ const asksMock = vi.fn();
 const failMock = vi.fn();
 const closeMemberMock = vi.fn();
 const goToMock = vi.fn();
+const jumpMock = vi.fn();
+const retryMock = vi.fn();
 
 const mockState: {
   api: { post: typeof postMock; asks: typeof asksMock };
@@ -21,12 +23,16 @@ const mockState: {
   hosts: RemoteHost[];
   asks: Record<number, Message[]>;
   members: Record<number, Member[]>;
+  messages: Record<number, Message[]>;
+  retrying: Record<string, { token: number; accepted: boolean }>;
 } = {
   api: { post: postMock, asks: asksMock },
   groups: [],
   hosts: [],
   asks: {},
   members: {},
+  messages: {},
+  retrying: {},
 };
 
 vi.mock("../design", () => ({
@@ -36,6 +42,8 @@ vi.mock("../design", () => ({
 
 vi.mock("../lib/store", () => ({
   useStore: (pick: (s: typeof mockState) => unknown) => pick(mockState),
+  getState: () => mockState,
+  liveKey: (thread: number, name: string) => `${thread}:${name}`,
   ChatGroup: ({ children }: { value: number; children: ReactNode }) => <>{children}</>,
   actions: {
     fail: (...args: unknown[]) => {
@@ -44,12 +52,16 @@ vi.mock("../lib/store", () => ({
     closeMember: () => {
       closeMemberMock();
     },
+    retryMember: (...args: unknown[]) => {
+      retryMock(...args);
+    },
   },
 }));
 
 vi.mock("../lib/focus", () => ({
-  goTo: (...args: unknown[]) => {
-    goToMock(...args);
+  goTo: (...args: unknown[]) => goToMock(...args) as Promise<boolean>,
+  jumpToMessage: (...args: unknown[]) => {
+    jumpMock(...args);
   },
 }));
 
@@ -114,6 +126,10 @@ describe("Inbox", () => {
     failMock.mockReset();
     closeMemberMock.mockReset();
     goToMock.mockReset().mockResolvedValue(true);
+    jumpMock.mockReset();
+    retryMock.mockReset();
+    mockState.messages = {};
+    mockState.retrying = {};
 
     // happy-dom dialog polyfill for showModal/close
     if (!HTMLDialogElement.prototype.showModal) {
@@ -267,5 +283,80 @@ describe("Inbox", () => {
     const answered = host.querySelector("details.decision.answered");
     expect(answered).not.toBeNull();
     expect(answered?.querySelector(".decision-done-a")?.textContent).toBe("The shop pays it");
+  });
+
+  describe("a failure only the boss can repair", () => {
+    const SIGNED_OUT = "agy session/new: Authentication required";
+    const failed = (name: string, engine: Member["engine"] = "agy", activity = SIGNED_OUT) =>
+      makeMember({ name, engine, activity, status: "error", last_turn_at: "2027-01-01T09:42:00Z" });
+    const show = () => act(() => root.render(<Inbox onClose={vi.fn()} />));
+    const repairs = () => [...host.querySelectorAll<HTMLElement>(".inbox-item:has(.inbox-repair)")];
+
+    beforeEach(() => {
+      mockState.groups = [
+        makeGroup({ id: 1, name: "Shop", threads: true }),
+        makeGroup({ id: 2, name: "Checkout on one page", project: 1, waiting: 1, failed: ["dawei"] }),
+        makeGroup({ id: 3, name: "Search", project: 1, failed: ["dawei"] }),
+      ];
+      mockState.members = { ...mockState.members, 2: [failed("dawei")], 3: [failed("dawei")] };
+    });
+
+    it("is one item for all it stopped, after the question of its thread, and tries them all again", () => {
+      show();
+      const items = [...host.querySelectorAll(".inbox-item")];
+      expect(items.map((x) => !!x.querySelector(".inbox-repair"))).toEqual([false, false, true]);
+      const [item] = repairs();
+      expect(item.querySelector("h2")?.textContent).toMatch(/ is not signed in$/);
+      expect(item.querySelector("p")?.textContent).toBe("Sign in on this computer, then retry.");
+      expect([...item.querySelectorAll(".inbox-thread")].map((x) => x.textContent)).toEqual([
+        "Checkout on one page",
+        "Search",
+      ]);
+
+      act(() => item.querySelector<HTMLButtonElement>(".btn")!.click());
+      expect((retryMock.mock.calls as [number, string][]).map(([thread, name]) => [thread, name])).toEqual([
+        [2, "dawei"],
+        [3, "dawei"],
+      ]);
+      // it keeps its place while they try again, without a second Retry
+      mockState.retrying = { "2:dawei": { token: 1, accepted: true }, "3:dawei": { token: 2, accepted: true } };
+      show();
+      expect(repairs()).toHaveLength(1);
+      expect(repairs()[0].querySelector(".btn")).toBeNull();
+      expect(repairs()[0].querySelector('[role="status"]')?.textContent).toBe("Trying again");
+      // and has it again when the sign-in is still missing
+      mockState.retrying = {};
+      show();
+      expect(repairs()[0].querySelector(".btn")?.textContent).toBe("Retry");
+    });
+
+    it("opens the chat at the failure", async () => {
+      mockState.messages = {
+        3: [
+          {
+            ...makeAsk(3, 90, "system", "", []),
+            kind: "system",
+            ask: undefined,
+            meta: { code: "turn_failed", params: { member: "dawei" } },
+          } as unknown as Message,
+        ],
+      };
+      show();
+      await act(async () => repairs()[0].querySelectorAll<HTMLButtonElement>(".inbox-group-link")[1].click());
+      expect(goToMock).toHaveBeenCalledWith(3);
+      expect(jumpMock).toHaveBeenCalledWith(3, 90, true);
+    });
+
+    it("names the paired computer it is on, apart from the same one here", () => {
+      const away = remoteKey(3, 9);
+      mockState.hosts = [
+        { id: 3, name: "MacBook Pro", address: "", state: "online", since: "2027-01-01T08:00:00Z", error: null },
+      ];
+      mockState.groups = [...mockState.groups, makeGroup({ id: away, name: "Studio", failed: ["ana"] })];
+      mockState.members = { ...mockState.members, [away]: [failed("ana")] };
+      show();
+      expect(repairs()).toHaveLength(2);
+      expect(repairs()[1].querySelector("p")?.textContent).toBe("Sign in on MacBook Pro, then retry.");
+    });
   });
 });

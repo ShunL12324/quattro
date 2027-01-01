@@ -412,6 +412,24 @@ const spaceAtRest = async ({ page }) => {
   return out;
 };
 
+// the two groups of the thread list whose names and lines may wrap
+const TELLS = ':is([data-part="needs"], [data-part="result"]) *';
+
+/** Rows in those groups: 48 px with one line each, and only whole lines more (20 px a name's, 16 px a text's). */
+const tellingRows = (page) =>
+  page.evaluate((tells) => {
+    const lines = (el) => (el ? Math.round(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) : 0);
+    return [...document.querySelectorAll(`.thread-row:is(${tells})`)].filter(window.__layout.visible).flatMap((row) => {
+      const name = lines(row.querySelector(".thread-title"));
+      const text = lines(row.querySelector(".thread-preview > .clip"));
+      const want = 48 + 20 * (name - 1) + 16 * (Math.max(text, 1) - 1);
+      const is = Math.round(row.offsetHeight);
+      return name <= 3 && text <= 3 && is === want
+        ? []
+        : [`"${row.textContent.slice(0, 24)}" is ${is} px with ${name} + ${text} lines, not ${want}`];
+    });
+  }, TELLS);
+
 export const SCENARIOS = [
   {
     // projects | threads | chat: the main thread, the open threads, and one line for the closed ones
@@ -423,11 +441,13 @@ export const SCENARIOS = [
       const list = [
         ...all(".thread-pane"),
         ...all(".chat-pane > .group-head"),
-        ["rowHeights", ".thread-row", [48]],
+        // one height everywhere but under "Need you" and "New result", where a row tells all it has to say
+        ["rowHeights", `.thread-row:not(${TELLS})`, [48]],
         ["edges", ".thread-top", "right", ["time"], "times"],
       ];
       out.push(...(await snap(await checks(page, list))));
       const rows = page.locator(".thread-pane .thread-row");
+      for (const line of await tellingRows(page)) fail(line);
       // (every open one, also those at rest; the closed one is behind its line)
       if ((await rows.count()) !== 7) fail(`${await rows.count()} rows, not 7`);
       if (await page.locator(".rail .thread-row").count()) fail("a thread is in the projects' list");
@@ -1036,7 +1056,7 @@ export const SCENARIOS = [
           other.evaluate(() => {
             const at = [];
             for (let el = document.querySelector("#task-5500"); el; el = el.parentElement)
-              if (el.scrollTop || el.scrollLeft) at.push([el.className, Math.round(el.scrollTop), el.scrollLeft]);
+              if (el.scrollTop || el.scrollLeft) at.push([el.classList[0], Math.round(el.scrollTop), el.scrollLeft]);
             return JSON.stringify(at);
           });
         // (one cut by the end of the list would move up as it unfolds)

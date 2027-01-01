@@ -42,7 +42,7 @@ export function isRetrying(
 }
 
 /** What the chat says of the last failed turn of `member`: undefined when nothing read so far tells. */
-function lastFailure(messages: Message[], member: string) {
+export function lastFailure(messages: Message[], member: string) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const n = noticeOf(messages[i]);
     if (n?.code === "turn_failed" && n.params.member === member) {

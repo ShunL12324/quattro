@@ -9,7 +9,7 @@ import { Avatar, Icon } from "../../design";
 import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
-import { failedTasks, isRetrying, lostConnection, retryingCard, retryTurn } from "../../lib/failed";
+import { failedTasks, goToFailure, isRetrying, lostConnection, retryingCard, retryTurn } from "../../lib/failed";
 import { runError, shownName, triesAgainText } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -20,6 +20,7 @@ import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { amount, currentAction, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine, Usage } from "../runs/RunParts";
+import { ChatLink } from "../tasks/ChatLink";
 import { CardLink } from "../tasks/TaskLinks";
 import { usePart } from "../tasks/usePart";
 import { useAsked } from "./asked";
@@ -140,9 +141,13 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
         <MemberWindowTools
           status={m.status}
           retrying={retrying}
-          autoRetry={!!m.retry}
+          waits={!!m.retry}
           asked={asked}
           busy={busyAct !== null}
+          onFailure={() => {
+            close();
+            void goToFailure(groupId, name);
+          }}
           onRetry={() => void retryTurn(groupId, name)}
         />
       }
@@ -304,32 +309,45 @@ function MemberHeading({
   );
 }
 
+/** The answer and the retry of a failure are in the chat and in Decisions: from here a link leads there. */
 function MemberWindowTools({
   status,
   retrying,
-  autoRetry,
+  waits,
   asked,
   busy,
+  onFailure,
   onRetry,
 }: {
   status: Member["status"];
   retrying: boolean;
-  autoRetry?: boolean;
+  /** Quattro tries again by itself. */
+  waits: boolean;
   asked: { answer: () => void } | null;
   busy: boolean;
+  onFailure: () => void;
   onRetry: () => void;
 }) {
-  const { t } = useTranslation(["members", "common"]);
+  const { t } = useTranslation(["tasks", "common"]);
   if (asked) {
     return (
-      <button type="button" className="btn primary mini" onClick={asked.answer}>
-        {t("row.answer")}
-      </button>
+      <ChatLink tone="warn" onClick={asked.answer}>
+        {t("seeQuestion")}
+      </ChatLink>
     );
   }
-  if (!retrying && (status === "error" || status === "stopped")) {
+  if (retrying) return null;
+  if (status === "error") {
     return (
-      <button type="button" className={autoRetry ? "btn ghost mini" : "btn mini"} disabled={busy} onClick={onRetry}>
+      <ChatLink tone={waits ? "" : "bad"} onClick={onFailure}>
+        {t("seeFailure")}
+      </ChatLink>
+    );
+  }
+  // (a stopped turn is no failure: the chat has no Retry for it)
+  if (status === "stopped") {
+    return (
+      <button type="button" className="btn mini" disabled={busy} onClick={onRetry}>
         <Icon name="retry" size={14} />
         {t("common:action.retry")}
       </button>
