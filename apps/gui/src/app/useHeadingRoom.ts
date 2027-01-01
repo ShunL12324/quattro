@@ -15,12 +15,12 @@ export function useHeadingRoom(heading: RefObject<HTMLElement | null>, group: nu
     const el = heading.current;
     if (!el) return;
     const measure = () => {
-      delete el.dataset.tight;
+      el.removeAttribute("data-tight");
       const owner = el.querySelector(".heading-owner");
       const title = el.querySelector(".conversation-title.clip, .conversation-title .clip");
       if (!isCut(owner) && !isCut(title)) return;
-      el.dataset.tight = "words";
-      if (owner && isCut(owner) && owner.clientWidth < OWNER_MIN) el.dataset.tight = "owner";
+      el.setAttribute("data-tight", "words");
+      if (owner && isCut(owner) && owner.clientWidth < OWNER_MIN) el.setAttribute("data-tight", "owner");
     };
     measure();
     // (the free space between them tells when something beside the title comes, goes or changes)

@@ -482,6 +482,7 @@
     const box = el.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     if (!hit || el.contains(hit) || !el.parentElement.parentElement.contains(hit)) return;
+    if (hit.closest("[popover]") !== el.closest("[popover]")) return; // an open menu
     out.push({ check: "link covered", detail: `"${words(el)}" lies under ${path(hit)}`, where: path(el), off: 0, box });
   }
 
