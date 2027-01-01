@@ -13,10 +13,10 @@ const enum Kind {
   Route,
 }
 type Vec = [number, number, number];
-/** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. */
-interface Box { c: Vec; h: Vec; kind: Kind; color: Rgb; glow: Rgb; round: number; turn: number; blue?: boolean; lead?: Vec }
+/** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. `rim`: see `Glass`. */
+interface Box { c: Vec; h: Vec; kind: Kind; color: Rgb; glow: Rgb; round: number; turn: number; blue?: boolean; lead?: Vec; rim?: number }
 
-/** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`). */
+/** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`, a crystal: `rim`). */
 export const BOX_ROWS = 9;
 
 export interface Packed {
@@ -64,7 +64,7 @@ function taskBoxes(t: MapScene["tasks"][number], theme: Theme): Box[] {
       h: [w / 2, h, TASK_DEPTH / 2],
       kind: Kind.Glass,
       color: look.tint,
-      glow: look.glow,
+      glow: look.glow, rim: look.rim,
       round: Math.min(0.035, w * 0.2),
       turn: 0,
       blue: working,
@@ -113,7 +113,7 @@ function startBoxes(routes: MapScene["routes"], theme: Theme): Box[] {
       places.set(`${first[0].toFixed(2)} ${first[2].toFixed(2)}`, [first[0] - 0.3, FLOOR + 0.17, first[2]]);
   }
   const look = startLook(theme);
-  return [...places.values()].map((c) => ({ c, h: [0.3, 0.165, 0.3], kind: Kind.Glass, color: look.tint, glow: look.glow, round: 0.05, turn: 0 }));
+  return [...places.values()].map((c) => ({ c, h: [0.3, 0.165, 0.3], kind: Kind.Glass, color: look.tint, glow: look.glow, rim: look.rim, round: 0.05, turn: 0 }));
 }
 
 function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme: Theme): Box[] {
@@ -121,7 +121,7 @@ function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme:
   for (let i = 0; i < plates; i++) {
     const look = plateLook(i < done, theme);
     const c: Vec = [x, FLOOR + 0.331 + i * 0.148, z];
-    boxes.push({ c, h: [0.875, 0.031, 0.72], kind: Kind.Glass, color: look.tint, glow: look.glow, round: 0.022, turn: 0 });
+    boxes.push({ c, h: [0.875, 0.031, 0.72], kind: Kind.Glass, color: look.tint, glow: look.glow, rim: look.rim, round: 0.022, turn: 0 });
   }
   return boxes;
 }
@@ -281,6 +281,7 @@ export function pack(scene: MapScene, theme: Theme): Packed {
     put(i, 2, [...b.color, b.round]);
     put(i, 3, [...b.glow, b.blue ? 1 : 0]);
     if (b.lead) put(i, 4, b.lead);
+    else if (b.kind === Kind.Glass) put(i, 4, [b.rim ?? 1]);
   });
   const { faces, rows } = place(boxes);
   const vertices = new Float32Array(faces.length * 6 * 12);

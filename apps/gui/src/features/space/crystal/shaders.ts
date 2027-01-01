@@ -106,22 +106,23 @@ vec3 received(int i,vec3 l,vec3 h,vec3 n){
   vec4 r=bx(i,4+k);if(r.z==0.)return vec3(0.);return baked(r.xy+clamp(uv*.5+.5,0.,1.)*(r.zw-1e-3)+5e-4);}
 void main(){
   ivec2 at=ivec2(gl_FragCoord.xy);
-  rs=uvec3(at,7);rnd();rnd();vec3 start=vec3(rnd(),rnd(),rnd());int first=int(rnd()*2.9999);
+  rs=uvec3(at,7);rnd();rnd();vec3 start=vec3(rnd(),rnd(),rnd());
   rs=uvec3(at,turn*7+3);rnd();rnd();
   vec3 own_=fract(start+float(turn)*vec3(.8191725134,.6710436067,.5497004779));
   vec2 u=own_.xy*2.-1.,j=sign(u)*(1.-sqrt(1.-abs(u))); // a soft pixel, two wide
   vec2 q=(gl_FragCoord.xy+j*.85)*part.xy+part.zw;
   vec3 ro=eye,rd=normalize(ahead+right*q.x+up*q.y),L=vec3(0.),w=vec3(1.);
-  int in_=-1,turns=0,hits=0;bool split=false;float ior=REFRACTION;
-  vec3 c,h,l,d,tint,em;float r;
+  int in_=-1,turns=0,hits=0;
+  vec3 c,h,l,d,tint,em;float r,rim;
   for(int b=0;b<36;b++){
     if(in_>=0){ // inside a crystal: to its next wall
       vec3 m=1./safe(d),x=-m*l+abs(m)*h;float f=max(min(min(x.x,x.y),x.z),0.);
       L+=w*em*(glow(l+d*f*.2,h)+glow(l+d*f*.5,h)+glow(l+d*f*.8,h))*f*.7333;w*=exp(-tint*f*3.);
       l=clamp(l+d*f,-h,h);vec3 flat_=faceN(l,h),n=cut(l,h,r);if(dot(n,d)<=0.)n=flat_;
-      facetIn(l,h,r,tint,em,L,w);
-      vec3 o=refract(d,-n,ior);float F=o==vec3(0.)?1.:fres(dot(o,n),GLASS_BACK);
-      if(rnd()>=F){rd=o;ro=c+l+flat_*1e-3;in_=-1;}
+      facetIn(l,h,r,tint,em,rim,L,w);
+      vec3 o=refract(d,-n,REFRACTION);float F=o==vec3(0.)?1.:fres(dot(o,n),GLASS_BACK);
+      // Deep inside, a weak mirror image costs more grain than it shows.
+      if(F<.12&&hits>1||rnd()>=F){rd=o;ro=c+l+flat_*1e-3;in_=-1;}
       else{d=reflect(d,-n);l*=.99999;if(++turns>6)break;}
       continue;}
     if(++hits>9)break;
@@ -133,10 +134,10 @@ void main(){
     h=H.xyz;l=loc(i,p);if(i==0)l.y=h.y;r=T.w;
     vec3 fn=i==0?vec3(0.,1.,0.):faceN(l,h),n=i==0?fn:cut(l,h,r);
     if(H.w==2.){
-      if(dot(n,rd)>0.)n=fn;tint=T.rgb;em=bx(i,3).rgb;facet(n,l,h,r,tint,em,L,w);
-      if((hits==1?own_.z:rnd())<fres(-dot(rd,n),glassF0(tint))){rd=reflect(rd,n);if(dot(rd,fn)<0.)rd=reflect(rd,fn);ro=p+fn*1e-3;continue;}
-      if(!split){split=true;int ch=(first+turn)%3;ior+=float(ch-1)*DISPERSION;w*=ch==0?vec3(3.,0.,0.):ch==1?vec3(0.,3.,0.):vec3(0.,0.,3.);}
-      d=refract(rd,n,1./ior);c=bx(i,0).xyz;in_=i;turns=0;continue;}
+      if(dot(n,rd)>0.)n=fn;tint=T.rgb;em=bx(i,3).rgb;rim=bx(i,4).x;facet(n,l,h,r,em,rim,L,w);
+      float F=fres(-dot(rd,n),glassF0(tint));
+      if(hits==1?own_.z<F:F>.12&&rnd()<F){rd=reflect(rd,n);if(dot(rd,fn)<0.)rd=reflect(rd,fn);ro=p+fn*1e-3;continue;}
+      d=refract(rd,n,1./REFRACTION);c=bx(i,0).xyz;in_=i;turns=0;continue;}
     if(dot(n,rd)>-.02)n=fn;
     vec3 I;
     if(i==0){vec2 a=abs(l.xz);I=received(0,l,h,fn);

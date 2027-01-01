@@ -15,6 +15,8 @@ const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
 // How much a crystal takes out of the light that goes through it.
 const CLEAR: Record<Theme, Rgb> = { dark: [0.62, 0.56, 0.5], light: [0.16, 0.1, 0.07] };
 const SMOKE: Record<Theme, Rgb> = { dark: [5, 4.9, 4.8], light: [0.95, 0.9, 0.85] };
+// the tower's plates that are not lit yet: one dark block, not stripes
+const PLATE: Record<Theme, Rgb> = { dark: [1.7, 1.62, 1.5], light: SMOKE.light };
 const BLUE: Record<Theme, Rgb> = { dark: [4.4, 2, 0.16], light: [5, 1.9, 0.1] };
 const AMBER: Rgb = [0.1, 0.8, 2.2];
 const RED: Rgb = [0.15, 2.4, 2.4];
@@ -30,7 +32,8 @@ const LIGHT = {
 const DONE: Record<Theme, number> = { dark: 0.15, light: 0.02 };
 const NONE: Rgb = [0, 0, 0];
 
-export interface Glass { tint: Rgb; glow: Rgb }
+/** `rim`: how bright the cut edges are in the dark theme. */
+export interface Glass { tint: Rgb; glow: Rgb; rim?: number }
 
 /** One block of a task. `full`: this step is done; `current`: the one being worked on. */
 export function blockLook(
@@ -50,11 +53,11 @@ export function blockLook(
   if (current) return { height, tint: RED, glow: scale(LIGHT.red, 1.15) };
   return full
     ? { height, tint: CLEAR[theme], glow: scale(LIGHT.white, DONE[theme]) }
-    : { height, tint: SMOKE[theme], glow: NONE };
+    : { height, tint: SMOKE[theme], glow: NONE, rim: 0.5 };
 }
 
 export const plateLook = (done: boolean, theme: Theme): Glass =>
-  done ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) } : { tint: SMOKE[theme], glow: NONE };
+  done ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) } : { tint: PLATE[theme], glow: theme === "dark" ? scale(LIGHT.white, 0.012) : NONE, rim: 0.07 };
 
 export const startLook = (theme: Theme): Glass => ({ tint: CLEAR[theme], glow: scale(LIGHT.white, DONE[theme]) });
 
@@ -101,18 +104,18 @@ float passOn(bool floorHit){return floorHit?mix(.04,.5,lt):mix(.14,.4,lt);}
 
 /** How floor, metal, glass and routes answer a ray. */
 export const SURFACES = `
-const float REFRACTION=1.525;const float DISPERSION=.025;
+const float REFRACTION=1.525;
 float fres(float c,float f0){return f0+(1.-f0)*pow(1.-clamp(c,0.,1.),5.);}
 float amount(vec3 tint){return dot(tint,vec3(1.));}
 float glassF0(vec3 tint){return amount(tint)>9.&&lt==0.?.085:.05;}
 const float GLASS_BACK=.045;
 // the cut edges, seen from outside and from inside: bright in the dark theme, drawn in the light one
-void facet(vec3 n,vec3 l,vec3 h,float r,vec3 tint,vec3 em,inout vec3 L,inout vec3 w){
+void facet(vec3 n,vec3 l,vec3 h,float r,vec3 em,float rim,inout vec3 L,inout vec3 w){
   float k=pow(smoothstep(.35,1.,dot(n,normalize(vec3(-.35,.8,.5)))),1.6),g=edge(l,h,r*.46);
-  vec3 c=vec3(.9,.91,.93)*mix(.07,.95,k)*mix(.6,1.,l.y/h.y*.5+.5)*(amount(tint)>9.?.5:1.)+em*.45;
+  vec3 c=vec3(.9,.91,.93)*mix(.07,.95,k)*mix(.6,1.,l.y/h.y*.5+.5)*rim+em*.45;
   L+=w*mix(c,vec3(.95),lt)*g*mix(1.,.55,lt);w*=1.-lt*.72*g;}
-void facetIn(vec3 l,vec3 h,float r,vec3 tint,vec3 em,inout vec3 L,inout vec3 w){
-  float g=edge(l,h,r*.5);L+=w*(vec3(.16)/(1.+.5*amount(tint))+em*.12)*g*(1.-lt);w*=1.-lt*.45*g;}
+void facetIn(vec3 l,vec3 h,float r,vec3 tint,vec3 em,float rim,inout vec3 L,inout vec3 w){
+  float g=edge(l,h,r*.5);L+=w*(vec3(.16)*min(rim*2.,1.)/(1.+.5*amount(tint))+em*.12)*g*(1.-lt);w*=1.-lt*.45*g;}
 // a route that is not lit
 vec3 offRoute(){return mix(vec3(.05,.05,.051),vec3(.3,.31,.33),lt);}
 const float ROUTE_MIRROR=.35;
