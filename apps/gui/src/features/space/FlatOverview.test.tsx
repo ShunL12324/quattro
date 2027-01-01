@@ -29,7 +29,8 @@ vi.mock("../../design", () => ({
 }));
 vi.mock("../runs/format", async (load) => ({
   ...(await load<object>()),
-  useLastRun: (_thread: number, _member: object, on: boolean) => (on ? { engine: "agy", error: "Sign-in has expired" } : undefined),
+  useLastRun: (_thread: number, _member: object, on: boolean) =>
+    on ? { engine: "agy", error: "Sign-in has expired" } : undefined,
 }));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
