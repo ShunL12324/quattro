@@ -454,7 +454,7 @@ function CurrentRun({
       <div className="spread wrap">
         <h2>{t("page.current")}</h2>
         <span className="fill" />
-        <button type="button" className="row-word" disabled={busy} onClick={onStop}>
+        <button type="button" className="btn mini" disabled={busy} onClick={onStop}>
           {t("live.stop")}
         </button>
       </div>
