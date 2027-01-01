@@ -41,18 +41,71 @@ Align headings and fields. Space related items by `--u2` (4 px), neighbours by `
 
 Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16). Use 400 for rows, 500 for selection, 600 for pane titles and decision questions. Keep jobs beside names. Show one state and at most one portrait per row. Amber asks for a decision. Use `--on-signal` for the number on `--dot-signal` in both themes.
 
-## Lists and decisions
+## Right panel
+
+### One row of tabs
+
+- Start with Tasks at full height. In order, show Tasks, Members, Changes, Files, Knowledge and … (任务、成员、改动、文件、知识、…). Fit the words at their actual size, with padding. Move the rightmost that do not fit into … and keep the selected destination visible, including one opened by a link or the search palette. Reserve space for window controls above the tabs on Windows. Check English and Chinese at 252 and 360 px and in the 340 px overlay.
+- In … put overflowed destinations in order, then Commits, Project settings and **Show together**. Its check marks are Members, Tasks and Project. Several checked panes stack vertically with the existing adjustable dividers. A regular tab click returns to one full view. Switch everyone from the old initial combination to the single view once. Preserve subsequent choices.
+- Keep panel visibility, resizing, keyboard access and existing links. A hidden map does no reading or drawing. Preserve the reader’s position when returning to a list.
+
+### Tasks in a thread
+
+Start with List. Remember List / Map separately for Main thread and for other threads. Put the switch, one quiet New task action (even when empty) and progress in the Tasks head. For progress show “5 of 14 done” with a thin bar. Both views use the same non-dropped tasks with no children. Never add parents, dropped tasks or questions without a task to that total. Omit the fraction when there is no work to count.
+
+1. Begin List with the outcome, up to two lines above progress. Keep the full goal reachable. Skip an absent goal.
+2. **Waiting for you** shows each actual question, including one without a task. Answer opens that question.
+3. **Blocked** and **Failed** show what went wrong.
+4. **In progress** is open, with a face and title, then the member, job and current step. Show subtasks under their parent.
+5. **To do** shows titles and dependencies. Show five, then “N more” to expand in place.
+6. **Finished N** and **Dropped N** are separate quiet lines. Finished opens its searchable window. Leave a way to read dropped tasks.
+
+A row opens the task over chat. Back returns. A face opens the same member dialog everywhere. Show each task once in its most urgent applicable place.
+
+Map gets the available height and starts with the current work in view. Keep the figures and the goal at the bottom of the tree, with no repeated outcome above it. Keep zoom, pan, Whole plan, previews, Answer, Open task and member access. Move the jumps to the first question (even without a task), first blocked task and first running task into the map’s … menu. Omit the old coloured totals, repeated title and All threads row.
+
+### Tasks in Main thread
+
+- Open on Map. Show the open threads in one vertical column. Each entry has its title, one state, done / total and the small tree. The title opens the thread. Keep navigation through large plans, including zoom, reset and pan. Keep threads without tasks and access to resting threads.
+- List starts with Main’s own work, then the other threads’ tasks grouped by thread. Use the same task rows and order. Keep finished work from closed threads reachable. Omit the goal line.
+
+### People and project tools
+
+- Members in an open thread starts with **In this thread**. Show people working with their current step, then people waiting, then one “N resting” line. Keep people busy elsewhere under **Elsewhere in the project**, initially folded. Main shows the whole project. Keep Invite in the head, member actions, usage and the same member window.
+- Changes starts with **This thread** when any of its working folders have uncommitted files or unmerged commits. Fold **Rest of the project**, including unassigned roots. With no changes of its own, or in Main, show the whole project immediately. End with a **Commits** line to the same view as the menu and existing links.
+- Files, Knowledge and Project settings keep their project scope and get the full available height. Folders and branches expand in place. File content, diffs and documents open over chat with Back.
+
+## Lists and conversations
 
 - Align [loading, empty and failed states](../apps/gui/src/ui/PaneState.tsx) with the first row. Delay the loading text by 300 ms. Keep an error selectable and put retry below it when available.
 - Size the [finished list](../apps/gui/src/ui/Finished.tsx) to its contents, up to `min(56vh, 560px)`. Hold that height while filtering and centre the no-match message in the list.
 - Keep project creation in reach when the rail folds. When the thread column folds into a menu, keep the project name and thread creation there too.
-- Leave `--u5` between thread sections and `--u1` from a heading to its rows. Mark an open finished thread with a check. When renaming, keep the preview and any error outside the field.
+- In the [thread column](page.html?p=threadChat&locale=en&theme=paper) keep the project and New thread, pinned Main thread, Need you, Open and Closed. Leave `--u5` between sections and `--u1` from a heading to its rows. At 272 px, use 6 px outer insets and 8 px row padding for one 244 px text edge. Mark an open finished thread with a check. When renaming, keep the preview and any error outside the field.
+- Use [`.thread-entry`](css/conversation.css) for two-line rows. Put the title, one state mark with a name and the time on line one. Keep distinct marks for questions, mentions, failures, blocks and running work. Give the whole second line to the question, cause or preview. Keep drafts, unread cues, multiple-question counts, state and time tips, ordering and row actions.
+- Show one title in the chat head. The pinned [Main thread](page.html?p=threadMain&locale=en) row returns to Main. At 840 px and below, the title opens the same thread list with Main at its top. Keep the panel toggle, search, thread actions, project folder commands and Back from a detail.
 - Focus the thread menu itself on opening, the first item in a decision list, and the search field in Finished. Up, Down, Home and End navigate thread and decision rows. Escape returns focus to the menu trigger.
-- Keep three or fewer project tabs together at the left. With four or more, fill the available width.
 - Show what holds up a task above its description. Link each unfinished prerequisite by its title and number. The owner opens the member dialog.
 - In search results, keep the type searchable and in the accessible name. Only show a badge for destinations, task stages and the lead. Keep Esc in the footer.
-- Put short context under a decision question. Only longer or multiline prose can fold. Keep pictures, links, lists and tables visible. On answer, keep the question beside the answer and let each truncate separately. Expand to read both in full.
-- In a decision reply, Enter starts a line. The confirmation button or Ctrl/⌘ + Enter submits it. In the Inbox, let the reader choose before focusing a reply field.
+
+### Failures and decisions
+
+- In [`.failure-report`](css/conversation.css), lead with the actual, selectable cause or its existing fallback. Put the time at the end, the member, job and failed duration below. A numbered task links to its page. A thread name alone is plain text. Show Retry where eligible, otherwise Open log. …, a right click and Shift + F10 give the same eligible actions, including Give to someone else and Copy error. Keep the checks for whether the failure is still current and who can take over.
+- Put short context under the decision question. Only longer or multiline prose can fold. Keep pictures, links, lists and tables visible. Use [`.decision-stack`](css/decision.css) in chat and in Decisions. Give choices one column with radio marks and letter labels. Place “Recommended” (推荐) only on the indicated option at the far end, below the label at 340 px or less of available space. Leave a new request unselected.
+- Selecting an option replaces custom text. Typing replaces the selection. Arrow keys move between choices. Keep the full-width reply field above one **Confirm answer** (确认答复) button for either answer, disabled until a choice or nonblank text. Enter starts a line. Ctrl/⌘ + Enter submits a written reply. Preserve drafts, input method composition, send errors and busy states. On answer, keep question and answer side by side and truncate each separately. Expand to read both in full.
+- In [Decisions](page.html?p=threadDecisions&locale=en&theme=paper) each `.inbox-source` is one link, “Project / Thread →”, with the project icon and the computer name where applicable. Omit an absent segment and its separator. Open the exact message in chat, retaining the draft. Put sender, job and time at the other edge or on a second line at 440 px or less. Omit the repeated Waiting for you in this dialog. Open with focus on the dialog, leaving the reader to choose a question.
+
+## Related screens
+
+1. [Schedules](../apps/gui/src/features/schedules/SchedulesView.tsx). Give a failed Last run up to two lines for “Failed · Sign-in for Antigravity has expired”. Keep the full cause and time available on hover and focus. Below 760 px of **pane** width put timing under the name, thread and cadence. When the column headings disappear, prefix the two values with “Next” and “Last run” (下次、上次运行). Keep stopped, paused, skipped and offline states distinct. The row opens its thread. Stop has its own target at the right edge.
+2. [Member header](../apps/gui/src/features/members/MemberWindow.tsx). Keep name, job and the available action at the top. Give a pending question or current failure a wrapping line of its own below the state. Show the question first, with the source thread separate when elsewhere. For a member currently in error, only use the latest loaded turn when it matches that member, thread, engine and failure. If uncertain show just the state. Keep Answer, Retry and the full turn history under their existing conditions.
+3. [Member at work](../apps/gui/src/features/members/MemberWindow.tsx). Put the current action and Stop before the usage figures. In the live run, show the newest reported step once, then earlier steps and changed files, then token counts and context usage. Keep links to the work and the log. Leave historical turns in their existing order.
+4. [What holds up a task](../apps/gui/src/features/tasks/TaskReader.tsx). Lead with the question, block, return instruction or failure cause and its available action (Answer, Open in chat or Open log). Put the sender with job below if different from the owner above. Use a time today and a local date such as “Jan 1” or “1月1日” earlier, with the full timestamp on hover and focus. A bare “1/1” here looks like progress. Keep prerequisite links and the existing fallback when the reason is missing.
+5. [New task and subtask](../apps/gui/src/features/tasks/NewTaskDialog.tsx). Order the fields and tab stops Title, Assign to, Parent task, Waits for, Description. Keep both relationship fields together when present. Start the optional description at three rows (the short window’s 88 px also at full height) and allow vertical resizing. Keep parent defaults, drafts, validation, Cancel, Add task and submission shortcuts.
+6. [Search](../apps/gui/src/app/paletteItems.tsx). Rename only the Projects **filter** to “Go to” (前往), matching its results including threads, Settings, Schedules and commands. Use “Search Quattro” (搜索 Quattro) in the field. Suppress a redundant badge when the title already names the kind, e.g. “Settings · Settings” and “Current project · Project”. Keep the kind searchable and in the accessible name.
+7. [Chat menu](../apps/gui/src/app/Threads.tsx). When the only item is Search in this chat, put the magnifier in the same slot and open search directly. Give it that accessible name and show Ctrl/⌘ + F in the tip. For multiple items keep … with search first, then Open working folder when available, then thread actions. Keep the title’s context menu and keyboard access to each action.
+8. [Thread menu](../apps/gui/src/app/threadActions.tsx) and [message menu](../apps/gui/src/features/chat/MessageRowParts.tsx). Replace “Split off a copy” with “Start a thread from this chat” (从这段聊天新建 thread), and “Split off a thread here” with “Start a thread from this message” (从这条消息新建 thread). Keep the B shortcut, origin link and separate Move to a thread action.
+9. [Engine controls](../apps/gui/src/features/engines/EngineControls.tsx). Label the button and menu entries “Edit launch command” and “Edit usage script” (编辑启动指令、编辑用量脚本). Use “Hide editor” (收起编辑器) on the expanded button, with `aria-expanded` and the editor name in its accessible label. Keep the error with the engine, plus Check again and the existing save actions.
+10. [Remote control](../apps/gui/src/app/Remote.tsx). Call the two directions “Share this computer’s projects” and “Use projects on other computers” (共享本机的项目、使用其他电脑上的项目). Under the host switch put pending requests with their device details and Allow / Deny first, then the join code and paired devices. Keep the outbound connections and join form under the second heading. Retain help, expiry, errors and removal confirmations.
 
 ## Glass
 
