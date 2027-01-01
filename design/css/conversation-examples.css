@@ -1,0 +1,135 @@
+/* Conversation examples show the thread and chat columns at their actual sizes.
+ * The project rail and right panel are outside this preview. */
+.thread-example {
+  display: grid;
+  height: 100%;
+  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--surface-column);
+  --ledge: var(--row-l);
+  --caption: 0px;
+}
+
+.thread-example .group-head {
+  padding-inline: 0;
+  align-self: start;
+}
+
+.thread-example .history {
+  mask-image: none;
+}
+
+.thread-example .stream {
+  min-height: 100%;
+  padding-top: var(--u6);
+}
+
+.thread-example .stream > * {
+  flex: none;
+}
+
+.thread-example .stream > :first-child {
+  margin-top: auto;
+}
+
+.thread-example-list {
+  --nav-pad: var(--u4);
+
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-inline: var(--u3);
+  background: var(--surface-side);
+}
+
+.thread-example-project {
+  flex: none;
+  height: var(--ledge);
+  padding-inline: var(--nav-pad) var(--u2);
+  font: var(--title);
+  color: var(--ink);
+}
+
+.thread-example-scroll {
+  padding-bottom: var(--u6);
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.thread-example-group {
+  margin-top: var(--u5);
+}
+
+.thread-example-group > h3 {
+  display: flex;
+  gap: var(--u3);
+  align-items: center;
+  height: var(--panel-row);
+  margin: 0 0 var(--u1);
+  padding-inline: var(--nav-pad);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+.thread-example .thread-example-main {
+  gap: var(--u3);
+  height: var(--row-l);
+  color: var(--ink);
+}
+
+.thread-example-main[aria-current="page"] {
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+}
+
+.thread-example-main .stack {
+  gap: 0;
+  align-items: start;
+  font-weight: var(--weight-medium);
+}
+
+.thread-example .quiet-line {
+  margin-top: var(--u5);
+  padding-inline: var(--nav-pad);
+}
+
+.thread-example .conversation-title > button {
+  display: none;
+}
+
+.thread-example .conversation-title > .clip {
+  display: block;
+}
+
+.thread-example .thread-pop {
+  position: fixed;
+  inset: auto;
+  width: min(320px, calc(100vw - 2 * var(--u4)));
+  padding: 0;
+  border: 0;
+  margin: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
+.thread-example .thread-pop .thread-example-list {
+  max-height: inherit;
+  background: transparent;
+}
+
+@container viewport (max-width: 840px) {
+  .thread-example {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .thread-example > .thread-example-list,
+  .thread-example .conversation-title > .clip {
+    display: none;
+  }
+
+  .thread-example .conversation-title > button {
+    display: inline-flex;
+  }
+}

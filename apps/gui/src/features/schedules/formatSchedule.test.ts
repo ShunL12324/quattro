@@ -109,11 +109,26 @@ describe("formatLastRun", () => {
     expect(ok.detail).toContain("while previous run was still going");
 
     const failed = formatLastRun(
-      baseSchedule({ last_run_status: "failed", last_run_error: "Token expired", last_run_at: stamp }),
+      baseSchedule({
+        last_run_status: "failed",
+        last_run_error: "Sign-in for Antigravity has expired",
+        last_run_at: stamp,
+      }),
       now,
     );
     expect(failed.tone).toBe("failed");
-    expect(failed.text).toBe("Failed · Token expired");
+    expect(failed.text).toBe("Failed · Sign-in for Antigravity has expired");
+    expect(failed.detail).toContain("Sign-in for Antigravity has expired");
+    expect(failed.detail).toContain("09:00");
+
+    const failedFromFired = formatLastRun(
+      baseSchedule({ last_run_status: "failed", last_run_error: null, last_fired_at: stamp, last_run_at: null }),
+      now,
+    );
+    expect(failedFromFired.tone).toBe("failed");
+    expect(failedFromFired.text).toBe("Failed");
+    expect(failedFromFired.detail).toContain("Failed");
+    expect(failedFromFired.detail).toContain("09:00");
   });
 });
 

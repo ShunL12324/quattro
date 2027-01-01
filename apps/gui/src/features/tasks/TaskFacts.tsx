@@ -3,7 +3,7 @@
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
-import { fullTime, shortWhen, shownName } from "../../lib/format";
+import { fullTime, namedWhen, shownName } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { SHOW_TASK_FACTS, type TaskCheckpoint, type TaskResultFact } from "./facts";
@@ -28,8 +28,9 @@ export function TaskResult({
         <span className="task-fact-meta">
           {shownName(result.by)}
           {" · "}
-          <time dateTime={result.at} {...tip(fullTime(result.at))}>
-            {shortWhen(result.at)}
+          {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
+          <time className="task-time" tabIndex={0} dateTime={result.at} {...tip(fullTime(result.at))}>
+            {namedWhen(result.at)}
           </time>
         </span>
         <button type="button" className="btn mini" onClick={() => onOpenMessage(result.message, result.group_id)}>
@@ -89,8 +90,9 @@ export function TaskCheckpoints({
               <MarkdownBody text={cp.text} names={names} />
             </div>
             {cp.at && (
-              <time className="task-check-at" dateTime={cp.at} {...tip(fullTime(cp.at))}>
-                {shortWhen(cp.at)}
+              // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip
+              <time className="task-check-at task-time" tabIndex={0} dateTime={cp.at} {...tip(fullTime(cp.at))}>
+                {namedWhen(cp.at)}
               </time>
             )}
           </li>

@@ -34,7 +34,7 @@ export function keep(shares: Shares, panel: ParentNode | null) {
   apply(shares, panel);
 }
 
-/** (the members are not there while they are off: their share is set again as they come) */
-export function usePanelShares(panel: RefObject<HTMLElement | null>, { members }: Record<PanelView, boolean>) {
-  useLayoutEffect(() => apply(saved(), panel.current), [panel, members]);
+/** (a view is drawn first when it is first shown, the members each time: the shares are set again as one comes) */
+export function usePanelShares(panel: RefObject<HTMLElement | null>, { tasks, members, project }: Record<PanelView, boolean>) {
+  useLayoutEffect(() => apply(saved(), panel.current), [panel, tasks, members, project]);
 }

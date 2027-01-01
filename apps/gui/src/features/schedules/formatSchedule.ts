@@ -124,7 +124,8 @@ export function formatLastRun(s: Schedule, nowMs: number): LastRunSummary {
     const text = err
       ? i18n.t("app:schedules.lastRun.failed", { error: err })
       : i18n.t("app:schedules.lastRun.failedPlain");
-    const detail = [s.last_run_at ? fullTime(s.last_run_at) : null, err || null, skipDetail]
+    const stamp = s.last_run_at ?? s.last_fired_at;
+    const detail = [stamp ? fullTime(stamp) : null, err || i18n.t("app:schedules.lastRun.failedPlain"), skipDetail]
       .filter(Boolean)
       .join(" · ");
     return { tone: "failed", text, detail: detail || undefined };

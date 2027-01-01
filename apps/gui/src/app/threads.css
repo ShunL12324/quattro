@@ -15,6 +15,7 @@
 
   .thread-pane {
     --behind: var(--surface-side);
+    --nav-pad: var(--u4);
 
     display: flex;
     grid-row: 1 / 3;
@@ -31,7 +32,7 @@
     flex: none;
     align-items: center;
     height: var(--ledge);
-    padding: var(--caption) var(--u5) 0 calc(var(--u4) + var(--nav-pad));
+    padding: var(--caption) calc(var(--u3) + var(--u2)) 0 calc(var(--u3) + var(--nav-pad));
   }
 
   .thread-pane-head > .ib {
@@ -48,7 +49,7 @@
   .thread-scroll {
     flex: 1;
     min-height: 0;
-    padding: 0 var(--u4) var(--u6);
+    padding: 0 var(--u3) var(--u6);
     overflow: hidden auto;
     scrollbar-width: none;
   }
@@ -104,13 +105,11 @@
     text-wrap: pretty;
   }
 
-  .nav-row.thread-row {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: 0;
-    height: var(--row-l);
-    min-height: var(--row-l);
+  /* Active plate comes from .group-row.selected::before so it can glide in without doubling shadows. */
+  .group-row.thread-entry.selected,
+  .group-row.thread-entry.selected:hover {
+    background: transparent;
+    box-shadow: none;
   }
 
   /* The chosen surface comes from the list. The conversation stays readable during the switch. */
@@ -125,55 +124,17 @@
     }
   }
 
-  .thread-top,
-  .thread-last {
-    display: flex;
-    align-items: center;
-    gap: var(--u3);
-    min-width: 0;
-    height: 19px;
-  }
-
-  .thread-top {
-    gap: var(--u4);
-  }
-
-  .thread-row time,
-  .thread-last {
-    color: var(--dim);
-    font: var(--micro);
-    font-variant-numeric: var(--numbers);
-  }
-
-  .thread-row time {
-    flex: none;
-  }
-
   .thread-row.unread .thread-title {
     color: var(--ink);
-    font-weight: var(--strong);
+    font-weight: var(--weight-medium);
   }
 
-  .thread-row.unread .thread-last {
+  .thread-entry[data-state="stopped"] .thread-indicator {
+    color: var(--dim);
+  }
+
+  .thread-entry[data-draft] .thread-preview {
     color: var(--muted);
-  }
-
-  /* what holds a thread up: its state in its colour, then the words */
-  .thread-state-word {
-    flex: none;
-  }
-
-  .thread-last[data-need] > .clip {
-    color: var(--muted);
-  }
-
-  .thread-last[data-need="ask"] > .thread-state-word,
-  .thread-call {
-    color: var(--warn);
-  }
-
-  .thread-last[data-need="failed"] > .thread-state-word {
-    color: var(--bad);
   }
 
   /* nobody goes on with it: its name steps back */
@@ -183,6 +144,7 @@
 
   .thread-call {
     flex: none;
+    color: var(--warn);
   }
 
   .thread-new {
@@ -240,6 +202,11 @@
     box-shadow: var(--edge-field-focus);
   }
 
+  .thread-list .rename .thread-preview {
+    color: var(--dim);
+    font: var(--meta);
+  }
+
   .group-head .rename.header-rename {
     flex: 0 1 320px;
     min-width: 140px;
@@ -265,6 +232,17 @@
   /* a long title in the menu that moves a message */
   .action-pop .nm {
     display: block;
+  }
+
+  /* menus with full-sentence actions (e.g. "Start a thread from this chat/message") expand to fit beside their shortcut */
+  :is(.head-more, .thread-list, .message, .rp-between) > .action-pop:not(.is-submenu) {
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--u4));
+  }
+
+  :is(.head-more, .thread-list, .message, .rp-between) > .action-pop:not(.is-submenu) .menu-item .nm {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* under the boss's message: where it was moved, undo, elsewhere */
@@ -308,29 +286,21 @@
   }
 
   /* ---------------------------------------------------------------- the title that opens the list */
-  .group-head h2.thread-heading {
-    display: flex;
+  .group-head h2.conversation-title {
     flex: 0 1 auto;
-    max-width: 48%;
     min-width: 0;
+    max-width: none;
     margin: 0;
   }
 
-  .thread-heading > button {
+  .group-head h2.thread-heading {
     display: flex;
-    align-items: center;
-    gap: var(--u3);
-    min-width: 0;
-    margin-left: calc(-1 * var(--u3));
-    padding: var(--u2) var(--u3);
-    border-radius: var(--r-button);
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
+    margin-inline-start: calc(-1 * var(--u4));
   }
 
-  .thread-heading > button:hover {
-    background: var(--surface-hover);
+  .thread-heading > button {
+    min-width: 0;
+    margin-inline-start: 0;
   }
 
   .thread-heading > button > .svgbox:last-child > svg {
@@ -342,6 +312,8 @@
   }
 
   .thread-pop {
+    --nav-pad: var(--u4);
+
     position: fixed;
     inset: auto;
     width: min(320px, 100vw - 16px);

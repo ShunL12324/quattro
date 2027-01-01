@@ -11,6 +11,7 @@ interface Formatters {
   md: Intl.DateTimeFormat;
   ymd: Intl.DateTimeFormat;
   short: Intl.DateTimeFormat;
+  named: Intl.DateTimeFormat;
 }
 const formatters = new Map<string, Formatters>();
 function fmt(): Formatters {
@@ -23,6 +24,7 @@ function fmt(): Formatters {
       md: new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }),
       ymd: new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }),
       short: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }),
+      named: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }),
     };
     formatters.set(locale, f);
   }
@@ -50,6 +52,13 @@ export const shortWhen = (iso: string) => {
   const d = valid(iso);
   if (!d) return iso.slice(0, 10);
   return d.toDateString() === new Date().toDateString() ? fmt().hhmm.format(d) : fmt().short.format(d);
+};
+
+/** The time today, a named local date ("Jan 1" / "1月1日") before — never a slash date that reads like progress. */
+export const namedWhen = (iso: string) => {
+  const d = valid(iso);
+  if (!d) return iso.slice(0, 10);
+  return d.toDateString() === new Date().toDateString() ? fmt().hhmm.format(d) : fmt().named.format(d);
 };
 
 /** A timestamp's local day ("2026-12-5"), for telling days apart without formatting them. Kept per

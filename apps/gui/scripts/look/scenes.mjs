@@ -25,6 +25,19 @@ async function tasks(w) {
   await panel(w);
   await taskList(w);
 }
+/** Opens a member, also one behind "resting" or "Elsewhere in the project". */
+async function openMember(w, name) {
+  await choose(w, "members");
+  const find = () =>
+    w.page.locator(".members-tab .member-summary:visible, .team-rest .resting:visible", { hasText: name }).first();
+  for (let i = 0; i < 3 && !(await find().count()); i++) {
+    const fold = at(w, '.team-list .quiet-line[aria-expanded="false"]');
+    if (!(await fold.count())) break;
+    await w.click(fold);
+    await w.run(0.4);
+  }
+  await w.click(find());
+}
 
 /** The project's own chat: the card above the threads. */
 const HEADQUARTERS = ".hq-card";
@@ -141,7 +154,15 @@ export const SCREENS = [
   {
     name: "log of a failure",
     async go(w) {
-      await w.click(at(w, ".turn-failure button", "Open log"));
+      const direct = w.page.locator(".failure-report .failure-next .line > .btn:visible", {
+        hasText: /Open log|打开日志/,
+      });
+      if (await direct.count()) {
+        await w.click(direct.first());
+      } else {
+        await w.click(w.page.locator(".failure-report .failure-next button[aria-haspopup='menu']:visible").first());
+        await w.click(w.page.locator("[role='menuitem']:visible", { hasText: /Open log|打开日志/ }).first());
+      }
     },
   },
   {
@@ -246,6 +267,7 @@ export const SCREENS = [
       await w.click(at(w, ".panel-tabs-row > .tool"));
       await w.run(0.4);
       await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=together]"));
+      await w.run(0.5);
     },
   },
   {
@@ -292,15 +314,13 @@ export const SCREENS = [
   {
     name: "member page",
     async go(w) {
-      await choose(w, "members");
-      await w.click(at(w, ".members-tab .member-summary", "Mei"));
+      await openMember(w, "Mei");
     },
   },
   {
     name: "member who asks",
     async go(w) {
-      await choose(w, "members");
-      await w.click(at(w, ".members-tab .member-summary", "Xiaoyu"));
+      await openMember(w, "Xiaoyu");
     },
   },
   {
@@ -342,8 +362,7 @@ export const SCREENS = [
   {
     name: "member settings",
     async go(w) {
-      await choose(w, "members");
-      await w.click(at(w, ".members-tab .member-summary", "Dawei"));
+      await openMember(w, "Dawei");
       await w.run(0.5);
       await w.click(at(w, ".profile-setup-head"));
       await w.run(0.5);
@@ -443,8 +462,8 @@ export const SCREENS = [
         "Shall the old checkout stay for a week? Whoever has a page open keeps it, and we can go back at once if something is wrong. It costs nothing but a little care.";
       await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
       await w.run(0.4);
-      await w.click(w.page.locator(".decision-explain").last());
       await w.click(w.page.locator(".choice").last());
+      await w.click(w.page.locator(".decision-reply textarea").last());
     },
   },
   {

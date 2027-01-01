@@ -1,9 +1,10 @@
-// A decision the lead asks the boss for (Silver design/css/decision.css):
-// the heading row (待你决定 + optional right-side 查看说明 toggle), question, options A/B… with
-// the recommended one marked, a sunken 其他想法 reply entry in the card (typing there and picking
-// an option exclude each other: one answer) and primary 确认. Once answered it folds into one line
-// in place with the settle animation; expanding it shows the question, its options and the answer.
-import { Component, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+// A decision the lead asks the boss for (Silver design/css/decision.css .decision-stack):
+// the heading row (Waiting for you + optional right-side Details toggle), question, one column of
+// options A/B… with radio marks and Recommended at the far end, a full-width reply entry (typing
+// there and picking an option exclude each other: one answer) and one primary Confirm answer button.
+// Once answered it folds into one line in place with the settle animation; expanding it shows the
+// question, its options and the answer.
+import { Component, type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -121,14 +122,16 @@ function AnsweredDecision({
           <>
             <Heading className="md-block">{plain(question, true)}</Heading>
             {context && <MarkdownBody text={context} names={names} />}
-            <ol className="md-block answer-options" type="A">
-              {ask.options.map((o) => (
-                <li key={o.id}>
-                  {o.label}
-                  {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                </li>
-              ))}
-            </ol>
+            {ask.options.length > 0 && (
+              <ol className="md-block answer-options" type="A">
+                {ask.options.map((o) => (
+                  <li key={o.id}>
+                    {o.label}
+                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+                  </li>
+                ))}
+              </ol>
+            )}
           </>
         ) : (
           <MarkdownBody text={m.text} names={names} />
@@ -145,7 +148,7 @@ function AnsweredDecision({
 }
 
 function DecisionFooter({
-  ask,
+  hasChoices,
   entryRef,
   text,
   busy,
@@ -154,7 +157,7 @@ function DecisionFooter({
   onTextChange,
   onConfirm,
 }: {
-  ask: Ask | null | undefined;
+  hasChoices: boolean;
   entryRef: RefObject<HTMLTextAreaElement | null>;
   text: string;
   busy: boolean;
@@ -164,6 +167,7 @@ function DecisionFooter({
   onConfirm: () => void;
 }) {
   const { t } = useTranslation("chat");
+  const placeholder = t(hasChoices ? "decision.otherReply" : "decision.reply");
   return (
     <div className="decision-foot" inert={busy}>
       <label className="decision-entry">
@@ -172,8 +176,8 @@ function DecisionFooter({
           className="decision-reply"
           rows={1}
           value={text}
-          placeholder={t(ask ? "decision.otherReply" : "decision.reply")}
-          aria-label={t(ask ? "decision.otherReply" : "decision.reply")}
+          placeholder={placeholder}
+          aria-label={placeholder}
           onChange={(e) => onTextChange(e.target.value)}
           onKeyDown={(e) => {
             // a decision cannot be taken back: Enter is a new line, Ctrl/⌘+Enter confirms (never
@@ -187,7 +191,7 @@ function DecisionFooter({
       <button
         type="button"
         className="btn primary"
-        disabled={!ready}
+        disabled={!ready || busy}
         onClick={onConfirm}
         {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
       >
@@ -210,13 +214,33 @@ function DecisionChoices({
   onPick: (id: string) => void;
 }) {
   const { t } = useTranslation("chat");
-  const useGrid = ask.options.length === 2 && ask.options.every((o) => o.label.length <= 16);
+  const groupRef = useRef<HTMLDivElement>(null);
+  const pickedIndex = ask.options.findIndex((o) => o.id === picked);
+  const focusIndex = pickedIndex >= 0 ? pickedIndex : 0;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (busy || e.nativeEvent.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    const delta =
+      e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!delta || !ask.options.length) return;
+    e.preventDefault();
+    const buttons = [...(groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])];
+    const current = buttons.indexOf(e.target as HTMLButtonElement);
+    const base = current >= 0 ? current : focusIndex;
+    const next = (base + delta + ask.options.length) % ask.options.length;
+    onPick(ask.options[next].id);
+    buttons[next]?.focus({ preventScroll: true });
+  };
+
   return (
+    // eslint-disable-next-line jsx-a11y-x/interactive-supports-focus -- WAI-ARIA radiogroup handles arrow keys bubbling from focused role="radio" buttons
     <div
-      className={`choices${useGrid ? " choices--grid" : ""}`}
+      ref={groupRef}
+      className="choices"
       inert={busy}
       role="radiogroup"
       aria-label={t("decision.options")}
+      onKeyDown={onKeyDown}
     >
       {ask.options.map((o, i) => (
         <button
@@ -225,14 +249,13 @@ function DecisionChoices({
           role="radio"
           className="choice"
           aria-checked={picked === o.id}
+          tabIndex={i === focusIndex ? 0 : -1}
           onClick={() => onPick(o.id)}
         >
+          <span className="radio-dot" aria-hidden="true" />
           <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
           <span className="choice-label">{o.label}</span>
           {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-          <span className="choice-mark" aria-hidden="true">
-            <Icon name="check" size={14} />
-          </span>
         </button>
       ))}
     </div>
@@ -297,9 +320,10 @@ function OpenDecision({
 
   const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
   const canFold = !!ask && !!context && foldable(context);
+  const hasChoices = !!ask?.options.length;
   const foot = (
     <DecisionFooter
-      ask={ask}
+      hasChoices={hasChoices}
       entryRef={entry}
       text={text}
       busy={busy}
@@ -311,7 +335,7 @@ function OpenDecision({
   );
 
   return (
-    <section className="decision open" ref={cardRef} aria-busy={busy} aria-label={t("decision.label")}>
+    <section className="decision open decision-stack" ref={cardRef} aria-busy={busy} aria-label={t("decision.label")}>
       <div className="decision-heading">
         <span className="decision-status">
           <Icon name="beacon" size={16} />
@@ -338,15 +362,17 @@ function OpenDecision({
             </div>
           )}
           <div className="decision-answers">
-            <DecisionChoices
-              ask={ask}
-              picked={picked}
-              busy={busy}
-              onPick={(id) => {
-                setDraft({ picked: id, text: "" });
-                entry.current?.style.removeProperty("height");
-              }}
-            />
+            {hasChoices && (
+              <DecisionChoices
+                ask={ask}
+                picked={picked}
+                busy={busy}
+                onPick={(id) => {
+                  setDraft({ picked: id, text: "" });
+                  entry.current?.style.removeProperty("height");
+                }}
+              />
+            )}
             {foot}
           </div>
         </>

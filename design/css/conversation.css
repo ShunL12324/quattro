@@ -1,0 +1,209 @@
+/* Thread navigation. Keep both lines on the same left edge. The state belongs
+ * with the time so a question, failure or draft has a full line of its own. */
+.thread-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  height: var(--row-l);
+  min-height: var(--row-l);
+  color: var(--ink);
+}
+
+.thread-entry :is(.thread-subject, .thread-preview) {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+}
+
+.thread-entry .thread-subject {
+  font: var(--label);
+}
+
+.thread-entry:is(.unread, [aria-current="page"]) .thread-subject {
+  font-weight: var(--weight-medium);
+}
+
+.thread-entry time,
+.thread-entry .thread-preview {
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+}
+
+.thread-entry time,
+.thread-indicator {
+  flex: none;
+}
+
+.thread-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u1);
+  font: var(--meta);
+}
+
+.thread-entry:is([data-state="ask"], [data-state="mention"]) .thread-indicator {
+  color: var(--warn);
+}
+
+.thread-entry:is([data-state="failed"], [data-state="blocked"]) .thread-indicator {
+  color: var(--bad);
+}
+
+.thread-entry:is(:hover, [aria-current="page"], .unread, [data-state="ask"], [data-state="mention"], [data-state="failed"], [data-state="blocked"]) .thread-preview {
+  color: var(--muted);
+}
+
+.thread-entry[aria-current="page"] {
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+}
+
+/* A single title, either a heading or the button that opens the same list. */
+.group-head .conversation-title {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.conversation-title > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  max-width: 100%;
+  min-height: var(--hit);
+  margin-inline-start: calc(-1 * var(--u4));
+  padding-inline: var(--u4);
+  border-radius: var(--r-row);
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+.conversation-title > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--surface-hover);
+}
+
+.conversation-title > button:active {
+  background: var(--surface-press);
+}
+
+/* The action must include what it applies to, even beside its shortcut. */
+:is(.conversation-title ~ .action-pop, .failure-report .action-pop) {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--u4));
+}
+
+:is(.conversation-title ~ .action-pop, .failure-report .action-pop) .menu-item .nm {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A failed turn. Its cause can wrap. Only a recorded task is a link. */
+.failure-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u2);
+  padding: var(--u5) var(--u6);
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+  box-shadow: var(--edge-card);
+  container: report / inline-size;
+}
+
+.failure-cause,
+.failure-detail,
+.failure-next,
+.failure-task {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+}
+
+.failure-cause {
+  align-items: baseline;
+  color: var(--ink);
+  font: var(--body);
+}
+
+.failure-cause b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-semibold);
+  user-select: text;
+}
+
+.failure-cause > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: var(--u1);
+  color: var(--bad);
+}
+
+.failure-cause time {
+  margin-left: auto;
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+  font-variant-numeric: var(--numbers);
+}
+
+.failure-detail,
+.failure-next {
+  padding-inline-start: calc(var(--icon-row) + var(--u4));
+  color: var(--muted);
+  font: var(--meta);
+}
+
+.failure-detail {
+  flex-wrap: wrap;
+  row-gap: 0;
+  overflow-wrap: anywhere;
+}
+
+.failure-state {
+  color: var(--bad);
+}
+
+.failure-next > .line {
+  flex: none;
+  margin-inline-start: auto;
+  gap: var(--u2);
+}
+
+.failure-task {
+  gap: var(--u2);
+  margin-inline-start: calc(-1 * var(--u4));
+  padding-inline: var(--u4);
+  min-height: var(--hit);
+  max-width: 100%;
+  border-radius: var(--r-row);
+  color: var(--ink);
+  font: var(--label);
+}
+
+.failure-task > :is(svg, :first-child) {
+  flex: none;
+  color: var(--muted);
+}
+
+.failure-task:hover {
+  background: var(--surface-hover);
+}
+
+.failure-task:active {
+  background: var(--surface-press);
+}
+
+@container report (max-width: 400px) {
+  .failure-next {
+    align-items: start;
+    flex-direction: column;
+    gap: var(--u2);
+  }
+}
