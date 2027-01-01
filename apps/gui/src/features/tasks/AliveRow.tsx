@@ -5,11 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, type Member } from "../../lib/api";
-import { cardStanding } from "../../lib/cards";
 import { retryingCard, retryTurn } from "../../lib/failed";
 import { shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
-import { actions, findCard, liveKey, type Teammate, useStore } from "../../lib/store";
+import { actions, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -17,9 +16,11 @@ import { currentAction, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { line } from "../space/model";
 import { isNext } from "./arrange";
+import { useAtTask } from "./atTask";
 import { TreeJoint } from "./TaskRing";
 import { usePart } from "./usePart";
 import { useTaskRow } from "./useTaskRow";
+import { useWaits } from "./useWaits";
 
 /** A row lists this many open subtasks at a time. */
 const SUBTASKS = 20;
@@ -47,9 +48,6 @@ export function Face({ name, thread, form }: { name: string | null; thread: numb
   );
 }
 
-const memberOf = (s: { members: Record<number, Member[]> }, card: Card) =>
-  card.assignee ? s.members[card.group_id]?.find((m) => m.name === card.assignee) : undefined;
-
 /** How a task nobody is at right now stands, in words: its open point, else how far it is, else what its member
  *  waits for. */
 function useStanding(card: Card, sole: boolean, progress: string, m: Member | undefined): string {
@@ -70,12 +68,8 @@ function useStanding(card: Card, sole: boolean, progress: string, m: Member | un
  *  one member itself, so that a step of theirs draws nothing but this. */
 function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; progress: string; retrying: boolean }) {
   const { t } = useTranslation(["tasks", "chat"]);
-  const m = useStore((s) => memberOf(s, card));
-  const run = useStore((s) => (card.assignee ? s.liveRuns[liveKey(card.group_id, card.assignee)] : undefined));
-  const how = cardStanding(card);
+  const { m, run, here } = useAtTask(card, sole);
   const who = card.assignee ? shownName(card.assignee) : t("nobody");
-  // (with several tasks in progress only the turn says which one they are at)
-  const here = m?.status === "working" && how !== "handed" && (run?.card_id != null ? run.card_id === card.id : sole);
   const rest = useStanding(card, sole, progress, m);
   return (
     <>
@@ -100,13 +94,6 @@ function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; 
         ))}
     </>
   );
-}
-
-/** The tasks it waits for, by name: the first in the row, all of them on hover. */
-function useWaits(card: Card): string[] {
-  const ids = card.waiting_on ?? [];
-  const names = useStore((s) => JSON.stringify(ids.map((id) => findCard(s, id, card.group_id)?.title ?? `#${id}`)));
-  return JSON.parse(names) as string[];
 }
 
 /** The words of a row. */

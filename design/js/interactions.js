@@ -85,6 +85,13 @@
     menu.hidePopover();
     menu.previousElementSibling.focus({ preventScroll: true });
   }
+  function focusMessage(row) {
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
+    row.classList.add("flash");
+    row.addEventListener("animationend", () => row.classList.remove("flash"), { once: true });
+  }
   document.addEventListener("scroll", (e) => {
     const menu = $(".action-pop:popover-open");
     if (menu && e.target.contains(menu.previousElementSibling)) menu.hidePopover();
@@ -159,7 +166,8 @@
   addEventListener("resize", () => all(".team-list .open").forEach(fitMember));
   function feedback(app, text, host) {
     if (!app) return;
-    const row = host || $(".chrome", app);
+    const row = host || $(".chrome", app) || $(".heading-in", app);
+    if (!row) return;
     $(".inline-status", row)?.remove();
     const note = document.createElement("span");
     note.className = "inline-status clip";
@@ -560,12 +568,7 @@
       case "findMessage": {
         const row = all(".stream .message", app)[Number(b.dataset.index)];
         dismiss(app);
-        if (!row) break;
-        row.tabIndex = -1;
-        row.focus({ preventScroll: true });
-        row.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
-        row.classList.add("flash");
-        row.addEventListener("animationend", () => row.classList.remove("flash"), { once: true });
+        if (row) focusMessage(row);
         break;
       }
       case "chat":
@@ -743,8 +746,8 @@
         }
         break;
       default:
-        if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
+        if (app) feedback(app, Q.prefs.locale === "en" ? "Preview only" : "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
-  Object.assign(Q, { show, feedback, failure, select, fitMember, updateTip });
+  Object.assign(Q, { show, feedback, failure, select, fitMember, updateTip, focusMessage });
 })();

@@ -16,7 +16,8 @@ Q.sections.primitives = (el) => {
     ["text-1", "正文与姓名"],
     ["text-2", "辅助信息"],
     ["text-3", "时间与计数"],
-    ["text-4", "占位与禁用"],
+    ["text-4", "禁用"],
+    ["placeholder", "空字段提示"],
     ["focus", "键盘焦点"],
     ["signal", "待决定和提及"],
     ["dot-signal", "待决定计数底"],
@@ -75,7 +76,7 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "中性灰阶",
-      "正文和姓名用第一级，辅助信息用第二级，时间、职责和数量用第三级。第四级只用于占位和禁用。下图标出各级文字的 OKLCH 明度。底色和文字都保持中性灰。",
+      "正文和姓名用第一级，辅助信息用第二级，时间、职责和数量用第三级，禁用项用第四级。空字段提示单独使用 --placeholder，在悬浮面上也保持原色。下图标出各级文字的 OKLCH 明度。底色和文字都保持中性灰。",
       `<div class="plate stack ramps">${ramp("深色文字", field("graphite"))}${ramp("浅色文字", field("paper"))}</div>`,
     ) +
     part(

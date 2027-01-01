@@ -31,6 +31,7 @@ import { line, questionOf } from "../space/model";
 import { Question } from "../space/Question";
 import { AliveRow, Face } from "./AliveRow";
 import { arrange, type Asked, type Entry } from "./arrange";
+import { solesOf } from "./atTask";
 import { Dropped } from "./Dropped";
 import { Finished } from "./Finished";
 
@@ -208,17 +209,6 @@ function useThreads(groupId: number, names: ReadonlyMap<number, string>) {
   useEffect(() => {
     if (unread && connected !== false) void actions.loadAsks(unread.split(",").map(Number));
   }, [unread, connected]);
-}
-
-/** The tasks that are the only one their member has in progress. */
-function solesOf(cards: Card[]): Set<number> {
-  const at = new Map<string, number[]>();
-  for (const c of leafCards(cards)) {
-    if (c.status !== "doing" || !c.assignee || c.open?.kind === "finished") continue;
-    const who = `${c.group_id}:${c.assignee}`;
-    at.set(who, [...(at.get(who) ?? []), c.id]);
-  }
-  return new Set([...at.values()].filter((ids) => ids.length === 1).flat());
 }
 
 function Section({
