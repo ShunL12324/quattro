@@ -33,16 +33,21 @@
   const historyCards = [...cards, ...archive];
   const allCards = [...historyCards, ...cards[1][5]];
   const initialDone = () => new Set(allCards.filter((c) => c[3] === 2).map((c) => String(c[0])));
+  function taskState(stage, flag) {
+    if (flag === "受阻") return { label: flag, tone: "bad" };
+    if (flag === "待你决定") return { label: flag, tone: "warn" };
+    return { label: stages[stage][1], tone: ["", "doing", "good"][stage] };
+  }
   function card([id, title, name, stage, flag, children], canFinish = false, demo = false) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
-    const symbol = i(done ? "check" : "stage-" + stages[stage][0], done ? 18 : 21);
+    const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], done ? 18 : 21);
     const remaining = children?.filter((c) => c[3] !== 2).length;
     const finish = canFinish === true && !flag && stage === 1 && (!children || remaining === 1);
     const action = (html, text) =>
       `<button class="task-state" data-act="complete" title="演示完成 · ${text}" aria-label="演示完成 · ${text}">${html}</button>`;
     return `<article class="task-card ${done ? "done" : ""}" data-task="${id}">
-      ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${stages[stage][1]}">${symbol}</span>`}
+      ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${taskState(stage, flag).label}">${symbol}</span>`}
       <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${Q.shownName(name)}`)}>
         <span class="task-title clip fill">${title}</span>
         ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
@@ -86,6 +91,7 @@
     const unblocked = id === 108 && resolve(cards[1], finished)[3] === 2;
     return [id, title, owner, done ? 2 : stage === 2 ? 1 : stage, done || unblocked ? "" : flag, kids];
   };
+  const currentTasks = (finished = initialDone()) => cards.map((item) => resolve(item, finished));
   // Same structure and search as ui/Finished.tsx. The sample fits in the first page.
   function finishedWindow(app) {
     const finished = app.finishedTasks ?? initialDone();
@@ -316,21 +322,26 @@
     const usage = taskUsage(num);
     const waiting = done ? [] : dependencies.filter(([before, after]) =>
       after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
+    const { label, tone } = taskState(stage, flag);
     const reason = flag === "受阻" ? `<div class="task-hold bad">
-      <div class="task-hold-head">${i("stage-blocked", 14)}<span class="task-hold-label">受阻</span></div>
-      <p class="task-hold-text">等待旧项目数据的访问权限。</p></div>` : "";
-    const waits = waiting.map((before) => `<button class="waiting-chip" data-act="task" data-id="${before}">
-      ${i("clock", 14)}<span class="waiting-label">等待</span>
-      <span class="waiting-title clip fill">${taskById(before, finished)[1]}</span><span class="task-id">#${before}</span>
-    </button>`).join("");
+      <div class="task-hold-main">${i("stage-blocked", 14)}
+        <p class="task-hold-text">等待旧项目数据的访问权限。</p>
+      </div></div>` : "";
+    const waits = waiting.map((before) => {
+      const name = taskById(before, finished)[1];
+      return `<button class="waiting-chip" data-act="task" data-id="${before}" ${Q.tip(name)}>
+        ${i("clock", 14)}<span class="waiting-label">等待</span>
+        <span class="waiting-title clip fill">${name}</span><span class="task-id">#${before}</span>
+      </button>`;
+    }).join("");
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}<small>#${num}</small></div>
-      <h2>${title}</h2>
+      <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}</div>
       <div class="task-meta-line">
-        <span class="state-word ${done ? "good" : stage === 1 ? "doing" : ""}">${stages[stage][1]}</span>
+        <span class="state-word ${tone}">${label}</span><span class="task-id">#${num}</span>
         <button class="task-owner-line" data-act="profile" data-name="${owner}">
-          ${av(owner, 24)}${Q.shownName(owner)} · ${Q.team[owner][1]}</button>
+          <span class="clip">${Q.shownName(owner)} · ${Q.team[owner][1]}</span>${av(owner, 24)}</button>
       </div>
+      <h2>${title}</h2>
       ${reason || waits ? `<div class="task-holds">${reason}${waits ? `<div class="task-waits">${waits}</div>` : ""}</div>` : ""}
       ${
         children
@@ -366,5 +377,5 @@
     action.focus({ preventScroll: true });
     Q.iconMotion($("svg", action), true);
   }
-  Object.assign(Q, { stages, cards, card, ring, board, lastSet, celebrate, complete, tabs, taskDetail, related, finishedWindow, bindFinished, taskStatus });
+  Object.assign(Q, { stages, cards, card, ring, board, lastSet, celebrate, complete, tabs, taskDetail, related, finishedWindow, bindFinished, taskStatus, taskState, currentTasks });
 })();

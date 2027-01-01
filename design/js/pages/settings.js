@@ -81,41 +81,47 @@
     ], Q.prefs.locale, "data-locale");
   }
   function palette(app) {
-    const categories = { all: "全部", groups: "项目", members: "成员", tasks: "任务", messages: "消息", library: "知识" };
+    const categories = { all: "全部", groups: "前往", members: "成员", tasks: "任务", messages: "消息", library: "知识" };
     const section = (key, rows) => {
-      const label = key === "groups" ? "前往" : categories[key];
+      const label = categories[key];
       return rows.length ? `<div class="palette-group" data-category="${key}" role="group" aria-label="${label}">
         <h3 aria-hidden="true">${label}</h3>${rows.join("")}</div>` : "";
     };
-    const option = (icon, text, kind, act, attrs = "", detail = "", badge = true) =>
+    const option = (icon, text, kind, act, attrs = "", detail = "", { badge = true, tone = "" } = {}) =>
       `<button class="line palette-entry" role="option" tabindex="-1" data-kind="${Q.esc(kind)}" data-act="${act}" ${attrs}
         aria-label="${Q.esc([text, detail, kind].filter(Boolean).join(" · "))}">
         <span class="palette-mark">${icon}</span><span class="palette-label clip fill">${Q.esc(text)}</span>
         ${detail ? `<small class="result-detail">${Q.esc(detail)}</small>` : ""}
-        ${badge ? `<span class="badge">${Q.esc(kind)}</span>` : ""}</button>`;
+        ${badge ? `<span class="badge ${tone}">${Q.esc(kind)}</span>` : ""}</button>`;
     const messages = Q.all(".stream .message", app);
     const groups = Q.all(".rail .group-row", app);
     const docs = (app.library || Q.library()).docs.filter((d) => d.path);
     const body = [
       section("groups", [
-        ...groups.map((row) => option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent, "项目", "group",
-          `data-group="${Q.esc(row.dataset.group)}"`, row.matches(".selected") ? "当前项目" : "")),
+        ...groups.map((row) => {
+          const current = row.matches(".selected");
+          return option(Q.groupIcon(row.dataset.group), $(".clip", row).textContent, "项目", "group",
+            `data-group="${Q.esc(row.dataset.group)}"`, current ? "当前项目" : "", { badge: !current });
+        }),
         option(i("library"), "知识", "侧栏", "tab", 'data-key="library"'),
         option(i("dial"), "远程控制", "设置", "remote"),
       ]),
       section("members", Q.roster(app.dataset.page).map(([name]) => option(
         av(name, 20), Q.shownName(name), name === "lead" ? "负责人" : "成员", "profile", `data-name="${name}"`,
-        name === "lead" ? "" : Q.team[name][1], name === "lead"))),
-      section("tasks", Q.cards.map(([id, title, owner, stage]) => option(
-        i("tasks"), `#${id} ${title}`, Q.stages[stage][1], "task", `data-id="${id}"`, Q.shownName(owner)))),
+        name === "lead" ? "" : Q.team[name][1], { badge: name === "lead" }))),
+      section("tasks", Q.currentTasks(app.finishedTasks).map(([id, title, owner, stage, flag]) => {
+        const { label, tone } = Q.taskState(stage, flag);
+        return option(i("tasks"), `#${id} ${title}`, label, "task",
+          `data-id="${id}"`, Q.shownName(owner), { tone: tone === "doing" ? "info" : tone });
+      })),
       section("messages", messages.map((el, index) => option(
         i("chat"), $(".text", el).textContent.trim().replace(/\s+/g, " "), "消息", "findMessage", `data-index="${index}"`,
-        Q.shownName(el.dataset.name), false))),
+        Q.shownName(el.dataset.name), { badge: false }))),
       section("library", docs.map((doc) => option(i("book"), Q.basename(doc.path), "知识", "libraryDoc",
-        `data-id="${Q.esc(doc.id)}"`, doc.info, false))),
+        `data-id="${Q.esc(doc.id)}"`, doc.info, { badge: false }))),
     ];
     const input = `<div class="palette-search line">${i("search", 18)}
-      <input placeholder="搜索项目、成员、任务、消息和知识" aria-label="搜索" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>
+      <input placeholder="搜索 Quattro" aria-label="搜索 Quattro" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>
       <div class="palette-categories" role="group" aria-label="搜索范围">${Object.entries(categories).map(([key, label]) =>
         `<button type="button" data-category="${key}" aria-pressed="${key === "all"}">${label}</button>`).join("")}</div>`;
     const hints = `<div class="palette-keys line">${Q.keycap("↑")}${Q.keycap("↓")}选择 ${Q.keycap("↵")}打开 <span class="fill"></span>${Q.keycap("Esc")}关闭</div>`;

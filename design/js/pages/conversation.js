@@ -30,10 +30,12 @@
     { title: main, preview: text("6 at work", "6 人在做") },
     {
       title: text("Checkout on one page", "在一个页面完成结账"),
+      origin: { thread: 0, message: "checkout" },
       preview: question, state: "ask", time: text("7 min", "7 分钟"),
     },
     {
       title: text("What do people search for and not find?", "顾客找不到什么商品？"),
+      origin: { thread: 5, message: null },
       preview: expired, state: "failed", time: text("3 hr", "3 小时"),
     },
     {
@@ -74,7 +76,7 @@
       : "";
     return `<button class="nav-row thread-entry" data-thread="${n}" data-state="${state || "idle"}" ${current}>
       <span class="thread-subject"><span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
-      <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${preview}</span></span>
+      <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${esc(preview)}</span></span>
     </button>`;
   }
 
@@ -97,12 +99,16 @@
   }
 
   function heading(n, answer, local) {
-    const { title } = threads[n];
+    const { title, origin } = threads[n];
     const search = text("Search in this chat", "在当前聊天中搜索");
     const keys = Q.modifier === "Meta" ? "⌘ F" : "Ctrl F";
     const items = [
       [search, "exampleFind", "search", "F", true],
       ...(local ? [[text("Open working folder", "打开工作目录"), "exampleFolder", "folder-open", "O"]] : []),
+      ...(origin ? [[
+        origin.message === null ? text("Go to original chat", "返回原对话") : text("Go to original message", "跳到原消息"),
+        "exampleOrigin", "arrow-right",
+      ]] : []),
       ...(n ? [
         [text("Start a thread from this chat", "从这段聊天新建 thread"), "exampleFork", "branch", "B"],
         [text("Rename", "重命名"), "exampleRename", "edit", "F2"],
@@ -166,9 +172,9 @@
       "地址、配送和付款都放在同一页了。Mei 正在检查拒付提示，Jun 在手机上测试如何返回修改地址。",
     );
     const lead = text("Lead", "负责人");
-    if (n === 0 && inbox) return sender("lead", "Lin", lead, "09:37", card(stockCheck, answers));
-    if (n === 0) return sender("lead", "Lin", lead, "09:44",
-      `<div class="text">${text("We’re testing checkout on phones. The shop still needs a decision on refund fees.", "我们正在手机上测试结账流程。退款手续费由谁承担，还需要你决定。")}</div>`);
+    if (n === 0) return sender("lead", "Lin", lead, "09:34",
+      `<div class="text" data-message="checkout">${text("Let’s test a one-page checkout on phones.", "我们来测试手机端的单页结账流程。")}</div>`) +
+      (inbox ? sender("lead", "Lin", lead, "09:37", card(stockCheck, answers)) : "");
     if (n === 2) return failure(false);
     if (n !== 1) return sender("lead", "Lin", lead, "09:41", `<div class="text">${threads[n].preview}</div>`);
     return sender("lead", "Lin", lead, "09:41", `<div class="text">${status}</div>`) +
@@ -229,7 +235,7 @@
     const answers = new Map();
     app.inbox = { answers };
     let current;
-    const answerText = () => esc(answers.get(refund) || "");
+    const answerText = () => answers.get(refund) || "";
     app.refreshDecisions = () => {
       for (const list of all(".thread-example-list", app)) list.outerHTML = threadList(current, answerText());
     };
@@ -275,6 +281,17 @@
       if (target.matches(".decision-reply")) replies.set(target.closest(".decision").dataset.request, { text: target.value });
     });
     app.addEventListener("click", (event) => {
+      if (event.target.closest('[data-act="exampleOrigin"]')) {
+        event.stopPropagation();
+        const { thread, message } = threads[current].origin;
+        show(thread);
+        const row = message !== null && $(`[data-message="${message}"]`, canvas)?.closest(".message");
+        if (row) return Q.focusMessage(row);
+        const title = $(".conversation-title", canvas);
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        return;
+      }
       const choice = event.target.closest("[data-choice]");
       if (choice) replies.set(choice.closest(".decision").dataset.request, { choice: choice.dataset.choice });
       const button = event.target.closest("[data-thread]");
