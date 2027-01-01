@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 
 import type { ViewportSize, ViewportTransform } from "../canvas-viewport-math";
 import type { CrystalLayout } from "./layout";
-import { crystalStage, type Theme } from "./stage";
+import { crystalStage, type Opening, type Theme } from "./stage";
 
 /** A little longer than the map glides (`--map-move`). */
 const GLIDE_MS = 520;
@@ -50,19 +50,16 @@ export function CrystalPicture({
   const placeRef = useRef<HTMLDivElement>(null);
   // (nor one that runs the other way, when the view got wide or narrow)
   const shows = `${thread} ${layout.narrow}`;
-  const showsRef = useRef(shows);
-  const [readyOf, setReadyOf] = useState<string | null>(null);
+  const [opening, setOpening] = useState<Opening>({ shows });
+  if (opening.shows !== shows) setOpening({ shows });
+  const [readyOf, setReadyOf] = useState<Opening | null>(null);
   const theme = useSyncExternalStore(onTheme, themeNow);
   const density = useSyncExternalStore(onDensity, densityNow);
 
   useLayoutEffect(() => {
-    showsRef.current = shows;
-  });
-
-  useLayoutEffect(() => {
     const stage = crystalStage();
     if (!stage) return onUnavailable();
-    const user = { ready: () => setReadyOf(showsRef.current), unavailable: onUnavailable };
+    const user = { ready: setReadyOf, unavailable: onUnavailable };
     stage.show(placeRef.current!, user);
     return () => stage.leave(user);
   }, [onUnavailable]);
@@ -74,7 +71,8 @@ export function CrystalPicture({
   useEffect(() => {
     const world = placeRef.current?.parentElement?.querySelector("[data-canvas-world]");
     if (!world || !size.width || !size.height) return;
-    const draw = (at: ViewportTransform) => crystalStage()?.update(layout.scene, { ...layout.camera, view: at }, theme);
+    const draw = (at: ViewportTransform) =>
+      crystalStage()?.update(layout.scene, { ...layout.camera, view: at }, theme, opening);
     const until = performance.now() + GLIDE_MS;
     let last = viewNow(world);
     draw(last);
@@ -87,7 +85,7 @@ export function CrystalPicture({
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [layout, view, size, theme, density]);
+  }, [layout, view, size, theme, density, opening]);
 
-  return <div ref={placeRef} className={`cm-picture${readyOf === shows ? " is-ready" : ""}`} aria-hidden="true" />;
+  return <div ref={placeRef} className={`cm-picture${readyOf === opening ? " is-ready" : ""}`} aria-hidden="true" />;
 }

@@ -25,8 +25,11 @@ export interface MapCamera {
 }
 
 export interface MapRenderer {
-  /** Draws again; the last picture stays until then. The same `scene` object keeps its light, so that only the view is drawn. */
-  update(scene: MapScene, camera: MapCamera, theme: "dark" | "light"): void;
+  /**
+   * Draws again; the last picture stays until then. The same `scene` object keeps its light, so that only the view is drawn.
+   * `anew`: another map is opened, so the picture of another scene never stands in for this one.
+   */
+  update(scene: MapScene, camera: MapCamera, theme: "dark" | "light", anew?: boolean): void;
   resize(width: number, height: number, dpr: number): void;
   /** Draws nothing while nobody sees it, and goes on where it was. */
   pause(paused: boolean): void;

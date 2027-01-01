@@ -22,6 +22,7 @@ const camera = (x = 0): MapCamera => ({
   ...{ position: [0, 9, 9], target: [0, 0, 0], fov: 20 },
   ...{ picture: { width: 300, height: 400 }, view: { x, y: 0, scale: 1 } },
 });
+const OPENING = { shows: "1:2 true" };
 const user = () => ({ ready: vi.fn(), unavailable: vi.fn() });
 const start = async () => {
   const { crystalStage } = await import("./stage");
@@ -63,26 +64,26 @@ it("begins anew after a start that was only too slow, and not after a real failu
 it("draws again only when the picture changes", async () => {
   const { stage } = await start();
   const { update } = mocks.renderer;
-  stage.update(scene(), camera(), "dark");
-  stage.update(scene(), camera(), "dark");
+  stage.update(scene(), camera(), "dark", OPENING);
+  stage.update(scene(), camera(), "dark", OPENING);
   expect(update).toHaveBeenCalledTimes(1);
-  stage.update(scene(), camera(5), "dark");
-  stage.update(scene(), camera(5), "light");
-  stage.update(scene(1), camera(5), "light");
+  stage.update(scene(), camera(5), "dark", OPENING);
+  stage.update(scene(), camera(5), "light", OPENING);
+  stage.update(scene(1), camera(5), "light", OPENING);
   expect(update).toHaveBeenCalledTimes(4);
 });
 
 it("rests while nobody sees it, and draws for whoever shows it next", async () => {
   const { stage, who } = await start();
   const { update, pause } = mocks.renderer;
-  stage.update(scene(), camera(), "dark");
+  stage.update(scene(), camera(), "dark", OPENING);
   expect(pause).toHaveBeenLastCalledWith(false);
   stage.leave(who);
   expect(pause).toHaveBeenLastCalledWith(true);
   const next = user();
   stage.show(document.createElement("div"), next);
   expect(pause).toHaveBeenLastCalledWith(false);
-  stage.update(scene(), camera(), "dark");
+  stage.update(scene(), camera(), "dark", OPENING);
   expect(update).toHaveBeenCalledTimes(2);
   mocks.on!.ready();
   expect(next.ready).toHaveBeenCalledOnce();
@@ -90,4 +91,18 @@ it("rests while nobody sees it, and draws for whoever shows it next", async () =
   vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   document.dispatchEvent(new Event("visibilitychange"));
   expect(pause).toHaveBeenLastCalledWith(true);
+});
+
+it("says whose picture is there, and draws for each opening, also when two maps look the same", async () => {
+  const { stage, who } = await start();
+  const { update } = mocks.renderer;
+  const [first, other, back] = [{ shows: "1:2 true" }, { shows: "1:3 true" }, { shows: "1:2 true" }];
+  for (const opening of [first, other, back]) {
+    stage.update(scene(), camera(), "dark", opening);
+    expect(update.mock.lastCall![3]).toBe(true);
+    mocks.on!.ready();
+    expect(who.ready.mock.lastCall![0]).toBe(opening);
+  }
+  stage.update(scene(), camera(5), "dark", back);
+  expect(update.mock.lastCall![3]).toBe(false);
 });

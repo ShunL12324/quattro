@@ -28,6 +28,17 @@ const camera: MapCamera = {
   ...{ position: [0, 9, 9], target: [0, 0, 0], fov: 20 },
   ...{ picture: { width: 300, height: 400 }, view: { x: 0, y: 0, scale: 1 } },
 };
+/** How each picture from now on comes to the canvas: `mode` 0 is by itself, else `last` stands in. */
+const watch = async () => {
+  const { Gpu } = await import("./gpu");
+  const joins: { mode: number; last: unknown }[] = [];
+  const take = Gpu.prototype.take;
+  vi.spyOn(Gpu.prototype, "take").mockImplementation(function (this: InstanceType<typeof Gpu>, name, values) {
+    if (name === "join") joins.push(values as unknown as (typeof joins)[number]);
+    return take.call(this, name, values);
+  });
+  return joins;
+};
 const start = async () => {
   const { createMapRenderer } = await import("./render");
   const canvas = document.createElement("canvas");
@@ -43,7 +54,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   Object.assign(card, { wait: 0, points: 0 });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 it("gives way for now when a busy computer has no first picture in time", async () => {
   card.wait = 3000;
@@ -99,4 +113,45 @@ it("is over for good when the graphics context is lost", async () => {
   const { on, canvas } = await start();
   canvas.dispatchEvent(new Event("webglcontextlost"));
   expect(on.unavailable).toHaveBeenCalledExactlyOnceWith("the graphics context was lost", false);
+});
+
+it("never lets the picture of another map stand in, also when the view moves at once", async () => {
+  const { map, on } = await start();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(on.ready).toHaveBeenCalledTimes(1);
+  const joins = await watch();
+  const other = scene();
+  const moved = (x: number) => ({ ...camera, view: { x, y: 0, scale: 1 } });
+  card.wait = 200;
+  map.update(other, camera, "dark", true);
+  for (let x = 1; x <= 5; x++) {
+    await vi.advanceTimersByTimeAsync(100);
+    map.update(other, moved(x), "dark");
+  }
+  await vi.advanceTimersByTimeAsync(100);
+  expect(on.ready).toHaveBeenCalledTimes(1);
+  expect(joins.filter(({ mode }) => mode)).toEqual([]);
+  card.wait = 0;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(on.ready).toHaveBeenCalledTimes(2);
+
+  // (its own picture may: it only moves)
+  card.wait = 200;
+  map.update(other, moved(9), "dark", true);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(on.ready).toHaveBeenCalledTimes(3);
+});
+
+it("does not go back to the picture before a change once the new one was seen", async () => {
+  const { map, on } = await start();
+  await vi.advanceTimersByTimeAsync(10_000);
+  const joins = await watch();
+  map.update(scene(), camera, "dark");
+  while (on.ready.mock.calls.length < 2) await vi.advanceTimersByTimeAsync(5);
+  const old = joins[0].last;
+  expect(joins[0].mode).toBe(2);
+  joins.length = 0;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(joins.some(({ mode }) => mode)).toBe(true);
+  expect(joins.filter(({ mode, last }) => mode && last === old)).toEqual([]);
 });

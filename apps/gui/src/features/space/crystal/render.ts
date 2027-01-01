@@ -56,13 +56,19 @@ class CrystalRenderer implements MapRenderer {
   /** What the canvas shows, and the picture before it, for as long as the new one is rough. */
   private shown: Target | null = null;
   private last: Target | null = null;
+  /** The scene that `last` shows. */
+  private lastScene: MapScene | null = null;
   /** True when `shown` holds a picture, and not only its place. */
   private filled = false;
+  /** True when what it holds is mostly `last`, standing in. */
+  private borrowed = false;
   /** What stands in for the picture until it is good: nothing, the last one moved to its place, or the last one alone. */
   private stand: "none" | "moved" | "held" = "none";
 
   private wanted: Wanted | null = null;
   private drawn: Wanted | null = null;
+  /** Another map was opened since the last `begin`. */
+  private anew = false;
   private size = { width: 0, height: 0, dpr: 1 };
   private sizeChanged = false;
   private coarser = 1;
@@ -103,8 +109,9 @@ class CrystalRenderer implements MapRenderer {
     this.go();
   }
 
-  update(scene: MapScene, camera: MapCamera, theme: "dark" | "light"): void {
+  update(scene: MapScene, camera: MapCamera, theme: "dark" | "light", anew = false): void {
     this.wanted = { scene, camera, theme };
+    this.anew ||= anew;
     this.owed = true;
     this.go();
   }
@@ -234,6 +241,8 @@ class CrystalRenderer implements MapRenderer {
     const moved = !newLight && sameEye(before.camera, now.camera);
     if (before) this.keep();
     else this.since = performance.now();
+    if (this.anew && this.lastScene !== now.scene) this.forget();
+    this.anew = false;
     if (before && before !== now) this.recover();
     this.allocate();
     this.drawn = now;
@@ -274,13 +283,21 @@ class CrystalRenderer implements MapRenderer {
     this.filled = false;
   }
 
-  /** Keeps what the canvas shows now, to stand in for the next picture; a picture that never got good is passed over. */
+  /** Keeps what the canvas shows now, to stand in for the next picture; one that was never seen itself is passed over. */
   private keep(): void {
-    if (!this.shown || !this.filled || (this.last && this.stand !== "none" && this.paths < PATHS.show)) return;
+    if (!this.shown || !this.filled || this.borrowed) return;
     this.gpu.free(this.last);
     this.last = this.shown;
     this.lastPart = this.part;
+    this.lastScene = this.drawn?.scene ?? null;
     this.shown = null;
+  }
+
+  /** Nothing of the pictures until now may stand in for the next one. */
+  private forget(): void {
+    this.gpu.free(this.last);
+    this.last = this.lastScene = null;
+    this.filled = false;
   }
 
   private restart(): void {
@@ -306,6 +323,7 @@ class CrystalRenderer implements MapRenderer {
     });
     gpu.draw(shown);
     this.filled = true;
+    this.borrowed = mode > 0 && paths < PATHS.show;
     proven ||= good;
     gpu.take("bright", { picture: shown.texture, again: 0 });
     gpu.draw(near);
