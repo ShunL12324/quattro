@@ -19,7 +19,13 @@ vi.mock("../../lib/store", async (load) => {
     ...actual,
     useStore: (select: (s: unknown) => unknown) => select(state),
     useTeam: () => [],
-    actions: { ...actual.actions, toggleCard, loadClosedCards: nothing, loadOffice: nothing, loadProjectCards: nothing },
+    actions: {
+      ...actual.actions,
+      toggleCard,
+      loadClosedCards: nothing,
+      loadOffice: nothing,
+      loadProjectCards: nothing,
+    },
   };
 });
 
@@ -41,6 +47,8 @@ const render = (groupId: number, cards: Card[]) => {
     ],
     cards: { 1: [], 4: cards },
     members: {},
+    messages: {},
+    api: { messages: () => Promise.resolve([]) },
     panelViews: { members: true, tasks: true, project: true },
     asks: {},
     liveRuns: {},
@@ -52,7 +60,7 @@ const render = (groupId: number, cards: Card[]) => {
   });
   act(() => root.render(<Tasks groupId={groupId} />));
 };
-const line = () => host.querySelector<HTMLButtonElement>('.task-rest > .quiet-line');
+const line = () => host.querySelector<HTMLButtonElement>(".task-rest > .quiet-line");
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>(".task-rest .task-card .task-body")];
 
 beforeEach(() => {

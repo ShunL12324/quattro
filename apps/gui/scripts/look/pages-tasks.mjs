@@ -416,12 +416,13 @@ export const TASK_SCREENS = [
     },
   },
   {
+    // (the search stands over a list longer than it takes to see it all: with --quiet)
     name: "tasks finished none",
     async go(w) {
       await panel(w);
       await w.click(at(w, ".task-tab .quiet-line"));
       await w.run(0.6);
-      await w.page.keyboard.type("passport");
+      await at(w, ".task-rest input").fill("passport");
     },
   },
   {

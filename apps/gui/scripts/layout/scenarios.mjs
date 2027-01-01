@@ -830,8 +830,8 @@ export const SCENARIOS = [
         await page.keyboard.press("Escape");
         await wait();
       };
-      const menu = async (what) => {
-        await open.locator(".page-tools [aria-haspopup=menu]").click();
+      const menu = async (what, at = open.locator(".page-tools")) => {
+        await at.locator("[aria-haspopup=menu]").click();
         await seen(".action-pop:popover-open", what);
       };
       const inMenu = (id) => page.locator(`.action-pop:popover-open [data-action-id="${id}"]`).click();
@@ -879,12 +879,13 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await wait();
-      await menu("the task's menu");
+      const tools = page.locator(".task-card.is-open > .task-line:visible");
+      await menu("the task's menu", tools);
       await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
       await seen(".action-pop.is-submenu:popover-open", "handing a task over");
       await esc();
       if (await page.locator(".action-pop:popover-open").count()) await esc();
-      await menu("the task's menu");
+      await menu("the task's menu", tools);
       await inMenu("add-sub");
       if (await seen(DIALOG, "a new subtask")) {
         await write("a new subtask");
@@ -992,21 +993,23 @@ export const SCENARIOS = [
         if (!(await todo.locator(".rename input").count())) fail("F2 does not rename the last row drawn");
         await other.keyboard.press("Escape");
 
-        // one far down the list, found by the search: back on the board it is there, in view
+        // one far down the list, found by the search: it is unfolded there, in view, and Escape folds it
         await other.keyboard.press("Control+k");
         await other.keyboard.type("很多任务 500");
         await other.waitForTimeout(300);
         await other.keyboard.press("Enter");
-        await other.locator('.detail-page[data-page="detail"]').waitFor();
-        await other.waitForTimeout(400);
-        await other.keyboard.press("Escape");
+        const unfolded = other.locator("#task-5500.is-open");
+        await unfolded.waitFor();
         await other.waitForTimeout(1200);
         const seen = await other.evaluate(() => {
           const box = document.querySelector("#task-5500")?.getBoundingClientRect();
           return !!box && box.top >= 0 && box.bottom <= innerHeight ? null : JSON.stringify(box ?? "not drawn");
         });
-        if (seen) fail(`a task far down the list is not in view after its page: ${seen}`);
-        // opened from the list and left again: the list is where it was, and nothing around it moved sideways
+        if (seen) fail(`a task far down the list is not in view once it is found: ${seen}`);
+        await other.keyboard.press("Escape");
+        await unfolded.waitFor({ state: "detached" });
+        await other.waitForTimeout(400);
+        // unfolded and folded again: the list is where it was, and nothing around it moved sideways
         const place = () =>
           other.evaluate(() => {
             const at = [];
@@ -1015,15 +1018,15 @@ export const SCENARIOS = [
             return JSON.stringify(at);
           });
         const left = await place();
-        if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a page: ${left}`);
+        if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a task: ${left}`);
         // (a click by the mouse's way scrolls the row first)
         await other.evaluate(() => document.querySelector("#task-5500 .task-body").click());
-        await other.locator('.detail-page[data-page="detail"]').waitFor();
+        await unfolded.waitFor();
         await other.waitForTimeout(400);
         await other.keyboard.press("Escape");
         await other.waitForTimeout(1200);
         const found = await place();
-        if (found !== left) fail(`the list lost its place under a page: ${left}, then ${found}`);
+        if (found !== left) fail(`the list lost its place under an unfolded task: ${left}, then ${found}`);
       } finally {
         await other.close();
       }
@@ -1036,7 +1039,7 @@ export const SCENARIOS = [
       await tab(page, "任务");
       await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await page.waitForTimeout(600);
-      const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
+      const out = await snap(await checks(page, [...all(".task-card.is-open"), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       return out;

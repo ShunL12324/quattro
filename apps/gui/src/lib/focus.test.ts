@@ -1,21 +1,30 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = { active: 1 as number | null, taskDetail: null as number | null, panelOpen: true, schedulesOpen: false };
+const state = {
+  active: 1 as number | null,
+  taskDetail: null as number | null,
+  panelOpen: true,
+  schedulesOpen: false,
+  groups: [] as { id: number; project?: number; closed_at?: string }[],
+  cards: {} as Record<number, { id: number; group_id: number }[]>,
+};
 const openSpy = vi.fn(async (id: number) => {
   state.active = id;
   state.taskDetail = null;
   state.schedulesOpen = false;
 });
-const closeTaskSpy = vi.fn(() => {
-  state.taskDetail = null;
-});
+const openCardSpy = vi.fn<(id: number, from?: number | null) => void>();
 
 vi.mock("./store", () => ({
   getState: () => state,
+  findCard: (s: typeof state, id: number) =>
+    Object.values(s.cards)
+      .flat()
+      .find((c) => c.id === id),
   actions: {
     open: (id: number) => openSpy(id),
-    closeTask: () => closeTaskSpy(),
+    openCard: (id: number, from?: number | null) => openCardSpy(id, from),
     loadThrough: vi.fn(async () => {}),
     fail: vi.fn(),
     togglePanel: vi.fn(),
@@ -23,7 +32,7 @@ vi.mock("./store", () => ({
 }));
 
 import { closePages, openPage } from "../features/panel/pages";
-import { chatMessageId, goTo, jumpToMessage, registerPageCloser } from "./focus";
+import { chatMessageId, goTo, goToTask, jumpToMessage, registerPageCloser } from "./focus";
 
 const cleanups: (() => void)[] = [];
 
@@ -66,7 +75,7 @@ beforeEach(() => {
   state.taskDetail = null;
   state.schedulesOpen = false;
   openSpy.mockClear();
-  closeTaskSpy.mockClear();
+  openCardSpy.mockClear();
   unregisterPageCloser = registerPageCloser(closePages);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false });
   document.body.innerHTML = '<div class="desktop"></div>';
