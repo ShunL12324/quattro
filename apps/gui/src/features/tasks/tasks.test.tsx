@@ -519,7 +519,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
   });
 
-  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders description before subtasks", async () => {
+  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders subtasks before the description", async () => {
     const askMsg = {
       id: 501,
       group_id: 1,
@@ -546,10 +546,10 @@ describe("Silver D6 tasks", () => {
     expect(holds[1]?.textContent).toContain("Gateway timed out");
     // A state is said once: only the card whose state the title line does not say names it
     expect(holds.map((h) => h.querySelector(".task-hold-label")?.textContent)).toEqual([undefined, "open.problem"]);
-    // Description precedes subtasks in DOM order
+    // How far it is (its subtasks) comes before the long description
     const summary = page.querySelector(".task-summary")!;
     const subtasksSec = page.querySelector(".subtask-sec")!;
-    expect(summary.compareDocumentPosition(subtasksSec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(subtasksSec.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Clicking Answer closes the task page to jump to chat
     act(() => holds[0].querySelector<HTMLButtonElement>("button")!.click());

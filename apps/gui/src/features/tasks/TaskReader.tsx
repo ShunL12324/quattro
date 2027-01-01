@@ -37,6 +37,7 @@ export function TaskReader({
   hasOtherContent,
   editing,
   onJumpToMessage,
+  children,
 }: {
   card: Card;
   cards: Card[];
@@ -50,6 +51,8 @@ export function TaskReader({
   hasOtherContent: boolean;
   editing: boolean;
   onJumpToMessage: (messageId: number, chat?: number) => void;
+  /** How far it is, before the long description: its subtasks. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts, hasHolds } = presentation;
@@ -81,6 +84,8 @@ export function TaskReader({
           {!resultFirst && <TaskResult result={shownResult} onOpenMessage={onJumpToMessage} />}
         </div>
       )}
+
+      {children}
 
       {!editing && (displayBody.trim() || bodyMissing || !hasOtherContent) && (
         <div className="task-summary">

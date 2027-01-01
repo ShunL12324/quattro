@@ -49,6 +49,7 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 - Leave `--u5` between thread sections and `--u1` from a heading to its rows. Mark an open finished thread with a check. When renaming, keep the preview and any error outside the field.
 - Focus the thread menu itself on opening, the first item in a decision list, and the search field in Finished. Up, Down, Home and End navigate thread and decision rows. Escape returns focus to the menu trigger.
 - Keep three or fewer project tabs together at the left. With four or more, fill the available width.
+- Show a task's subtasks above its description: how far it is comes before the details.
 - Show what holds up a task above its description. Link each unfinished prerequisite by its title and number. The owner opens the member dialog.
 - In search results, keep the type searchable and in the accessible name. Only show a badge for destinations, task stages and the lead. Keep Esc in the footer.
 - Put short context under a decision question. Only longer or multiline prose can fold. Keep pictures, links, lists and tables visible. On answer, keep the question beside the answer and let each truncate separately. Expand to read both in full.
