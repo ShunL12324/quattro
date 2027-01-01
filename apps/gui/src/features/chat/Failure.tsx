@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { errorText, type Member, type Message } from "../../lib/api";
 import { isConnectionLost, retryTurn } from "../../lib/failed";
-import { chatMessageId } from "../../lib/focus";
+import { chatMessageId, goToTask } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
@@ -69,7 +69,7 @@ function FailureOwner({
             type="button"
             className="failure-task"
             {...tip(`#${card.id} ${card.title}`)}
-            onClick={() => actions.openCard(card.id)}
+            onClick={() => void goToTask(card.id)}
           >
             <span className="clip">{card.title}</span>
             <Icon name="chevron-right" size={14} />

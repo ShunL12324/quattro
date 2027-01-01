@@ -122,7 +122,7 @@ function Copy(props: {
         )}
       </>
     );
-  if (linked) return <span className="task-title clip">{card.title}</span>;
+  if (linked) return <span className="task-title">{card.title}</span>;
   if (why !== undefined)
     return (
       <span className="task-copy">
@@ -290,10 +290,16 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
       hidden={next ? kids : NONE}
       child={child}
       hint={hint}
-      under={<span className="task-who clip">{where ?? owner}</span>}
+      who={owner}
+      where={where}
       link={
         linked && (
-          <ChatLink tone="bad" hint={t("seeFailure")} onClick={() => void goToFailure(card.group_id, card.assignee!)}>
+          <ChatLink
+            tone="bad"
+            wraps
+            hint={t("seeFailure")}
+            onClick={() => void goToFailure(card.group_id, card.assignee!)}
+          >
             {why || t("common:flag.failed")}
           </ChatLink>
         )

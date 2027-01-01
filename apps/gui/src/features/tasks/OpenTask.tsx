@@ -8,6 +8,7 @@ import { Icon } from "../../design";
 import { type Card, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
+import { goToTask } from "../../lib/focus";
 import { namedWhen, shownName, triesAgainText } from "../../lib/format";
 import { actions, EMPTY, findCard, type Teammate, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -17,7 +18,7 @@ import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
 import { currentAction } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
-import { solesOf, useAtTask } from "./atTask";
+import { useAtTask } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { taskPresentation } from "./presentation";
 import { type TaskEdit, TaskEditor } from "./TaskEditor";
@@ -86,7 +87,16 @@ interface TaskSubtasksSectionProps {
   retrying: Set<number>;
 }
 
-function TaskSubtasksSection({ parent, kids, cards, members, forms, busy, failures, retrying }: TaskSubtasksSectionProps) {
+function TaskSubtasksSection({
+  parent,
+  kids,
+  cards,
+  members,
+  forms,
+  busy,
+  failures,
+  retrying,
+}: TaskSubtasksSectionProps) {
   const { t } = useTranslation(["tasks", "common"]);
   const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
   const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
@@ -298,9 +308,9 @@ function WayBack({ card, under }: { card: Card; under: boolean }) {
       type="button"
       className="task-way-back"
       aria-label={t("backTo", { title: back.title })}
-      onClick={() => actions.openCard(back.id)}
+      onClick={() => void goToTask(back.id, card.id, true)}
     >
-      <Icon name="chevron-left" size={16} />
+      <Icon name="back" size={16} />
       <span className="clip">{back.title}</span>
     </button>
   );
@@ -348,7 +358,14 @@ export function OpenBody({
       <WayBack card={card} under={under} />
       {runs && !edit && <TaskNow card={card} sole={sole} />}
       {edit && (
-        <TaskEditor card={card} edit={edit} dirty={changed(edit)} bodyMissing={bodyMissing} onWrite={write} onStop={stopEdit} />
+        <TaskEditor
+          card={card}
+          edit={edit}
+          dirty={changed(edit)}
+          bodyMissing={bodyMissing}
+          onWrite={write}
+          onStop={stopEdit}
+        />
       )}
       <TaskReader
         card={card}

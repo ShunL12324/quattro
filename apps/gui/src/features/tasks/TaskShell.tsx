@@ -18,6 +18,23 @@ export const Hosted = createContext<Card | null>(null);
 
 const NONE: ReadonlySet<number> = new Set();
 
+/** What stands under the name of a task that needs the boss. It is beside the row's button: a link of its own. */
+export function UnderName({ who, where, link }: { who?: string; where?: string; link: ReactNode }) {
+  if (!where)
+    return (
+      <small className="task-under">
+        {who && <span>{who} ·</span>}
+        {link}
+      </small>
+    );
+  return (
+    <div className="task-under two">
+      {link}
+      <small>{[who, where].filter(Boolean).join(" · ")}</small>
+    </div>
+  );
+}
+
 export function TaskShell({
   card,
   members,
@@ -31,7 +48,8 @@ export function TaskShell({
   hint,
   onPick,
   link,
-  under,
+  who,
+  where,
   children,
   more,
 }: {
@@ -52,9 +70,11 @@ export function TaskShell({
   hint: string;
   /** What a click does in place of unfolding it here. */
   onPick?: () => void;
-  /** The way to its question or failure, at the end of its second line; `under` is what that line begins with. */
+  /** The way to its question or failure, under its name, after `who`. */
   link?: ReactNode;
-  under?: ReactNode;
+  who?: string;
+  /** The thread it is in, where the list has several: who and where then take a line of their own. */
+  where?: string;
   /** What it says while it is folded. */
   children: ReactNode;
   /** What stands under it while it is folded: its subtasks. */
@@ -95,12 +115,7 @@ export function TaskShell({
           >
             {open ? <OpenHead card={card} sole={sole} /> : children}
           </button>
-          {link && !open && (
-            <small className="task-now task-under">
-              {under}
-              {link}
-            </small>
-          )}
+          {link && !open && <UnderName who={who} where={where} link={link} />}
           {open && <Actions label={t("moreActions")} items={row.items()} compact />}
         </div>
       )}

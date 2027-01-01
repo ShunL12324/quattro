@@ -125,7 +125,7 @@ function useRowMenuItems({ card, members, forms, open, onRename, onEdit, onAddSu
       items.push({
         id: "log",
         label: t("openLog"),
-        icon: "terminal",
+        icon: "run",
         separatorBefore: true,
         onSelect: () => actions.showMemberLog(failed.member, failed.run, card.group_id),
       });

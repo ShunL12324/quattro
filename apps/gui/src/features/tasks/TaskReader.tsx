@@ -7,9 +7,9 @@ import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card } from "../../lib/api";
 import { goToFailure, isConnectionLost } from "../../lib/failed";
-import { goTo } from "../../lib/focus";
+import { goTo, goToTask } from "../../lib/focus";
 import { fullTime, nameAndTitle, namedWhen, runError, shownName } from "../../lib/format";
-import { actions, type Teammate } from "../../lib/store";
+import { type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
@@ -18,7 +18,7 @@ import { type TaskPresentation } from "./presentation";
 import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 
 /** A description taller than this folds, its last lines fading out (unless only a little is hidden). */
-const FOLD_H = 180;
+const FOLD_H = 100;
 const FOLD_SLACK = 48;
 
 export function TaskReader({
@@ -99,7 +99,10 @@ function TaskInChat({ card, presentation }: { card: Card; presentation: TaskPres
   return (
     <>
       {flag === "needs" && (
-        <ChatLink tone="warn" onClick={() => void goTo(card.group_id, askHold?.id ?? card.asks ?? card.open?.message ?? null)}>
+        <ChatLink
+          tone="warn"
+          onClick={() => void goTo(card.group_id, askHold?.id ?? card.asks ?? card.open?.message ?? null)}
+        >
           {t("seeQuestion")}
         </ChatLink>
       )}
@@ -161,7 +164,7 @@ function TaskHolds({
           {waiting.map((wid) => {
             const target = cards.find((c) => c.id === wid);
             return (
-              <button key={wid} type="button" className="waiting-chip" onClick={() => actions.openCard(wid, card.id)}>
+              <button key={wid} type="button" className="waiting-chip" onClick={() => void goToTask(wid, card.id)}>
                 <Icon name="clock" size={14} />
                 <span className="waiting-label">{t("waitsFor")}</span>
                 <span className="waiting-title">{target ? target.title : `#${wid}`}</span>
@@ -264,8 +267,8 @@ function Fold({ children }: { children: ReactNode }) {
       </div>
       {tall && (
         <button type="button" className="fold-toggle" aria-expanded={open} onClick={toggle}>
-          <Icon name="chevron-down" size={16} />
           {open ? t("showLess") : t("readBrief")}
+          <Icon name="chevron-right" size={14} />
         </button>
       )}
     </div>

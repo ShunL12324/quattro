@@ -1,3 +1,4 @@
+// The member at a task, before its name.
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";

@@ -2,7 +2,6 @@
   "overtaken": "你编辑期间，这个任务被别人改过。保存会用你写的内容覆盖对方的修改。",
   "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
   "allDone": "全部完成",
-  "back": "任务",
   "unassigned": "未分派",
   "nobody": "还没有人",
   "stepTime_other": "这一步已用的时间，超过 {{count}} 分钟变成橙色。",
@@ -10,12 +9,10 @@
   "facts": {
     "created": "创建",
     "updated": "更新",
-    "finished": "完成",
     "outcome": "预期结果",
     "checkpoints": "检查点",
     "result": "结果"
   },
-  "noBody": "还没有说明",
   "whyDropped": "放弃的原因",
   "related": "相关消息",
   "relatedRecent": "只看最近的",
@@ -37,7 +34,6 @@
   "waitsOnTitle": "{{ids}} 做完后才能开始",
   "waitsFor": "等待",
   "saidOpen": "{{what}}：{{text}}",
-  "answer": "回答",
   "openInChat": "在对话中查看",
   "openLog": "查看日志",
   "bodyLoading": "正在读取说明…",
@@ -53,8 +49,8 @@
   "editTask": "编辑任务",
   "rename": "重命名",
   "handOver": "转交",
-  "openDetail": "打开详情",
-  "moreActions": "更多任务操作",
+  "openDetail": "展开",
+  "moreActions": "任务操作",
   "titleLabel": "标题",
   "titlePlaceholder": "输入任务标题",
   "titleRequired": "请输入任务标题",
@@ -84,9 +80,15 @@
     "sent_back": "退回再改"
   },
   "finished": {
-    "title": "已完成的任务",
     "line": "已完成",
     "find": "查找已完成的任务",
     "none": "没有找到匹配的任务。"
-  }
+  },
+  "needYou": "需要你",
+  "questionInChat": "对话里的问题",
+  "seeQuestion": "查看对话里的问题",
+  "seeFailure": "查看对话里的报错",
+  "readBrief": "查看完整说明",
+  "showLess": "收起",
+  "backTo": "回到“{{title}}”"
 }

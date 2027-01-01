@@ -4,10 +4,11 @@ import { renderMarkdownReact } from "@tanstack/markdown/react";
 import { isValidElement, type ReactNode, useContext, useMemo } from "react";
 
 import i18n from "../../i18n";
-import { errorText, groupRef, inTauri, sibling } from "../../lib/api";
+import { errorText, inTauri, sibling } from "../../lib/api";
+import { goToTask } from "../../lib/focus";
 import { shortTitle } from "../../lib/format";
-import { actions, ChatGroup, findCard, getState, useStore } from "../../lib/store";
-import { mainOf, threadTitle } from "../../lib/threads";
+import { actions, ChatGroup, findCard, InTask, useStore } from "../../lib/store";
+import { threadTitle } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { InlineExternalImage, InlineFile, InlineImage } from "./Inline";
 import { separateLists, tokenize } from "./tokenize";
@@ -32,26 +33,18 @@ export function MarkdownBody({ text, names }: { text: string; names: Set<string>
 
 /** A #N in a message: the card's chip while the originating project has that card, the text as written otherwise. */
 function TaskRef({ id, children }: { id: number; children?: ReactNode }) {
+  const task = useContext(InTask);
   const chat = useContext(ChatGroup);
   const c = useStore((s) => findCard(s, id, chat ?? s.active));
   if (!c) return <>{children}</>;
-  const open = () => {
-    const s = getState();
-    if (
-      s.active === null ||
-      groupRef(s.active).host !== groupRef(c.group_id).host ||
-      mainOf(s.groups, s.active) !== mainOf(s.groups, c.group_id)
-    ) {
-      void actions.open(c.group_id).then(() => {
-        if (getState().active === c.group_id) actions.openCard(c.id);
-      });
-    } else {
-      actions.openCard(c.id);
-    }
-  };
   // a small chip: the number always, the title cut to about 20 characters, the whole in the tip
   return (
-    <button type="button" className="task-ref" onClick={open} {...tip(`#${c.id} ${c.title}`)}>
+    <button
+      type="button"
+      className="task-ref"
+      onClick={() => void goToTask(c.id, task)}
+      {...tip(`#${c.id} ${c.title}`)}
+    >
       <span>#{c.id}</span>
       {c.title.trim() && <span className="clip">{shortTitle(c.title)}</span>}
     </button>

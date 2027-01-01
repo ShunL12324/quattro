@@ -1,5 +1,5 @@
-// A task as one line, outside the list of open work (AliveRow.tsx): a dropped one with its reason, a subtask on its
-// parent's page. Progress ring or done glyph, title, compact flags, subtask ratio, and the assignee's portrait.
+// A task outside the list of open work (AliveRow.tsx): a dropped one with its reason, a subtask in its unfolded
+// parent. Progress ring or done glyph, title, flags, subtask ratio, and the assignee's portrait.
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,12 +7,11 @@ import { Avatar, Icon } from "../../design";
 import { type Card } from "../../lib/api";
 import { cardStanding, stageOf, subtasks } from "../../lib/cards";
 import { shownName, triesAgainText } from "../../lib/format";
-import { actions, type Teammate, useStore } from "../../lib/store";
+import { actions, type Teammate } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
 import { TaskShell } from "./TaskShell";
 import { toneOf } from "./tone";
-
 import { useWaits } from "./useWaits";
 
 export function TaskRow({
@@ -73,29 +72,29 @@ export function TaskRow({
           />
         )}
       </span>
-      {dropped ? (
-        <span className="finished-copy">
-          <span className="task-title clip">{card.title}</span>
+      <span className="finished-copy">
+        <span className={dropped ? "task-title clip" : "task-title"}>{card.title}</span>
+        {dropped ? (
           <small className="clip">{card.dropped}</small>
-        </span>
-      ) : (
-        <span className="task-title clip fill">{card.title}</span>
-      )}
-      <TaskFlags
-        card={card}
-        failed={failed}
-        autoRetry={autoRetry}
-        retrying={retrying}
-        waiting={done ? [] : (card.waiting_on ?? [])}
-        cards={cards}
-      />
+        ) : (
+          <span className="task-flags">
+            <TaskFlags
+              card={card}
+              failed={failed}
+              autoRetry={autoRetry}
+              retrying={retrying}
+              waiting={done ? [] : (card.waiting_on ?? [])}
+              cards={cards}
+            />
+          </span>
+        )}
+      </span>
       {kidsAll > 0 && (
         <small className="task-count">
           {kidsDone}/{kidsAll}
         </small>
       )}
-      <span className="task-owner">
-        {card.assignee && <small>{shownName(card.assignee)}</small>}
+      <span className="task-owner" {...tip(card.assignee ? owner : undefined)}>
         {card.assignee && <Avatar form={forms[card.assignee]} seed={`${card.group_id}:${card.assignee}`} />}
       </span>
     </TaskShell>

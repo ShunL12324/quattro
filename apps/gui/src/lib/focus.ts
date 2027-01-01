@@ -1,7 +1,8 @@
 import { reduced } from "../design/motion";
 import { errorText } from "./api";
 import { PANEL_LIES_OVER } from "../ui/useMediaQuery";
-import { actions, getState } from "./store";
+import { actions, findCard, getState } from "./store";
+import { mainOf } from "./threads";
 
 // Moves the caret to the conversation's composer (unless a dialog is open).
 export function focusComposer() {
@@ -65,7 +66,8 @@ export function registerPageCloser(close: () => boolean): () => void {
 function uncoverChat(): boolean {
   const closedPage = closeOpenPages?.() ?? false;
   // where the panel lies over the chat, a link in it would lead to what it covers
-  const covers = getState().panelOpen && !!document.querySelector(".desktop.threaded") && matchMedia(PANEL_LIES_OVER).matches;
+  const covers =
+    getState().panelOpen && !!document.querySelector(".desktop.threaded") && matchMedia(PANEL_LIES_OVER).matches;
   if (covers) actions.togglePanel();
   return closedPage || covers;
 }
@@ -89,6 +91,18 @@ export async function goTo(groupId: number, message: number | null = null): Prom
     return getState().active === groupId;
   }
   return true;
+}
+
+/** Unfolds a task in the list of its thread. From inside another task (`from`) the list stays where it has both: the
+ *  Main thread's has those of every open thread. `back`: it is the way back, and leaves none itself. */
+export async function goToTask(id: number, from: number | null = null, back = false) {
+  const s = getState();
+  const card = findCard(s, id);
+  if (!card) return;
+  const thread = s.groups.find((g) => g.id === card.group_id);
+  const listed = from !== null && !thread?.closed_at && s.active === mainOf(s.groups, card.group_id);
+  if (s.active !== card.group_id && !listed && !(await goTo(card.group_id))) return;
+  actions.openCard(id, back ? null : from);
 }
 
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */

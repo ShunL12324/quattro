@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
 import { cardStanding, stageOf } from "../../lib/cards";
-import { actions } from "../../lib/store";
+import { goToTask } from "../../lib/focus";
 import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
 import { TaskFlags } from "./TaskRow";
@@ -92,7 +92,7 @@ export function CardLink({
       className={`task-link ${done ? "done" : ""}`}
       disabled={!card}
       {...tip(card ? t("links.open") : undefined)}
-      onClick={() => actions.openCard(id, from)}
+      onClick={() => void goToTask(id, from)}
     >
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&
