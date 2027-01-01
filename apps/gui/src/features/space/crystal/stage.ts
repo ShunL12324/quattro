@@ -49,7 +49,7 @@ class Stage {
         worked = true;
         this.user?.ready();
       },
-      unavailable: () => this.fail(),
+      unavailable: (_: string, passing: boolean) => this.fail(passing),
     };
     document.addEventListener("visibilitychange", this.rest);
     // (also a renderer that cannot start ends here)
@@ -67,10 +67,10 @@ class Stage {
   /** Nothing is drawn while nobody sees it. */
   private readonly rest = () => this.renderer?.pause(!this.user || document.hidden);
 
-  private fail() {
+  private fail(passing = false) {
     if (stage !== this) return;
     stage = null;
-    failures++;
+    if (!passing) failures++;
     document.removeEventListener("visibilitychange", this.rest);
     this.renderer?.dispose();
     this.canvas.remove();
@@ -114,7 +114,7 @@ let stage: Stage | null = null;
 let worked = false;
 let failures = 0;
 
-/** Null when the map cannot be drawn on this computer. */
+/** Null when the map cannot be drawn on this computer. After a start that was only too slow it begins anew. */
 export function crystalStage(): Stage | null {
   if (!stage && failures < (worked ? MOST_FAILURES : 1)) {
     stage = new Stage();

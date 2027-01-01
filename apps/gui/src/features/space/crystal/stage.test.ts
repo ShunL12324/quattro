@@ -47,6 +47,19 @@ it("gives way to the plain map when the renderer cannot start", async () => {
   expect(crystalStage()).toBeNull();
 });
 
+it("begins anew after a start that was only too slow, and not after a real failure", async () => {
+  const { crystalStage, stage, who } = await start();
+  mocks.on!.unavailable("no picture in time", true);
+  expect(who.unavailable).toHaveBeenCalledOnce();
+  expect(mocks.renderer.dispose).toHaveBeenCalledOnce();
+  const next = crystalStage();
+  expect(next).not.toBeNull();
+  expect(next).not.toBe(stage);
+  await vi.dynamicImportSettled();
+  mocks.on!.unavailable("the graphics context was lost", false);
+  expect(crystalStage()).toBeNull();
+});
+
 it("draws again only when the picture changes", async () => {
   const { stage } = await start();
   const { update } = mocks.renderer;

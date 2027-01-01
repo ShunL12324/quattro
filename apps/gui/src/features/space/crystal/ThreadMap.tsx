@@ -24,10 +24,13 @@ export function ThreadMap(props: FlatPlanProps) {
 }
 
 function TaskMap(props: FlatPlanProps) {
-  const [cannot, setCannot] = useState(() => !crystalStage());
-  const onUnavailable = useCallback(() => setCannot(true), []);
+  const { id } = props.zone;
+  // Asked again for each thread that is opened: a card that was too busy for the last one may have time now.
+  const [asked, setAsked] = useState(() => ({ thread: id, cannot: !crystalStage() }));
+  if (asked.thread !== id) setAsked({ thread: id, cannot: !crystalStage() });
+  const onUnavailable = useCallback(() => setAsked((before) => ({ ...before, cannot: true })), []);
   const plain = <FlatPlan {...props} />;
-  if (cannot) return plain;
+  if (asked.cannot) return plain;
   return (
     <PlainOnError plain={plain}>
       <CrystalMap {...props} onUnavailable={onUnavailable} />
