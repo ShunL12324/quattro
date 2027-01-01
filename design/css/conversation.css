@@ -170,6 +170,10 @@
   color: var(--bad);
 }
 
+.failure-state.retrying {
+  color: var(--working);
+}
+
 .failure-next > .line {
   flex: none;
   margin-inline-start: auto;

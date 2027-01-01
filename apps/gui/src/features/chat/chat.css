@@ -833,6 +833,18 @@ summary.steps-head {
   padding-left: var(--u7);
 }
 
+/* opened, an answered decision's line is where its question is read in full: over the app's .clip */
+.decision.answered[open] .decision-done-q {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* an answered decision's options stand on the question's left edge (design/css/decision.css) */
+.answer-body > .answer-options {
+  padding-left: 0;
+}
+
 :is(.text, .md, .doc-text, .decision-body) li::marker {
   color: var(--dim);
 }

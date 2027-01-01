@@ -812,6 +812,9 @@ button.task-face:hover {
 .task-held {
   color: var(--bad);
 }
+.task-retrying {
+  color: var(--working);
+}
 .task-now > .action {
   flex: 0 1 auto;
   min-width: 0;
@@ -853,6 +856,10 @@ button.task-face:hover {
 }
 .task-flag.bad {
   color: var(--bad);
+  font-weight: var(--weight-regular);
+}
+.task-flag.doing {
+  color: var(--working);
   font-weight: var(--weight-regular);
 }
 .task-flag.warn {

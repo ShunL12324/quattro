@@ -9,7 +9,7 @@ import { Avatar, Icon } from "../../design";
 import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
-import { failedTasks } from "../../lib/failed";
+import { failedTasks, isRetrying, retryingCard, retryTurn } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -56,11 +56,12 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
     m?.status === "working" ? taskOf(s.cards[groupId] ?? EMPTY, name, liveRun?.card_id) : undefined,
   );
   const [setup, setSetup] = useState(false);
+  const retrying = useStore((s) => isRetrying(s, groupId, name));
   const { busyAct, resetDone, act, dismiss } = useMemberActions(groupId, name);
 
   const latestRun = runState.runs[0];
   // what went wrong stands once: in the head, and then not in that run's row
-  const failureText = m && !asked ? failureOf(m, groupId, latestRun) : null;
+  const failureText = m && !asked && !retrying ? failureOf(m, groupId, latestRun) : null;
 
   const runList = (
     <MemberRunList
@@ -128,13 +129,20 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
         <MemberHeading
           m={m}
           form={forms[m.name]}
+          retrying={retrying}
           askedText={asked?.text}
           failureText={failureText}
           thread={elsewhere ? thread : null}
         />
       }
       tools={
-        <MemberWindowTools status={m.status} asked={asked} busy={busyAct !== null} onRetry={() => void act("retry")} />
+        <MemberWindowTools
+          status={m.status}
+          retrying={retrying}
+          asked={asked}
+          busy={busyAct !== null}
+          onRetry={() => void retryTurn(groupId, name)}
+        />
       }
     >
       {/* one column, from what matters now to the details: what it does, its tasks, its runs, its context;
@@ -180,12 +188,12 @@ function failureOf(m: Member, groupId: number, run: Run | undefined): string | n
 function useMemberActions(groupId: number, name: string) {
   const { t } = useTranslation("members");
   const api = useStore((s) => s.api)!;
-  const [busyAct, setBusyAct] = useState<"stop" | "retry" | "reset" | null>(null);
+  const [busyAct, setBusyAct] = useState<"stop" | "reset" | null>(null);
   const [resetDone, setResetDone] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
-  const act = async (a: "stop" | "retry" | "reset") => {
+  const act = async (a: "stop" | "reset") => {
     if (busyAct) return;
     setBusyAct(a);
     try {
@@ -227,9 +235,11 @@ function statusDisplay(
   m: Member,
   waiting: Waiting | null,
   askedText: string | undefined,
+  retrying: boolean,
   t: TFunction<["members", "common", "chat", "app"]>,
 ): { tone: string; label: string } {
   if (m.status === "working") return { tone: "doing", label: t("run.status.running") };
+  if (retrying) return { tone: "doing", label: t("chat:notice.retrying") };
   if (m.status === "error") return { tone: "bad", label: t("list.error") };
   if (m.status === "stopped") return { tone: "", label: t("list.stopped") };
   const tone = waiting?.kind === "boss" ? "warn" : "";
@@ -241,19 +251,21 @@ function statusDisplay(
 function MemberHeading({
   m,
   form,
+  retrying,
   askedText,
   failureText,
   thread,
 }: {
   m: Member;
   form?: string;
+  retrying: boolean;
   askedText?: string;
   failureText?: string | null;
   thread: string | null;
 }) {
   const { t } = useTranslation(["members", "common", "chat", "app"]);
   const waiting = m.status === "idle" ? (m.waiting ?? null) : null;
-  const { tone, label } = statusDisplay(m, waiting, askedText, t);
+  const { tone, label } = statusDisplay(m, waiting, askedText, retrying, t);
   // "Failed: <reason>" in one piece, as in the member's row
   const state = failureText ? t("app:threads.line", { who: label, text: failureText }) : label;
   const ownLine = !!askedText || !!failureText;
@@ -291,11 +303,13 @@ function MemberHeading({
 
 function MemberWindowTools({
   status,
+  retrying,
   asked,
   busy,
   onRetry,
 }: {
   status: Member["status"];
+  retrying: boolean;
   asked: { answer: () => void } | null;
   busy: boolean;
   onRetry: () => void;
@@ -308,7 +322,7 @@ function MemberWindowTools({
       </button>
     );
   }
-  if (status === "error" || status === "stopped") {
+  if (!retrying && (status === "error" || status === "stopped")) {
     return (
       <button type="button" className="btn mini" disabled={busy} onClick={onRetry}>
         <Icon name="retry" size={14} />
@@ -387,6 +401,7 @@ function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; o
   const { t } = useTranslation(["members", "common"]);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
   const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.card);
+  const retrying = useStore((s) => retryingCard(s, groupId, name));
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
   const mine = cards.filter((c) => c.assignee === name && c.id !== omit && !c.children?.length);
@@ -403,7 +418,7 @@ function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; o
           <h2>{t("page.tasks")}</h2>
           <div className="task-links">
             {openShown.map((c) => (
-              <CardLink key={c.id} id={c.id} card={c} failed={c.id === failed} />
+              <CardLink key={c.id} id={c.id} card={c} failed={c.id === failed} retrying={c.id === retrying} />
             ))}
           </div>
           {openMore}

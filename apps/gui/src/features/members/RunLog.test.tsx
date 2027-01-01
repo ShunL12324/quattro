@@ -77,9 +77,9 @@ describe("RunLog", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it("opens failed output by default, labels truncated step counts, and formats inline code", () => {
+  it("opens failed output by default, leaves the step count to the run's row, and formats inline code", () => {
     const el = render(<RunLog text={SAMPLE_LOG} earlier={{ load: vi.fn(), busy: false }} />);
-    expect(el.querySelector(".runlog-bar")?.textContent).toContain("runLog.lastSteps");
+    expect(el.querySelector(".runlog-bar")?.textContent).not.toMatch(/runLog\.(lastS|s)teps/);
 
     const codes = [...el.querySelectorAll(".runlog-step--text code")].map((n) => n.textContent);
     expect(codes).toEqual(["postal_code", "zip"]);

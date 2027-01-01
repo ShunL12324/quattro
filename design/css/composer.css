@@ -199,16 +199,6 @@
   object-fit: cover;
 }
 
-.chip-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--hit);
-  height: var(--hit);
-  border-radius: var(--r-picture);
-  background: var(--surface-sunken);
-}
-
 /* ------------------------------------------------------------------ draft & highlight mirror */
 
 .composer-edit {
