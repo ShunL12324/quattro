@@ -1208,24 +1208,45 @@ button.task-owner-line:active {
 .task-hold.bad {
   background: var(--surface-danger-soft);
 }
-.task-hold-head {
+.task-hold-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u3);
+  min-width: 0;
+}
+.task-hold-main > :is(svg, .svgbox) {
+  flex: none;
+  margin-top: var(--u2);
+  color: var(--muted);
+}
+.task-hold.warn .task-hold-main > :is(svg, .svgbox),
+.task-hold.warn .task-hold-label {
+  color: var(--warn);
+}
+.task-hold.bad .task-hold-main > :is(svg, .svgbox),
+.task-hold.bad .task-hold-label {
+  color: var(--bad);
+}
+.task-hold-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: var(--u1);
+  font: var(--label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-hold-main > .btn {
+  flex: none;
+  margin-left: auto;
+}
+.task-hold-foot {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--u2) var(--u3);
+  padding-left: calc(var(--icon-inline) + var(--u3));
   min-width: 0;
-}
-.task-hold-head > :is(svg, .svgbox) {
-  flex: none;
-  color: var(--muted);
-}
-.task-hold.warn .task-hold-head > :is(svg, .svgbox),
-.task-hold.warn .task-hold-label {
-  color: var(--warn);
-}
-.task-hold.bad .task-hold-head > :is(svg, .svgbox),
-.task-hold.bad .task-hold-label {
-  color: var(--bad);
 }
 .task-hold-label {
   font: var(--meta);
@@ -1239,15 +1260,8 @@ button.task-owner-line:active {
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.task-hold-head > .btn {
-  flex: none;
-  margin-left: auto;
-}
-.task-hold-text {
-  margin: 0;
-  font: var(--label);
-  color: var(--ink);
-  overflow-wrap: anywhere;
+.task-time {
+  border-radius: var(--r-inline);
 }
 .task-waits {
   display: flex;
@@ -1409,11 +1423,10 @@ button.task-owner-line:active {
   white-space: nowrap;
 }
 
-/* New task: in a low window the description gives way, so that every field fits above the foot. */
-@container viewport (max-height: 820px) {
-  .sheet-dialog[data-dialog="new-task"] textarea {
-    min-height: 88px;
-  }
+/* New task: start the optional description at three rows at every window height and allow vertical resize. */
+.sheet-dialog[data-dialog="new-task"] textarea {
+  min-height: 88px;
+  resize: vertical;
 }
 
 /* Inline title + body editor inside task detail */
