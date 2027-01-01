@@ -58,9 +58,16 @@ export interface Known {
 /** If `m` is a bare option pick that folds into its parent decision row in the chat stream,
  *  returns that decision's id; otherwise null. */
 export function foldedAskId(m: Message, known: Known): number | null {
-  if (!m.answer || m.attachments.length) return null;
-  const label = known.get(m.answer.ask)?.ask?.options.find((o) => o.id === m.answer!.choice)?.label;
-  return label && m.text === `${m.answer.choice}: ${label}` ? m.answer.ask : null;
+  return m.answer && !m.attachments.length && saysOnlyOption(m, known) ? m.answer.ask : null;
+}
+
+/** Whether the words of an answer are the option's own ("B: label", or the label written after its letter
+ *  on a phone), which its decision row shows already; a note of the boss's own is not. */
+export function saysOnlyOption(m: Message, known: Known): boolean {
+  if (!m.answer) return false;
+  const { ask, choice } = m.answer;
+  const label = known.get(ask)?.ask?.options.find((o) => o.id === choice)?.label;
+  return !!label && (m.text === `${choice}: ${label}` || m.text === label);
 }
 
 /** Map a message id to the rendered row id (a folded bare-choice answer maps to its parent decision). */

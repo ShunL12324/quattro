@@ -203,8 +203,8 @@ interface MessageRowProps {
   waiting: boolean;
   /** On a decision: the option the boss picked. */
   choice?: string;
-  /** On a decision: the boss's answer in words (their reply to it), when not an option. */
-  reply?: string;
+  /** On a decision: the boss answered in words, which stand in their own message further down. */
+  answeredBelow?: boolean;
   quoted?: Message;
   /** On the boss's messages: who has read it and who has not yet (strings, so the row stays memo'd). */
   readBy?: string;
@@ -226,7 +226,7 @@ export const MessageRow = memo(function MessageRow({
   earlier,
   waiting,
   choice,
-  reply,
+  answeredBelow,
   quoted,
   readBy,
   unreadBy,
@@ -359,7 +359,7 @@ export const MessageRow = memo(function MessageRow({
         rowRef={row}
         waiting={waiting}
         choice={choice}
-        reply={reply}
+        answeredBelow={answeredBelow}
         between={betweenMembers(m, names)}
         showsRun={showsRun}
         findCurrent={findCurrent}

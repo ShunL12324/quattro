@@ -58,15 +58,22 @@ pub fn meant(db: &Store, group: i64, by: &str, card: Option<i64>) -> Result<i64>
     }
 }
 
+/// Who ticks something in a card of their own, or asks the boss about it, has begun it.
+pub fn begin(db: &Store, by: &str, card: Card) -> Result<Card> {
+    if card.status != CardStatus::Todo || card.assignee.as_deref() != Some(by) || !card.children.is_empty() {
+        return Ok(card);
+    }
+    let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
+    db.update_card(card.group_id, card.id, &doing)
+}
+
 /// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
 /// a card of their own with something true in it has begun.
 pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
     let id = meant(db, group, by, card)?;
     let mut card = db.tick(group, id, tick)?;
-    let begun = !tick.off && !tick.points.is_empty() && card.assignee.as_deref() == Some(by);
-    if begun && card.status == CardStatus::Todo && card.children.is_empty() {
-        let doing = CardPatch { status: Some(CardStatus::Doing), ..Default::default() };
-        card = db.update_card(group, id, &doing)?;
+    if !tick.off && !tick.points.is_empty() {
+        card = begin(db, by, card)?;
     }
     db.turn_does(group, by, &card, true)?;
     Ok(card)
