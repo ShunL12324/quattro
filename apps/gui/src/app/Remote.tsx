@@ -39,7 +39,7 @@ function useRun() {
   return { busy, run };
 }
 
-/** Join code and incoming pairing requests shown when this computer accepts connections. */
+/** Incoming pairing requests and join code shown when this computer accepts connections. */
 function HostInviteSection({
   api,
   host,
@@ -57,23 +57,6 @@ function HostInviteSection({
   const invite = host.invite && new Date(host.invite.expires_at).getTime() > now ? host.invite : null;
   return (
     <>
-      <Row
-        title={t("remote.host.code")}
-        help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
-      >
-        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api.remoteInvite())}>
-          <Icon name={invite ? "retry" : "plus"} size={14} />
-          {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
-        </button>
-      </Row>
-      {invite && (
-        <div className="remote-code">
-          <span className="remote-code-value">{invite.code}</span>
-          <small className="aset-row-help">
-            {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
-          </small>
-        </div>
-      )}
       {host.requests.map((r) => (
         <Row key={`r${r.id}`} title={t("remote.host.wants", { name: r.name })} help={`${osName(r.os)} · ${r.address}`}>
           <div className="remote-actions">
@@ -96,6 +79,23 @@ function HostInviteSection({
           </div>
         </Row>
       ))}
+      <Row
+        title={t("remote.host.code")}
+        help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
+      >
+        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api.remoteInvite())}>
+          <Icon name={invite ? "retry" : "plus"} size={14} />
+          {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
+        </button>
+      </Row>
+      {invite && (
+        <div className="remote-code">
+          <span className="remote-code-value">{invite.code}</span>
+          <small className="aset-row-help">
+            {t("remote.host.codeWhere", { name: host.name, address: host.addresses[0] ?? "" })}
+          </small>
+        </div>
+      )}
     </>
   );
 }
