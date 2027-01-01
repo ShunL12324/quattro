@@ -9,6 +9,8 @@
 // `--reduced` films with the app's reduced motion.
 // `--dock 252` makes the side panel that wide.
 // `--main 6` leaves only the Main thread, with six members at work.
+// `--lines` takes no pictures: it measures in every scene what stands off its line (../layout/lines.js) and writes
+// lines.json with a crop of each place, and sizes.json. `pnpm layout` does this too; `--dist DIR` takes an app built before.
 // The film needs ffmpeg.
 //
 // The film is made picture by picture: the page's clock and its animations go on by a 60th of a second, then a
@@ -33,7 +35,7 @@ const scene = arg("--scene");
 const LOCALE = arg("--locale") ?? "en";
 if (!process.argv[2] || process.argv[2].startsWith("--")) {
   console.error(
-    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--main 6] [--size 2560x1440] [--dock 252] [--reduced]",
+    "pnpm look OUT [--app DIR] [--only pictures|film] [--scene <words>] [--theme paper] [--locale zh-CN] [--members 40] [--quiet] [--threads few|many] [--main 6] [--size 2560x1440] [--dock 252] [--reduced] [--lines [--pages N] [--dist DIR]]",
   );
   process.exit(2);
 }
@@ -315,34 +317,43 @@ async function lines(browser, url) {
         await s.go(w);
         await w.run(1);
       } catch (e) {
-        failures.push(`"${label}" FAILED: ${e.message.split("\n")[0]}`);
+        const detail = `"${label}" FAILED: ${e.message.split("\n")[0]}`;
+        failures.push(detail);
+        found.set(detail, { check: "scene failed", detail, scenes: [label] });
       }
       await w.page.addStyleTag({ content: "*, *::before, *::after { transition: none !important }" });
       await w.page.addScriptTag({ path: script });
-      for (const f of await w.page.evaluate(() => window.__lines.check())) {
-        const key = `${f.check} ${f.where}`;
-        const known = found.get(key);
-        if (f.hover !== undefined && f.hover !== null && !known) {
-          // a plate that only the pointer brings out: does it really come?
-          const el = w.page.locator(`[data-lines-hover="${f.hover}"]`).first();
-          const b = await el.boundingBox();
-          if (!b) continue;
-          await w.page.mouse.move(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
-          if (!(await el.evaluate((e) => window.__lines.painted(e)))) continue;
+      do {
+        for (const f of await w.page.evaluate(() => window.__lines.check())) {
+          const key = `${f.check} ${f.where}`;
+          const known = found.get(key);
+          if (f.hover !== undefined && f.hover !== null && !known) {
+            // a plate that only the pointer brings out: does it really come?
+            const el = w.page.locator(`[data-lines-hover="${f.hover}"]`).first();
+            const b = await el.boundingBox();
+            if (!b) continue;
+            await w.page.mouse.move(b.x + Math.min(b.width / 2, 60), b.y + b.height / 2);
+            if (!(await el.evaluate((e) => window.__lines.painted(e)))) continue;
+          }
+          if (known) {
+            known.scenes.push(label);
+            known.off = Math.max(known.off, f.off);
+            continue;
+          }
+          const shot = `${String(found.size + 1).padStart(3, "0")}.png`;
+          found.set(key, { ...f, shot, scenes: [label] });
+          const view = w.page.viewportSize();
+          const x = Math.max(0, f.box.x);
+          const y = Math.max(0, f.box.y);
+          const clip = {
+            x,
+            y,
+            width: Math.min(view.width - x, f.box.width),
+            height: Math.min(view.height - y, f.box.height),
+          };
+          await w.page.screenshot({ path: path.join(out, shot), clip }).catch(() => {});
         }
-        if (known) {
-          known.scenes.push(label);
-          known.off = Math.max(known.off, f.off);
-          continue;
-        }
-        const shot = `${String(found.size + 1).padStart(3, "0")}.png`;
-        found.set(key, { ...f, shot, scenes: [label] });
-        const view = w.page.viewportSize();
-        const x = Math.max(0, f.box.x);
-        const y = Math.max(0, f.box.y);
-        const clip = { x, y, width: Math.min(view.width - x, f.box.width), height: Math.min(view.height - y, f.box.height) };
-        await w.page.screenshot({ path: path.join(out, shot), clip }).catch(() => {});
-      }
+      } while (await w.page.evaluate(() => window.__lines.next()));
       for (const b of await w.page.evaluate(() => window.__lines.sizes())) {
         const kind = (sizes[b.kind] ??= {});
         const places = (kind[b.size] ??= {});
@@ -444,12 +455,15 @@ async function film(browser, url) {
   log(`film: ${path.join(out, "film.mp4")}`);
 }
 
-await build({ root: app, logLevel: "warn", build: { outDir: path.join(temp, "dist"), emptyOutDir: true } });
-log("built");
+const dist = path.resolve(arg("--dist") ?? path.join(temp, "dist"));
+if (!arg("--dist")) {
+  await build({ root: app, logLevel: "warn", build: { outDir: dist, emptyOutDir: true } });
+  log("built");
+}
 const server = await preview({
   root: app,
   logLevel: "warn",
-  build: { outDir: path.join(temp, "dist") },
+  build: { outDir: dist },
   preview: { port: await freePort(), host: "127.0.0.1", strictPort: true },
 });
 const browser = await launchBrowser({ headless: true, args: ["--disable-smooth-scrolling"] });

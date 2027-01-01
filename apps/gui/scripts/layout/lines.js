@@ -67,7 +67,11 @@
   function linesOf(node) {
     const out = [];
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let n = node.nodeType === 3 ? node : walker.nextNode(); n; n = node.nodeType === 3 ? null : walker.nextNode()) {
+    for (
+      let n = node.nodeType === 3 ? node : walker.nextNode();
+      n;
+      n = node.nodeType === 3 ? null : walker.nextNode()
+    ) {
       if (!n.data.trim() || !n.parentElement || !seen(n.parentElement)) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
@@ -106,7 +110,14 @@
       const lines = linesOf(n);
       if (!lines.length) return null;
       const box = union(lines.map((l) => l.r));
-      return { n, kind: "text", box, lines, mids: [mid(lines[0].r), mid(lines.at(-1).r), mid(box)], at: n.parentElement };
+      return {
+        n,
+        kind: "text",
+        box,
+        lines,
+        mids: [mid(lines[0].r), mid(lines.at(-1).r), mid(box)],
+        at: n.parentElement,
+      };
     }
     const box = n.getBoundingClientRect();
     const lines = n.matches("svg, img, .av") ? [] : linesOf(n);
@@ -136,12 +147,18 @@
     const mids = [mid(lines[0].r), mid(ink)];
     if (painted(n) || n.querySelector("svg, img, .av")) mids.push(mid(box));
     // a field with its label over it goes by the field
-    for (const f of n.querySelectorAll("input, select, textarea, .select-trigger")) mids.push(mid(f.getBoundingClientRect()));
+    for (const f of n.querySelectorAll("input, select, textarea, .select-trigger"))
+      mids.push(mid(f.getBoundingClientRect()));
     return { n, kind: "text", box, lines, mids, at: n };
   }
   const base = (l) => l.r.bottom - l.r.height * 0.22; // (near enough for two sizes of one font)
   const label = (p) => `${p.kind} ${path(p.at)}${p.lines.length ? ` "${words(p.n)}"` : ""}`;
 
+  const scrollerOf = (el) => {
+    let p = el.parentElement;
+    while (p && !/auto|scroll/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+    return p;
+  };
   /** Does a scrolling parent hide the top or the bottom of it? */
   function cut({ box, at }) {
     for (let p = at.parentElement; p; p = p.parentElement) {
@@ -210,7 +227,9 @@
       for (const s of n.matches("svg, img, .av") ? [n] : n.querySelectorAll("svg, img, .av")) {
         if (seen(s)) firsts.push(drawn(s).left);
       }
-      const signs = [...(n.matches("svg") ? [n] : n.querySelectorAll("svg"))].filter(seen).map((s) => s.getBoundingClientRect().left);
+      const signs = [...(n.matches("svg") ? [n] : n.querySelectorAll("svg"))]
+        .filter(seen)
+        .map((s) => s.getBoundingClientRect().left);
       let plate = null;
       for (let e = n; e; e = e.firstElementChild) {
         if (seen(e) && painted(e)) {
@@ -221,6 +240,11 @@
       if (!firsts.length) firsts.push(plate ?? p.box.left);
       const left = Math.min(...firsts);
       const also = signs.filter((x) => x < left && left - x < 5); // the sign with the blank margin in it
+      // a small sign in the middle of a place made for a face
+      const slot = n.querySelector("svg")?.closest(":is(span, div):not(.svgbox)");
+      const from = slot && n.contains(slot) && !slot.textContent.trim() ? slot.getBoundingClientRect() : null;
+      const inset = from ? from.left + parseFloat(getComputedStyle(slot).paddingLeft) : 0;
+      if (from && from.width > 0 && from.width <= SMALL && inset < left && left - inset < 8) also.push(inset);
       if (n.matches("input, textarea")) {
         const c = getComputedStyle(n);
         also.push(p.box.left + parseFloat(c.borderLeftWidth) + parseFloat(c.paddingLeft));
@@ -242,9 +266,19 @@
       const centre = (p) => p.p.box.left + p.p.box.width / 2;
       const mids = (p) => (p.p.lines.length ? union(p.p.lines.map((l) => l.r)) : p.p.box);
       const [ma, mb] = [mids(a), mids(b)];
+      if (
+        getComputedStyle(b.p.at).justifyContent.endsWith("end") ||
+        /end|right/.test(getComputedStyle(b.p.at).textAlign)
+      )
+        continue;
       if (Math.abs(ma.left + ma.width / 2 - mb.left - mb.width / 2) <= 1 || getComputedStyle(el).textAlign === "center")
         continue;
-      if (Math.abs(off) <= 1.5 || Math.abs(off) > (b.p.kind === "button" && b.p.lines.length && b.plate === null ? 16 : 6) || Math.abs(centre(a) - centre(b)) < 0.01 * a.p.box.width) continue;
+      if (
+        Math.abs(off) <= 1.5 ||
+        Math.abs(off) > (b.p.kind === "button" && b.p.lines.length && b.plate === null ? 16 : 6) ||
+        Math.abs(centre(a) - centre(b)) < 0.01 * a.p.box.width
+      )
+        continue;
       out.push({
         check: "left edge",
         detail: `${label(a.p)} begins ${Math.abs(off).toFixed(1)} px ${off > 0 ? "right" : "left"} of ${label(b.p)} below it`,
@@ -263,16 +297,20 @@
     for (const row of rows)
       for (const n of row.children) {
         const q = n.getBoundingClientRect();
-        if (!n.classList.length || !seen(n) || !painted(n) || n.textContent.trim() || q.width < SMALL || q.height > 24) continue;
+        if (!n.classList.length || !seen(n)) continue;
+        if ([...row.children].some((o) => o !== n && o.classList[0] === n.classList[0])) continue;
+        const bar = painted(n) && !n.textContent.trim() && q.width >= SMALL && q.height <= 24;
+        // (words have a column only where the row is a grid)
+        if (!bar && !(getComputedStyle(row).display === "grid" && n.textContent.trim())) continue;
         byKind.set(n.classList[0], [...(byKind.get(n.classList[0]) ?? []), q]);
       }
     for (const [kind, all] of byKind) {
-      const lefts = all.map((q) => q.left);
-      const off = Math.max(...lefts) - Math.min(...lefts);
+      const spread = (v) => Math.max(...v) - Math.min(...v);
+      const off = Math.min(spread(all.map((q) => q.left)), spread(all.map((q) => q.right)));
       if (all.length > 2 && off > TOL)
         out.push({
           check: "column",
-          detail: `.${kind} begins at different places in ${all.length} rows of ${path(el)}, up to ${off.toFixed(1)} px apart`,
+          detail: `.${kind} stands at different places in ${all.length} rows of ${path(el)}, up to ${off.toFixed(1)} px apart`,
           where: `${path(el)}: .${kind}`,
           off,
           box: union(all),
@@ -291,15 +329,32 @@
     for (const b of el.querySelectorAll("button")) {
       const q = b.getBoundingClientRect();
       // the title nearest to its left
-      const title = titles.filter((t) => linesOf(t)[0].r.right <= q.left && Math.abs(mid(linesOf(t)[0].r) - mid(q)) < 24).at(-1);
+      const title = titles
+        .filter(
+          (t) =>
+            scrollerOf(t) === scrollerOf(b) &&
+            linesOf(t)[0].r.right <= q.left &&
+            Math.abs(mid(linesOf(t)[0].r) - mid(q)) < 24,
+        )
+        .at(-1);
       if (!title) continue;
       const first = linesOf(title)[0];
-      if (!seen(b) || b.contains(title) || title.contains(b) || b.textContent.trim() || q.top > first.r.bottom || q.bottom < first.r.top)
+      if (
+        !seen(b) ||
+        b.contains(title) ||
+        title.contains(b) ||
+        b.textContent.trim() ||
+        q.top > first.r.bottom ||
+        q.bottom < first.r.top
+      )
         continue;
       const off = mid(q) - mid(first.r);
       // beside a title with words under it, the middle of both is a line too
       const lead = title.parentElement.getBoundingClientRect();
-      if (Math.abs(off) > TOL && !(lead.height < 80 && lead.height > first.r.height * 1.6 && Math.abs(mid(q) - mid(lead)) <= TOL))
+      if (
+        Math.abs(off) > TOL &&
+        !(lead.height < 80 && lead.height > first.r.height * 1.6 && Math.abs(mid(q) - mid(lead)) <= TOL)
+      )
         add(
           "off the line",
           `button ${path(b)} stands ${Math.abs(off).toFixed(1)} px ${off > 0 ? "lower" : "higher"} than the title "${words(title)}"`,
@@ -310,7 +365,8 @@
     }
     // the next words under the title, when they begin in the same column
     const below = [...el.querySelectorAll("p, label, h3, h4, li, div, span")].find((t) => {
-      if (!seen(t) || title.contains(t) || t.contains(title) || t.closest("button, .av, svg, [role=tablist]")) return false;
+      if (!seen(t) || title.contains(t) || t.contains(title) || t.closest("button, .av, svg, [role=tablist]"))
+        return false;
       if (![...t.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return false;
       const l = linesOf(t)[0];
       return l && l.r.top >= first.r.bottom - 2 && l.r.left < r.left + r.width * 0.4;
@@ -319,7 +375,12 @@
     const l = linesOf(below)[0];
     const off = first.r.left - l.r.left;
     // a face before the name is the beginning of both; a field's own column beside a picture is no edge of the title's
-    const face = [...el.querySelectorAll(".av")].some((f) => seen(f) && f.getBoundingClientRect().right <= first.r.left + 2 && Math.abs(mid(f.getBoundingClientRect()) - mid(first.r)) < 40);
+    const face = [...el.querySelectorAll(".av")].some(
+      (f) =>
+        seen(f) &&
+        f.getBoundingClientRect().right <= first.r.left + 2 &&
+        Math.abs(mid(f.getBoundingClientRect()) - mid(first.r)) < 40,
+    );
     if (off > TOL && !face && getComputedStyle(below).textAlign !== "center")
       add(
         "dialog edge",
@@ -348,7 +409,9 @@
     const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
     if (hover && !radius) return;
     // a small face at the round end of its plate sits closer on purpose
-    const face = [...el.querySelectorAll(".av")].some((f) => seen(f) && f.getBoundingClientRect().left - r.left <= left + 1);
+    const face = [...el.querySelectorAll(".av")].some(
+      (f) => seen(f) && f.getBoundingClientRect().left - r.left <= left + 1,
+    );
     const least = Math.min(face ? left + 2 : left, right);
     if (least >= min - 0.5 || least < -2) return;
     out.push({
@@ -365,7 +428,11 @@
     const sel = [];
     const walk = (rules) => {
       for (const rule of rules) {
-        if (rule.selectorText?.includes(":hover") && rule.style && (rule.style.background || rule.style.backgroundColor))
+        if (
+          rule.selectorText?.includes(":hover") &&
+          rule.style &&
+          (rule.style.background || rule.style.backgroundColor)
+        )
           for (const one of rule.selectorText.split(/,(?![^(]*\))/)) {
             const at = one.indexOf(":hover");
             if (/[\s>+~]/.test(one.slice(at).replace(/\([^)]*\)/g, ""))) continue; // paints something inside it
@@ -375,7 +442,15 @@
       }
     };
     for (const sheet of document.styleSheets) walk(sheet.cssRules);
-    return new Set(sel.flatMap((q) => { try { return [...document.querySelectorAll(q)]; } catch { return []; } }));
+    return new Set(
+      sel.flatMap((q) => {
+        try {
+          return [...document.querySelectorAll(q)];
+        } catch {
+          return [];
+        }
+      }),
+    );
   }
 
   function check() {
@@ -413,16 +488,45 @@
     for (const b of open.querySelectorAll("button.btn, .btn, .ib, .tool, .row-word")) {
       if (!seen(b)) continue;
       const kind = [...b.classList].filter((c) => !/^(on|open|active|busy|primary|danger|quiet|ghost)$/.test(c)).sort();
-      out.push({ kind: "button ." + kind.join("."), size: Math.round(b.getBoundingClientRect().height), where: path(b) });
+      out.push({
+        kind: "button ." + kind.join("."),
+        size: Math.round(b.getBoundingClientRect().height),
+        where: path(b),
+      });
     }
     for (const s of open.querySelectorAll("svg")) {
       if (!seen(s) || s.closest(".av, canvas")) continue;
       const w = s.getBoundingClientRect().width;
       if (w > SMALL) continue;
-      const drawn = [...s.children].map((c) => c.getAttribute("d") ?? c.tagName).join("|").slice(0, 80);
+      const drawn = [...s.children]
+        .map((c) => c.getAttribute("d") ?? c.tagName)
+        .join("|")
+        .slice(0, 80);
       out.push({ kind: "sign " + drawn, size: Math.round(w * 2) / 2, where: path(s.parentElement) });
     }
     return out;
   }
-  window.__lines = { check, sizes, painted };
+  let scrollers = null;
+  /** Scrolls on to what lies below, in one scrolling part after the other; false when all has been seen. */
+  function next() {
+    const open = [...document.querySelectorAll("dialog[open]")].filter(seen).at(-1) ?? document.body;
+    scrollers ??= [...open.querySelectorAll("*")]
+      .filter((el) => {
+        // (the chat draws its rows as they come into view, and scenes of its own show them)
+        if (el.closest(".stream, textarea, pre, code, .md") || !seen(el)) return false;
+        return /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 24;
+      })
+      .map((el) => ({ el, from: el.scrollTop, steps: 0 }));
+    while (scrollers.length) {
+      const s = scrollers[0];
+      const was = s.el.scrollTop;
+      if (s.steps++ < 6) s.el.scrollTop += s.el.clientHeight * 0.8;
+      if (s.el.scrollTop > was) return true;
+      s.el.scrollTop = s.from;
+      scrollers.shift();
+    }
+    return false;
+  }
+
+  window.__lines = { check, sizes, painted, next };
 })();
