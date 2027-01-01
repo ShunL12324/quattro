@@ -160,6 +160,7 @@ export function Dialog({
   onClose,
   children,
   foot,
+  footStart,
   width,
   name,
   focusField,
@@ -175,6 +176,8 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
   foot?: ReactNode;
+  /** Optional secondary/destructive action anchored at the start of the footer row. */
+  footStart?: ReactNode;
   width?: number;
   /** data-dialog, for styles that belong to one dialog (design/css/pages.css [data-dialog=…]) */
   name?: string;
@@ -217,8 +220,9 @@ export function Dialog({
           {children}
         </div>
         {/* the foot's actions sit at the right end (design/css/pages.css .form-foot) */}
-        {Boolean(foot) && (
+        {Boolean(foot || footStart) && (
           <div className="line form-foot">
+            {footStart}
             <span className="fill" />
             {foot}
           </div>

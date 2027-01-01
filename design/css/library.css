@@ -232,18 +232,6 @@
   resize: none;
   font: var(--code);
 }
-.doc-move {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--u4);
-  padding-bottom: var(--u5);
-  margin-bottom: var(--u5);
-  border-bottom: var(--divider-bar);
-}
-.doc-move .field {
-  flex: 1;
-  min-width: 0;
-}
 .library-list .document[data-tip]:focus-visible {
   outline-offset: var(--focus-inside);
 }

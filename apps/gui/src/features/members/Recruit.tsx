@@ -209,10 +209,9 @@ function RecruitHeading({
           {t("recruit.name")}
           <Help label={t("recruit.name")} text={t("recruit.nameHelp")} />
         </label>
-        <span className="line">
+        <div className="input-wrap">
           <input
             id="recruit-name"
-            className="input fill"
             maxLength={24}
             value={name}
             aria-invalid={nameErr ? true : undefined}
@@ -221,12 +220,17 @@ function RecruitHeading({
             onKeyDown={onKeyDown}
           />
           {hasFreeNames && (
-            <button type="button" className="btn mini ghost" onClick={onAnother}>
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("recruit.anotherName")}
+              {...tip(t("recruit.anotherName"))}
+              onClick={onAnother}
+            >
               <Icon name="retry" size={14} />
-              {t("recruit.anotherName")}
             </button>
           )}
-        </span>
+        </div>
         {!nameErr && !err && advice && <span className="help">{advice}</span>}
         {(nameErr || err) && (
           <span className="help error" role="alert">

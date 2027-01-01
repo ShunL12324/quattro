@@ -7,6 +7,7 @@ import { errorText } from "../../lib/api";
 import { actions, useStore } from "../../lib/store";
 import { confirmAction } from "../../ui/confirmAction";
 import { Dialog } from "../../ui/Dialog";
+import { DialogFoot } from "../../ui/Form";
 
 /** 资料操作: moving or renaming a document (its path, saved on its own), then deleting it (confirmed). */
 export function More({
@@ -61,26 +62,35 @@ export function More({
     }
   };
   return (
-    <Dialog title={t("moreTitle")} onClose={onClose}>
-      <div className="doc-move">
-        <label className="field">
-          <span className="lbl">{t("moveOrRename")}</span>
-          <input
-            className="input input--mono"
-            value={path}
-            spellCheck={false}
-            onChange={(e) => setPath(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void move()}
-          />
-        </label>
-        <button type="button" className="btn" disabled={!to || to === name || busy} onClick={() => void move()}>
-          {t("save")}
+    <Dialog
+      title={t("moreTitle")}
+      name="doc-actions"
+      onClose={onClose}
+      footStart={
+        <button type="button" className="btn destructive" onClick={() => void remove()}>
+          <Icon name="trash" />
+          {t("remove")}
         </button>
-      </div>
-      <button type="button" className="btn destructive" onClick={() => void remove()}>
-        <Icon name="trash" />
-        {t("remove")}
-      </button>
+      }
+      foot={
+        <DialogFoot
+          secondary={{ label: t("common:action.cancel"), onClick: onClose }}
+          primary={{ label: t("save"), onClick: () => void move(), disabled: !to || to === name, busy }}
+        />
+      }
+    >
+      <label className="field">
+        <span className="lbl">{t("moveOrRename")}</span>
+        <input
+          className="input input--mono"
+          value={path}
+          spellCheck={false}
+          onChange={(e) => setPath(e.target.value)}
+          onKeyDown={(e) =>
+            e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && void move()
+          }
+        />
+      </label>
     </Dialog>
   );
 }
