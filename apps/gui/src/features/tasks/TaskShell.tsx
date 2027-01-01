@@ -1,20 +1,18 @@
 // The row of a task, whatever it says while it is folded: its button, its menu, and all of the task when it is unfolded.
 // Every list of tasks is made of these, so that a task opens the same way wherever it stands.
-import { createContext, type ReactNode, useContext } from "react";
+import { type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 import { type Card } from "../../lib/api";
-import { ChatGroup, InTask, type Teammate } from "../../lib/store";
+import { ChatGroup, InTaskContext, type Teammate } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
 import { tip } from "../../ui/tooltip";
 import { Face } from "./Face";
+import { HostedContext } from "./hosted";
 import { OpenBody, OpenHead } from "./OpenTask";
+import { TaskFrame } from "./TaskFrame";
 import { TreeJoint } from "./TaskRing";
 import { useTaskRow } from "./useTaskRow";
-
-/** The unfolded subtask that has no row of its own in the list (a finished one, or one of a task not begun): it stands
- *  under its parent for as long as it is unfolded. */
-export const Hosted = createContext<Card | null>(null);
 
 const NONE: ReadonlySet<number> = new Set();
 
@@ -46,7 +44,6 @@ export function TaskShell({
   face = true,
   ask,
   hint,
-  onPick,
   link,
   who,
   where,
@@ -68,8 +65,6 @@ export function TaskShell({
   /** The question it waits for. */
   ask?: number;
   hint: string;
-  /** What a click does in place of unfolding it here. */
-  onPick?: () => void;
   /** The way to its question or failure, under its name, after `who`. */
   link?: ReactNode;
   who?: string;
@@ -82,59 +77,56 @@ export function TaskShell({
 }) {
   const { t } = useTranslation("tasks");
   const row = useTaskRow(card, members, forms, hidden);
-  const hosted = useContext(Hosted);
-  const open = row.open && !onPick;
+  const hosted = useContext(HostedContext);
+  const { open, button, toggle, items } = row;
   const sole = soles.has(card.id);
+  const way = open ? null : link;
   return (
-    // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- Escape folds it from anywhere in it
-    <article
-      ref={row.ref}
-      id={`task-${card.id}`}
-      data-task={card.id}
-      data-ask={ask}
-      className={["task-card", child && "child", open && "is-open", row.marked && !open && "marked", className]
-        .filter(Boolean)
-        .join(" ")}
-      onContextMenu={row.onContextMenu}
-      onKeyDown={row.onKeyDown}
-    >
-      {child && <TreeJoint span={13} />}
-      {row.form ?? (
-        <div className={`task-line ${face || open ? "two" : ""} ${link && !open ? "linked" : ""}`}>
-          {(face || open) && (
-            <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
+    <TaskFrame
+      card={card}
+      row={row}
+      ask={ask}
+      className={[child && "child", open && "is-open", row.marked && !open && "marked", className]}
+      before={child && <TreeJoint span={13} />}
+      after={
+        <>
+          {open ? (
+            <ChatGroup value={card.group_id}>
+              <InTaskContext value={card.id}>
+                <OpenBody card={card} sole={sole} under={child} wantsEdit={row.wantsEdit} onEditing={row.onEditing} />
+              </InTaskContext>
+            </ChatGroup>
+          ) : (
+            more
           )}
-          <button
-            key="body"
-            ref={row.button}
-            type="button"
-            className="task-body"
-            aria-expanded={onPick ? undefined : open}
-            onClick={onPick ?? row.toggle}
-            {...tip(open ? undefined : hint)}
-          >
-            {open ? <OpenHead card={card} sole={sole} /> : children}
-          </button>
-          {link && !open && <UnderName who={who} where={where} link={link} />}
-          {open && <Actions label={t("moreActions")} items={row.items()} compact />}
-        </div>
-      )}
-      {open && (
-        <ChatGroup value={card.group_id}>
-          <InTask value={card.id}>
-            <OpenBody card={card} sole={sole} under={child} wantsEdit={row.wantsEdit} onEditing={row.onEditing} />
-          </InTask>
-        </ChatGroup>
-      )}
-      {!open && more}
-      {hosted?.parent === card.id && !open && !onPick && (
-        <div className="task-children">
-          <TaskShell card={hosted} members={members} forms={forms} soles={soles} child hint="">
-            {null}
-          </TaskShell>
-        </div>
-      )}
-      {row.menu}
-    </article>
+          {hosted?.parent === card.id && !open && (
+            <div className="task-children">
+              <TaskShell card={hosted} members={members} forms={forms} soles={soles} child hint="">
+                {null}
+              </TaskShell>
+            </div>
+          )}
+        </>
+      }
+    >
+      <div className={`task-line ${face || open ? "two" : ""} ${way ? "linked" : ""}`}>
+        {(face || open) && (
+          <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
+        )}
+        <button
+          key="body"
+          ref={button}
+          type="button"
+          className="task-body"
+          aria-expanded={open}
+          onClick={toggle}
+          {...tip(open ? undefined : hint)}
+        >
+          {open ? <OpenHead card={card} sole={sole} /> : children}
+        </button>
+        {way ? <UnderName who={who} where={where} link={way} /> : null}
+        {open && <Actions label={t("moreActions")} items={items()} compact />}
+      </div>
+    </TaskFrame>
   );
 }

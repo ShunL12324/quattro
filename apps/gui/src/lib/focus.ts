@@ -1,6 +1,6 @@
 import { reduced } from "../design/motion";
 import { errorText } from "./api";
-import { PANEL_LIES_OVER } from "../ui/useMediaQuery";
+import { PANEL_LIES_OVER } from "./model/navigation";
 import { actions, findCard, getState } from "./store";
 import { mainOf } from "./threads";
 

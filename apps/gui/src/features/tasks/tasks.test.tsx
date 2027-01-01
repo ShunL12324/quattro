@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { initI18n } from "../../i18n";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import type * as Failed from "../../lib/failed";
 import { AliveRow } from "./AliveRow";
 import { solesOf } from "./atTask";
 import { stripShownFacts } from "./facts";
@@ -139,7 +140,7 @@ vi.mock("../../design", () => ({
 }));
 
 vi.mock("../../lib/failed", async (original) => ({
-  ...(await original<typeof import("../../lib/failed")>()),
+  ...(await original<typeof Failed>()),
   goToFailure: (...args: unknown[]) => goToFailureSpy(...args),
 }));
 
@@ -188,7 +189,7 @@ vi.mock("../../lib/store", async () => {
     useTeam: () => MEMBERS,
     EMPTY: [],
     ChatGroup: createContext(null),
-    InTask: createContext(null),
+    InTaskContext: createContext(null),
     liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,

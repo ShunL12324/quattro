@@ -226,6 +226,7 @@ function useTaskRowActions(card: Card) {
     } catch (err) {
       actions.fail(errorText(err));
     } finally {
+      // eslint-disable-next-line require-atomic-updates -- only the call that set it gets here
       moving.current = false;
     }
   };
@@ -269,6 +270,7 @@ export function useTaskRow(card: Card, members: Teammate[], forms: Record<string
   const toggle = () => {
     setWantsEdit(false);
     // (drawn at once, so the row can be held where it is)
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the height is read right after
     inPlace(ref.current!, () => flushSync(() => actions.toggleCard(card.id)));
   };
   const items = useRowMenuItems({
@@ -342,7 +344,7 @@ export function useTaskRow(card: Card, members: Teammate[], forms: Record<string
         rename.startRename();
       } else if (isContextMenuKey(e)) {
         e.preventDefault();
-        setMenu(anchorFromElement(button.current!));
+        setMenu(anchorFromElement(button.current));
       }
     },
   };

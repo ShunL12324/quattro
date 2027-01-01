@@ -44,9 +44,9 @@ export {
 export {
   CACHED_VIEWS,
   ChatGroup,
-  InTask,
   type Draft,
   getState,
+  InTaskContext,
   PANEL_VIEWS,
   type PanelView,
   type State,

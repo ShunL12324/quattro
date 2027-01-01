@@ -1,7 +1,7 @@
 // The detail pages that are open over the side panel (DetailPage.tsx).
 import { reduced } from "../../design/motion";
+import { PANEL_LIES_OVER } from "../../lib/model/navigation";
 import { actions, getState } from "../../lib/store";
-import { PANEL_LIES_OVER } from "../../ui/useMediaQuery";
 
 interface Page {
   el: HTMLElement;

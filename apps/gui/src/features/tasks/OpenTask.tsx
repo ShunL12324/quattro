@@ -21,11 +21,11 @@ import { ActionLine } from "../runs/RunParts";
 import { useAtTask } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { taskPresentation } from "./presentation";
+import { SubtaskRow } from "./SubtaskRow";
 import { type TaskEdit, TaskEditor } from "./TaskEditor";
 import { TaskRecord, TaskRelated } from "./TaskHistory";
 import { CardLinks } from "./TaskLinks";
 import { TaskReader } from "./TaskReader";
-import { TaskRow } from "./TaskRow";
 import { usePart } from "./usePart";
 
 const changed = (e: TaskEdit) => e.title !== e.from.title || e.body !== e.from.body;
@@ -110,7 +110,7 @@ function TaskSubtasksSection({
   const kidRow = (k: Card) => {
     const f = failures.find((x) => x.card === k.id);
     return (
-      <TaskRow
+      <SubtaskRow
         key={k.id}
         card={k}
         from={parent}

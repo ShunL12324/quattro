@@ -25,7 +25,7 @@ interface FinishedListProps<T> {
 
 export function FinishedList<T>({ find: hint, none, items, text, row, pinned }: FinishedListProps<T>) {
   const [find, setFind] = useState("");
-  const [asked, setShown] = useState(PAGE);
+  const [asked, setAsked] = useState(PAGE);
   // the list keeps the height it had before the search, so nothing jumps with what is found
   const list = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
@@ -55,7 +55,7 @@ export function FinishedList<T>({ find: hint, none, items, text, row, pinned }: 
               if (!find) setHeight(list.current?.offsetHeight);
               if (!e.target.value) setHeight(undefined);
               setFind(e.target.value);
-              setShown(PAGE);
+              setAsked(PAGE);
             }}
           />
           <small>{found.length}</small>
@@ -63,7 +63,7 @@ export function FinishedList<T>({ find: hint, none, items, text, row, pinned }: 
       )}
       <div ref={list} className="finished-list" style={{ minHeight: height }}>
         {found.slice(0, shown).map(row)}
-        <ShowMore left={found.length - shown} page={PAGE} onMore={() => setShown(shown + PAGE)} />
+        <ShowMore left={found.length - shown} page={PAGE} onMore={() => setAsked(shown + PAGE)} />
         {!found.length && <p className="finished-none">{none}</p>}
       </div>
     </>

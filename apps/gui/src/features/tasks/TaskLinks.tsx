@@ -7,8 +7,8 @@ import type { Card } from "../../lib/api";
 import { cardStanding, stageOf } from "../../lib/cards";
 import { goToTask } from "../../lib/focus";
 import { tip } from "../../ui/tooltip";
+import { TaskFlags } from "./TaskFlags";
 import { TaskRing } from "./TaskRing";
-import { TaskFlags } from "./TaskRow";
 import { toneOf } from "./tone";
 
 const NO_OMIT: number[] = [];

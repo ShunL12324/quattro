@@ -1,6 +1,9 @@
 // Ordered navigation surfaces shared between the store, side panel and command palette.
 // Kept free of React, store and feature imports so every layer can derive exhaustive maps.
 
+/** No room for the side panel beside the conversation, in a window with threads: it lies over it (app/threads.css). */
+export const PANEL_LIES_OVER = "(max-width: 1040px)";
+
 /** The project's side-panel tabs in the command palette's order (`panel:tabs.<id>`). */
 export const PANEL_TABS = ["changes", "graph", "files", "library", "settings"] as const;
 export type PanelTab = (typeof PANEL_TABS)[number];

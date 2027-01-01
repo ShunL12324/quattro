@@ -9,8 +9,8 @@ import { animate, reduced, roll } from "../../design/motion";
 import i18n from "../../i18n";
 import { type Card } from "../../lib/api";
 import { finishedRows, leafCards, stageCards } from "../../lib/cards";
-import { goTo } from "../../lib/focus";
 import { type FailedTask, failedTasks, isConnectionLost } from "../../lib/failed";
+import { goTo } from "../../lib/focus";
 import { runError, shownName } from "../../lib/format";
 import { actions, finishedCards, projectCards, type Teammate, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -25,7 +25,8 @@ import { ChatLink } from "./ChatLink";
 import { Dropped } from "./Dropped";
 import { Face } from "./Face";
 import { Finished } from "./Finished";
-import { Hosted, TaskShell, UnderName } from "./TaskShell";
+import { HostedContext } from "./hosted";
+import { TaskShell, UnderName } from "./TaskShell";
 
 /** How many rows a part draws at first, and with each "Show more". */
 const DOING = 50;
@@ -112,7 +113,7 @@ export function TaskList({ groupId }: { groupId: number }) {
   );
   const quiet = !asked.length && !stuck.length && parts.every((p) => !p.doing.length && !p.todo.length);
   return (
-    <Hosted value={hosted}>
+    <HostedContext value={hosted}>
       <div className="ptab-body task-tab" ref={list}>
         {(asked.length > 0 || failures.length > 0) && (
           <Section name="asked" title={t("needYou")}>
@@ -170,7 +171,7 @@ export function TaskList({ groupId }: { groupId: number }) {
           </div>
         )}
       </div>
-    </Hosted>
+    </HostedContext>
   );
 }
 

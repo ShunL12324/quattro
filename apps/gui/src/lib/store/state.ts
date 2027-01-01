@@ -26,7 +26,7 @@ export const CACHED_VIEWS = 4;
 export const ChatGroup = createContext<number | null>(null);
 
 /** The unfolded task whose row something stands in: a link to another task leads back to it. */
-export const InTask = createContext<number | null>(null);
+export const InTaskContext = createContext<number | null>(null);
 
 export interface State {
   api: Api | null;

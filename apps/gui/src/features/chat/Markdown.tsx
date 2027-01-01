@@ -7,7 +7,7 @@ import i18n from "../../i18n";
 import { errorText, inTauri, sibling } from "../../lib/api";
 import { goToTask } from "../../lib/focus";
 import { shortTitle } from "../../lib/format";
-import { actions, ChatGroup, findCard, InTask, useStore } from "../../lib/store";
+import { actions, ChatGroup, findCard, InTaskContext, useStore } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
 import { tip } from "../../ui/tooltip";
 import { InlineExternalImage, InlineFile, InlineImage } from "./Inline";
@@ -33,7 +33,7 @@ export function MarkdownBody({ text, names }: { text: string; names: Set<string>
 
 /** A #N in a message: the card's chip while the originating project has that card, the text as written otherwise. */
 function TaskRef({ id, children }: { id: number; children?: ReactNode }) {
-  const task = useContext(InTask);
+  const task = useContext(InTaskContext);
   const chat = useContext(ChatGroup);
   const c = useStore((s) => findCard(s, id, chat ?? s.active));
   if (!c) return <>{children}</>;
