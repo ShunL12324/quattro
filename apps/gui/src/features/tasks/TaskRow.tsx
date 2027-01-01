@@ -123,7 +123,8 @@ export function TaskFlags({
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const sep = t("common:listSeparator");
   const done = card.status === "done";
-  const blocked = !done && !failed && card.flags.includes("blocked");
+  const hasBlocked = !done && card.flags.includes("blocked");
+  const blocked = hasBlocked && !failed && !retrying;
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
@@ -134,7 +135,7 @@ export function TaskFlags({
       {failed && <small className="task-flag bad">{t("common:flag.failed")}</small>}
       {retrying && !done && <small className="task-flag doing">{t("chat:notice.retrying")}</small>}
       {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
-      {card.open && !done && !(blocked && card.open.kind === "problem") && (
+      {card.open && !done && !(hasBlocked && card.open.kind === "problem") && (
         <small
           className={`task-flag ${card.open.kind === "problem" ? "bad" : card.open.kind === "question" ? "warn" : "dim"}`}
         >

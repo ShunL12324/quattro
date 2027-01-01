@@ -1054,9 +1054,9 @@ export const SCENARIOS = [
         ["iconCentre", ".event-line, .event-group > summary"],
         [
           "edges",
-          ".failure-report",
+          ".failure-report.failure-compact",
           "left",
-          ["box:.failure-cause b", "box:.failure-detail > :first-child"],
+          ["box:.failure-cause b", "box:.failure-owner > :first-child"],
           "failure notice",
         ],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
