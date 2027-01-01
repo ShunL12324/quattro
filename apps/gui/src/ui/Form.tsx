@@ -1,11 +1,11 @@
 // Small shared pieces of the design's forms (design.html#layout "choice controls", detail.js row):
 // the "?" help, the switch, a two-column row (label | control) with its inline error, and a
-// dialog's footer with the primary action bottom-right and its Ctrl/⌘ Enter keycap.
+// dialog's footer with the primary action bottom-right and its Ctrl/⌘ Enter tooltip.
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isMac } from "../lib/platform";
-import { Key } from "./Key";
+import { tip } from "./tooltip";
 
 /** The "?" next to a label: its text shows on hover, keyboard focus and click (ui/tooltip.ts). */
 export function Help({ label, text }: { label: string; text: string }) {
@@ -94,8 +94,9 @@ export interface FootAction {
 }
 
 /** A dialog's foot (design/js/pages/settings.js footer()): the secondary action, then the primary one
- * with its Ctrl/⌘ Enter keycap; ui/Dialog puts them at the right end and runs the primary on Ctrl/⌘ Enter. */
+ * with Ctrl/⌘ Enter in its tooltip; ui/Dialog puts them at the right end and runs the primary on Ctrl/⌘ Enter. */
 export function DialogFoot({ primary, secondary }: { primary: FootAction; secondary?: FootAction }) {
+  const submitKey = `${isMac ? "⌘" : "Ctrl"}+Enter`;
   return (
     <>
       {secondary && (
@@ -111,10 +112,9 @@ export function DialogFoot({ primary, secondary }: { primary: FootAction; second
         disabled={primary.disabled || primary.busy}
         aria-busy={primary.busy || undefined}
         aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}
+        {...tip(`${primary.label} (${submitKey})`)}
       >
         {primary.label}
-        <Key k={isMac ? "⌘" : "Ctrl"} />
-        <Key k="↵" />
       </button>
     </>
   );

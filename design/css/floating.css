@@ -33,13 +33,21 @@ body > #quattro-filters {
 dialog
   :is(
     .action-pop,
-    .select-pop,
     .menu,
     .picker
   ) {
   /* so its quiet words need not stand out as over glass */
   --dim: var(--text-4);
   background: var(--surface-over);
+  box-shadow:
+    inset 0 1px var(--light),
+    0 0 0 var(--stroke) var(--line-strong),
+    0 4px 12px var(--black-shadow),
+    0 12px 28px color-mix(in srgb, var(--cover) 60%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+dialog .select-pop {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

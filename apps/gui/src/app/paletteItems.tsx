@@ -70,14 +70,6 @@ export const FOUND = 50;
 
 const icon = (name: string) => <Icon name={name} size={18} />;
 
-/** True when a row's visible title or detail already names its kind (e.g. "Settings" / "Settings"). */
-function badgeRedundant(label: string, detail: string | undefined, badge: string): boolean {
-  const needle = badge.trim().toLowerCase();
-  if (!needle) return false;
-  const has = (text: string | undefined) => !!text && text.toLowerCase().includes(needle);
-  return has(label) || has(detail);
-}
-
 function buildGoItems(opts: {
   groups: Group[];
   active: number | null;
@@ -116,8 +108,7 @@ function buildGoItems(opts: {
       key: "settings",
       icon: icon("dial"),
       label: settingsLabel,
-      badge: kind.settings,
-      showBadge: !badgeRedundant(settingsLabel, undefined, kind.settings),
+      badge: kind.command,
       run: () => actions.appSettings(true),
     },
     ...(active !== null
@@ -141,7 +132,6 @@ function buildGoItems(opts: {
               icon: icon(palette.icon),
               label,
               badge,
-              showBadge: !badgeRedundant(label, undefined, badge),
               run: PANEL_TAB_ACTIONS[id],
             };
           }),

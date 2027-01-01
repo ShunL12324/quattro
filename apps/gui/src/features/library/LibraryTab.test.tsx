@@ -317,7 +317,7 @@ it("moves/renames keeping extension, deletes with confirmation, and restores foc
   });
   await act(async () => document.querySelector<HTMLButtonElement>('[data-action-id="move"]')!.click());
 
-  const moveInput = document.querySelector<HTMLInputElement>(".doc-move input")!;
+  const moveInput = document.querySelector<HTMLInputElement>('[data-dialog="doc-actions"] input')!;
   act(() => typeInput(moveInput, "archive/renamed"));
   await act(async () => {
     moveInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));

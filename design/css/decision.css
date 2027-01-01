@@ -633,10 +633,6 @@ div.answer-given > small {
 .inbox-done-mark {
   display: grid;
   place-items: center;
-  width: var(--row);
-  height: var(--row);
-  border-radius: var(--r-card);
-  background: var(--surface-good);
   color: var(--good);
 }
 

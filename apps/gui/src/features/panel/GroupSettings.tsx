@@ -1,8 +1,9 @@
 // A project's settings, a page in the place of the chat: form rows on one left edge, saved as you change them, and
 // deleting it at the end.
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../../design";
 import { errorText, isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
 import { actions, useStore } from "../../lib/store";
@@ -11,6 +12,7 @@ import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
 import { Select } from "../../ui/Select";
+import { tip } from "../../ui/tooltip";
 
 /** A stacked setting row: label (+ "?"), control below, then inline error or quiet note. */
 function Setting({
@@ -76,8 +78,23 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const [cwdErr, setCwdErr] = useState<{ id: number; msg: string } | null>(null);
   const [nameReset, setNameReset] = useState(0);
   const [cwdReset, setCwdReset] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const cwdBox = useRef<HTMLDivElement>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   if (!group) return null;
+  const copyCwd = async (text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
   const setErr = (setter: typeof setNameErr) => (msg: string | null) => setter(msg ? { id: group.id, msg } : null);
   const nameError = nameErr?.id === group.id ? nameErr.msg : null;
   const cwdError = cwdErr?.id === group.id ? cwdErr.msg : null;
@@ -151,16 +168,41 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         }
       >
         {remote ? (
-          <div className="pset-static mono">{group.cwd}</div>
+          <div className="pset-static line">
+            <span className="mono fill clip" {...tip(group.cwd, { clipped: true })}>
+              {group.cwd}
+            </span>
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("common:action.copy")}
+              {...tip(t("common:action.copy"))}
+              onClick={() => void copyCwd(group.cwd)}
+            >
+              <Icon name={copied ? "check" : "copy"} size={14} />
+            </button>
+          </div>
         ) : (
-          <Field
-            key={`${group.id}-cwd-${cwdReset}`}
-            mono
-            value={group.cwd}
-            validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
-            onError={setErr(setCwdErr)}
-            onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
-          />
+          <div className="input-wrap pset-cwd" ref={cwdBox}>
+            <Field
+              key={`${group.id}-cwd-${cwdReset}`}
+              bare
+              mono
+              value={group.cwd}
+              validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
+              onError={setErr(setCwdErr)}
+              onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
+            />
+            <button
+              type="button"
+              className="tool"
+              aria-label={t("common:action.copy")}
+              {...tip(t("common:action.copy"))}
+              onClick={() => void copyCwd(cwdBox.current?.querySelector("input")?.value ?? group.cwd)}
+            >
+              <Icon name={copied ? "check" : "copy"} size={14} />
+            </button>
+          </div>
         )}
       </Setting>
 
@@ -186,7 +228,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         <div className="danger-zone">
           <b>{t("settings.dangerZone")}</b>
           <small>{t("settings.dangerHint")}</small>
-          <button type="button" className="btn mini danger" onClick={() => void remove()}>
+          <button type="button" className="btn mini destructive" onClick={() => void remove()}>
             {t("settings.delete")}
           </button>
         </div>
