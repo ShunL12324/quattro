@@ -17,8 +17,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { findBinary, freePort, startDaemon } from "./daemon.mjs";
-import { install } from "./overlay.mjs";
 import { KNOWN } from "./lines-known.mjs";
+import { install } from "./overlay.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 import { seed } from "./seed.mjs";
 
@@ -84,7 +84,10 @@ async function measureLines(pages) {
     String(pages),
   ];
   const child = spawn(process.execPath, args, { stdio: "inherit" });
-  const code = await new Promise((done, fail) => child.on("error", fail).on("exit", done));
+  const code = await new Promise((done, fail) => {
+    child.on("error", fail);
+    child.on("exit", done);
+  });
   const file = path.join(dir, "lines.json");
   const places = fs.existsSync(file)
     ? JSON.parse(fs.readFileSync(file, "utf8"))
