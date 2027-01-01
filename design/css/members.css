@@ -449,12 +449,6 @@
   min-width: 0;
   text-align: left;
 }
-/* the word ends on the column's edge, its plate reaches past it */
-.profile .row-word {
-  margin-right: calc(-1 * var(--panel-inset));
-  /* its height leaves the heading where the other sections have theirs */
-  margin-block: calc((1lh - var(--hit)) / 2);
-}
 /* one turn's figures, not a column of them: evenly spaced */
 .profile .metrics > :is(span:nth-child(2), time) {
   min-width: 0;
@@ -868,21 +862,6 @@
 }
 .member-counts em {
   font-style: normal;
-}
-.row-word {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  height: var(--hit);
-  padding: 0 var(--panel-inset);
-  border-radius: var(--r-row);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-  white-space: nowrap;
-}
-.row-word:hover:not(:disabled) {
-  background: var(--surface-hover);
 }
 /* the link to the chat stands where the time would; long words give way to the name */
 .member-act {

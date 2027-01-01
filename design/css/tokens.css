@@ -403,7 +403,6 @@
   --r-segment: var(--r2);
   --r-task: 12px;
   --r-task-live: 14px;
-  --r-task-answer: 9px;
   --r-goal: 18px;
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
@@ -684,9 +683,6 @@
   --surface-signal: var(--signal-soft);
   --surface-signal-hover: color-mix(in srgb, var(--warn) 18%, transparent);
   --surface-good: color-mix(in srgb, var(--good) 12%, transparent);
-  --surface-reply: var(--warn);
-  --surface-reply-hover: color-mix(in srgb, var(--warn), var(--ink) 9%);
-  --surface-reply-press: color-mix(in srgb, var(--warn), var(--ink) 15%);
   --surface-note: color-mix(in srgb, currentColor 8%, transparent);
   --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
   --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);

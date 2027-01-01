@@ -261,6 +261,17 @@ export const SCREENS = [
     },
   },
   {
+    name: "panel main question clicked",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await panel(w);
+      const link = await at(w, ".flat-ov-row > .chat-link").boundingBox();
+      await w.page.mouse.click(link.x + link.width / 2, link.y + link.height / 2);
+      await w.run(1);
+    },
+  },
+  {
     name: "panel main members",
     async go(w) {
       await at(w, HEADQUARTERS).click();
@@ -691,6 +702,19 @@ export const SCREENS = [
     async go(w) {
       await w.page.mouse.move(900, 500); // the list holds its order under the pointer
       await w.page.evaluate(() => window.look.blocked());
+    },
+  },
+  {
+    name: "thread with two questions",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+    },
+  },
+  {
+    name: "thread result at work",
+    async go(w) {
+      await w.page.mouse.move(900, 500); // the list holds its order under the pointer
+      await w.page.evaluate(() => window.look.resultAtWork());
     },
   },
   {

@@ -75,9 +75,16 @@
 }
 
 /* the marks stand in the middle of the title's first line */
-.thread-entry.tells .thread-subject > :is(svg, .thread-done-mark, .thread-indicator) {
+.thread-entry.tells .thread-subject > :is(svg, .thread-done-mark, .thread-indicator:not(.work-dot)) {
   align-self: start;
   height: 1lh;
+  font: inherit;
+}
+
+/* (a dot keeps its own height) */
+.thread-entry.tells .thread-subject > .work-dot {
+  align-self: start;
+  margin-top: calc((1lh - 6px) / 2);
   font: inherit;
 }
 
@@ -106,7 +113,7 @@
 
 /* A single title, either a heading or the button that opens the same list. */
 .group-head .conversation-title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: none;
   margin: 0;

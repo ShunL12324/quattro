@@ -18,10 +18,7 @@
 
 /* ---- Focus */
 .fp-controls button:focus-visible,
-.fp-task-answer:focus-visible,
 .fp-figure:focus-visible,
-.fp-key-btn:focus-visible,
-.fp-ask-btn:focus-visible,
 .fp-pill:focus-visible,
 .fp-empty-actor:focus-visible,
 .fp-detail-member:focus-visible,
@@ -64,26 +61,9 @@
   white-space: nowrap;
 }
 
-.fp-ask-btn {
+/* (beside the words the link is never cut, they are) */
+.fp-notice > .chat-link {
   flex: none;
-  min-height: var(--hit-s);
-  padding: 0 var(--u4);
-  border: 0;
-  border-radius: var(--r-button);
-  background: var(--surface-key);
-  color: var(--on-key);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.fp-ask-btn:hover {
-  background: var(--surface-key-hover);
-}
-
-.fp-ask-btn:active {
-  background: var(--surface-key-press);
 }
 
 /* ---- Pannable / zoomable 2D map body & world */
@@ -380,27 +360,19 @@
   background: var(--dot-busy);
 }
 
-.fp-task-answer {
+/* (over the button that the whole piece is) */
+.fp-task-ask {
   position: relative;
   z-index: 1;
-  display: block;
-  margin: 8px auto 0;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--r-task-answer);
-  background: var(--surface-reply);
-  font: var(--weight-semibold) calc(var(--ui-size) - 0.5px) /
-    calc(var(--ui-size) + 13px) var(--font-sans);
-  color: var(--well);
-  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
 }
 
-.fp-task-answer:hover {
-  background: var(--surface-reply-hover);
-}
-
-.fp-task-answer:active {
-  background: var(--surface-reply-press);
+/* (room on its plate also where the map is drawn smaller) */
+.fp-task-ask > .chat-link {
+  margin-left: calc(-1 * var(--u3));
+  padding-left: var(--u3);
 }
 
 /* Many tasks: smaller pieces, so that more of them can be seen. */
@@ -559,32 +531,6 @@ button.fp-figure:not(:disabled):is(:hover, :active) {
 
 .fp-controls > button:active {
   background: var(--surface-press);
-}
-
-/* ---- Primary key button (Answer on ask card, New task on empty view) */
-.fp-key-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--hit-s);
-  padding: 0 var(--u5);
-  border: 0;
-  border-radius: var(--r-button);
-  background: var(--surface-key);
-  color: var(--on-key);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.fp-key-btn:hover {
-  background: var(--surface-key-hover);
-}
-
-.fp-key-btn:active {
-  background: var(--surface-key-press);
 }
 
 /* ---- Floating Show / Back to current work pill */
@@ -846,17 +792,9 @@ button.fp-figure:not(:disabled):is(:hover, :active) {
   background: var(--surface-press);
 }
 
-.fp-detail-action.is-ask {
-  background: var(--surface-key);
-  color: var(--on-key);
-}
-
-.fp-detail-action.is-ask:hover {
-  background: var(--surface-key-hover);
-}
-
-.fp-detail-action.is-ask:active {
-  background: var(--surface-key-press);
+.fp-detail-actions > .chat-link {
+  align-self: center;
+  margin-right: var(--u3);
 }
 
 /* ---- Empty thread view (actual owner actor when present + New task) */

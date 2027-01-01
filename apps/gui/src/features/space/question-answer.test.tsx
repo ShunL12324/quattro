@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   openMember: vi.fn(),
   openCard: vi.fn(),
   asks: vi.fn(),
-  onAnsweredById: new Map<number, () => void>(),
+  goTo: vi.fn(),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -43,17 +43,7 @@ vi.mock("./TaskActor", () => ({
   TaskActor: ({ act: pose }: { act: string }) => <span data-task-actor="" data-act={pose} />,
 }));
 
-vi.mock("../chat/Decision", () => ({
-  Decision: ({ m, onAnswered }: { m: Message; onAnswered?: () => void }) => {
-    if (onAnswered) mocks.onAnsweredById.set(m.id, onAnswered);
-    return (
-      <div className="decision" data-decision-id={m.id}>
-        <span data-decision-prompt="">{m.ask?.prompt ?? m.text}</span>
-        <button type="button" data-decision-send="" onClick={() => onAnswered?.()} aria-label={String(m.id)} />
-      </div>
-    );
-  },
-}));
+vi.mock("../../lib/focus", () => ({ goTo: mocks.goTo }));
 
 class FakeResizeObserver {
   private cb: ResizeObserverCallback;
@@ -159,6 +149,7 @@ beforeEach(() => {
   mocks.openMember.mockReset();
   mocks.openCard.mockReset();
   mocks.asks.mockReset();
+  mocks.goTo.mockReset();
 
   actions.loadOffice = async () => {};
   actions.loadProjectCards = async () => {};
@@ -217,135 +208,36 @@ afterEach(() => {
   actions.openMember = origOpenMember;
   actions.openCard = origOpenCard;
   panelHost.remove();
-  for (const el of document.body.querySelectorAll(".band-card")) el.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("Answer decision binding, live resolution, fallback, and portal placement", () => {
-  it("opens the exact decision for card and detail Answer on two simultaneous questions and closes when it resolves", async () => {
+describe("Questions on the map", () => {
+  it("leads to exactly the question of the task, from its piece and from its details, and opens no form", async () => {
     const root = createRoot(surfaceHost);
     await act(async () => root.render(<SpaceView project={10} active={20} />));
+    const click = (where: string) => act(async () => surfaceHost.querySelector<HTMLButtonElement>(where)!.click());
 
-    // Clicking Answer on the SECOND task card opens decision 102, NOT 101.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    const card = () => document.body.querySelector<HTMLElement>(".band-card");
-    expect(card()?.getAttribute("data-ask-id")).toBe("102");
-    expect(card()?.querySelector("[data-decision-prompt]")?.textContent).toBe("Send PDF receipts automatically?");
-
-    // Popover is portaled outside the clipped .team-surface container.
-    expect(surfaceHost.querySelector(".band-card")).toBeNull();
-    expect(card()?.parentElement).toBe(document.body);
-
-    // Switching to the first task's Answer opens decision 101.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="1"] [data-flat-ask]')!.click();
-    });
-    expect(card()?.getAttribute("data-ask-id")).toBe("101");
-    expect(card()?.querySelector("[data-decision-prompt]")?.textContent).toBe("Charge a flat return fee?");
-
-    // Selecting task 2 and clicking Answer inside FlatPlanDetail opens exact decision 102.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] .fp-task-btn')!.click();
-    });
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>("[data-flat-detail] [data-flat-ask]")!.click();
-    });
-    expect(card()?.getAttribute("data-ask-id")).toBe("102");
-
-    // When decision 102 resolves while open (decision 101 still pending), the popover closes without switching to 101.
-    await act(async () => {
-      set((s) => ({
-        asks: { ...s.asks, 20: [makeAsk(101, "mira", "Charge a flat return fee?")] },
-        groups: makeGroups(1),
-      }));
-    });
-    expect(card()).toBeNull();
+    await click('[data-card-id="2"] .chat-link');
+    await click('[data-card-id="1"] .chat-link');
+    await click('[data-card-id="2"] .fp-task-btn');
+    await click("[data-flat-detail] .chat-link");
+    expect(mocks.goTo.mock.calls).toEqual([
+      [20, 102],
+      [20, 101],
+      [20, 102],
+    ]);
+    expect(document.querySelector(".decision, textarea")).toBeNull();
 
     act(() => root.unmount());
   });
 
-  it("looks up the exact askId when s.asks is unloaded and ignores a late fetch after resolution", async () => {
-    const firstFetch = deferred<Message[]>();
-    mocks.asks.mockReturnValueOnce(firstFetch.promise);
-    set({ asks: {} });
-
+  it("leads from the row of a thread to the question its line shows", async () => {
     const root = createRoot(surfaceHost);
-    await act(async () => root.render(<SpaceView project={10} active={20} />));
-
-    // Open Answer on card 2 (askId 102) before s.asks[20] is loaded.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    expect(mocks.asks).toHaveBeenCalledWith(20);
-
-    // Store updates first: 102 resolved, only 101 remains.
-    await act(async () => {
-      set((s) => ({
-        asks: { ...s.asks, 20: [makeAsk(101, "mira", "Charge a flat return fee?")] },
-        groups: makeGroups(1),
-      }));
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
-
-    // Now the earlier api.asks(20) call resolves late containing stale [101, 102]: must NOT reopen 102.
-    await act(async () => {
-      firstFetch.resolve([
-        makeAsk(101, "mira", "Charge a flat return fee?"),
-        makeAsk(102, "hao", "Send PDF receipts automatically?"),
-      ]);
-      await Promise.resolve();
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
-
-    // Fresh unloaded lookup for card 2 resolves [101, 102] and selects exact 102 (never list[0] = 101).
-    const secondFetch = deferred<Message[]>();
-    mocks.asks.mockReturnValueOnce(secondFetch.promise);
-    await act(async () => {
-      set({ asks: {}, groups: makeGroups(2) });
-    });
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    await act(async () => {
-      secondFetch.resolve([
-        makeAsk(101, "mira", "Charge a flat return fee?"),
-        makeAsk(102, "hao", "Send PDF receipts automatically?"),
-      ]);
-      await Promise.resolve();
-    });
-    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("102");
-
-    // In-flight refreshAsks invalidates an earlier Question fetch even before s.asks[20] is populated.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
-    const stalePopupFetch = deferred<Message[]>();
-    const newerRefresh = deferred<Message[]>();
-    mocks.asks.mockReturnValueOnce(stalePopupFetch.promise).mockReturnValueOnce(newerRefresh.promise);
-    await act(async () => {
-      set({ asks: {}, groups: makeGroups(2) });
-    });
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    const refreshPromise = refreshAsks(20);
-    await act(async () => {
-      stalePopupFetch.resolve([
-        makeAsk(101, "mira", "Charge a flat return fee?"),
-        makeAsk(102, "hao", "Send PDF receipts automatically?"),
-      ]);
-      await Promise.resolve();
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
-    await act(async () => {
-      newerRefresh.resolve([makeAsk(101, "mira", "Charge a flat return fee?")]);
-      await refreshPromise;
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
+    await act(async () => root.render(<SpaceView project={10} active={10} />));
+    await act(async () => surfaceHost.querySelector<HTMLButtonElement>('[data-ov-row="20"] .chat-link')!.click());
+    expect(mocks.goTo.mock.calls).toEqual([[20, 101]]);
+    expect(document.querySelector(".decision, textarea")).toBeNull();
 
     act(() => root.unmount());
   });
@@ -413,7 +305,7 @@ describe("Answer decision binding, live resolution, fallback, and portal placeme
     const z3 = modelOf(ambiguous, 10, {}, 20).zones.find((z) => z.id === 20)!;
     expect(z3.steps[0].askId).toBeNull();
 
-    // Render wrong-member case in SpaceView: no Answer button on card or detail, but detail + Open task stay reachable.
+    // Render wrong-member case in SpaceView: no link on card or detail, but detail + Open task stay reachable.
     set({
       cards: wrongMember.cards,
       asks: wrongMember.asks,
@@ -421,95 +313,16 @@ describe("Answer decision binding, live resolution, fallback, and portal placeme
     });
     const root = createRoot(surfaceHost);
     await act(async () => root.render(<SpaceView project={10} active={20} />));
-    expect(surfaceHost.querySelector('[data-card-id="1"] [data-flat-ask]')).toBeNull();
+    expect(surfaceHost.querySelector('[data-card-id="1"] .chat-link')).toBeNull();
     await act(async () => {
       surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="1"] .fp-task-btn')!.click();
     });
     expect(surfaceHost.querySelector("[data-flat-detail]")).not.toBeNull();
-    expect(surfaceHost.querySelector("[data-flat-detail] [data-flat-ask]")).toBeNull();
+    expect(surfaceHost.querySelector("[data-flat-detail] .chat-link")).toBeNull();
     await act(async () => {
       surfaceHost.querySelector<HTMLButtonElement>("[data-flat-open-card]")!.click();
     });
     expect(mocks.openCard).toHaveBeenCalledWith(1);
-
-    act(() => root.unmount());
-  });
-
-  it("preserves first-pending behavior in overview and bounds portaled popover against the full panel height", async () => {
-    vi.spyOn(panelHost, "getBoundingClientRect").mockReturnValue({
-      x: 1000,
-      y: 44,
-      left: 1000,
-      top: 44,
-      right: 1389,
-      bottom: 888,
-      width: 389,
-      height: 844,
-      toJSON: () => ({}),
-    });
-    vi.spyOn(surfaceHost, "getBoundingClientRect").mockReturnValue({
-      x: 1000,
-      y: 44,
-      left: 1000,
-      top: 44,
-      right: 1389,
-      bottom: 224,
-      width: 389,
-      height: 180,
-      toJSON: () => ({}),
-    });
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
-
-    const root = createRoot(surfaceHost);
-    // Overview (active === project = 10) opens first pending decision (101).
-    await act(async () => root.render(<SpaceView project={10} active={10} />));
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-ov-row="20"] [data-flat-ask]')!.click();
-    });
-    const pop = document.body.querySelector<HTMLElement>(".band-card")!;
-    expect(pop).not.toBeNull();
-    expect(pop.getAttribute("data-ask-id")).toBe("101");
-    expect(surfaceHost.contains(pop)).toBe(false);
-    // Max height uses full panel height (844 - 20 = 824), NOT the 180px clipped Members pane.
-    expect(Number.parseInt(pop.style.maxHeight, 10)).toBeGreaterThan(600);
-
-    // If first pending decision (101) resolves while open, overview popover closes cleanly without switching to 102.
-    await act(async () => {
-      set((s) => ({
-        asks: { ...s.asks, 20: [makeAsk(102, "hao", "Send PDF receipts automatically?")] },
-        groups: makeGroups(1),
-      }));
-    });
-    expect(document.body.querySelector(".band-card")).toBeNull();
-
-    act(() => root.unmount());
-  });
-
-  it("ignores a slow onAnswered callback from an earlier question once another question is opened", async () => {
-    mocks.onAnsweredById.clear();
-    const root = createRoot(surfaceHost);
-    await act(async () => root.render(<SpaceView project={10} active={20} />));
-
-    // Open ask 101 on task 1 and capture its in-flight onAnswered callback.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="1"] [data-flat-ask]')!.click();
-    });
-    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("101");
-    const staleOnAnswered = mocks.onAnsweredById.get(101);
-    expect(staleOnAnswered).toBeDefined();
-
-    // Before 101's send finishes, switch to task 2's ask 102.
-    await act(async () => {
-      surfaceHost.querySelector<HTMLButtonElement>('[data-card-id="2"] [data-flat-ask]')!.click();
-    });
-    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("102");
-
-    // When 101's slow request finally resolves and invokes its old onAnswered, 102 must remain open.
-    await act(async () => {
-      staleOnAnswered?.();
-    });
-    expect(document.body.querySelector(".band-card")?.getAttribute("data-ask-id")).toBe("102");
 
     act(() => root.unmount());
   });

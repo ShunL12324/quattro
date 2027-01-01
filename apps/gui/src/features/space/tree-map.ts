@@ -65,7 +65,7 @@ const PAD = {
 };
 const BARS = 11;
 const WORDS_ABOVE = 4;
-const ANSWER_ABOVE = 8;
+const LINK_ABOVE = 6;
 
 interface TextStyle {
   size: number;
@@ -101,8 +101,8 @@ function measures({ uiSize, offCardAsk, goal, counted, resting }: TreeWords, den
       : job.state === "run" && job.checkpoints?.length
         ? BARS
         : 0;
-    const answer = isAnswerable(job) ? ANSWER_ABOVE + uiSize + 13 : 0;
-    return pad.y + height(title, styles.live, room) + META.above + meta + below + answer;
+    const link = isAnswerable(job) ? LINK_ABOVE + meta : 0;
+    return pad.y + height(title, styles.live, room) + META.above + meta + below + link;
   };
 
   const node = ({ job, more }: TreeNode, width: number): TreeSize => {

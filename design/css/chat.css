@@ -939,9 +939,6 @@
   padding: var(--tight) var(--md);
   border-radius: var(--r-button);
   text-align: left;
-  flex: 0 1 auto;
-}
-.pin.multiple {
   flex: none;
   white-space: nowrap;
 }
@@ -974,11 +971,6 @@
 }
 .decision-list button:focus-visible:not(:active) {
   background: var(--surface-hover);
-}
-@container (max-width: 398px) {
-  .pin :is(.clip, .ic-arrow-right) {
-    display: none;
-  }
 }
 @container (max-width:610px) {
   .heading-in,

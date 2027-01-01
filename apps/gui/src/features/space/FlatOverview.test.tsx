@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Verifies FlatOverview on real scene data: active & resting rows, member head clicks, thread navigation,
-// inline Answer trigger, answered confirmation, Main task navigation, and empty/loading states.
+// the link to a question in its chat, Main task navigation, and empty/loading states.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,7 @@ import { many, SCENES } from "./scenes";
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
+  goTo: vi.fn(),
   openCard: vi.fn(),
   openMember: vi.fn(),
 }));
@@ -32,6 +33,7 @@ vi.mock("../runs/format", async (load) => ({
   useLastRun: (_thread: number, _member: object, on: boolean) =>
     on ? { engine: "agy", error: "Sign-in has expired" } : undefined,
 }));
+vi.mock("../../lib/focus", () => ({ goTo: mocks.goTo }));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   actions: {
@@ -52,6 +54,7 @@ beforeEach(() => {
     },
   );
   mocks.open.mockReset();
+  mocks.goTo.mockReset();
   mocks.openCard.mockReset();
   mocks.openMember.mockReset();
   host = document.body.appendChild(document.createElement("div"));
@@ -66,24 +69,11 @@ afterEach(() => {
 });
 
 describe("FlatOverview", () => {
-  it("renders real project threads, navigates threads and members, and triggers inline answering", async () => {
+  it("renders real project threads, navigates threads and members, and leads to a question in its chat", async () => {
     const model = modelOf(many.read, many.project, {}, null);
-    const onAsk = vi.fn();
     const root = createRoot(host);
 
-    await act(async () =>
-      root.render(
-        <FlatOverview
-          model={model}
-          project={many.project}
-          known
-          now={{}}
-          answered={null}
-          asking={null}
-          onAsk={onAsk}
-        />,
-      ),
-    );
+    await act(async () => root.render(<FlatOverview model={model} project={many.project} known now={{}} />));
 
     expect(host.querySelector('.flat-overview[data-flat-view="overview"]')).not.toBeNull();
     // What rests is behind one line, and unfolds in place.
@@ -100,38 +90,19 @@ describe("FlatOverview", () => {
     await act(async () => head!.click());
     expect(mocks.openMember).toHaveBeenCalledTimes(1);
 
-    // Clicking Answer fires onAsk with the thread id and anchor coordinates.
-    const askBtn = host.querySelector<HTMLButtonElement>("[data-flat-ask]");
-    expect(askBtn).not.toBeNull();
-    const askingId = Number(askBtn!.closest("[data-ov-row]")!.getAttribute("data-ov-row"));
-    await act(async () => askBtn!.click());
-    expect(onAsk).toHaveBeenCalledTimes(1);
-    expect(onAsk.mock.calls[0]?.[0]).toBe(askingId);
-    // ... and with the question its line shows, not just the first one of the thread.
-    expect(onAsk.mock.calls[0]?.[2]).toBe(model.zones.find((z) => z.id === askingId)!.held!.askId ?? undefined);
+    // A question is answered in the chat: the row leads to the one its line shows, not just the first of the thread.
+    const link = host.querySelector<HTMLButtonElement>(".chat-link")!;
+    expect(link.textContent).toContain("questionInChat");
+    const askingId = Number(link.closest("[data-ov-row]")!.getAttribute("data-ov-row"));
+    await act(async () => link.click());
+    expect(mocks.goTo.mock.calls).toEqual([
+      [askingId, model.zones.find((z) => z.id === askingId)!.held!.askId ?? null],
+    ]);
 
     // Clicking a non-Main thread row opens that thread.
     const threadBtn = rows.find((el) => el.tagName === "BUTTON" && Number(el.dataset.threadId) !== many.project)!;
     await act(async () => threadBtn.click());
     expect(mocks.open).toHaveBeenCalledWith(Number(threadBtn.dataset.threadId));
-
-    // Answered confirmation replaces the summary line and hides the Answer button for that thread.
-    await act(async () =>
-      root.render(
-        <FlatOverview
-          model={model}
-          project={many.project}
-          known
-          now={{}}
-          answered={{ id: askingId, name: "maya" }}
-          asking={null}
-          onAsk={onAsk}
-        />,
-      ),
-    );
-    const answeredRow = host.querySelector(`[data-ov-row="${askingId}"]`)!;
-    expect(answeredRow.querySelector("[data-flat-ask]")).toBeNull();
-    expect(answeredRow.textContent).toContain("office.answered");
 
     act(() => root.unmount());
   });
@@ -141,19 +112,7 @@ describe("FlatOverview", () => {
     async (_, scene) => {
       const model = modelOf(scene.read, scene.project, {}, null);
       const root = createRoot(host);
-      await act(async () =>
-        root.render(
-          <FlatOverview
-            model={model}
-            project={scene.project}
-            known
-            now={{}}
-            answered={null}
-            asking={null}
-            onAsk={vi.fn()}
-          />,
-        ),
-      );
+      await act(async () => root.render(<FlatOverview model={model} project={scene.project} known now={{}} />));
       await openResting();
       // each thread with work left has its tree, with every task that is not finished
       for (const zone of model.zones) {
@@ -161,7 +120,7 @@ describe("FlatOverview", () => {
         const open = zone.steps.filter((step) => step.state !== "done").length;
         expect(row.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(open);
         expect(row.querySelectorAll(".flat-ov-map-goal")).toHaveLength(open ? 1 : 0);
-        if (!row.querySelector("[data-flat-ask]")) continue;
+        if (!row.querySelector(".chat-link")) continue;
         const { asks } = firstTasks(zone);
         const word = asks > 1 ? `flatPlan.countAsk:{"count":${asks}}` : "flatPlan.status.ask";
         expect(row.querySelector(".flat-ov-standing b")!.textContent).toBe(word);
@@ -175,11 +134,7 @@ describe("FlatOverview", () => {
     const step = { id: -1, title: "Which colour?", who: "Lin", state: "ask" as const, says: "", after: [] };
     const zone = { id: 5, name: "Shop", standing: "ask", steps: [step], done: 0, total: 0, people: [], front: [] };
     const model = { zones: [{ ...zone, goal: "The shop opens", held: null }], links: [] } as Model;
-    await act(async () =>
-      root.render(
-        <FlatOverview model={model} project={1} known now={{}} answered={null} asking={null} onAsk={vi.fn()} />,
-      ),
-    );
+    await act(async () => root.render(<FlatOverview model={model} project={1} known now={{}} />));
     expect(host.querySelectorAll(".flat-ov-map-tree rect")).toHaveLength(1);
     expect(host.querySelectorAll(".flat-ov-map-goal rect")).toHaveLength(1);
     act(() => root.unmount());
@@ -196,17 +151,7 @@ describe("FlatOverview", () => {
       { ...bare, id: 6, name: "Mails", standing: "waits", held: null, last },
     ];
     await act(async () =>
-      root.render(
-        <FlatOverview
-          model={{ zones, links: [] } as unknown as Model}
-          project={1}
-          known
-          now={{}}
-          answered={null}
-          asking={null}
-          onAsk={vi.fn()}
-        />,
-      ),
+      root.render(<FlatOverview model={{ zones, links: [] } as unknown as Model} project={1} known now={{}} />),
     );
     const line = (id: number) => host.querySelector(`[data-ov-row="${id}"] .flat-ov-line`)!.textContent;
     expect(line(5)).toBe('threads.line:{"who":"Dawei","text":"Antigravity is not signed in"}');
@@ -218,26 +163,10 @@ describe("FlatOverview", () => {
     const empty: Model = { zones: [], links: [] };
     const root = createRoot(host);
 
-    await act(async () =>
-      root.render(
-        <FlatOverview
-          model={empty}
-          project={999}
-          known={false}
-          now={{}}
-          answered={null}
-          asking={null}
-          onAsk={vi.fn()}
-        />,
-      ),
-    );
+    await act(async () => root.render(<FlatOverview model={empty} project={999} known={false} now={{}} />));
     expect(host.querySelector(".flat-ov-empty")).toBeNull();
 
-    await act(async () =>
-      root.render(
-        <FlatOverview model={empty} project={999} known now={{}} answered={null} asking={null} onAsk={vi.fn()} />,
-      ),
-    );
+    await act(async () => root.render(<FlatOverview model={empty} project={999} known now={{}} />));
     expect(host.querySelector(".flat-ov-empty")?.textContent).toBe("office.allFree");
 
     // with nothing to draw, a lead who is tried again is still not free

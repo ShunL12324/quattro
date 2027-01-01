@@ -28,7 +28,6 @@ const EMPTY_GROUPS: Group[] = [];
 export interface FlatPlanProps {
   zone: Zone;
   project: number;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }
 
 interface PlanWorldProps {
@@ -46,7 +45,6 @@ interface PlanWorldProps {
   observerRoot: Element | null;
   onSelectTask: (key: string) => void;
   onHoverTask: (id: number | null) => void;
-  onAsk: FlatPlanProps["onAsk"];
 }
 
 interface Shown {
@@ -118,7 +116,6 @@ function PlanWorld(props: PlanWorldProps) {
             onGone={gone ? onGone : undefined}
             onSelect={props.onSelectTask}
             onHover={props.onHoverTask}
-            onAsk={props.onAsk}
           />
         );
       })}
@@ -253,7 +250,7 @@ function restingLead(zone: Zone, owner: string | null | undefined, asleep: boole
   return allDone && owner ? { name: owner, asleep } : null;
 }
 
-export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
+export function FlatPlan({ zone, project }: FlatPlanProps) {
   const { t } = useTranslation("app");
   const { t: tr } = useTranslation("chat");
   const { uiSize } = usePrefs();
@@ -326,7 +323,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
       data-map-content-height={mapContentHeight}
       data-detail-height={session.detailHeight}
     >
-      <ThreadNotice zone={zone} onAsk={onAsk} />
+      <ThreadNotice zone={zone} />
 
       <div ref={bodyRef} className="fp-body">
         {hasCanvas ? (
@@ -346,7 +343,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
               observerRoot,
               onSelectTask: handlers.onSelectTask,
               onHoverTask: session.setHoveredId,
-              onAsk,
             }}
             focus={focus}
             detailHeight={session.detailHeight}
@@ -376,7 +372,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             earlierIds={earlierIds}
             onHeightChange={session.setDetailHeight}
             onClose={clearSelected}
-            onAsk={onAsk}
           />
         )}
       </div>
@@ -389,7 +384,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
           onZoomIn={() => viewportRef.current?.zoomIn()}
           onMiddle={() => (middle === "back" ? focus.goHome() : viewportRef.current?.showAll())}
           onJumpTask={handlers.onJumpTask}
-          onAsk={onAsk}
         />
       )}
     </div>
