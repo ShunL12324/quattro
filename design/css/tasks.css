@@ -830,6 +830,22 @@ button.task-face:hover {
 .task-line .task-count {
   margin-left: auto;
 }
+/* A new result: the task's name, and under it what was handed in, as far as two lines go */
+.task-card.result:not(.is-open) > .task-line > .task-body {
+  height: auto;
+  min-height: var(--row-l);
+  padding-block: var(--u2);
+}
+.task-card.result .task-copy {
+  overflow-wrap: anywhere;
+}
+.task-copy > .task-result {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--body-ink);
+}
 /* A task that needs the boss: its name, and under it the way to its question or failure. The name's button covers the
    row; the way and the face lie on it. */
 .task-line.linked {

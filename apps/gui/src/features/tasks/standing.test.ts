@@ -64,7 +64,7 @@ test.each(cases)(
 );
 
 test("a failed turn is red on the map and in the task's row, with or without a mark on the task", () => {
-  const failed = { card: 1, member: "nina", error: "429" };
+  const failed = { card: 1, member: "nina", engine: "codex", error: "429" };
   for (const over of [{}, blocked, open("question")]) {
     const card = make(over);
     expect(onMap(card, "error")).toBe("bad");

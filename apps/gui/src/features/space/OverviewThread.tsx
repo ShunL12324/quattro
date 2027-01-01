@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { headOf } from "../../design/figures";
-import { runError, shownName } from "../../lib/format";
+import { failureTitle } from "../../lib/failed";
+import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { useLastRun } from "../runs/format";
@@ -196,7 +197,7 @@ const lastSaid = (zone: Zone, quiet: boolean) => (quiet || isZoneAllDone(zone) ?
 function useHeldWords({ id, held }: Zone): string {
   const unsaid = held?.is === "failed" && !held.over && !held.says;
   const run = useLastRun(id, { name: held?.who ?? "", status: "error" }, unsaid);
-  return unsaid && run?.error ? runError(run.error).split("\n")[0] : (held?.says ?? "");
+  return unsaid && run?.error ? failureTitle(run.engine, run.error).split("\n")[0] : (held?.says ?? "");
 }
 
 function SeatedHead({ zone, job, does }: { zone: Zone; job: Job; does?: string }) {
