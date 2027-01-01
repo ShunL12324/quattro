@@ -9,8 +9,9 @@ import { questionOf } from "../features/space/model";
 import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
 import { lostConnection } from "../lib/failed";
-import { fullTime, plain, runError, shortWhen, shownName, triesAgainText } from "../lib/format";
+import { fullTime, plain, shortWhen, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
+import { failureTitle } from "../lib/repairs";
 import { actions, getState, lastReadOf, useStore } from "../lib/store";
 import { failedOf, lastWords, type Part, retryingOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
@@ -230,14 +231,14 @@ function threadRowClass(
 
 function failureSummary(
   standing: ReturnType<typeof standingOf> | undefined,
-  runErrorText: string | undefined,
+  reason: string | undefined,
   failed: string,
   owner: string | undefined,
   t: TFunction<["app", "common"]>,
 ) {
   const error =
-    standing === "failed" && runErrorText
-      ? (runError(runErrorText)
+    standing === "failed" && reason
+      ? (reason
           .split("\n")
           .find((l) => l.trim())
           ?.trim() ?? "")
@@ -257,7 +258,7 @@ const useQuestion = (id: number, count: number) =>
     return last && questionOf(last);
   });
 
-/** Why it failed, in the words of the run that did. */
+/** Why it failed, by the run that did. */
 function useWhy(
   g: Group,
   standing: ReturnType<typeof standingOf> | undefined,
@@ -266,7 +267,11 @@ function useWhy(
   const failed = failedOf(g) ?? "";
   const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
   const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
-  const error = lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined);
+  const error = lost
+    ? i18n.t("chat:notice.connectionLost")
+    : run?.error
+      ? failureTitle(run.engine, run.error)
+      : undefined;
   return failureSummary(standing, error, failed, g.work?.owner, t);
 }
 

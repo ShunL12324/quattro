@@ -202,7 +202,7 @@ it("shows the current failure in the header only when the latest loaded turn mat
       steps: 2,
       started_at: "2026-12-26T04:00:00Z",
       ended_at: "2026-12-26T04:01:00Z",
-      error: "Sign-in expired",
+      error: "API Error: Not logged in · Please run /login",
     },
     {
       id: 74,
@@ -218,7 +218,7 @@ it("shows the current failure in the header only when the latest loaded turn mat
   ]);
   state.runSeq = 1;
   await show();
-  expect(document.querySelector(".profile-state")!.textContent).toBe("Failed: Sign-in expired");
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Failed: Claude Code is not signed in");
   // said once: not in a second line, nor in the newest run's row; an older run keeps its reason
   expect(document.querySelector(".profile-detail")).toBeNull();
   expect(document.querySelector("#run-75 .run-error")).toBeNull();

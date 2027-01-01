@@ -68,7 +68,7 @@ beforeEach(() => {
   ];
   state.members = {
     2: [
-      { name: "rex", title: "Performance", status: "error" },
+      { name: "rex", title: "Performance", engine: "codex", status: "error" },
       { name: "mira", title: "App", status: "idle" },
     ],
   };
@@ -286,12 +286,12 @@ it("folds to a one-line Trying again notice while a retry is queued and goes on 
   expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");
 });
 
-it("strips raw backticks from failure text and shows multi-line errors in full when opened", async () => {
+it("says what is to be repaired, and the engine's own words in full without backticks when opened", async () => {
   await show({
     ...failed,
     error: "Sign-in for Codex has expired.\nRun `codex login` on this computer, then try again.",
   });
-  expect(host.querySelector(".failure-cause b")?.textContent).toBe("Sign-in for Codex has expired.");
+  expect(host.querySelector(".failure-cause b")?.textContent).toBe("Codex is not signed in");
   await toggleOpen();
   expect(host.querySelector(".failure-full")?.textContent).toBe(
     "Sign-in for Codex has expired.\nRun codex login on this computer, then try again.",

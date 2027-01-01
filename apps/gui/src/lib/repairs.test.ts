@@ -8,6 +8,8 @@ it("knows what only the boss can repair by the daemon's own words", () => {
   expect(repairKind("starting claude (is Claude Code installed and on PATH?)")).toBe("missing");
   expect(repairKind("agy session/new: Authentication required")).toBe("signIn");
   expect(repairKind("Not logged in · Please run /login")).toBe("signIn");
+  expect(repairKind("codex: not logged in. Run `codex login` first.")).toBe("signIn");
+  expect(repairKind("Not signed in. Run agy login in a terminal.")).toBe("signIn");
   expect(repairKind("unexpected status 401 Unauthorized: url: https://example.com")).toBe("signIn");
   expect(repairKind("You've hit your usage limit · resets 3pm")).toBe("usage");
   expect(repairKind("self-signed certificate in certificate chain")).toBe("certificate");
