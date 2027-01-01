@@ -1,12 +1,13 @@
 {
   "tabs": {
-    "label": "项目面板",
+    "label": "侧栏显示的内容",
     "tasks": "任务",
     "changes": "改动",
     "graph": "提交",
     "files": "文件",
     "library": "知识",
-    "settings": "设置"
+    "settings": "项目设置",
+    "members": "成员"
   },
   "settings": {
     "name": "项目名",
@@ -28,11 +29,15 @@
     "nameRequired": "项目名不能为空",
     "cwdRequired": "工作目录不能为空"
   },
-  "views": {
-    "label": "显示或隐藏",
-    "members": "成员",
-    "tasks": "任务",
-    "project": "项目"
+  "resizeViews": "调整{{above}}和{{below}}的高度",
+  "more": "更多",
+  "together": "同时显示",
+  "taskView": {
+    "label": "任务显示为",
+    "list": "列表",
+    "map": "地图"
   },
-  "resizeViews": "调整{{above}}和{{below}}的高度"
+  "done": "已完成 {{done}} / {{total}}",
+  "open_other": "{{count}} 个未完成的任务",
+  "threads_other": "{{count}} 个进行中的 thread"
 }

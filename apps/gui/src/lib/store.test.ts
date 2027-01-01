@@ -608,26 +608,54 @@ it("applies the four message kinds consistently to unread counts, alerts, and la
   expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:03:00Z");
 });
 
+it("shows one view of the panel at a time, several from its menu, and keeps both over a restart", async () => {
+  const { actions, getState } = await start();
+  const on = () => Object.entries(getState().panelViews).flatMap(([v, shown]) => (shown ? [v] : []));
+  actions.choosePlace("members");
+  expect(on()).toEqual(["members"]);
+  actions.choosePlace("library");
+  expect([on(), getState().panelTab]).toEqual([["project"], "library"]);
+
+  actions.toggleView("tasks");
+  expect(on().sort()).toEqual(["project", "tasks"]);
+  actions.choosePlace("tasks");
+  expect(on()).toEqual(["tasks"]);
+  // the last one stays
+  actions.toggleView("tasks");
+  expect(on()).toEqual(["tasks"]);
+
+  actions.choosePlace("files");
+  actions.setTaskView("thread", "map");
+  vi.resetModules();
+  const again = (await import("./store")).getState();
+  expect(again.panelViews).toEqual({ members: false, tasks: false, project: true });
+  expect(again.panelTab).toBe("files");
+  expect(again.taskViews).toEqual({ main: "map", thread: "map" });
+  localStorage.removeItem("quattro.panel");
+  localStorage.removeItem("quattro.taskViews");
+});
+
 it("falls back cleanly when persisted localStorage values are null, arrays, or wrong types", async () => {
   vi.resetModules();
   localStorage.setItem("quattro.seen", "null");
-  localStorage.setItem("quattro.stagesOpen", '"bad"');
-  localStorage.setItem("quattro.panelViews", '["members"]');
+  localStorage.setItem("quattro.panel", '["members"]');
+  localStorage.setItem("quattro.taskViews", "3");
   const { getState } = await import("./store");
   expect(getState().seen).toEqual({});
-  expect(getState().stagesOpen).toEqual({ todo: false, doing: false });
-  expect(getState().panelViews).toEqual({ members: true, tasks: true, project: true });
+  expect(getState().panelViews).toEqual({ members: false, tasks: true, project: false });
+  expect(getState().taskViews).toEqual({ main: "map", thread: "list" });
 
   vi.resetModules();
   localStorage.setItem("quattro.seen", '{"1":42,"bad":"nope","2":null}');
-  localStorage.setItem("quattro.stagesOpen", '{"todo":true,"doing":"yes"}');
-  localStorage.setItem("quattro.panelViews", '{"members":false,"tasks":false,"project":false}');
+  localStorage.setItem("quattro.panel", '{"members":false,"tasks":false,"project":false,"tab":"nowhere"}');
+  localStorage.setItem("quattro.taskViews", '{"main":"list","thread":"tree"}');
   const reloaded = await import("./store");
   expect(reloaded.getState().seen).toEqual({ 1: 42 });
-  expect(reloaded.getState().stagesOpen).toEqual({ todo: true, doing: false });
-  expect(reloaded.getState().panelViews).toEqual({ members: true, tasks: true, project: true });
+  expect(reloaded.getState().panelViews).toEqual({ members: false, tasks: true, project: false });
+  expect(reloaded.getState().panelTab).toBe("changes");
+  expect(reloaded.getState().taskViews).toEqual({ main: "list", thread: "list" });
 
   localStorage.removeItem("quattro.seen");
-  localStorage.removeItem("quattro.stagesOpen");
-  localStorage.removeItem("quattro.panelViews");
+  localStorage.removeItem("quattro.panel");
+  localStorage.removeItem("quattro.taskViews");
 });

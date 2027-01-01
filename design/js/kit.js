@@ -30,15 +30,16 @@ window.Q = (() => {
       ? tool(icon, label, "actions", "mini", attrs)
       : btn("操作", "actions", "more", "mini ghost", `aria-label="${esc(label)}" ${attrs}`);
     return trigger + `<div class="menu action-pop" popover="auto" role="menu" aria-label="${esc(label)}">
-      ${items.map(([text, act, icon, key]) =>
-        `<button class="menu-item${act.startsWith("delete") ? " destructive" : ""}" role="menuitem" tabindex="-1" data-act="${act}" aria-keyshortcuts="${key}">
-          ${i(icon)}<span class="nm">${text}</span>${keycap(key)}</button>`,
-      ).join("")}</div>`;
+      ${items.map(([text, act, icon, key, mod]) => {
+        const keys = key ? ` aria-keyshortcuts="${mod ? modifier + "+" : ""}${key}"` : "";
+        return `<button class="menu-item${act.startsWith("delete") ? " destructive" : ""}" role="menuitem" tabindex="-1" data-act="${act}"${keys}>
+          ${i(icon)}<span class="nm">${text}</span>${key ? keycap(key, mod) : ""}</button>`;
+      }).join("")}</div>`;
   };
   const toggle = (label, on = true, act = "toggle") =>
     `<button class="toggle" role="switch" aria-label="${label}" aria-checked="${on}" data-act="${act}"></button>`;
   const seg = (items, current, action = "select", label = "") =>
-    `<div class="seg"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => {
+    `<div class="seg${action === "tab" ? " panel-tabs" : ""}"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => {
       const text = action === "tab" ? `<span class="panel-tab-label" data-label="${esc(name)}">${esc(name)}</span>` : name;
       return `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${text}</button>`;
     }).join("")}</div>`;
@@ -53,8 +54,8 @@ window.Q = (() => {
     stella: ["hare", "界面设计", "codex", "GPT-6.3 Astra"],
     tess: ["badger", "验收测试", "claude", "Sonnet 5.5"],
   };
-  const av = (name, size = 30) =>
-    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${name}">${QAvatars.portrait(team[name]?.[0] || name)}</span>`;
+  const av = (name, size = 30, label = name) =>
+    `<span class="av ${size < 40 ? "is-small" : "big"}" style="--s:${size}px" title="${esc(label)}">${QAvatars.portrait(team[name]?.[0] || name)}</span>`;
   const query = new URLSearchParams(location.search);
   const root = document.documentElement;
   // Keep the user's choice separate from the palette currently on screen.

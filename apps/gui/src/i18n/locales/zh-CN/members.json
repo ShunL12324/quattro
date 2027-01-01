@@ -9,8 +9,10 @@
     "error": "失败",
     "owner": "负责人",
     "stopped": "已停止",
-    "others": "其他成员",
-    "resting": "休息中"
+    "resting": "休息中",
+    "here": "在这个 thread",
+    "elsewhere": "项目里的其他成员",
+    "nobody": "还没有人在这个 thread 工作。"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",
@@ -133,6 +135,10 @@
     "modelsFrom": "来自 {{engine}}",
     "reload": "重新读取",
     "default": "默认",
+    "byDefault": "{{value}}（默认）",
+    "defaultModel": "默认模型",
+    "defaultEffort": "推理强度 默认",
+    "effortIs": "推理强度 {{level}}",
     "noEffort": "这个模型没有推理强度选项",
     "effortFieldHelp": "越高越仔细，也越慢；不确定就用默认"
   },

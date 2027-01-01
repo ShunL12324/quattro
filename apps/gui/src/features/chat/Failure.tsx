@@ -1,17 +1,18 @@
-// A failed turn in the conversation: whose, after how long, what the engine said, on which task, and what one
-// can do about it. A notice of an older daemon has neither the turn nor its task: what it lacks is left out.
-import { type RefObject, useRef, useState } from "react";
+// A failed turn in the conversation: cause first, then whose turn it was, job and duration, on which
+// task or thread, and one primary action (Retry when eligible, otherwise Open log) with the rest in "…".
+import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { errorText, type Message } from "../../lib/api";
+import { retryTurn } from "../../lib/failed";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
-import { type Action, ContextMenu } from "../../ui/Actions";
+import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { tip } from "../../ui/tooltip";
 import { useDuration } from "../runs/format";
@@ -48,85 +49,80 @@ function useFailureTarget(groupId: number, m: Message, failed: NoticeParams["tur
 function FailureCard({
   m,
   failed,
+  cause,
   error,
   line,
+  whoLabel,
   thread,
   retries,
-  gives,
-  canGive,
-  giveButton,
+  items,
+  menu,
   onRetry,
-  onGiveClick,
   onOpenLog,
+  onCloseMenu,
 }: {
   m: Message;
   failed: NoticeParams["turn_failed"];
+  cause: string;
   error: string;
   line: string;
+  whoLabel: string;
   thread: string;
   retries: boolean;
-  gives: "card" | "thread" | null;
-  canGive: boolean;
-  giveButton: RefObject<HTMLButtonElement | null>;
+  items: Action[];
+  menu: { x: number; y: number } | null;
   onRetry: () => void;
-  onGiveClick: (pos: { x: number; y: number }) => void;
   onOpenLog: () => void;
+  onCloseMenu: (refocus: boolean) => void;
 }) {
-  const { t } = useTranslation(["chat", "common"]);
+  const { t } = useTranslation(["chat", "common", "app"]);
   const duration = useDuration();
-  const { member, seconds, card } = failed;
+  const { seconds, card } = failed;
 
   return (
-    <div className="turn-failure">
-      <div className="turn-failure-head">
-        <Icon name="error" size={15} />
-        <b className="clip">
-          {seconds == null
-            ? t("notice.failedNow", { name: shownName(member) })
-            : t("notice.failedAfter", { name: shownName(member), time: duration(seconds) })}
-        </b>
+    <article className="failure-report">
+      <div className="failure-cause">
+        <Icon name="error" size={16} />
+        <b {...(error && error !== line ? tip(error) : {})}>{cause}</b>
         <time {...tip(fullTime(m.created_at))}>{hhmm(m.created_at)}</time>
       </div>
-      {line && (
-        <p className="turn-failure-error" {...tip(error, { clipped: true })}>
-          {line}
-        </p>
-      )}
-      {(card || thread) && (
-        <div className="turn-failure-where">
-          {card ? (
-            <button type="button" className="clip" onClick={() => actions.openCard(card.id)}>
-              #{card.id} {card.title}
+      <div className="failure-detail">
+        <span>{whoLabel}</span>
+        <span className="failure-state">
+          {seconds == null ? t("notice.failed") : t("notice.failedDuration", { time: duration(seconds) })}
+        </span>
+      </div>
+      <div className="failure-next">
+        {card ? (
+          <button
+            type="button"
+            className="failure-task"
+            {...tip(`#${card.id} ${card.title}`)}
+            onClick={() => actions.openCard(card.id)}
+          >
+            <span>#{card.id}</span>
+            <span className="clip">{card.title}</span>
+            <Icon name="chevron-right" size={14} />
+          </button>
+        ) : thread ? (
+          <span className="clip fill">{thread}</span>
+        ) : null}
+        <div className="line">
+          {retries ? (
+            <button type="button" className="btn mini" onClick={onRetry}>
+              <Icon name="retry" size={14} />
+              {t("common:action.retry")}
             </button>
           ) : (
-            <span className="clip">{thread}</span>
+            <button type="button" className="btn mini" onClick={onOpenLog}>
+              {t("notice.openLog")}
+            </button>
           )}
+          <Actions label={t("app:header.more")} items={items} compact />
         </div>
-      )}
-      <div className="event-actions line">
-        {retries && (
-          <button type="button" className="btn mini" onClick={onRetry}>
-            <Icon name="retry" size={13} />
-            {t("common:action.retry")}
-          </button>
-        )}
-        {gives && canGive && (
-          <button
-            ref={giveButton}
-            type="button"
-            className="btn mini"
-            aria-haspopup="menu"
-            {...tip(gives === "card" ? t("notice.giveCard") : t("notice.giveThread"))}
-            onClick={(e) => onGiveClick(anchorFromElement(e.currentTarget))}
-          >
-            {t("notice.give")}
-          </button>
-        )}
-        <button type="button" className="btn ghost mini" onClick={onOpenLog}>
-          {t("notice.openLog")}
-        </button>
       </div>
-    </div>
+      {menu && <ContextMenu label={t("message.actions")} items={items} pos={menu} onClose={onCloseMenu} />}
+    </article>
   );
 }
 
@@ -145,14 +141,19 @@ export function Failure({
   const { member, run, card } = failed;
   const team = useTeam(groupId);
   const forms = useForms(team);
-  const stands = team.some((x) => x.name === member && x.status === "error");
+  const who = team.find((x) => x.name === member);
+  const stands = who?.status === "error";
   const { retries, thread, gives } = useFailureTarget(groupId, m, failed, stands);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [people, setPeople] = useState<{ x: number; y: number } | null>(null);
-  const giveButton = useRef<HTMLButtonElement>(null);
 
   const error = runError(failed.error);
   const line = error.split("\n").find((l) => l.trim()) ?? "";
+  const cause = line || t("notice.failedNow", { name: shownName(member) });
+  const displayName = shownName(member);
+  const title = who?.title || (who?.is_lead ? t("common:role.lead") : "");
+  const whoLabel =
+    title && title.toLowerCase() !== displayName.toLowerCase() ? `${displayName} · ${title}` : displayName;
+
   const give = (to: string) => {
     const api = getState().api;
     orFail(
@@ -164,21 +165,27 @@ export function Failure({
     .map((x) => ({
       id: x.name,
       label: shownName(x.name),
-      meta: x.title || undefined,
+      meta: x.title || (x.is_lead ? t("common:role.lead") : undefined),
       leading: <Avatar form={forms[x.name]} seed={`${groupId}:${x.name}`} size="sm" />,
       onSelect: () => give(x.name),
     }));
-  const retry = () => orFail(getState().api?.memberAction(groupId, member, "retry"));
+  const retry = () => retryTurn(groupId, member);
   const log = () => actions.showMemberLog(member, run);
-  const items: Action[] = [{ id: "log", label: t("notice.log"), icon: "run", onSelect: log }];
-  if (retries) items.unshift({ id: "retry", label: t("common:action.retry"), icon: "retry", onSelect: retry });
+
+  const items: Action[] = [];
+  if (retries) items.push({ id: "retry", label: t("common:action.retry"), icon: "retry", onSelect: retry });
+  if (gives && others.length > 0) {
+    items.push({ id: "give", label: t("notice.give"), icon: "people", children: others });
+  }
+  items.push({ id: "log", label: t("notice.openLog"), icon: "run", onSelect: log });
   items.push({
     id: "copy",
-    label: t("message.copy"),
+    label: t("notice.copyError"),
     icon: "copy",
     key: "C",
     separatorBefore: true,
-    onSelect: () => void navigator.clipboard.writeText(error).catch(() => actions.fail(t("message.copyFailed"))),
+    onSelect: () =>
+      void navigator.clipboard.writeText(error || cause).catch(() => actions.fail(t("message.copyFailed"))),
   });
 
   return (
@@ -193,7 +200,7 @@ export function Failure({
         setMenu({ x: e.clientX, y: e.clientY });
       }}
       onKeyDown={(e) => {
-        if (!isContextMenuKey(e)) return;
+        if (e.defaultPrevented || !isContextMenuKey(e)) return;
         e.preventDefault();
         setMenu(anchorFromElement(e.currentTarget));
       }}
@@ -201,39 +208,21 @@ export function Failure({
       <FailureCard
         m={m}
         failed={failed}
+        cause={cause}
         error={error}
         line={line}
+        whoLabel={whoLabel}
         thread={thread}
         retries={retries}
-        gives={gives}
-        canGive={others.length > 0}
-        giveButton={giveButton}
+        items={items}
+        menu={menu}
         onRetry={retry}
-        onGiveClick={setPeople}
         onOpenLog={log}
+        onCloseMenu={(refocus) => {
+          setMenu(null);
+          if (refocus) rowRef.current?.focus({ preventScroll: true });
+        }}
       />
-      {people && (
-        <ContextMenu
-          label={t("notice.give")}
-          items={others}
-          pos={people}
-          onClose={(refocus) => {
-            setPeople(null);
-            if (refocus) giveButton.current?.focus({ preventScroll: true });
-          }}
-        />
-      )}
-      {menu && (
-        <ContextMenu
-          label={t("message.actions")}
-          items={items}
-          pos={menu}
-          onClose={(refocus) => {
-            setMenu(null);
-            if (refocus) rowRef.current?.focus({ preventScroll: true });
-          }}
-        />
-      )}
     </div>
   );
 }

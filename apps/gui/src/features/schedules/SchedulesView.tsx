@@ -18,6 +18,7 @@ import {
 } from "../../lib/api";
 import { fullTime, shownName } from "../../lib/format";
 import { actions, useStore } from "../../lib/store";
+import { confirmAction } from "../../ui/confirmAction";
 import { PaneState } from "../../ui/PaneState";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
@@ -124,6 +125,14 @@ export function SchedulesView() {
   const handleStop = async (s: Schedule) => {
     const key = scheduleKey(s);
     if (stopping.has(key)) return;
+    const name = s.note.trim() || s.thread_title || t("threads.frontDesk");
+    const ok = await confirmAction({
+      title: t("schedules.stopTitle"),
+      body: t("schedules.stopBody", { name }),
+      action: t("schedules.stop"),
+      danger: true,
+    });
+    if (!ok) return;
     setStopErr(null);
     setStopping((prev) => new Set(prev).add(key));
     try {
@@ -278,12 +287,15 @@ function ScheduleRow({
   const next = s.due_at ? formatNextRun(s.due_at, now, paused) : null;
   const last = formatLastRun(s, now);
 
+  const rowDetail = last.tone === "failed" || !!s.last_skipped_at ? last.detail : undefined;
+
   return (
     <div className="sched-row">
       <button
         type="button"
         className="sched-open"
         aria-label={`${s.note} · ${t("schedules.openThread", { thread: threadLabel })}`}
+        {...tip(rowDetail)}
         onClick={() => void actions.open(s.group_id)}
       >
         <span className="sched-main">
@@ -302,10 +314,11 @@ function ScheduleRow({
 
         <span className="sched-when">
           <span
-            className={`sched-next clip${next?.overdue ? " is-overdue" : ""}`}
+            className={`sched-next${next?.overdue ? " is-overdue" : ""}`}
             {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
           >
-            {next?.text ?? "—"}
+            <span className="sched-field-label">{t("schedules.field.next")}</span>
+            <span className="sched-next-value clip">{next?.text ?? "—"}</span>
           </span>
           <span className="sched-cadence clip" {...tip(cadence, { clipped: true })}>
             {cadence}
@@ -316,14 +329,17 @@ function ScheduleRow({
           className={`sched-last is-${last.tone}`}
           {...(last.detail ? tip(last.detail) : tip(last.text, { clipped: true }))}
         >
-          {(last.tone === "running" || last.tone === "failed") && <span className="sched-dot" aria-hidden="true" />}
-          <span className="clip">{last.text}</span>
+          <span className="sched-field-label">{t("schedules.field.lastRun")}</span>
+          <span className="sched-last-value">
+            {(last.tone === "running" || last.tone === "failed") && <span className="sched-dot" aria-hidden="true" />}
+            <span className={last.tone === "failed" ? "sched-last-text" : "sched-last-text clip"}>{last.text}</span>
+          </span>
         </span>
       </button>
 
       <button
         type="button"
-        className="row-word sched-stop"
+        className="btn mini sched-stop"
         disabled={busy || offline}
         aria-label={`${t("schedules.stop")} ${s.note}`}
         onClick={() => void onStop(s)}
@@ -401,7 +417,7 @@ function ConditionChecksSection({
 
                 <button
                   type="button"
-                  className="row-word sched-stop"
+                  className="btn mini sched-stop"
                   disabled={busy || offline}
                   aria-label={`${t("schedules.stop")} ${s.note}`}
                   onClick={() => void onStop(s)}

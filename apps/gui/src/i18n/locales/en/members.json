@@ -13,8 +13,10 @@
     "error": "Failed",
     "owner": "Owner",
     "stopped": "Stopped",
-    "others": "Others",
-    "resting": "Resting"
+    "resting": "Resting",
+    "here": "In this thread",
+    "elsewhere": "Elsewhere in the project",
+    "nobody": "Nobody works in this thread yet."
   },
   "waiting": {
     "card": "Waiting for #{{card}} {{what}}",
@@ -140,6 +142,10 @@
     "modelsFrom": "From {{engine}}",
     "reload": "Reload",
     "default": "Default",
+    "byDefault": "{{value}} (default)",
+    "defaultModel": "Default model",
+    "defaultEffort": "Reasoning effort: default",
+    "effortIs": "Reasoning effort: {{level}}",
     "noEffort": "This model has no reasoning effort options",
     "effortFieldHelp": "Higher is more careful, and slower; if unsure, keep the default"
   },

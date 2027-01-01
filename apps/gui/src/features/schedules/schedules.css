@@ -40,6 +40,11 @@
   z-index: 2;
 }
 
+.schedules-pane {
+  container-type: inline-size;
+  container-name: schedules;
+}
+
 .schedules-pane > .group-head {
   padding-inline: 0;
 }
@@ -66,7 +71,6 @@
   min-height: 0;
   overflow: hidden auto;
   padding: var(--u4) 0 var(--u9);
-  container-type: inline-size;
 }
 
 .schedules-inner {
@@ -113,7 +117,7 @@
 
 .sched-col-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px 152px 64px;
+  grid-template-columns: minmax(0, 1fr) 152px 216px 112px;
   gap: var(--u4);
   padding: 0 var(--u3);
   margin-bottom: calc(-1 * var(--u3));
@@ -173,7 +177,7 @@
 
 .sched-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(0, 1fr) 112px;
   align-items: center;
   gap: 0;
   padding: var(--u1) var(--u3) var(--u1) 0;
@@ -187,7 +191,7 @@
 
 .sched-open {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px 152px;
+  grid-template-columns: minmax(0, 1fr) 152px 216px;
   align-items: center;
   gap: var(--u4);
   min-width: 0;
@@ -257,7 +261,18 @@
   min-width: 0;
 }
 
+.sched-field-label {
+  display: none;
+  flex: none;
+  font: var(--meta);
+  color: var(--dim);
+}
+
 .sched-next {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u2);
+  min-width: 0;
   font: var(--body);
   font-weight: var(--weight-medium);
   font-variant-numeric: var(--numbers);
@@ -269,12 +284,16 @@
   color: var(--dim);
 }
 
+.sched-next-value {
+  min-width: 0;
+}
+
 .sched-next.is-overdue {
   color: var(--warn);
 }
 
 .sched-last {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--u2);
   min-width: 0;
@@ -288,7 +307,33 @@
 }
 
 .sched-last.is-failed {
+  align-items: flex-start;
   color: var(--bad);
+}
+
+.sched-last-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--u2);
+  min-width: 0;
+  flex: 1;
+}
+
+.sched-last.is-failed .sched-last-value {
+  align-items: flex-start;
+}
+
+.sched-last-text {
+  min-width: 0;
+}
+
+.sched-last.is-failed .sched-last-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sched-dot {
@@ -304,6 +349,7 @@
 }
 
 .sched-last.is-failed .sched-dot {
+  margin-top: calc((1lh - var(--u3)) / 2);
   background: var(--dot-bad);
 }
 
@@ -316,11 +362,6 @@
 
 .sched-stop {
   justify-self: end;
-  color: var(--muted);
-}
-
-.sched-stop:hover:not(:disabled) {
-  color: var(--ink);
 }
 
 .sched-checks {
@@ -338,9 +379,14 @@
   padding-top: var(--u1);
 }
 
-@container (max-width: 640px) {
+@container schedules (max-width: 759px) {
   .sched-col-head {
     display: none;
+  }
+
+  .sched-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
   }
 
   .sched-open,
@@ -355,8 +401,12 @@
     gap: var(--u3);
   }
 
-  .sched-next {
-    flex: none;
+  .sched-field-label {
+    display: inline;
+  }
+
+  .sched-stop {
+    margin-top: var(--u1);
   }
 
   .sched-check-freq {

@@ -9,6 +9,17 @@ const heads = Object.fromEntries(Object.entries(files).map(([file, url]) => [fil
 
 export const headOf = (figure: string) => heads[figure];
 
+/** The empty columns left of each figure in its picture, of 160 (measured; anew when the pictures are taken anew). */
+const EDGES: Record<string, number> = {
+  ...{ axolotl: 2, chen: 2, headphones: 2, mushroom: 2, rui: 2, yan: 2 },
+  ...{ fang: 3, mei: 3, dawei: 7, goggles: 7, wreath: 8, cap: 11 },
+  ...{ jun: 11, bo: 12, flower: 13, glasses: 15, bow: 16, xiaoyu: 16 },
+  ...{ hao: 18, lin: 18, rabbit: 18, tao: 19, cook: 21, feelers: 22 },
+};
+
+/** Where a figure begins in its picture, as a part of the picture's width. */
+export const edgeOf = (figure: string) => (EDGES[figure] ?? 0) / 160;
+
 const LEAD = "lin";
 // (the daemon has the same two lists, store/figures.rs: the second is given out when the first is)
 const FIRST = ["bo", "chen", "dawei", "fang", "hao", "jun", "mei", "rui", "tao", "xiaoyu", "yan"];

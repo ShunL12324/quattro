@@ -1,6 +1,7 @@
 /* Both local previews use the same CJK subset as the desktop build.
    The standalone kit stays independent of the app's asset paths. */
 @import "../../apps/gui/src/styles/fonts.css";
+@import "./conversation-examples.css";
 
 #preview {
   height: 100dvh;
@@ -77,11 +78,6 @@
 /* The app's dialogs set the root's data-dialog-open instead (window.css). */
 .desktop:has(.shade) .group-head h2 {
   font-weight: 400;
-}
-.desktop.has-caption .team-surface > .view-head {
-  margin-top: 0;
-  padding-right: var(--caption-reserve);
-  min-height: var(--ledge);
 }
 /* Keep the legacy expandable examples on a separate grid row, below the
    current Silver member summary. Task demo controls share the title row. */

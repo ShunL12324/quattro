@@ -63,7 +63,7 @@ export function useThreadActions(g: Group | undefined, rename: () => void): Acti
       ? [
           {
             id: "origin",
-            label: t("threads.toOrigin"),
+            label: g.origin!.message !== null ? t("threads.toOrigin") : t("threads.toOriginChat"),
             icon: "arrow-right",
             onSelect: () => void goTo(from, g.origin!.message),
           },

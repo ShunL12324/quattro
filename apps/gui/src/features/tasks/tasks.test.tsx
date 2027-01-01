@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
+import { AliveRow } from "./AliveRow";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskDetail } from "./TaskDetail";
@@ -14,10 +15,10 @@ import { toneOf } from "./tone";
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
-const setStageOpenSpy = vi.fn<(...args: unknown[]) => void>();
 const openMemberSpy = vi.fn<(...args: unknown[]) => void>();
 const showMemberLogSpy = vi.fn<(...args: unknown[]) => void>();
 const openGroupSpy = vi.fn<(id: number) => Promise<void>>();
@@ -28,7 +29,7 @@ const loadThroughSpy = vi.fn<(...args: unknown[]) => Promise<void>>();
 const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
   const MEMBERS: Member[] = [
     { name: "lead", role: "Lead", engine: "claude", status: "idle", is_lead: true } as Member,
-    { name: "iris", role: "Design", engine: "codex", status: "working", is_lead: false } as Member,
+    { name: "iris", role: "Design", engine: "codex", status: "working", activity: "", is_lead: false } as Member,
     { name: "mira", role: "Frontend", engine: "claude", status: "idle", is_lead: false } as Member,
   ];
 
@@ -138,6 +139,7 @@ vi.mock("../../lib/store", () => {
     createCard: (...args: unknown[]) => createCardSpy(...args),
     updateCard: (...args: unknown[]) => updateCardSpy(...args),
     messages: (...args: unknown[]) => messagesSpy(...args),
+    memberAction: (...args: unknown[]) => memberActionSpy(...args),
   };
   const store = {
     api,
@@ -154,6 +156,7 @@ vi.mock("../../lib/store", () => {
       return STORE_STATE.asks;
     },
     openCard: null,
+    liveRuns: {},
     get taskDetail() {
       return STORE_STATE.taskDetail;
     },
@@ -161,15 +164,16 @@ vi.mock("../../lib/store", () => {
   return {
     useTeam: () => MEMBERS,
     EMPTY: [],
+    liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
+    findCard: (s: typeof store, id: number | null) => s.cards[1].find((c) => c.id === id),
     actions: {
       open: (id: number) => openGroupSpy(id),
       openCard: (...args: unknown[]) => openCardSpy(...args),
       closeTask: (...args: unknown[]) => closeTaskSpy(...args),
       loadCardBody: (...args: unknown[]) => loadCardBodySpy(...args),
       loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
-      setStageOpen: (...args: unknown[]) => setStageOpenSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
       fail: vi.fn(),
@@ -188,10 +192,10 @@ beforeEach(() => {
   createCardSpy.mockReset().mockResolvedValue({ ...CARDS[0], id: 99, parent: null });
   updateCardSpy.mockReset().mockResolvedValue(CARDS[0]);
   messagesSpy.mockReset().mockResolvedValue([]);
+  memberActionSpy.mockReset().mockResolvedValue(undefined);
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
-  setStageOpenSpy.mockReset();
   openMemberSpy.mockReset();
   showMemberLogSpy.mockReset();
   openGroupSpy.mockReset().mockImplementation(async (id: number) => {
@@ -273,16 +277,16 @@ describe("Silver D6 tasks", () => {
 
   it("renames a board task row inline on F2 and renders SVG tree joints for open subtasks", async () => {
     const el = render(
-      <TaskRow
+      <AliveRow
         card={CARDS[0]}
-        cards={CARDS}
+        kids={[CARDS[1]]}
         members={MEMBERS}
         forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
+        soles={new Set([10])}
       />,
     );
 
-    expect(el.querySelectorAll(".task-children .child-task-row .tree-joint svg.elbow")).toHaveLength(1);
+    expect(el.querySelectorAll(".task-children .task-card.child .tree-joint svg.elbow")).toHaveLength(1);
 
     const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
     act(() => {
@@ -301,32 +305,6 @@ describe("Silver D6 tasks", () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(updateCardSpy).toHaveBeenCalledWith(1, 10, { title: "Renamed parent" });
-  });
-
-  it("says on a subtask's row on the board that it is blocked or waits for the boss", () => {
-    const needs = { ...CARDS[1], id: 13, flags: ["needs"], waiting_on: [] } as Card;
-    const parent = { ...CARDS[0], children: [11, 12, 13] };
-    const el = render(
-      <TaskRow
-        card={parent}
-        cards={[parent, CARDS[1], CARDS[2], needs]}
-        members={MEMBERS}
-        forms={{}}
-        busy={new Set()}
-      />,
-    );
-    const flags = (id: number) =>
-      [...el.querySelectorAll(`.child-task-row[data-sub="${id}"] .task-flag`)].map((f) => f.textContent);
-    expect(flags(11)).toEqual(["common:flag.blocked", "waitsOn"]);
-    expect(flags(13)).toEqual(["common:flag.needs"]);
-
-    const stuck = { ...CARDS[1], open: { kind: "problem", by: "mira", at: "", message: 1, text: "x" } } as Card;
-    const once = render(
-      <TaskRow card={parent} cards={[parent, stuck]} members={MEMBERS} forms={{}} busy={new Set()} />,
-    );
-    expect([...once.querySelectorAll(".child-task-row .task-flag.bad")].map((f) => f.textContent)).toEqual([
-      "common:flag.blocked",
-    ]);
   });
 
   it("reads the body the list left out, and does not offer to edit before it is there", async () => {
@@ -438,17 +416,27 @@ describe("Silver D6 tasks", () => {
     expect(editor(open(CARDS[0]))).toBeNull();
   });
 
+  it("offers Retry in the list only on the task that failed", () => {
+    const row = (failed: boolean) =>
+      render(<AliveRow card={CARDS[3]} failed={failed} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    const el = row(true);
+    act(() => el.querySelector<HTMLButtonElement>(".task-answer")!.click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    act(() => root!.unmount());
+    expect(row(false).querySelector(".task-answer")).toBeNull();
+  });
+
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
     const externalInput = document.createElement("input");
     document.body.append(externalInput);
 
     const el = render(
-      <TaskRow
+      <AliveRow
         card={CARDS[0]}
-        cards={CARDS}
+        kids={[CARDS[1]]}
         members={MEMBERS}
         forms={{ lead: "knot", iris: "band", mira: "petals" }}
-        busy={new Set(["iris"])}
+        soles={new Set([10])}
       />,
     );
 
@@ -463,12 +451,12 @@ describe("Silver D6 tasks", () => {
 
     act(() =>
       root!.render(
-        <TaskRow
+        <AliveRow
           card={{ ...CARDS[0] }}
-          cards={CARDS}
+          kids={[CARDS[1]]}
           members={MEMBERS}
           forms={{ lead: "knot", iris: "band", mira: "petals" }}
-          busy={new Set(["iris"])}
+          soles={new Set([10])}
         />,
       ),
     );
@@ -486,7 +474,7 @@ describe("Silver D6 tasks", () => {
     externalInput.remove();
 
     // Right-clicking a subtask row opens a menu that acts on the subtask (id 11), not the parent (id 10)
-    const subRow = el.querySelector<HTMLElement>('.child-task-row[data-sub="11"]')!;
+    const subRow = el.querySelector<HTMLElement>('.task-card.child[data-task="11"]')!;
     act(() => {
       subRow.dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 90 }),
@@ -559,7 +547,7 @@ describe("Silver D6 tasks", () => {
     act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
     expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
 
-    // Failed turn on a blocked task shows error + Open log, and names unmet prerequisites once (not duplicated in CardLinks)
+    // A failed turn shows its error, Retry and Open log on the task it was at, marked as blocked or not, and names unmet prerequisites once (not duplicated in CardLinks)
     STORE_STATE.asks = { 1: [] };
     STORE_STATE.messages = {
       1: [
@@ -578,12 +566,17 @@ describe("Silver D6 tasks", () => {
       ],
     };
     if (root) act(() => root!.unmount());
+    const { status, activity } = MEMBERS[2];
+    onTestFinished(() => void Object.assign(MEMBERS[2], { status, activity }));
+    Object.assign(MEMBERS[2], { status: "error", activity: "429 quota exceeded" });
+    onTestFinished(() => void (CARDS[1].flags = ["blocked"]));
+    CARDS[1].flags = [];
     render(<TaskDetail card={CARDS[1]} />);
     page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.blocked");
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
     const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
     expect(failedHold.textContent).toContain("429 quota exceeded");
-    // The line above the title says "blocked" already: the card starts with who and when
+    // The line above the title says "failed" already: the card starts with who and when
     expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
@@ -592,6 +585,14 @@ describe("Silver D6 tasks", () => {
     // Clicking Open log calls showMemberLog with (member, run, group_id)
     act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
+    act(() => failedHold.querySelectorAll<HTMLButtonElement>("button")[1].click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    // the member's other task did not fail
+    act(() => root!.unmount());
+    render(<TaskDetail card={CARDS[3]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.doing");
+    expect(page.querySelector(".task-hold.bad")).toBeNull();
 
     // toneOf agrees with TaskDetail for open problems and questions
     expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");
@@ -1067,5 +1068,76 @@ describe("Silver D6 tasks", () => {
     act(() => recordToggle.click());
     expect(page.querySelector(".task-usage")?.textContent).toContain("2.2k");
     expect(page.querySelector(".task-facts-line")).toBeTruthy();
+  });
+
+  it("leads holds with reason and action, omits owner as sender, shows other sender with job, and uses named focusable dates", () => {
+    const prevTitle = MEMBERS[2].title;
+    MEMBERS[2].title = "App";
+    try {
+      const card: Card = {
+        ...CARDS[0],
+        assignee: "iris",
+        flags: ["needs"],
+        asks: 800,
+        open: { kind: "sent_back", by: "mira", at: "2025-01-01T12:00:00Z", message: 801, text: "Check narrow width" },
+      };
+      STORE_STATE.asks = {
+        1: [
+          {
+            id: 800,
+            group_id: 1,
+            sender: "iris",
+            text: "Keep the old export?",
+            kind: "ask",
+            created_at: "2025-01-01T12:00:00Z",
+          } as unknown as Message,
+        ],
+      };
+      render(<TaskDetail card={card} />);
+      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      const holds = [...page.querySelectorAll<HTMLElement>(".task-hold")];
+      expect(holds).toHaveLength(2);
+
+      // First hold (same sender as owner): reason + action precede footer; owner is not repeated; date is named and focusable
+      const main0 = holds[0].querySelector(".task-hold-main")!;
+      const foot0 = holds[0].querySelector(".task-hold-foot")!;
+      expect(main0.compareDocumentPosition(foot0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(main0.querySelector(".task-hold-text")?.textContent).toBe("Keep the old export?");
+      expect(main0.querySelector("button")?.textContent).toBe("answer");
+      expect(foot0.textContent).not.toContain("Iris");
+      const time0 = foot0.querySelector<HTMLElement>("time.task-time")!;
+      expect(time0.tabIndex).toBe(0);
+      expect(time0.textContent).not.toContain("/");
+      expect(time0.hasAttribute("data-tip")).toBe(true);
+      expect(time0.getAttribute("aria-description")).toBeTruthy();
+
+      // Second hold (different sender): sender with job appears below; missing reason falls back without duplicate label
+      const foot1 = holds[1].querySelector(".task-hold-foot")!;
+      expect(foot1.textContent).toContain("Mira · App");
+      expect(holds[1].querySelector(".task-hold-text")?.textContent).toBe("Check narrow width");
+
+      act(() => root!.unmount());
+      STORE_STATE.asks = { 1: [] };
+      const missingReason: Card = {
+        ...CARDS[0],
+        assignee: "iris",
+        open: { kind: "problem", by: "mira", at: "2025-01-01T12:00:00Z", message: 802, text: "" },
+      };
+      render(<TaskDetail card={missingReason} />);
+      const fallbackHold = document.querySelector<HTMLElement>(".detail-page:not(.leaving) .task-hold")!;
+      expect(fallbackHold.querySelector(".task-hold-text")?.textContent).toBe("open.problem");
+      expect(fallbackHold.querySelector(".task-hold-label")).toBeNull();
+    } finally {
+      MEMBERS[2].title = prevTitle;
+    }
+  });
+
+  it("orders NewTaskDialog fields and tab stops Title, Assign to, Parent task, Waits for, Description with 3 rows", () => {
+    const el = render(<NewTaskDialog groupId={1} onClose={vi.fn()} />);
+    const labels = [...el.querySelectorAll(".field > .lbl")].map((n) => n.textContent);
+    expect(labels).toEqual(["titleLabel", "assigneeLabel", "parentLabel", "afterLabel", "bodyLabel"]);
+    const controls = [...el.querySelectorAll<HTMLElement>(".field input, .field button, .field textarea")];
+    expect(controls.map((c) => c.tagName)).toEqual(["INPUT", "BUTTON", "BUTTON", "BUTTON", "TEXTAREA"]);
+    expect(controls[4].getAttribute("rows")).toBe("3");
   });
 });

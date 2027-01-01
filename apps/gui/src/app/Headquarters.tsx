@@ -6,11 +6,12 @@ import { Icon } from "../design";
 import { plain } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, useStore } from "../lib/store";
-import { threadTitle } from "../lib/threads";
+import { atWork, threadTitle } from "../lib/threads";
 import { ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
 import { folderActions } from "./folderActions";
+import { stepThreadRow, THREAD_STEP_KEYS } from "./threadFocus";
 
 /** The project's own chat, above its threads and not one of them. It says who is at work in the whole project, or
  *  what it asks the boss. */
@@ -24,14 +25,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
     const asks = s.asks[project];
     return asks?.[asks.length - 1]?.text;
   });
-  const working = useStore(
-    (s) =>
-      new Set(
-        s.groups
-          .filter((x) => (x.id === project || x.project === project) && !x.closed_at)
-          .flatMap((x) => x.at_work ?? []),
-      ).size,
-  );
+  const working = useStore((s) => atWork(s.groups, project).length);
   const [menu, setMenu] = useState<{ pos: { x: number; y: number }; row: HTMLElement } | null>(null);
   if (!g) return null;
   const items = folderActions(g, t);
@@ -45,7 +39,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
       : draft
         ? t("threads.line", { who: t("threads.draft"), text: draft })
         : working
-          ? t("office.working", { count: working })
+          ? t("office.nowWorking", { count: working })
           : t("office.allFree");
   return (
     <div className="hq">
@@ -64,6 +58,11 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
           setMenu({ pos: { x: e.clientX, y: e.clientY }, row: e.currentTarget });
         }}
         onKeyDown={(e) => {
+          if (e.key in THREAD_STEP_KEYS) {
+            e.preventDefault();
+            stepThreadRow(e.currentTarget, THREAD_STEP_KEYS[e.key]);
+            return;
+          }
           if (!isContextMenuKey(e)) return;
           e.preventDefault();
           setMenu({ pos: anchorFromElement(e.currentTarget), row: e.currentTarget });

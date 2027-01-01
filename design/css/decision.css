@@ -234,7 +234,7 @@
 }
 
 .decision-reply::placeholder {
-  color: var(--dim);
+  color: var(--placeholder);
 }
 
 .decision-foot .btn {
@@ -246,6 +246,69 @@
 @media (forced-colors: active) {
   .decision-entry:focus-within {
     outline: var(--hair) solid Highlight;
+  }
+}
+
+/* One answer for the whole question. Keep the recommendation in its own
+ * column. On small cards it follows the option on a separate line. */
+.decision-stack {
+  --decision-option-h: var(--hit);
+
+  overflow-wrap: anywhere;
+}
+
+.decision-stack .decision-answers {
+  container: answers / inline-size;
+}
+
+.decision-stack .choice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: start;
+  align-content: center;
+  row-gap: var(--u1);
+  padding-inline: var(--u5);
+}
+
+.decision-stack .radio-dot {
+  margin-top: calc((var(--line-label) - var(--icon-row)) / 2);
+}
+
+.decision-stack .choice-letter {
+  line-height: var(--line-label);
+}
+
+.decision-stack .choice small {
+  margin-left: var(--u4);
+  text-align: end;
+  font: var(--meta);
+  line-height: var(--line-label);
+}
+
+.decision-stack .decision-foot {
+  flex-direction: column;
+}
+
+.decision-stack .decision-entry {
+  flex: none;
+  width: 100%;
+}
+
+.decision-stack .decision-reply,
+.sheet-dialog[data-dialog="inbox"] .decision-stack .decision-reply {
+  padding-block: var(--u3);
+}
+
+@container answers (max-width: 340px) {
+  .decision-stack .choice {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .decision-stack .choice small {
+    grid-column: 3;
+    margin-left: 0;
+    text-align: start;
+    line-height: var(--line-meta);
   }
 }
 
@@ -442,6 +505,72 @@
 .inbox-dialog .decision {
   margin-top: 0;
   max-width: 100%;
+}
+
+/* The destination is one button. Only the question needs the reader's
+ * attention here. Leave room for the optional explanation toggle. */
+.inbox-dialog .decision-stack .decision-status,
+.inbox-dialog .decision-stack .decision-heading:not(:has(.decision-explain)) {
+  display: none;
+}
+
+.inbox-dialog .decision-stack .decision-heading {
+  justify-content: end;
+}
+
+.inbox-dialog .decision-stack :is(h2, h3) {
+  margin-top: 0;
+}
+
+.inbox-source {
+  container: origin / inline-size;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.inbox-source .inbox-group-link {
+  min-height: var(--hit);
+  max-width: 100%;
+  padding-inline: var(--u4);
+  margin-inline-start: calc(-1 * var(--u4));
+}
+
+.inbox-source .inbox-group-link:active {
+  background: var(--surface-press);
+}
+
+.inbox-source .inbox-thread {
+  color: var(--ink);
+}
+
+.inbox-source .inbox-separator {
+  color: var(--dim);
+  font-weight: var(--weight-regular);
+}
+
+.inbox-source .inbox-group-link > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.inbox-source .inbox-meta,
+.inbox-source .inbox-host {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.inbox-source .inbox-meta {
+  max-width: 100%;
+  font-variant-numeric: var(--numbers);
+}
+
+@container origin (max-width: 440px) {
+  .inbox-source .inbox-meta {
+    flex-basis: 100%;
+    padding-inline-start: calc(var(--mark) + var(--u3));
+    margin-inline-start: 0;
+  }
 }
 
 .inbox-empty {

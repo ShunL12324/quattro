@@ -180,6 +180,23 @@ describe("ChatComposer closed thread line", () => {
     expect(ids).toContain("reopen");
   });
 
+  it("names the origin action after the source message or source chat", () => {
+    let originLabel: string | undefined;
+    function Probe({ g }: { g: Group }) {
+      originLabel = useThreadActions(g, () => {}).find((a) => a.id === "origin")?.label;
+      return null;
+    }
+    const fromMsg = group(2, { project: 1, title: "From message", origin: { thread: 1, message: 42 } });
+    const fromChat = group(3, { project: 1, title: "From chat", origin: { thread: 1, message: null } });
+    state.groups = [group(1, { threads: true }), fromMsg, fromChat];
+
+    act(() => root.render(<Probe g={fromMsg} />));
+    expect(originLabel).toBe("threads.toOrigin");
+
+    act(() => root.render(<Probe g={fromChat} />));
+    expect(originLabel).toBe("threads.toOriginChat");
+  });
+
   it("clears merged_into and merging_into when a group event omits them", () => {
     const reopened = {
       ...group(2, { project: 1, closed_at: "2026-12-30T01:00:00Z", merged_into: 3, merging_into: 3 }),

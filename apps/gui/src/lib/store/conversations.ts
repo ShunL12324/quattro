@@ -6,7 +6,7 @@ import { refreshChanges } from "./changes";
 import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
 import { groupChanges } from "./selectors";
-import { CACHED_VIEWS, failReading, SEEN_KEY, set, STAGE_PAGE, state } from "./state";
+import { CACHED_VIEWS, failReading, SEEN_KEY, set, state } from "./state";
 import { bumpAskVersion, currentAskVersion, readingCards, withChanges } from "./tasks";
 
 /** Whether the conversation is the one on the screen. */
@@ -125,7 +125,6 @@ export async function select(id: number) {
     preparedChats: state.preparedChats.filter((prepared) => prepared !== id),
     openCard: null,
     taskDetail: null,
-    stageShown: STAGE_PAGE,
   });
   try {
     await loadGroup(id);

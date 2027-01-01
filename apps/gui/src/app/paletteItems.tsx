@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { Avatar, GroupMark, Icon } from "../design";
 import type { Card, Group, LibraryDoc, LibrarySearchHit, Member, Message } from "../lib/api";
+import { cardStanding } from "../lib/cards";
 import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
 import { isSearchableMessage } from "../lib/model/messages";
@@ -13,6 +14,7 @@ import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
 import { KindIcon } from "../ui/KindIcon";
 
 export type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
+type BadgeTone = "good" | "warn" | "bad" | "info";
 
 interface PaletteItem {
   key: string;
@@ -20,6 +22,7 @@ interface PaletteItem {
   label: string;
   detail?: string;
   badge: string;
+  badgeTone?: BadgeTone;
   showBadge?: boolean;
   run: () => void;
 }
@@ -50,7 +53,7 @@ export interface PaletteSectionInput {
   active: number | null;
   hasChanges: boolean;
   onNew: () => void;
-  t: TFunction<["app", "common"]>;
+  t: TFunction<["app", "common", "tasks"]>;
 }
 
 const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
@@ -67,26 +70,40 @@ export const FOUND = 50;
 
 const icon = (name: string) => <Icon name={name} size={18} />;
 
+/** True when a row's visible title or detail already names its kind (e.g. "Settings" / "Settings"). */
+function badgeRedundant(label: string, detail: string | undefined, badge: string): boolean {
+  const needle = badge.trim().toLowerCase();
+  if (!needle) return false;
+  const has = (text: string | undefined) => !!text && text.toLowerCase().includes(needle);
+  return has(label) || has(detail);
+}
+
 function buildGoItems(opts: {
   groups: Group[];
   active: number | null;
   hasChanges: boolean;
   onNew: () => void;
   kind: Record<"group" | "panel" | "settings" | "command", string>;
-  t: TFunction<["app", "common"]>;
+  t: TFunction<["app", "common", "tasks"]>;
 }): PaletteItem[] {
   const { groups, active, hasChanges, onNew, kind, t } = opts;
+  const settingsLabel = t("palette.settings");
   return [
     ...groups
       .filter((g) => g.project === undefined)
-      .map((g) => ({
-        key: `g${g.id}`,
-        icon: <GroupMark id={g.id} />,
-        label: g.name,
-        detail: groups.some((x) => x.id === active && projectOf(x) === g.id) ? t("palette.currentGroup") : undefined,
-        badge: kind.group,
-        run: () => actions.open(threadToOpen(g.id)),
-      })),
+      .map((g) => {
+        const current = groups.some((x) => x.id === active && projectOf(x) === g.id);
+        const detail = current ? t("palette.currentGroup") : undefined;
+        return {
+          key: `g${g.id}`,
+          icon: <GroupMark id={g.id} />,
+          label: g.name,
+          detail,
+          badge: kind.group,
+          showBadge: !current,
+          run: () => actions.open(threadToOpen(g.id)),
+        };
+      }),
     { key: "new", icon: icon("plus"), label: t("newGroup.title"), badge: kind.command, run: onNew },
     {
       key: "schedules",
@@ -98,8 +115,9 @@ function buildGoItems(opts: {
     {
       key: "settings",
       icon: icon("dial"),
-      label: t("palette.settings"),
+      label: settingsLabel,
       badge: kind.settings,
+      showBadge: !badgeRedundant(settingsLabel, undefined, kind.settings),
       run: () => actions.appSettings(true),
     },
     ...(active !== null
@@ -116,11 +134,14 @@ function buildGoItems(opts: {
           },
           ...visiblePaletteTabs(hasChanges).map((id) => {
             const { palette } = PANEL_TAB_SPECS[id];
+            const label = t(palette.labelKey);
+            const badge = kind[palette.badgeKind];
             return {
               key: palette.key,
               icon: icon(palette.icon),
-              label: t(palette.labelKey),
-              badge: kind[palette.badgeKind],
+              label,
+              badge,
+              showBadge: !badgeRedundant(label, undefined, badge),
               run: PANEL_TAB_ACTIONS[id],
             };
           }),
@@ -192,14 +213,20 @@ function buildMessageItems(
     if (!isSearchableMessage(m)) continue;
     const label = plain(m.text).replace(/\s+/g, " ").trim();
     if (!label) continue;
-    if (term && !label.toLowerCase().includes(term) && !m.sender.toLowerCase().includes(term)) continue;
+    const sender = m.sender === "boss" ? t("common:role.you") : shownName(m.sender);
+    if (
+      term &&
+      !label.toLowerCase().includes(term) &&
+      !m.sender.toLowerCase().includes(term) &&
+      !sender.toLowerCase().includes(term)
+    ) {
+      continue;
+    }
     said.push({
       key: `t${m.id}`,
       icon: icon("chat"),
       label,
-      detail: [m.sender === "boss" ? t("common:role.you") : m.sender, shortWhen(m.created_at), many && titleOf(chat)]
-        .filter(Boolean)
-        .join(" · "),
+      detail: [sender, shortWhen(m.created_at), many && titleOf(chat)].filter(Boolean).join(" · "),
       badge: t("palette.section.messages"),
       showBadge: false,
       run: () => {
@@ -209,6 +236,22 @@ function buildMessageItems(
     });
   }
   return said;
+}
+
+/** One state word and tone for a task, matching its page and the list. */
+function taskBadge(c: Card, t: TFunction<["app", "common", "tasks"]>): { badge: string; badgeTone?: BadgeTone } {
+  const how = cardStanding(c);
+  if (how === "boss") return { badge: t("common:flag.needs"), badgeTone: "warn" };
+  if (how === "stuck") return { badge: t("common:flag.blocked"), badgeTone: "bad" };
+  if (how === "question") return { badge: t("tasks:open.question"), badgeTone: "warn" };
+  if (how === "handed") return { badge: t("tasks:open.finished") };
+  if (how === "doing") {
+    if (c.open?.kind === "sent_back") return { badge: t("tasks:open.sent_back") };
+    return { badge: t("common:stage.doing"), badgeTone: "info" };
+  }
+  if (how === "done") return { badge: t("common:stage.done"), badgeTone: "good" };
+  if (how === "dropped") return { badge: t("common:stage.dropped") };
+  return { badge: t("common:stage.todo") };
 }
 
 export function buildPaletteSections(input: PaletteSectionInput): PaletteSection[] {
@@ -243,14 +286,18 @@ export function buildPaletteSections(input: PaletteSectionInput): PaletteSection
     showBadge: m.is_lead,
     run: () => actions.openMember(m.name),
   }));
-  const tasks: PaletteItem[] = cards.map((c) => ({
-    key: `c${c.id}`,
-    icon: icon("tasks"),
-    label: `#${c.id} ${c.title}`,
-    detail: c.assignee || undefined,
-    badge: t(`common:stage.${c.status}`),
-    run: () => actions.openCard(c.id),
-  }));
+  const tasks: PaletteItem[] = cards.map((c) => {
+    const { badge, badgeTone } = taskBadge(c, t);
+    return {
+      key: `c${c.id}`,
+      icon: icon("tasks"),
+      label: `#${c.id} ${c.title}`,
+      detail: c.assignee ? shownName(c.assignee) : undefined,
+      badge,
+      badgeTone,
+      run: () => actions.openCard(c.id),
+    };
+  });
   const docs = buildLibraryItems(input, kind.library);
   const said = buildMessageItems(input);
   const hit = (i: PaletteItem) =>

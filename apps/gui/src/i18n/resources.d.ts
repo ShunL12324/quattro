@@ -46,6 +46,7 @@ export interface Resources {
       "decisions": "Waiting for you · {{count}}";
       "decisionList": "Questions waiting for you";
       "find": "Search in this chat";
+      "findKeys": "Search in this chat ({{keys}})";
       "more": "More";
       "openFolder": "Open working folder";
       "folderActions": "Working folder actions";
@@ -106,7 +107,7 @@ export interface Resources {
       };
     };
     "palette": {
-      "placeholder": "Search projects, threads, members, tasks, messages and knowledge";
+      "placeholder": "Search Quattro";
       "noMatch": "No matches";
       "currentGroup": "Current project";
       "settings": "Settings";
@@ -121,7 +122,7 @@ export interface Resources {
       "categories": {
         "label": "Search categories";
         "all": "All";
-        "groups": "Projects";
+        "groups": "Go to";
         "members": "Members";
         "tasks": "Tasks";
         "messages": "Messages";
@@ -209,7 +210,7 @@ export interface Resources {
       "loading": "Loading pending decisions…";
       "emptyTitle": "All caught up";
       "emptyBody": "New decisions from any project will appear here.";
-      "openInGroup": "Open {{group}} for context";
+      "openInGroup": "Open in chat · {{group}}";
     };
     "threads": {
       "list": "Threads of {{project}}";
@@ -224,7 +225,7 @@ export interface Resources {
       "draft": "Draft";
       "split": "Split off “{{thread}}”";
       "splitAt": "Split off “{{thread}}”; open the message it started from";
-      "fork": "Split off a copy";
+      "fork": "Start a thread from this chat";
       "atWork": "{{names}} at work";
       "new": "New thread";
       "begin": "New thread";
@@ -264,7 +265,8 @@ export interface Resources {
       "waits": "Waiting";
       "failed": "Failed";
       "stoppedLine": "It stands still until you write to it";
-      "toOrigin": "Back to where it began";
+      "toOrigin": "Go to original message";
+      "toOriginChat": "Go to original chat";
       "places": "The project's pages";
       "finished": {
         "title": "Closed threads";
@@ -273,10 +275,10 @@ export interface Resources {
       };
     };
     "office": {
-      "working_one": "{{count}} at work";
-      "working_other": "{{count}} at work";
       "stuck_one": "{{count}} failed";
       "stuck_other": "{{count}} failed";
+      "blocked_one": "{{count}} blocked";
+      "blocked_other": "{{count}} blocked";
       "allFree": "Everybody is free";
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
@@ -319,12 +321,8 @@ export interface Resources {
       "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.";
       "emptySub": "Add a task or write in chat to get started.";
       "restingOwner": "{{name}} is resting";
-      "countAsk_one": "{{count}} needs you";
-      "countAsk_other": "{{count}} need you";
-      "countBad_one": "{{count}} blocked";
-      "countBad_other": "{{count}} blocked";
-      "countRun_one": "{{count}} working";
-      "countRun_other": "{{count}} working";
+      "countAsk_one": "{{count}} waiting for you";
+      "countAsk_other": "{{count}} waiting for you";
       "startedNewTask": "{{name}} started a new task";
       "newTaskAdded": "A new task started";
       "show": "Show";
@@ -342,8 +340,9 @@ export interface Resources {
       "heldStopped": "Stopped until you write";
       "heldFailed": "A turn failed";
       "status": {
-        "ask": "Needs you";
+        "ask": "Waiting for you";
         "bad": "Blocked";
+        "failed": "Failed";
         "question": "Question";
         "run": "Working";
         "idle": "In progress";
@@ -362,19 +361,20 @@ export interface Resources {
       "sumAll": "All {{count}} done";
       "needsMore": "needs {{count}} more";
       "heldBrokeOff": "{{name}}'s last turn broke off";
+      "jump": {
+        "label": "Go to";
+        "ask": "First question";
+        "bad": "First blocked task";
+        "run": "First task in work";
+      };
     };
     "flatOverview": {
-      "comma": ", ";
-      "sum_one": "{{count}} thread";
-      "sum_other": "{{count}} threads";
-      "sumResting_one": "{{count}} resting";
-      "sumResting_other": "{{count}} resting";
-      "sumFinished_one": "{{count}} of them all done";
-      "sumFinished_other": "{{count}} of them all done";
+      "fitWidth": "Fit width";
       "label": "All threads";
       "resting": "Resting";
       "answer": "Answer";
       "openMember": "Open {{name}}";
+      "count": "{{done}} of {{total}}";
     };
     "schedules": {
       "title": "Schedules";
@@ -386,9 +386,15 @@ export interface Resources {
         "next": "Next";
         "lastRun": "Last run";
       };
-      "stop": "Stop";
-      "stopping": "Stopping…";
-      "stopFailed": "Could not stop schedule: {{error}}";
+      "field": {
+        "next": "Next";
+        "lastRun": "Last run";
+      };
+      "stop": "End schedule";
+      "stopTitle": "End this schedule?";
+      "stopBody": "“{{name}}” will be removed, and its text and times are deleted.";
+      "stopping": "Ending…";
+      "stopFailed": "Could not end schedule: {{error}}";
       "paused": "Paused";
       "openThread": "Open {{thread}}";
       "checksHeading": "Condition checks running";
@@ -441,6 +447,9 @@ export interface Resources {
     "linesFailed": "These changes couldn't be read.";
     "allCommitted": "Everything is committed.";
     "noneInProject": "No changes in this project yet.";
+    "thisThread": "This thread";
+    "restOfProject": "Rest of the project";
+    "commits": "Commits";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
@@ -535,7 +544,7 @@ export interface Resources {
     "message": {
       "actions": "Message actions";
       "reply": "Reply";
-      "fork": "Split off a thread here";
+      "fork": "Start a thread from this message";
       "copy": "Copy";
       "copied": "Copied";
       "copyFailed": "Couldn't copy";
@@ -562,9 +571,12 @@ export interface Resources {
     "notice": {
       "log": "View log";
       "openLog": "Open log";
+      "copyError": "Copy error";
       "give": "Give to someone else";
       "giveCard": "Its task goes to the one you choose, who starts on it";
       "giveThread": "The one you choose answers for this thread from now on";
+      "failed": "Failed";
+      "failedDuration": "Failed after {{time}}";
       "failedAfter": "{{name}}'s turn failed after {{time}}";
       "failedNow": "{{name}}'s turn failed";
       "more": "Show the full note";
@@ -696,6 +708,7 @@ export interface Resources {
         "modelUsage": "Model and usage";
         "unreported": "No usage reported yet";
         "priorSteps": "Earlier steps";
+        "details": "Earlier steps and usage";
         "changedCount_one": "{{count}} file changed";
         "changedCount_other": "{{count}} files changed";
         "lastContext": "Last turn's context";
@@ -713,15 +726,15 @@ export interface Resources {
       "waiting": "Waiting for you";
       "options": "Options";
       "recommended": "Recommended";
-      "otherReply": "Or write your own";
-      "confirm": "Confirm";
+      "otherReply": "Or write your own answer";
+      "confirm": "Confirm answer";
       "sending": "Sending your answer";
-      "reply": "Reply";
+      "reply": "Your answer";
       "answered": "Answered";
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";
-      "confirmKey": "Confirm ({{key}} Enter, Enter starts a new line)";
+      "confirmKey": "Confirm answer ({{key}} Enter, Enter starts a new line)";
     };
     "find": {
       "label": "Search this thread";
@@ -808,6 +821,7 @@ export interface Resources {
     };
     "flag": {
       "blocked": "Blocked";
+      "failed": "Failed";
       "needs": "Waiting for you";
     };
     "effort": {
@@ -1025,8 +1039,10 @@ export interface Resources {
       "error": "Failed";
       "owner": "Owner";
       "stopped": "Stopped";
-      "others": "Others";
       "resting": "Resting";
+      "here": "In this thread";
+      "elsewhere": "Elsewhere in the project";
+      "nobody": "Nobody works in this thread yet.";
     };
     "waiting": {
       "card": "Waiting for #{{card}} {{what}}";
@@ -1152,6 +1168,10 @@ export interface Resources {
       "modelsFrom": "From {{engine}}";
       "reload": "Reload";
       "default": "Default";
+      "byDefault": "{{value}} (default)";
+      "defaultModel": "Default model";
+      "defaultEffort": "Reasoning effort: default";
+      "effortIs": "Reasoning effort: {{level}}";
       "noEffort": "This model has no reasoning effort options";
       "effortFieldHelp": "Higher is more careful, and slower; if unsure, keep the default";
     };
@@ -1349,13 +1369,14 @@ export interface Resources {
   };
   "panel": {
     "tabs": {
-      "label": "Project panel";
+      "label": "What the side panel shows";
       "tasks": "Tasks";
       "changes": "Changes";
       "graph": "Commits";
       "files": "Files";
       "library": "Knowledge";
-      "settings": "Settings";
+      "settings": "Project settings";
+      "members": "Members";
     };
     "settings": {
       "name": "Project name";
@@ -1378,13 +1399,19 @@ export interface Resources {
       "nameRequired": "Project name cannot be empty";
       "cwdRequired": "Working folder cannot be empty";
     };
-    "views": {
-      "label": "Show or hide";
-      "members": "Members";
-      "tasks": "Tasks";
-      "project": "Project";
-    };
     "resizeViews": "Resize {{above}} and {{below}}";
+    "more": "More";
+    "together": "Show together";
+    "taskView": {
+      "label": "Tasks as";
+      "list": "List";
+      "map": "Map";
+    };
+    "done": "{{done}} of {{total}} done";
+    "open_one": "{{count}} open task";
+    "open_other": "{{count}} open tasks";
+    "threads_one": "{{count}} open thread";
+    "threads_other": "{{count}} open threads";
   };
   "settings": {
     "title": "Settings";
@@ -1461,10 +1488,12 @@ export interface Resources {
       "unavailable": "Unavailable";
       "recheck": "Check again";
       "more": "More for {{name}}";
+      "hideEditor": "Hide editor";
+      "hideEditorLabel": "Hide editor · {{editor}}";
     };
     "launch": {
       "title": "Launch command";
-      "edit": "Launch command";
+      "edit": "Edit launch command";
       "program": "Program";
       "programDefault": "Default: {{name}}";
       "args": "Extra arguments";
@@ -1511,7 +1540,8 @@ export interface Resources {
       };
     };
     "usage": {
-      "edit": "Usage script";
+      "title": "Usage script";
+      "edit": "Edit usage script";
       "script": "Script";
       "none": "None: {{engine}} does not report its usage";
       "builtIn": "None: the engine's own report is used";
@@ -1614,7 +1644,7 @@ export interface Resources {
         "revokeBody": "It will be disconnected right away and can no longer use this computer's projects. To connect again it needs a new code.";
         "loading": "Checking remote control…";
         "loadFailed": "Could not read remote control status";
-        "title": "This computer";
+        "title": "Share this computer's projects";
       };
       "guest": {
         "connectHelp": "On the other computer, turn on remote control and make a join code. Pick it below (or type its address) and enter the code.";
@@ -1642,7 +1672,7 @@ export interface Resources {
           "other_network": "That computer is probably on another network. Connect both computers to the same Wi‑Fi.";
         };
         "codeHint": "XXXX-XXXX-XXXX";
-        "title": "Other computers";
+        "title": "Use projects on other computers";
       };
       "prompt": {
         "title": "{{name}} wants to connect";
@@ -1704,9 +1734,11 @@ export interface Resources {
     "overtaken": "Somebody changed this task while you were writing. Saving puts your text in place of theirs.";
     "note": "The lead turns bigger work into task cards; small things are done right in the chat.";
     "allDone": "All done";
-    "noneInThread": "No tasks in this thread yet.";
     "back": "Tasks";
     "unassigned": "Unassigned";
+    "nobody": "Nobody yet";
+    "stepTime_one": "Time on this step. It turns orange after {{count}} minute.";
+    "stepTime_other": "Time on this step. It turns orange after {{count}} minutes.";
     "leftTitle": "{{name}} has left the project";
     "facts": {
       "created": "Created";
@@ -1736,9 +1768,10 @@ export interface Resources {
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
-    "waitsOn": "waits for {{ids}}";
+    "waitsOn": "Waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
+    "saidOpen": "{{what}}: {{text}}";
     "answer": "Answer";
     "openInChat": "View in chat";
     "openLog": "Open log";
@@ -1778,7 +1811,6 @@ export interface Resources {
     };
     "more_other": "Show {{count}} more";
     "more_one": "Show {{count}} more";
-    "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
     "recordUsage": "Task record & usage";
     "open": {

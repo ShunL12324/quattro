@@ -97,7 +97,6 @@ export function NewTaskDialog({
         parent: parent ? Number(parent) : undefined,
         after: after ? [Number(after)] : undefined,
       });
-      actions.setStageOpen("todo", true);
       setForm(empty, false);
       onClose();
       if (!created.parent) actions.openCard(created.id);
@@ -142,16 +141,6 @@ export function NewTaskDialog({
           }}
         />
       </Field>
-      <Field label={t("bodyLabel")} htmlFor={bodyId}>
-        <textarea
-          id={bodyId}
-          className="input"
-          rows={3}
-          value={body}
-          placeholder={t("bodyPlaceholder")}
-          onChange={(e) => write({ body: e.target.value })}
-        />
-      </Field>
       <Field label={t("assigneeLabel")}>
         <Select
           items={memberItems}
@@ -175,6 +164,16 @@ export function NewTaskDialog({
           <Select items={afterItems} value={after} onChange={(v) => write({ after: v })} label={t("afterLabel")} />
         </Field>
       )}
+      <Field label={t("bodyLabel")} htmlFor={bodyId}>
+        <textarea
+          id={bodyId}
+          className="input"
+          rows={3}
+          value={body}
+          placeholder={t("bodyPlaceholder")}
+          onChange={(e) => write({ body: e.target.value })}
+        />
+      </Field>
     </Dialog>
   );
 }

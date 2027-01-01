@@ -23,6 +23,12 @@ const { api, actions, state } = vi.hoisted(() => {
     runs: vi.fn(() => Promise.resolve([run(72, "ok"), run(71, "failed")])),
     runLogTail: vi.fn(() => Promise.resolve({ text: "the log\n", before: 0, end: 8 })),
     memberAction: vi.fn(() => Promise.resolve()),
+    models: vi.fn(() =>
+      Promise.resolve([
+        { id: "large", label: "Large", default: true, efforts: ["low", "medium", "high"], default_effort: "medium" },
+        { id: "small", label: "Small", default: false, efforts: [], default_effort: null },
+      ]),
+    ),
   };
   const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
   const state: Record<string, unknown> = {};
@@ -70,7 +76,62 @@ afterEach(() => {
 
 const show = () => act(async () => root.render(<MemberWindow groupId={2} name="rex" />));
 
-it("shows the question a member waits with, and answers it", async () => {
+it("says under the name who the member is: title, engine, model and reasoning effort", async () => {
+  const facts = async (set: object) => {
+    state.members = { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "idle", ...set }] };
+    await show();
+    return [...document.querySelectorAll(".profile-facts > span")].map((f) => f.textContent);
+  };
+  expect(await facts({ model: "large", effort: "high" })).toEqual([
+    "Mail",
+    "Claude Code",
+    "Large",
+    "Reasoning effort: High",
+  ]);
+  // what is left to the default says so
+  expect(await facts({ model: null, effort: null })).toEqual([
+    "Mail",
+    "Claude Code",
+    "Large (default)",
+    "Reasoning effort: Medium (default)",
+  ]);
+  // a model without efforts has none to tell; one the list does not know is told by its id
+  expect(await facts({ title: "", model: "small", effort: null })).toEqual(["Claude Code", "Small"]);
+  expect(await facts({ model: "own-1", effort: null })).toEqual(["Mail", "Claude Code", "own-1"]);
+});
+
+it("names the task of the current turn with it, and not again among the tasks", async () => {
+  state.members = { 2: [{ name: "rex", engine: "claude", status: "working", activity: "" }] };
+  const task = { group_id: 2, assignee: "rex", flags: [], labels: [], children: [] };
+  state.cards = {
+    2: [
+      { ...task, id: 5, title: "Checkout form", status: "doing" },
+      { ...task, id: 6, title: "Refund fee", status: "todo" },
+    ],
+  };
+  await show();
+  const [turn, tasks] = document.querySelectorAll(".profile section");
+  expect(turn.textContent).toContain("Checkout form");
+  expect(tasks.textContent).toContain("Refund fee");
+  expect(tasks.textContent).not.toContain("Checkout form");
+});
+
+it("says Failed on the task whose turn failed, and Blocked only where somebody marked it", async () => {
+  const task = { group_id: 2, assignee: "rex", labels: [], children: [], flags: ["blocked"] };
+  state.cards = {
+    2: [
+      { ...task, id: 5, title: "Order mails", status: "doing" },
+      { ...task, id: 6, title: "Refund fee", status: "todo" },
+    ],
+  };
+  await show();
+  expect([...document.querySelectorAll(".task-link")].map((row) => row.textContent)).toEqual([
+    "Order mailsFailed",
+    "Refund feeBlocked",
+  ]);
+});
+
+it("shows the question a member waits with on its own line, with source thread separate when elsewhere, and answers it", async () => {
   const waits = (card: number | null, what: string) =>
     (state.members = {
       2: [{ name: "rex", engine: "claude", status: "idle", waiting: { kind: "boss", card, what, until: null } }],
@@ -79,18 +140,114 @@ it("shows the question a member waits with, and answers it", async () => {
     act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Answer")!.click());
   waits(48, "Which colour?");
   await show();
-  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you · Which colour?");
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you");
+  expect(document.querySelector(".profile-detail")!.textContent).toBe("Which colour?");
+  expect(document.querySelector(".profile-thread")).toBeNull();
   answer();
   expect(actions.openCard).toHaveBeenCalledWith(48);
 
-  // asked in the chat, without a card
+  // asked in the chat from another thread, without a card: question first, thread separate below
+  state.groups = [
+    { id: 1, name: "Shop", threads: true },
+    { id: 2, name: "Shop · Checkout", project: 1, title: "Checkout" },
+  ];
+  state.active = 1;
   waits(null, "");
   state.asks = { 2: [{ id: 9, sender: "rex", text: "Ship it?" }] };
   await show();
-  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you · Ship it?");
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Waiting for you");
+  const detail = document.querySelector(".profile-detail")!;
+  const thread = document.querySelector(".profile-thread")!;
+  expect(detail.textContent).toBe("Ship it?");
+  expect(thread.textContent).toBe("Checkout");
+  expect(detail.compareDocumentPosition(thread) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   answer();
   expect(actions.closeMember).toHaveBeenCalled();
   expect(goTo).toHaveBeenCalledWith(2, 9);
+});
+
+it("shows the current failure in the header only when the latest loaded turn matches member, thread, engine and failure", async () => {
+  // Default fixture has run 72 ok before run 71 failed: uncertain, show just the state
+  await show();
+  expect(document.querySelector(".profile-state")!.textContent).toBe("Failed");
+  expect(document.querySelector(".profile-detail")).toBeNull();
+
+  // Matching latest failed run shows the failure line
+  api.runs.mockResolvedValueOnce([
+    {
+      id: 75,
+      group_id: 2,
+      member: "rex",
+      engine: "claude",
+      status: "failed",
+      steps: 2,
+      started_at: "2026-12-26T04:00:00Z",
+      ended_at: "2026-12-26T04:01:00Z",
+      error: "Sign-in expired",
+    },
+  ]);
+  state.runSeq = 1;
+  await show();
+  expect(document.querySelector(".profile-detail.alert")!.textContent).toBe("Sign-in expired");
+
+  // Mismatched engine (e.g. member switched engine since last failed run): show just the state
+  api.runs.mockResolvedValueOnce([
+    {
+      id: 76,
+      group_id: 2,
+      member: "rex",
+      engine: "codex",
+      status: "failed",
+      steps: 2,
+      started_at: "2026-12-26T04:00:00Z",
+      ended_at: "2026-12-26T04:01:00Z",
+      error: "Old engine error",
+    },
+  ]);
+  state.runSeq = 2;
+  await show();
+  expect(document.querySelector(".profile-detail")).toBeNull();
+});
+
+it("puts Stop and the newest step first while working; earlier steps, changed files and usage figures unfold", async () => {
+  state.members = { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "working", activity: "" }] };
+  state.liveRuns = {
+    "2:rex": {
+      id: 80,
+      group_id: 2,
+      member: "rex",
+      engine: "claude",
+      status: "running",
+      started_at: "2026-12-26T04:00:00Z",
+      ended_at: null,
+      steps: 3,
+      files: ["src/checkout.tsx"],
+      tokens: { input: 1200, cache_read: 5000, cache_write: 0, output: 300 },
+      context: { used: 20000, size: 200000 },
+      recent: [
+        { kind: "read", target: "a.ts" },
+        { kind: "edit", target: "b.ts" },
+        { kind: "run", target: "pnpm test" },
+      ],
+    },
+  };
+  await show();
+  expect(document.querySelector(".usage-figures")).toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>(".profile-fold")!.click());
+  const stopBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Stop turn")!;
+  const nowEl = document.querySelector(".usage-now")!;
+  const earlierHead = document.querySelector(".usage-steps")!;
+  const filesEl = document.querySelector(".usage-files")!;
+  const figuresEl = document.querySelector(".usage-figures")!;
+  expect(nowEl.textContent).toContain("3");
+  expect(nowEl.textContent).toContain("pnpm");
+  expect(earlierHead.textContent).toBe("Earlier steps");
+  // Newest step is shown once, not repeated in earlier steps
+  expect(document.querySelectorAll(".usage .seq")).toHaveLength(3);
+  expect(stopBtn.compareDocumentPosition(nowEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(nowEl.compareDocumentPosition(earlierHead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(earlierHead.compareDocumentPosition(filesEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(filesEl.compareDocumentPosition(figuresEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("opens the run a failure names, not the newest", async () => {

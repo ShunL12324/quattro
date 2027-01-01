@@ -6,7 +6,15 @@ import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
-import { checkpointCount, figureForName, type JobKind, jobKind, nodeWords, stepHeading } from "./flat-plan-helpers";
+import {
+  checkpointCount,
+  figureForName,
+  type JobKind,
+  jobKind,
+  nodeWords,
+  statusKey,
+  stepHeading,
+} from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "./model";
 import type { TreeId } from "./task-graph";
 import { TaskActor } from "./TaskActor";
@@ -70,7 +78,7 @@ function TaskWords({ job, kind, title, more }: { job: Job; kind: JobKind; title:
   return (
     <>
       <span className="fp-task-meta">
-        <b>{t(`flatPlan.status.${kind === "run" && job.idle ? "idle" : kind}`)}</b>
+        <b>{t(`flatPlan.status.${statusKey(job, kind)}`)}</b>
         {Boolean(job.who) && <span>{shownName(job.who)}</span>}
       </span>
       {Boolean(words) && (
@@ -188,7 +196,14 @@ export function GoalNode({
         </>
       )}
       {rests && (
-        <span className="fp-figure" data-flat-rest="">
+        <button
+          type="button"
+          className="fp-figure"
+          data-flat-rest=""
+          aria-label={t("flatPlan.viewMember", { name: shownName(rests.name) })}
+          {...tip(t("flatPlan.restingOwner", { name: shownName(rests.name) }))}
+          onClick={() => actions.openMember(rests.name, zone.id)}
+        >
           <TaskActor
             figure={figureForName(zone, rests.name)}
             seed={`${project}:${rests.name}`}
@@ -199,7 +214,7 @@ export function GoalNode({
             animated={false}
             observerRoot={observerRoot}
           />
-        </span>
+        </button>
       )}
     </div>
   );

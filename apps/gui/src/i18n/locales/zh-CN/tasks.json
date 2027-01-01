@@ -2,9 +2,10 @@
   "overtaken": "你编辑期间，这个任务被别人改过。保存会用你写的内容覆盖对方的修改。",
   "note": "较大的工作负责人会建成任务卡，小事直接在对话里完成。",
   "allDone": "全部完成",
-  "noneInThread": "这个 thread 还没有任务。",
   "back": "任务",
   "unassigned": "未分派",
+  "nobody": "还没有人",
+  "stepTime_other": "这一步已用的时间，超过 {{count}} 分钟变成橙色。",
   "leftTitle": "{{name}} 已离开项目",
   "facts": {
     "created": "创建",
@@ -35,6 +36,7 @@
   "waitsOn": "等待 {{ids}}",
   "waitsOnTitle": "{{ids}} 做完后才能开始",
   "waitsFor": "等待",
+  "saidOpen": "{{what}}：{{text}}",
   "answer": "回答",
   "openInChat": "在对话中查看",
   "openLog": "查看日志",
@@ -73,7 +75,6 @@
     "gone": "已删除"
   },
   "more_other": "再看 {{count}} 条",
-  "boardProgress": "总进度 · 已完成 {{done}} / {{total}}",
   "record": "任务记录",
   "recordUsage": "任务记录与用量",
   "open": {

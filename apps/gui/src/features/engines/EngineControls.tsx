@@ -29,6 +29,7 @@ export function EngineControls({
   const { t } = useTranslation("settings");
   const more = useRef<HTMLButtonElement>(null);
   const shown = open ?? (broken ? "launch" : null);
+  const expanded = shown !== null && open === shown;
   const rest = (["launch", "usage"] as const).filter((id) => id !== shown && (id !== "usage" || usage));
   return (
     <div className="engine-controls">
@@ -36,7 +37,8 @@ export function EngineControls({
         <button
           type="button"
           className="btn mini engine-launch-toggle"
-          aria-expanded={open === shown}
+          aria-expanded={expanded}
+          aria-label={expanded ? t("engines.hideEditorLabel", { editor: t(`${shown}.title`) }) : undefined}
           onClick={() => {
             // (the button goes with what it closes: the focus stays in the row)
             if (open && !(broken && shown === "launch")) more.current?.focus({ preventScroll: true });
@@ -44,7 +46,7 @@ export function EngineControls({
           }}
         >
           <Icon name={ICON[shown]} size={14} />
-          {t(`${shown}.edit`)}
+          {expanded ? t("engines.hideEditor") : t(`${shown}.edit`)}
         </button>
       )}
       {rest.length > 0 && (

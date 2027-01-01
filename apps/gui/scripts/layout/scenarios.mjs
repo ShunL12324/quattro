@@ -63,7 +63,7 @@ async function confirmPadding(page, found) {
   return out;
 }
 
-/** A view of the side panel (members, tasks, project): on. */
+/** A tab of the side panel is chosen. */
 const view = async (page, name) => {
   // (in a small window the panel may be folded away)
   const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
@@ -71,47 +71,47 @@ const view = async (page, name) => {
     await folded.click();
     await page.waitForTimeout(400);
   }
-  const button = page.locator(
-    `.view-switch:visible button:nth-of-type(${["members", "tasks", "project"].indexOf(name) + 1})`,
-  );
-  if ((await button.getAttribute("aria-pressed")) !== "true") {
-    await button.click();
-    await page.waitForTimeout(350);
-  }
+  await place(page, name);
 };
 
-/** The step with the whole panel for the members; after it the panel shows what it did before. */
-const membersAlone = (run) => async (on) => {
+/** A tab of the side panel by its id, from "…" when it does not fit. */
+const place = async (page, id) => {
+  const shown = page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  if (await shown.count()) await shown.first().click();
+  else {
+    await page.locator(".panel-tabs-row:visible > .tool").click();
+    await page.locator(`[role=menu]:popover-open [data-action-id="${id}"]`).first().click();
+  }
+  await page.waitForTimeout(350);
+};
+
+/** The tasks as "list" or as "map". */
+const tasksAs = async (page, what) => {
+  if (!(await page.locator(".tasks-tab:visible").count())) await view(page, "tasks");
+  await page.locator(`.tasks-head:visible [data-v="${what}"]`).click();
+  await page.waitForTimeout(350);
+};
+
+/** The step with the members under the tasks; after it the panel shows one view again. */
+const withMembers = (run) => async (on) => {
   const { page } = on;
-  const others = page.locator(".view-switch:visible button:not(:first-of-type)");
-  const flip = async (pressed) => {
-    for (let i = 0; i < (await others.count()); i++)
-      if ((await others.nth(i).getAttribute("aria-pressed")) === pressed) await others.nth(i).click();
-    await page.waitForTimeout(350);
-  };
-  await view(page, "members");
-  await flip("true");
+  await view(page, "tasks");
+  await page.locator(".panel-tabs-row:visible > .tool").click();
+  await page.locator('[role=menu]:popover-open [data-action-id="together"]').click();
+  await page.locator('[role=menu]:popover-open [data-action-id="members"]').last().click();
+  await page.waitForTimeout(350);
   try {
     return await run(on);
   } finally {
-    await flip("false");
+    await view(page, "tasks");
   }
 };
 
-/** The tasks, or a tab of the project, in the side panel. */
+const TABS = { 改动: "changes", 文件: "files", 知识: "library", 设置: "settings" };
+/** The list of the tasks, or a tab of the project, in the side panel. */
 const tab = async (page, label) => {
-  if (label === "任务") {
-    await view(page, "tasks");
-    // under a thread's map they are one line at first
-    const line = page.locator('.tasks-line > .quiet-line[aria-expanded="false"]:visible');
-    if (!(await line.count())) return;
-    await line.click();
-    await page.waitForTimeout(350);
-    return;
-  }
-  await view(page, "project");
-  await page.locator(".panel-tabs:visible [role=tab]").filter({ hasText: label }).first().click();
-  await page.waitForTimeout(350);
+  if (label === "任务") return tasksAs(page, "list");
+  await view(page, TABS[label]);
 };
 
 /**
@@ -121,10 +121,10 @@ const tab = async (page, label) => {
 async function narrowHeader({ page, snap }) {
   const out = [];
   const was = page.viewportSize();
-  for (const width of [1400, 1181, 1180, 1000, 841, 840, 800]) {
+  for (const width of [1400, 1100, 1041, 1040, 1000, 841, 840, 800]) {
     await page.setViewportSize({ width, height: was.height });
     await page.waitForTimeout(500);
-    if (!(await page.locator(".team-surface:visible").count())) {
+    if (!(await page.locator(".side-dock .panel:visible").count())) {
       await page.locator(".dock-toggle").click();
       await page.waitForTimeout(400);
     }
@@ -140,7 +140,7 @@ async function narrowHeader({ page, snap }) {
           );
       const parts = [
         ...document.querySelectorAll(
-          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .view-switch .tool, .team-surface > .view-head .tool",
+          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .panel-tabs-row [role=tab], .panel-tabs-row > .tool",
         ),
       ].filter(L.visible);
       const out = [];
@@ -188,20 +188,26 @@ const openTalk = async (page, wanted) => {
   }
 };
 
-/** Opens a thread from the overview. By keyboard: the canvas may keep it out of sight until it has the focus. */
+/** Opens a thread from the overview. By keyboard: it may be scrolled out of sight. */
 const openThread = (thread) => thread.press("Enter");
+
+/** Back to the overview: the Main thread's row over the threads, or in the list under the title. */
+const openMain = async (page) => {
+  if (!(await page.locator(".thread-pane:visible").count())) await page.locator(".thread-heading > button").click();
+  await page.locator(":is(.thread-pane, .thread-pop) .hq-card:visible").first().click();
+};
 
 /** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
 const spaceNames = async ({ page, snap }) => {
   const out = [];
   const fail = (detail) => out.push({ check: "space", detail });
-  await view(page, "members");
+  await tasksAs(page, "map");
   const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
   await overview.waitFor();
   const threads = overview.locator("[data-flat-thread]:visible");
   await threads.first().waitFor();
   await page.waitForTimeout(350);
-  out.push(...(await snap(await checks(page, all(".team-surface")))));
+  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
 
   // Click a real thread row (not Main thread) and verify the chat header and 2D thread plan match.
   const firstThread = overview
@@ -217,29 +223,33 @@ const spaceNames = async ({ page, snap }) => {
       "",
   );
   await openThread(firstThread);
+  await page.waitForTimeout(350);
+  await tasksAs(page, "map");
   const plan = page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first();
   await plan.waitFor();
   await page.waitForTimeout(350);
   const head = await page.locator(".group-head:visible h2").innerText();
   if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
-  out.push(...(await snap(await checks(page, all(".team-surface")))));
+  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
 
-  // Return to overview via Back button, then open the busy 12-task thread.
-  await plan.locator("[data-flat-back]:visible").first().click();
+  // Return to overview via the Main thread, then open the busy 12-task thread.
+  await openMain(page);
   await overview.waitFor();
   await page.waitForTimeout(250);
   const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
   if (await busy.count()) {
     await openThread(busy);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
     // Finished tasks are not on the map: only the goal counts them.
     const [done, total] = (await plan.locator("[data-flat-sum]").innerText()).match(/\d+/g).map(Number);
     const shown = await plan.locator("[data-flat-task]").count();
     if (!(done > 0) || total !== 12 || shown !== total - done)
       fail(`the busy thread shows ${shown} tasks, with ${done} of ${total} done`);
-    await plan.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -247,13 +257,15 @@ const spaceNames = async ({ page, snap }) => {
   const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
   if (await long.count()) {
     await openThread(long);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
     const sum = await plan.locator("[data-flat-sum]").innerText();
     if (!/6.*19.*13/s.test(sum)) fail(`the long thread says "${sum}"`);
     if (!(await plan.locator("[data-flat-goal]").count())) fail("the long thread has no goal");
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
-    await plan.locator("[data-flat-back]:visible").first().click();
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -261,9 +273,11 @@ const spaceNames = async ({ page, snap }) => {
   const large = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.large}"]:visible`).first();
   if (await large.count()) {
     await openThread(large);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await plan.waitFor();
     await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".team-surface")))));
+    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
     // Zoom in once so the large map exceeds the viewport in both normal and tall members-alone layouts before testing drag-on-task panning.
     const largeVp = plan.locator("[data-canvas-viewport]").first();
     await largeVp.focus();
@@ -306,7 +320,7 @@ const spaceNames = async ({ page, snap }) => {
       if (await plan.locator("[data-flat-detail]:visible").count())
         fail("dragging on a task card accidentally opened task details");
     }
-    await plan.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -329,7 +343,7 @@ const spaceNames = async ({ page, snap }) => {
 /** Overview, idle plans, reduced motion, and hidden panel draw zero ongoing animations or rAF loops. */
 const spaceAtRest = async ({ page }) => {
   const out = [];
-  const root = ".team-surface";
+  const root = ".side-dock .panel";
   const fail = async (detail) => {
     const shown = page.locator(`${root}:visible`);
     const box = (await shown.count()) ? await shown.first().boundingBox() : null;
@@ -337,18 +351,21 @@ const spaceAtRest = async ({ page }) => {
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
   await motion("full");
-  await view(page, "members");
+  await tasksAs(page, "map");
   const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
   await overview.waitFor();
   for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
 
   // All-done idle thread has no live actors and must stay completely still at full motion.
+  await overview.locator(".quiet-line").click();
   const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
   if (await idleRow.count()) {
     await openThread(idleRow);
+    await page.waitForTimeout(350);
+    await tasksAs(page, "map");
     await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
     for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
-    await page.locator("[data-flat-back]:visible").first().click();
+    await openMain(page);
     await overview.waitFor();
   }
 
@@ -360,6 +377,8 @@ const spaceAtRest = async ({ page }) => {
       )
       .first(),
   );
+  await page.waitForTimeout(350);
+  await tasksAs(page, "map");
   await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
 
   await motion("reduce");
@@ -434,11 +453,11 @@ export const SCENARIOS = [
       return out;
     },
   },
-  // (as the panel stands at first, with all its views, and with the members alone)
-  { name: "members: the space", threads: "tasks", run: spaceNames },
-  { name: "members: the space, alone", threads: "tasks", run: membersAlone(spaceNames) },
-  { name: "members: still at rest", threads: "tasks", run: spaceAtRest },
-  { name: "members: still at rest, alone", threads: "tasks", run: membersAlone(spaceAtRest) },
+  // (at full height, and with the members under it)
+  { name: "tasks: the map", threads: "tasks", run: spaceNames },
+  { name: "tasks: the map, members under it", threads: "tasks", run: withMembers(spaceNames) },
+  { name: "tasks: the map at rest", threads: "tasks", run: spaceAtRest },
+  { name: "tasks: the map at rest, members under it", threads: "tasks", run: withMembers(spaceAtRest) },
   {
     // where a thread is the task: its goal, state, owner and steps over the chat, and a sentence moved away
     name: "threads: tasks",
@@ -498,7 +517,7 @@ export const SCENARIOS = [
       if (!(await page.locator(".fork-link:visible").count())) fail("the thread split off a message is not under it");
       out.push(...(await snap(await checks(page, all(".stream")))));
       await page.locator(".message.own:visible").first().hover();
-      await page.locator(".message.own:visible").first().getByRole("button", { name: "从这句话分叉" }).click();
+      await page.locator(".message.own:visible").first().getByRole("button", { name: "从这条消息新建 thread" }).click();
       await page.waitForTimeout(500);
       if (!(await page.locator(".fork-said:visible").count())) fail("the new thread does not show the sentence");
       out.push(...(await snap(await checks(page, all(".new-thread")))));
@@ -607,8 +626,9 @@ export const SCENARIOS = [
       for (const [width, icons, panel, column] of [
         [1400, 0, 1, 1],
         [1320, 1, 1, 1],
-        [1181, 1, 1, 1],
-        [1180, 1, 0, 1],
+        [1100, 1, 1, 1],
+        [1041, 1, 1, 1],
+        [1040, 1, 0, 1],
         [841, 1, 0, 1],
         [840, 1, 0, 0],
         [1400, 0, 1, 1],
@@ -619,12 +639,12 @@ export const SCENARIOS = [
           const L = window.__layout;
           const on = (sel) => ([...document.querySelectorAll(sel)].some(L.visible) ? 1 : 0);
           const chat = [...document.querySelectorAll(".conversation")].find(L.visible).getBoundingClientRect().width;
-          return { state: [on(".desktop.compact"), on(".team-surface"), on(".thread-pane")].join(), chat };
+          return { state: [on(".desktop.compact"), on(".side-dock .panel"), on(".thread-pane")].join(), chat };
         });
         const want = [icons, panel, column].join();
         if (got.state !== want)
           out.push({ check: "threads", detail: `at ${width} px icons, panel, column are ${got.state}, not ${want}` });
-        if (got.chat < 490) out.push({ check: "threads", detail: `at ${width} px the chat has ${got.chat} px` });
+        if (got.chat < 370) out.push({ check: "threads", detail: `at ${width} px the chat has ${got.chat} px` });
         if (width === 840) {
           await page.locator(".thread-heading > button").click();
           await page.waitForTimeout(250);
@@ -696,7 +716,7 @@ export const SCENARIOS = [
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
       const out = await checks(page, [
-        ...all(".team-surface"),
+        ...all(".side-dock .panel"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
@@ -713,7 +733,7 @@ export const SCENARIOS = [
       await page.keyboard.press("Escape");
       await page.waitForTimeout(400);
       return checks(page, [
-        ...all(".team-surface"),
+        ...all(".side-dock .panel"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
@@ -731,7 +751,7 @@ export const SCENARIOS = [
         starts.push(
           await page.evaluate((label) => {
             const L = window.__layout;
-            const heads = label === "任务" ? ".tasks-view > .view-head" : ".panel-tabs";
+            const heads = ".panel-top";
             const strip = [...document.querySelectorAll(heads)].find(L.visible);
             const body = strip.parentElement;
             const s = strip.getBoundingClientRect();
@@ -765,7 +785,7 @@ export const SCENARIOS = [
         await snap(starts.slice(-1));
         const here = await checks(page, [
           ...all(".panel-col"),
-          ["rowHeights", ".task-body, .document, .file, .board-stage-title", ROW_SCALE],
+          ["rowHeights", ".task-body, .document, .file", [...ROW_SCALE, 48]],
           ["iconCentre", ".task-body, .document, .file"],
         ]);
         out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
@@ -842,7 +862,7 @@ export const SCENARIOS = [
       await esc();
       // the panel folds away in a narrow window, the page stays
       const size = page.viewportSize();
-      if (size.width > 1180) {
+      if (size.width > 1040) {
         await page.setViewportSize({ width: 1000, height: size.height });
         await wait(600);
         await edit.click();
@@ -857,11 +877,7 @@ export const SCENARIOS = [
       await esc();
 
       await tab(page, "任务");
-      if (!(await page.locator(".task-card:visible .task-body").count())) {
-        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
-        await wait(200);
-      }
-      await page.locator(".task-card:visible .task-body").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await wait();
       await menu("the task's menu");
       await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
@@ -924,15 +940,16 @@ export const SCENARIOS = [
             id: 5000 + i,
             title: `很多任务 ${i}`,
             body: "",
-            status: "todo",
+            // (the newest one is begun and has forty subtasks)
+            status: i === 999 ? "doing" : "todo",
             flags: [],
             assignee: null,
             parent: null,
-            // (the newest one has forty subtasks)
             children: i === 999 ? Array.from({ length: 40 }, (_, k) => 7000 + k) : [],
           }));
           const subs = made[999].children.map((id) => ({
             ...made[0],
+            status: "todo",
             id,
             title: `子任务 ${id}`,
             parent: 5999,
@@ -945,22 +962,18 @@ export const SCENARIOS = [
         await other.goto(page.url());
         await other.locator(".stream:visible > .vrow").first().waitFor();
         await tab(other, "任务");
-        const todo = other.locator('.board-stage[data-stage="todo"]:visible');
-        const todoToggle = todo.locator('.board-stage-title[aria-expanded="false"]');
-        if (await todoToggle.count()) {
-          await todoToggle.click();
-          await other.waitForTimeout(200);
-        }
+        const todo = other.locator('.task-section[data-section="todo"]:visible');
         const rows = todo.locator(".task-card");
         await rows.first().waitFor();
-        if ((await rows.count()) !== 50) fail(`${await rows.count()} rows drawn at first, not 50`);
-        if (+(await todo.locator(".board-count").textContent()) < 1000) fail("the stage does not count all of them");
-        const lines = rows.first().locator(".child-task-row");
+        if ((await rows.count()) !== 5) fail(`${await rows.count()} rows drawn at first, not 5`);
+        if (+(await todo.locator(".board-count").textContent()) < 999) fail("the section does not count all of them");
+        const parent = other.locator("#task-5999");
+        const lines = parent.locator(".task-card.child");
         if ((await lines.count()) !== 20) fail(`${await lines.count()} of 40 subtasks drawn at first, not 20`);
-        await rows.first().locator(".task-more").click();
+        await parent.locator(".task-more").click();
         if ((await lines.count()) !== 40) fail(`${await lines.count()} of 40 subtasks after "show more"`);
         await todo.locator(".board-stage-list > .task-more").click();
-        if ((await rows.count()) !== 100) fail(`${await rows.count()} rows after "show more", not 100`);
+        if ((await rows.count()) !== 55) fail(`${await rows.count()} rows after "show more", not 55`);
 
         const last = rows.last().locator(".task-body");
         // (a menu closes when what is under it scrolls)
@@ -1016,11 +1029,7 @@ export const SCENARIOS = [
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");
-      if (!(await page.locator(".task-card:visible").count())) {
-        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
-        await page.waitForTimeout(200);
-      }
-      await page.locator(".task-card:visible").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await page.waitForTimeout(600);
       const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
       await page.keyboard.press("Escape");
@@ -1045,9 +1054,9 @@ export const SCENARIOS = [
         ["iconCentre", ".event-line, .event-group > summary"],
         [
           "edges",
-          ".turn-failure",
+          ".failure-report",
           "left",
-          ["box:.turn-failure-error", "box:.turn-failure-where", "box:.event-actions"],
+          ["box:.failure-cause b", "box:.failure-detail > :first-child"],
           "failure notice",
         ],
         // the element that paints a row's hover fill has the row's radius (boss #6120, #6179: an
@@ -1342,15 +1351,24 @@ export const SCENARIOS = [
 
       out.push(...(await snap(await checks(page, all(".chat-pane > .group-head")))));
 
-      // the header's one menu (the folder is in it in the app only)
-      await page.locator(".head-more button:visible").first().click();
-      await page.locator(".action-pop:popover-open").waitFor();
-      await page.waitForTimeout(200);
-      if (!(await page.locator('.action-pop:popover-open [data-action-id="find"]').count()))
-        out.push({ check: "header menu", detail: "the search is not in it" });
-      out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(200);
+      // the header's right-end control: direct search button when search is the only item, else a menu with search first
+      const headBtn = page.locator(".head-more button:visible").first();
+      const isMenu = (await headBtn.getAttribute("aria-haspopup")) === "menu";
+      await headBtn.click();
+      if (isMenu) {
+        await page.locator(".action-pop:popover-open").waitFor();
+        await page.waitForTimeout(200);
+        if (!(await page.locator('.action-pop:popover-open [data-action-id="find"]').count()))
+          out.push({ check: "header menu", detail: "the search is not in it" });
+        out.push(...(await snap(await checks(page, all(".action-pop:popover-open")))));
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      } else {
+        await page.locator(".chat-find input[type='search']:visible").waitFor();
+        await page.waitForTimeout(200);
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(200);
+      }
 
       // open in-chat search with Ctrl+F, search across history, step older, then Esc restores bottom
       await page.keyboard.press("Control+f");

@@ -68,6 +68,7 @@
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     <div class="windows">${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window", "ib")).join("")}</div></div>`;
   const pages = {
+    ...Q.conversationPages,
     chat: "工作中的对话",
     ...Q.findPages,
     ...Q.mediaPages,
@@ -179,6 +180,7 @@
     const previous = $(".group-row.selected", container)?.getBoundingClientRect();
     const old = $(".desktop", container);
     old?.clearFind?.();
+    if (Object.hasOwn(Q.conversationPages, key)) return Q.mountConversation(container, key);
     const forgotten = group && old?.hasAttribute("data-forgotten");
     const error = group && old && $(".failure", old);
     const draft = $(".composer textarea", container);

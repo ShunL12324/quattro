@@ -29,6 +29,7 @@
     "decisions": "Waiting for you · {{count}}",
     "decisionList": "Questions waiting for you",
     "find": "Search in this chat",
+    "findKeys": "Search in this chat ({{keys}})",
     "more": "More",
     "openFolder": "Open working folder",
     "folderActions": "Working folder actions",
@@ -89,7 +90,7 @@
     }
   },
   "palette": {
-    "placeholder": "Search projects, threads, members, tasks, messages and knowledge",
+    "placeholder": "Search Quattro",
     "noMatch": "No matches",
     "currentGroup": "Current project",
     "settings": "Settings",
@@ -104,7 +105,7 @@
     "categories": {
       "label": "Search categories",
       "all": "All",
-      "groups": "Projects",
+      "groups": "Go to",
       "members": "Members",
       "tasks": "Tasks",
       "messages": "Messages",
@@ -192,7 +193,7 @@
     "loading": "Loading pending decisions…",
     "emptyTitle": "All caught up",
     "emptyBody": "New decisions from any project will appear here.",
-    "openInGroup": "Open {{group}} for context"
+    "openInGroup": "Open in chat · {{group}}"
   },
   "threads": {
     "list": "Threads of {{project}}",
@@ -207,7 +208,7 @@
     "draft": "Draft",
     "split": "Split off “{{thread}}”",
     "splitAt": "Split off “{{thread}}”; open the message it started from",
-    "fork": "Split off a copy",
+    "fork": "Start a thread from this chat",
     "atWork": "{{names}} at work",
     "new": "New thread",
     "begin": "New thread",
@@ -247,7 +248,8 @@
     "waits": "Waiting",
     "failed": "Failed",
     "stoppedLine": "It stands still until you write to it",
-    "toOrigin": "Back to where it began",
+    "toOrigin": "Go to original message",
+    "toOriginChat": "Go to original chat",
     "places": "The project's pages",
     "finished": {
       "title": "Closed threads",
@@ -256,10 +258,10 @@
     }
   },
   "office": {
-    "working_one": "{{count}} at work",
-    "working_other": "{{count}} at work",
     "stuck_one": "{{count}} failed",
     "stuck_other": "{{count}} failed",
+    "blocked_one": "{{count}} blocked",
+    "blocked_other": "{{count}} blocked",
     "allFree": "Everybody is free",
     "resting_one": "{{count}} free",
     "resting_other": "{{count}} free",
@@ -302,12 +304,8 @@
     "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.",
     "emptySub": "Add a task or write in chat to get started.",
     "restingOwner": "{{name}} is resting",
-    "countAsk_one": "{{count}} needs you",
-    "countAsk_other": "{{count}} need you",
-    "countBad_one": "{{count}} blocked",
-    "countBad_other": "{{count}} blocked",
-    "countRun_one": "{{count}} working",
-    "countRun_other": "{{count}} working",
+    "countAsk_one": "{{count}} waiting for you",
+    "countAsk_other": "{{count}} waiting for you",
     "startedNewTask": "{{name}} started a new task",
     "newTaskAdded": "A new task started",
     "show": "Show",
@@ -325,8 +323,9 @@
     "heldStopped": "Stopped until you write",
     "heldFailed": "A turn failed",
     "status": {
-      "ask": "Needs you",
+      "ask": "Waiting for you",
       "bad": "Blocked",
+      "failed": "Failed",
       "question": "Question",
       "run": "Working",
       "idle": "In progress",
@@ -344,20 +343,21 @@
     "sumLeft": "{{count}} left",
     "sumAll": "All {{count}} done",
     "needsMore": "needs {{count}} more",
-    "heldBrokeOff": "{{name}}'s last turn broke off"
+    "heldBrokeOff": "{{name}}'s last turn broke off",
+    "jump": {
+      "label": "Go to",
+      "ask": "First question",
+      "bad": "First blocked task",
+      "run": "First task in work"
+    }
   },
   "flatOverview": {
-    "comma": ", ",
-    "sum_one": "{{count}} thread",
-    "sum_other": "{{count}} threads",
-    "sumResting_one": "{{count}} resting",
-    "sumResting_other": "{{count}} resting",
-    "sumFinished_one": "{{count}} of them all done",
-    "sumFinished_other": "{{count}} of them all done",
+    "fitWidth": "Fit width",
     "label": "All threads",
     "resting": "Resting",
     "answer": "Answer",
-    "openMember": "Open {{name}}"
+    "openMember": "Open {{name}}",
+    "count": "{{done}} of {{total}}"
   },
   "schedules": {
     "title": "Schedules",
@@ -369,9 +369,15 @@
       "next": "Next",
       "lastRun": "Last run"
     },
-    "stop": "Stop",
-    "stopping": "Stopping…",
-    "stopFailed": "Could not stop schedule: {{error}}",
+    "field": {
+      "next": "Next",
+      "lastRun": "Last run"
+    },
+    "stop": "End schedule",
+    "stopTitle": "End this schedule?",
+    "stopBody": "“{{name}}” will be removed, and its text and times are deleted.",
+    "stopping": "Ending…",
+    "stopFailed": "Could not end schedule: {{error}}",
     "paused": "Paused",
     "openThread": "Open {{thread}}",
     "checksHeading": "Condition checks running",

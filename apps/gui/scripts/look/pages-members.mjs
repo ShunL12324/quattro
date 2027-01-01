@@ -1,6 +1,8 @@
 // The screens of members, engines and usage in every state (shoot.mjs takes them with scenes.mjs). What the stand-in
 // does not know (an engine that is missing, a used-up allowance, a long history) is answered here, scene by scene.
 
+import { chooseTab } from "./panel.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 
 /** In the page: other answers for some requests, by "METHOD /path" (GET is left out). A string beginning with "!" is an error. */
@@ -58,28 +60,32 @@ async function openPanel(w) {
     await w.click(toggle);
     await w.run(0.6);
   }
+  await chooseTab(w, "members");
+  await w.run(0.4);
 }
 
 async function member(w, name) {
   await openPanel(w);
-  const busy = w.page.locator(".team-surface .member-summary:visible", { hasText: name }).first();
+  const busy = w.page.locator(".members-tab .member-summary:visible", { hasText: name }).first();
   if (await busy.count()) {
     await w.click(busy);
     await w.run(0.8);
     return;
   }
   const restRow = w.page.locator(".team-rest .resting:visible", { hasText: name }).first();
-  if (!(await restRow.count())) {
-    await w.click(at(w, ".team-list .quiet-line"));
+  // those at rest and those elsewhere are each behind a line of their own
+  const closed = w.page.locator('.team-list .quiet-line[aria-expanded="false"]:visible');
+  while (!(await restRow.count()) && !(await busy.count()) && (await closed.count())) {
+    await w.click(closed.first());
     await w.run(0.4);
   }
-  await w.click(at(w, ".team-rest .resting", name));
+  await w.click((await busy.count()) ? busy : restRow);
   await w.run(0.8);
 }
 
 async function recruit(w) {
   await openPanel(w);
-  await w.click(at(w, ".team-surface .view-head .tool"));
+  await w.click(at(w, ".members-head .btn"));
   await w.run(0.8);
 }
 
@@ -362,6 +368,14 @@ const RUN_LOG_HISTORY = [
 
 export const MEMBER_SCREENS = [
   { name: "member at work", go: (w) => member(w, "Mei") },
+  {
+    name: "member at work unfolded",
+    go: async (w) => {
+      await member(w, "Mei");
+      await w.click(at(w, ".profile-fold"));
+      await w.run(0.6);
+    },
+  },
   { name: "member resting", go: (w) => member(w, "Fang") },
   { name: "member asking", go: (w) => member(w, "Xiaoyu") },
   { name: "member failed", go: (w) => member(w, "Dawei") },
@@ -560,7 +574,7 @@ export const MEMBER_MOMENTS = [
       await openPanel(w);
     },
     async go(w) {
-      await w.click(at(w, ".team-surface .view-head .tool"));
+      await w.click(at(w, ".members-head .btn"));
       await w.run(0.5);
       const fig = at(w, "dialog[open] .recruit-figure");
       await w.click(fig);

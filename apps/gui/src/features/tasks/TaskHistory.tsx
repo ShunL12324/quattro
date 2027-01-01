@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "../../design";
 import { type Card, type Message } from "../../lib/api";
 import { goTo } from "../../lib/focus";
-import { fullTime, shortWhen, shownName } from "../../lib/format";
+import { fullTime, namedWhen, shownName } from "../../lib/format";
 import { EMPTY, useStore } from "../../lib/store";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
@@ -71,7 +71,7 @@ export function TaskRelated({
             {m.kind !== "system" && <span className="task-msg-sender">{shownName(m.sender)}</span>}
             <span className="task-msg-text clip">{relatedText(m).slice(0, 160)}</span>
             <time dateTime={m.created_at} {...tip(fullTime(m.created_at))}>
-              {shortWhen(m.created_at)}
+              {namedWhen(m.created_at)}
             </time>
           </button>
         ))}
@@ -115,12 +115,14 @@ export function TaskRecord({ card, done, dropped }: { card: Card; done: boolean;
             </div>
           )}
           <small className="task-facts-line">
-            <span {...tip(fullTime(card.created_at))}>
-              {t("facts.created")} {shownName(card.created_by)} {shortWhen(card.created_at)}
+            {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
+            <span className="task-time" tabIndex={0} {...tip(fullTime(card.created_at))}>
+              {t("facts.created")} {shownName(card.created_by)} {namedWhen(card.created_at)}
             </span>
             {" · "}
-            <span {...tip(fullTime(card.updated_at))}>
-              {done && !dropped ? t("facts.finished") : t("facts.updated")} {shortWhen(card.updated_at)}
+            {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
+            <span className="task-time" tabIndex={0} {...tip(fullTime(card.updated_at))}>
+              {done && !dropped ? t("facts.finished") : t("facts.updated")} {namedWhen(card.updated_at)}
             </span>
           </small>
         </div>

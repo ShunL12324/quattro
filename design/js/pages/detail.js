@@ -238,7 +238,8 @@
     const name = Q.shownName(n);
     const intro = `<div class="spread modal-title" data-name="${n}">
       <div class="profile-intro">${av(n, 56)}
-        <div class="profile-name-row"><h2>${name}</h2><span class="profile-title" data-role>${team[n][1]}</span></div>
+        <div class="profile-name-row"><h2>${name}</h2></div>
+        <p class="profile-facts"><span data-role>${team[n][1]}</span><span>${team[n][2]}</span><span>${team[n][3]}</span></p>
       </div>
       <span class="fill"></span>${btn("编辑职责", "editRole", "edit", "mini ghost")}${tool("close", "关闭", "dismiss")}
     </div>`;

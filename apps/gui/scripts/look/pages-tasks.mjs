@@ -1,6 +1,8 @@
 // The tasks and the log of a turn, in every state: for scenes.mjs. Names begin with "tasks", so that
 // `--scene tasks` takes them all.
 
+import { taskList } from "./panel.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const row = (w, title) => at(w, ".task-card .task-body", title);
 
@@ -11,11 +13,7 @@ async function panel(w) {
     await w.click(toggle);
     await w.run(0.6);
   }
-  // under a thread's map the tasks are one line at first
-  const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
-  if (!(await line.count())) return;
-  await w.click(line);
-  await w.run(0.6);
+  await taskList(w);
 }
 /** The stages start folded: the one with this task is opened before the task is. */
 async function unfold(w, title) {
@@ -96,7 +94,13 @@ const LOG =
     .join("\n") + "\n";
 const log = (body, then) => async (w) => {
   await answer(w, "/runs/\\d+/log", body);
-  await w.click(w.page.locator(".turn-failure .event-actions button:visible").last());
+  const direct = w.page.locator(".failure-report .failure-next .line > .btn:visible", { hasText: /Open log|打开日志/ });
+  if (await direct.count()) {
+    await w.click(direct.first());
+  } else {
+    await w.click(w.page.locator(".failure-report .failure-next button[aria-haspopup='menu']:visible").first());
+    await w.click(w.page.locator("[role='menuitem']:visible", { hasText: /Open log|打开日志/ }).first());
+  }
   await w.run(1);
   await then?.(w);
 };
@@ -127,6 +131,9 @@ export const TASK_SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(at(w, ".hq-card"));
+      await w.run(0.5);
+      await panel(w);
+      await w.run(0.4);
     },
   },
   {
@@ -145,10 +152,10 @@ export const TASK_SCREENS = [
     },
   },
   {
-    name: "tasks board stage folded",
+    name: "tasks board answer",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".board-stage-title"));
+      await w.click(at(w, ".task-answer"));
     },
   },
   {
@@ -370,14 +377,14 @@ export const TASK_SCREENS = [
     name: "tasks new",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
     },
   },
   {
     name: "tasks new error",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
       await w.run(0.5);
       await w.click(w.page.locator("dialog[open] .btn.primary"));
     },
@@ -386,7 +393,7 @@ export const TASK_SCREENS = [
     name: "tasks new filled",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".tasks-view > .view-head > .btn"));
+      await w.click(at(w, ".tasks-new"));
       await w.run(0.5);
       await w.page.locator("dialog[open] input").first().fill("Show the delivery day before the customer pays");
       await w.page
@@ -416,7 +423,7 @@ export const TASK_SCREENS = [
       await panel(w);
       await w.click(w.page.locator(".task-tab .quiet-line").last());
       await w.run(0.6);
-      await w.page.locator(".tasks-view .task-card .task-body").last().click();
+      await w.page.locator(".tasks-tab .task-card .task-body").last().click();
     },
   },
   { name: "tasks log", go: log({ text: LOG, before: 0, end: LOG.length }) },
@@ -455,17 +462,12 @@ export const TASK_MOMENTS = [
     },
   },
   {
-    name: "tasks board fold and subtasks",
+    name: "tasks page subtasks fold",
     seconds: 6,
     async before(w) {
       await panel(w);
     },
     async go(w) {
-      const stage = at(w, ".board-stage-title");
-      await w.click(stage);
-      await w.run(0.08);
-      await w.click(stage);
-      await w.run(0.4);
       await w.click(row(w, "Checkout on one page"));
       await w.run(0.6);
       const line = at(w, ".subtask-sec .quiet-line");

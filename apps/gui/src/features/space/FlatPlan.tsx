@@ -8,12 +8,10 @@ import type { Group } from "../../lib/api";
 import { plain } from "../../lib/format";
 import { usePrefs } from "../../lib/prefs";
 import { useStore } from "../../lib/store";
-import { takesWork } from "../../lib/threads";
-import { NewTaskDialog } from "../tasks/NewTaskDialog";
 import { overviewStep } from "./canvas-viewport-math";
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
 import { activityForJob, threadOwnerState } from "./flat-plan-helpers";
-import { EmptyThread, FocusPill, PlanHeader, ThreadNotice, ZoomBar } from "./FlatPlanChrome";
+import { EmptyThread, FocusPill, MapControls, ThreadNotice } from "./FlatPlanChrome";
 import { FlatPlanDetail } from "./FlatPlanDetail";
 import { FlatTaskNode, GoalNode } from "./FlatPlanNode";
 import { type Job, type Now, nowReader, type Zone } from "./model";
@@ -136,7 +134,6 @@ function usePlanSession(zoneId: number) {
   const [viewport, setViewport] = useState(DEFAULT_VIEWPORT);
   const [actorScale, setActorScale] = useState(1);
   const [detailHeight, setDetailHeight] = useState(0);
-  const [creatingTask, setCreatingTask] = useState(false);
 
   if (zoneWas !== zoneId) {
     setZoneWas(zoneId);
@@ -144,7 +141,6 @@ function usePlanSession(zoneId: number) {
     setHoveredId(null);
     setActorScale(1);
     setDetailHeight(0);
-    setCreatingTask(false);
   }
 
   return {
@@ -158,8 +154,6 @@ function usePlanSession(zoneId: number) {
     setActorScale,
     detailHeight,
     setDetailHeight,
-    creatingTask,
-    setCreatingTask,
   };
 }
 
@@ -260,7 +254,7 @@ function restingLead(zone: Zone, owner: string | null | undefined, asleep: boole
 }
 
 export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
-  const { t } = useTranslation(["app", "tasks"]);
+  const { t } = useTranslation("app");
   const { t: tr } = useTranslation("chat");
   const { uiSize } = usePrefs();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -271,10 +265,8 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
   const session = usePlanSession(zone.id);
   const { setSelectedKey } = session;
   const groups = useStore((s) => s.groups) ?? EMPTY_GROUPS;
-  const canCreateTask = takesWork(groups, zone.id);
   const closedGroup = groups.find((g) => g.id === zone.id && g.closed_at);
   const { owner: threadOwner, resting: ownerResting } = useMemo(() => threadOwnerState(zone, groups), [zone, groups]);
-  const hasRealTasks = useMemo(() => zone.steps.some((s) => s.id > 0), [zone.steps]);
 
   const clearSelected = useCallback(() => setSelectedKey(null), [setSelectedKey]);
   const selectedTaskId = session.selectedKey?.startsWith("task:") ? Number(session.selectedKey.slice(5)) : null;
@@ -293,7 +285,7 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
 
   const now = useStore(
     useMemo(
-      () => nowReader({ zones: [zone], links: [] }, (kind) => tr(`run.now.${kind}`), t("app:office.failed")),
+      () => nowReader({ zones: [zone], links: [] }, (kind) => tr(`run.now.${kind}`), t("office.failed")),
       [zone, t, tr],
     ),
   );
@@ -323,7 +315,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
 
   const { transform, viewportSize } = focus.camera;
   const middle = overviewStep(transform, { world: map, viewport: viewportSize });
-  const onNewTask = () => session.setCreatingTask(true);
   const handlers = usePlanHandlers(session, focus);
 
   return (
@@ -335,24 +326,6 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
       data-map-content-height={mapContentHeight}
       data-detail-height={session.detailHeight}
     >
-      <PlanHeader
-        zone={zone}
-        project={project}
-        owner={threadOwner}
-        ownerResting={ownerResting}
-        result={closedGroup?.result ? plain(closedGroup.result) : null}
-        onJumpTask={handlers.onJumpTask}
-        onAsk={onAsk}
-      >
-        {hasCanvas && (
-          <ZoomBar
-            middle={middle}
-            onZoomOut={() => viewportRef.current?.zoomOut()}
-            onZoomIn={() => viewportRef.current?.zoomIn()}
-            onMiddle={() => (middle === "back" ? focus.goHome() : viewportRef.current?.showAll())}
-          />
-        )}
-      </PlanHeader>
       <ThreadNotice zone={zone} onAsk={onAsk} />
 
       <div ref={bodyRef} className="fp-body">
@@ -387,17 +360,8 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
             project={project}
             owner={threadOwner}
             closed={closedGroup !== undefined}
-            canCreate={canCreateTask}
-            onNewTask={onNewTask}
+            result={closedGroup?.result ? plain(closedGroup.result) : ""}
           />
-        )}
-
-        {hasCanvas && !hasRealTasks && canCreateTask && (
-          <div className="fp-empty-action" data-canvas-no-drag="">
-            <button type="button" className="fp-key-btn" data-flat-new-task="" onClick={onNewTask}>
-              {t("tasks:newTask")}
-            </button>
-          </div>
         )}
 
         {pill !== null && <FocusPill pill={pill} aboveDetail={selectedJob !== null} onShow={focus.showCurrentWork} />}
@@ -417,7 +381,17 @@ export function FlatPlan({ zone, project, onAsk }: FlatPlanProps) {
         )}
       </div>
 
-      {session.creatingTask && <NewTaskDialog groupId={zone.id} onClose={() => session.setCreatingTask(false)} />}
+      {hasCanvas && (
+        <MapControls
+          zone={zone}
+          middle={middle}
+          onZoomOut={() => viewportRef.current?.zoomOut()}
+          onZoomIn={() => viewportRef.current?.zoomIn()}
+          onMiddle={() => (middle === "back" ? focus.goHome() : viewportRef.current?.showAll())}
+          onJumpTask={handlers.onJumpTask}
+          onAsk={onAsk}
+        />
+      )}
     </div>
   );
 }

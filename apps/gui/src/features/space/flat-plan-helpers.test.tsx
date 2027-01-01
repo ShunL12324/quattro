@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
 import { resetActorStageForTest } from "./actor-stage";
-import { activityForJob, headerCounts, threadOwnerState } from "./flat-plan-helpers";
+import { activityForJob, firstTasks, threadOwnerState } from "./flat-plan-helpers";
 import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "./model";
 
@@ -171,12 +171,10 @@ function busyZone(): Zone {
 }
 
 describe("flat-plan helpers", () => {
-  it("counts what the header can jump to ", () => {
+  it("knows the first task of each state to jump to", () => {
     const z = busyZone();
-    expect(headerCounts(z)).toEqual({
+    expect(firstTasks(z)).toEqual({
       asks: 1,
-      blocked: 1,
-      running: 1,
       firstAskId: 7,
       firstBadId: 9,
       firstRunId: 8,
@@ -218,6 +216,7 @@ describe("FlatPlan canvas view", () => {
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    HTMLElement.prototype.showPopover ??= () => {}; // (missing in happy-dom)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver);
     mocks.open.mockReset();
     mocks.openMember.mockReset();
@@ -285,16 +284,21 @@ describe("FlatPlan canvas view", () => {
     expect(host.querySelector(".fp-world")?.classList.contains("is-tracing")).toBe(false);
     expect(host.querySelectorAll("path[data-flat-wait]")).toHaveLength(0);
 
-    // Header count shortcut for blocked jumps to #9 and opens its details
+    // The menu's way to the first blocked task jumps to #9 and opens its details
     await act(async () => {
-      host.querySelector<HTMLButtonElement>(".fp-head-count-btn.is-bad")!.click();
+      host.querySelector<HTMLButtonElement>(".fp-controls [aria-haspopup]")!.click();
+    });
+    await act(async () => {
+      [...document.querySelectorAll<HTMLElement>("[role^='menuitem']")]
+        .find((item) => item.textContent?.includes("flatPlan.jump.bad"))!
+        .click();
     });
     expect(host.querySelector("[data-flat-detail]")?.textContent).toContain("Warehouse sync");
 
     act(() => root.unmount());
   });
 
-  it("omits overlay marks when live 3D WebGL actors render and shows resting owner in header on finished threads", async () => {
+  it("omits overlay marks when live 3D WebGL actors render and shows the resting owner on the goal of finished threads", async () => {
     const fakeCanvas = document.createElement("canvas");
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
       () =>
@@ -321,7 +325,7 @@ describe("FlatPlan canvas view", () => {
     expect(askTask.querySelector('[data-task-actor][data-actor-mode="live"]')).not.toBeNull();
     expect(askTask.querySelector(".fp-head-mark")).toBeNull();
 
-    // Finished thread shows confirmed resting owner in header and asleep on the goal
+    // Finished thread shows confirmed resting owner asleep on the goal
     const finished: Zone = {
       ...busyZone(),
       id: 52,
@@ -333,8 +337,6 @@ describe("FlatPlan canvas view", () => {
       held: null,
     };
     await act(async () => root.render(<FlatPlan zone={finished} project={7} onAsk={onAsk} />));
-    expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Tao");
-
     expect(host.querySelector("[data-flat-goal] [data-flat-rest] [data-task-actor]")).not.toBeNull();
     expect(host.querySelector("[data-flat-sum]")?.textContent).toContain("flatPlan.allDone");
     expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);

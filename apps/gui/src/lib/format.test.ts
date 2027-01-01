@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { askPrompt, dayKey, fileNames, shortTitle } from "./format";
+import i18n, { initI18n } from "../i18n";
+import { askPrompt, dayKey, fileNames, namedWhen, shortTitle } from "./format";
 
 describe("dayKey", () => {
   it("works out each timestamp once, however many a chat holds", () => {
@@ -64,5 +65,25 @@ describe("shortTitle", () => {
     const cut = shortTitle("x".repeat(25));
     expect(cut.endsWith("…")).toBe(true);
     expect(Array.from(cut)).toHaveLength(21);
+  });
+});
+
+describe("namedWhen", () => {
+  it("shows a time today and a named local date earlier, never a slash date like progress", async () => {
+    await initI18n("en");
+    const today = new Date();
+    today.setHours(9, 15, 0, 0);
+    expect(namedWhen(today.toISOString())).toMatch(/^\d{2}:\d{2}$/);
+    const earlier = "2025-01-01T12:00:00Z";
+    const en = namedWhen(earlier);
+    expect(en).not.toContain("/");
+    expect(en).toContain("Jan");
+
+    await i18n.changeLanguage("zh-CN");
+    const zh = namedWhen(earlier);
+    expect(zh).not.toContain("/");
+    expect(zh).toBe(new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" }).format(new Date(earlier)));
+
+    await i18n.changeLanguage("en");
   });
 });

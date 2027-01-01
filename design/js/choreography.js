@@ -50,7 +50,8 @@
     if (!label) return;
     card.setAttribute("aria-busy", "true");
     card.inert = true;
-    await verify(button, "正在提交答复", "已答复");
+    const { en } = Q.requests[index];
+    await verify(button, en ? "Sending" : "正在提交答复", en ? "Answered" : "已答复");
     if (!card.isConnected) return;
     app?.inbox?.answers.set(index, label);
     const start = card.offsetHeight;

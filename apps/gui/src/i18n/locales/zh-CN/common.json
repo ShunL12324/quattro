@@ -27,6 +27,7 @@
   },
   "flag": {
     "blocked": "受阻",
+    "failed": "失败",
     "needs": "等你"
   },
   "effort": {

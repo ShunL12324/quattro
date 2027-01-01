@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "../../design";
 import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
+import { type FailedTask, failedTasks } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
@@ -175,7 +176,7 @@ function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state 
         </button>
       ) : (
         <span className="task-owner-line">
-          <span className="none">{t("unassigned")}</span>
+          <span className="none">{t("nobody")}</span>
         </span>
       )}
     </div>
@@ -188,9 +189,10 @@ interface TaskSubtasksSectionProps {
   members: Teammate[];
   forms: Record<string, string>;
   busy: Set<string>;
+  failures: FailedTask[];
 }
 
-function TaskSubtasksSection({ kids, cards, members, forms, busy }: TaskSubtasksSectionProps) {
+function TaskSubtasksSection({ kids, cards, members, forms, busy, failures }: TaskSubtasksSectionProps) {
   const { t } = useTranslation(["tasks", "common"]);
   const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
   const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
@@ -201,7 +203,17 @@ function TaskSubtasksSection({ kids, cards, members, forms, busy }: TaskSubtasks
   const [doneOpen, setDoneOpen] = useState(false);
   const [droppedOpen, setDroppedOpen] = useState(false);
 
-  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
+  const kidRow = (k: Card) => (
+    <TaskRow
+      key={k.id}
+      card={k}
+      cards={cards}
+      members={members}
+      forms={forms}
+      busy={busy}
+      failed={failures.some((f) => f.card === k.id)}
+    />
+  );
 
   return (
     <section className="subtask-sec">
@@ -325,7 +337,19 @@ export function TaskDetail({ card }: { card: Card }) {
   const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
   const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
 
-  const presentation = useMemo(() => taskPresentation(card, messages, asks), [card, messages, asks]);
+  // (as text: a new object each time would draw the page again)
+  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
+  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
+  const presentation = useMemo(
+    () =>
+      taskPresentation(
+        card,
+        messages,
+        asks,
+        failures.find((f) => f.card === card.id),
+      ),
+    [card, messages, asks, failures],
+  );
   const { done, dropped, waiting, shownOutcome, shownCheckpoints, hasFacts, hasHolds, flag, openKind, tone } =
     presentation;
   const displayBody = useMemo(
@@ -394,6 +418,7 @@ export function TaskDetail({ card }: { card: Card }) {
         <TaskReader
           card={card}
           cards={cards}
+          members={members}
           names={names}
           presentation={presentation}
           state={state}
@@ -406,7 +431,14 @@ export function TaskDetail({ card }: { card: Card }) {
           onJumpToMessage={(messageId, chat = card.group_id) => void goTo(chat, messageId)}
         >
           {kids.length > 0 && (
-            <TaskSubtasksSection kids={kids} cards={cards} members={members} forms={forms} busy={busy} />
+            <TaskSubtasksSection
+              kids={kids}
+              cards={cards}
+              members={members}
+              forms={forms}
+              busy={busy}
+              failures={failures}
+            />
           )}
         </TaskReader>
 

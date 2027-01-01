@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// What the list says about somebody who is held up, and where they stand in it: the same as the space over it.
+// What the list says about somebody who is held up, and where they stand in it: the same as on the map.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -8,14 +8,19 @@ import { initI18n } from "../../i18n";
 import type { Member } from "../../lib/api";
 import type { Read } from "../space/model";
 import { shop } from "../space/scenes";
-import { MemberList } from "./MemberList";
+import { MembersTab } from "./MembersTab";
 
-const store = vi.hoisted(() => ({ state: {} }));
+const store = vi.hoisted(() => ({
+  state: {},
+  loadOffice: vi.fn(async () => {}),
+  loadProjectCards: vi.fn(async () => {}),
+}));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   useTeam: () => [],
+  actions: { loadOffice: store.loadOffice, loadProjectCards: store.loadProjectCards },
 }));
 
 beforeAll(async () => {
@@ -25,15 +30,11 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-function listed(active: number, read: Read = shop.read, expand = true) {
+function listed(active: number, read: Read = shop.read) {
   store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  act(() => root.render(<MemberList project={shop.project} active={active} />));
-  if (expand) {
-    const toggle = host.querySelector<HTMLButtonElement>(".quiet-line");
-    if (toggle) act(() => toggle.click());
-  }
+  act(() => root.render(<MembersTab project={shop.project} active={active} />));
   const rows = [...host.querySelectorAll<HTMLElement>(".member")].map((row) => [
     row.dataset.who,
     row.dataset.need ?? "",
@@ -59,6 +60,31 @@ it("says of somebody with a blocked task that it is blocked and why, not what a 
     expect(listed(4, sam(over as object))[0]).toEqual(["sam", "stuck", why]);
 });
 
+it("counts who works as the thread list does, also somebody who asks the boss elsewhere, and the blocked", () => {
+  const groups = shop.read.groups.map((g) => ({
+    ...g,
+    at_work: g.id === 4 ? ["sam", "lead"] : g.id === 5 ? ["lead"] : [],
+  }));
+  const counts = (active: number) => {
+    store.state = { ...sam({}), groups, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<MembersTab project={shop.project} active={active} />));
+    const said = [...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent);
+    act(() => root.unmount());
+    host.remove();
+    return said;
+  };
+  expect(counts(shop.project).slice(0, 2)).toEqual(["2 working", "1 blocked"]);
+  expect(counts(5)[0]).toBe("1 working");
+});
+
+it("reads the tasks of the project itself: nothing else may have shown them yet", () => {
+  store.loadProjectCards.mockClear();
+  listed(shop.project);
+  expect(store.loadProjectCards).toHaveBeenCalledWith(shop.project);
+});
+
 it("says why a turn broke off", () => {
   const broke = { status: "error", waiting: null, activity: "The connection was lost" };
   expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
@@ -66,7 +92,6 @@ it("says why a turn broke off", () => {
 });
 
 it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {
-  expect(listed(4, sam({}), false)).toEqual([]);
   const rows = listed(shop.project, sam({ waiting: null }));
   expect(rows.slice(0, 2).map(([who, need]) => [who, need])).toEqual([
     ["lead", "ask"],
@@ -90,10 +115,12 @@ it("marks the resting owner of the open thread", () => {
   store.state = { ...read, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  act(() => root.render(<MemberList project={shop.project} active={4} />));
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
   act(() => host.querySelector<HTMLButtonElement>(".quiet-line")!.click());
   const marked = [...host.querySelectorAll<HTMLElement>('.resting[data-owner="true"]')];
   expect(marked.map((x) => x.textContent)).toEqual(["ZoeOwner"]);
+  expect(host.querySelector(".team-part")?.textContent).toBe("In this thread");
+  expect(host.querySelector(".team-others .quiet-line")?.textContent).toContain("Elsewhere in the project");
   act(() => root.unmount());
   host.remove();
 });

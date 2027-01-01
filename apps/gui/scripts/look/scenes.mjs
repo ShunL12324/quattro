@@ -3,9 +3,15 @@ import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
 import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
+import { chooseTab, taskList, together } from "./panel.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
-const tab = (w, name) => w.page.locator(".panel-tabs:visible [role=tab]", { hasText: name });
+const tab = (w, id) => w.page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+/** A tab of the right side, from "…" when it does not fit. */
+const choose = async (w, id) => {
+  await panel(w);
+  await chooseTab(w, id);
+};
 const task = (w, title) => at(w, ".task-card .task-body", title);
 /** In a narrow window the right side is folded away at first. */
 async function panel(w) {
@@ -14,13 +20,23 @@ async function panel(w) {
   await w.click(toggle);
   await w.run(0.6);
 }
-/** ... with the tasks of a thread unfolded: under its map they are one line at first. */
+/** ... with the list of the tasks. */
 async function tasks(w) {
   await panel(w);
-  const line = at(w, '.tasks-line > .quiet-line[aria-expanded="false"]');
-  if (!(await line.count())) return;
-  await w.click(line);
-  await w.run(0.6);
+  await taskList(w);
+}
+/** Opens a member, also one behind "resting" or "Elsewhere in the project". */
+async function openMember(w, name) {
+  await choose(w, "members");
+  const find = () =>
+    w.page.locator(".members-tab .member-summary:visible, .team-rest .resting:visible", { hasText: name }).first();
+  for (let i = 0; i < 3 && !(await find().count()); i++) {
+    const fold = at(w, '.team-list .quiet-line[aria-expanded="false"]');
+    if (!(await fold.count())) break;
+    await w.click(fold);
+    await w.run(0.4);
+  }
+  await w.click(find());
 }
 
 /** The project's own chat: the card above the threads. */
@@ -139,7 +155,15 @@ export const SCREENS = [
   {
     name: "log of a failure",
     async go(w) {
-      await w.click(at(w, ".turn-failure button", "Open log"));
+      const direct = w.page.locator(".failure-report .failure-next .line > .btn:visible", {
+        hasText: /Open log|打开日志/,
+      });
+      if (await direct.count()) {
+        await w.click(direct.first());
+      } else {
+        await w.click(w.page.locator(".failure-report .failure-next button[aria-haspopup='menu']:visible").first());
+        await w.click(w.page.locator("[role='menuitem']:visible", { hasText: /Open log|打开日志/ }).first());
+      }
     },
   },
   {
@@ -158,8 +182,7 @@ export const SCREENS = [
   {
     name: "changes list",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Changes"));
+      await choose(w, "changes");
       await w.page.setViewportSize({ width: 1440, height: 1900 });
       await w.run(0.6);
     },
@@ -167,8 +190,7 @@ export const SCREENS = [
   {
     name: "changes open",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Changes"));
+      await choose(w, "changes");
       await w.page.setViewportSize({ width: 1440, height: 1900 });
       await w.click(at(w, ".change-head"));
       await w.run(0.8);
@@ -178,7 +200,7 @@ export const SCREENS = [
     name: "finished tasks",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
-      await panel(w);
+      await tasks(w);
       await w.click(at(w, ".task-tab .quiet-line"));
     },
   },
@@ -191,7 +213,7 @@ export const SCREENS = [
     async go(w) {
       await tasks(w);
       await w.click(w.page.locator(".task-tab .quiet-line").last());
-      await w.page.locator(".tasks-view .task-card").last().scrollIntoViewIfNeeded();
+      await w.page.locator(".tasks-tab .task-card").last().scrollIntoViewIfNeeded();
     },
   },
   {
@@ -203,18 +225,63 @@ export const SCREENS = [
       await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
     },
   },
+  { name: "panel members", go: (w) => choose(w, "members") },
+  {
+    name: "panel members all",
+    async go(w) {
+      await choose(w, "members");
+      const closed = w.page.locator('.team-list .quiet-line[aria-expanded="false"]:visible');
+      while (await closed.count()) {
+        await w.click(closed.first());
+        await w.run(0.4);
+      }
+    },
+  },
+  {
+    name: "panel map",
+    async go(w) {
+      await choose(w, "tasks");
+      await w.click(at(w, '.tasks-head [data-v="map"]'));
+      await w.run(0.6);
+    },
+  },
+  {
+    name: "panel main",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await panel(w);
+    },
+  },
+  {
+    name: "panel main members",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await choose(w, "members");
+    },
+  },
+  {
+    name: "panel menu",
+    async go(w) {
+      await panel(w);
+      await w.click(at(w, ".panel-tabs-row > .tool"));
+      await w.run(0.4);
+      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=together]"));
+      await w.run(0.5);
+    },
+  },
   {
     name: "tasks and project",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".view-switch button"));
+      await together(w, "project");
     },
   },
   {
     name: "project settings",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Settings"));
+      await choose(w, "settings");
     },
   },
   {
@@ -248,15 +315,13 @@ export const SCREENS = [
   {
     name: "member page",
     async go(w) {
-      await panel(w);
-      await w.click(at(w, ".team-surface .member-summary", "Mei"));
+      await openMember(w, "Mei");
     },
   },
   {
     name: "member who asks",
     async go(w) {
-      await panel(w);
-      await w.click(at(w, ".team-surface .member-summary", "Xiaoyu"));
+      await openMember(w, "Xiaoyu");
     },
   },
   {
@@ -283,8 +348,8 @@ export const SCREENS = [
   {
     name: "add member",
     async go(w) {
-      await panel(w);
-      await w.click(at(w, ".team-surface .view-head .tool"));
+      await choose(w, "members");
+      await w.click(at(w, ".members-head .btn"));
     },
   },
   {
@@ -298,8 +363,7 @@ export const SCREENS = [
   {
     name: "member settings",
     async go(w) {
-      await panel(w);
-      await w.click(at(w, ".team-surface .member-summary", "Dawei"));
+      await openMember(w, "Dawei");
       await w.run(0.5);
       await w.click(at(w, ".profile-setup-head"));
       await w.run(0.5);
@@ -317,8 +381,7 @@ export const SCREENS = [
   {
     name: "knowledge folders",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Knowledge"));
+      await choose(w, "library");
       await w.click(w.page.locator(".library-actions:visible button").last());
       await w.click(at(w, ".menu-item", "Organize"));
       await w.click(at(w, ".collection"));
@@ -327,16 +390,14 @@ export const SCREENS = [
   {
     name: "document open",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Knowledge"));
+      await choose(w, "library");
       await w.click(at(w, ".side-dock button", "payment-providers"));
     },
   },
   {
     name: "folders above a file",
     async go(w) {
-      await panel(w);
-      await w.click(tab(w, "Files"));
+      await choose(w, "files");
       await w.click(at(w, ".tree-row", "src"));
       await w.click(at(w, ".tree-row", "parts"));
       await w.click(at(w, ".folder-head button"));
@@ -402,8 +463,8 @@ export const SCREENS = [
         "Shall the old checkout stay for a week? Whoever has a page open keeps it, and we can go back at once if something is wrong. It costs nothing but a little care.";
       await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
       await w.run(0.4);
-      await w.click(w.page.locator(".decision-explain").last());
       await w.click(w.page.locator(".choice").last());
+      await w.click(w.page.locator(".decision-reply textarea").last());
     },
   },
   {
@@ -575,8 +636,8 @@ export const MOMENTS = [
     name: "A tab is chosen",
     seconds: 4,
     async go(w) {
-      for (const name of ["Files", "Knowledge", "Changes"]) {
-        await w.click(tab(w, name));
+      for (const name of ["files", "library", "changes"]) {
+        await choose(w, name);
         await w.run(0.7);
       }
     },
@@ -781,11 +842,11 @@ export const MOMENTS = [
       await panel(w);
     },
     async go(w) {
-      for (const name of ["Settings", "Commits", "Files"]) await tab(w, name).click();
+      for (const name of ["members", "files", "tasks"]) await tab(w, name).click();
       await w.run(0.05);
-      await tab(w, "Changes").click();
+      await tab(w, "changes").click();
       await w.run(0.05);
-      await tab(w, "Knowledge").click();
+      await tab(w, "files").click();
       await w.run(0.6);
       await w.point(at(w, ".head-more button"));
       await w.run(0.8);

@@ -321,8 +321,8 @@ summary:active {
   border-radius: var(--r-track);
   background: transparent;
 }
-/* Group mutually exclusive values in one sunken track. Page tabs (.work-list > .seg) stay on the pane. */
-.seg:not(.work-list > .seg),
+/* Group mutually exclusive values in one sunken track. Page tabs (.panel-tabs) stay on the pane. */
+.seg:not(.panel-tabs),
 .segment {
   min-height: var(--hit);
   padding: var(--bevel);
@@ -330,11 +330,11 @@ summary:active {
   box-shadow: var(--depth-track);
   background: var(--surface-track);
 }
-.seg:not(.work-list > .seg) :is(button, .thumb),
+.seg:not(.panel-tabs) :is(button, .thumb),
 .segment button {
   border-radius: var(--r-button);
 }
-.seg:not(.work-list > .seg) :is(button[aria-pressed="true"]:not(:active), .thumb),
+.seg:not(.panel-tabs) :is(button[aria-pressed="true"]:not(:active), .thumb),
 .segment button[aria-pressed="true"]:not(:active) {
   background: var(--surface-track-chosen);
   color: var(--ink);
@@ -343,7 +343,7 @@ summary:active {
 }
 /* While the sliding thumb is in flight (ui/Seg.tsx), only the thumb paints the selected plate.
    An attribute, not `:has(> .thumb)`: with that, rows coming into the chat restyled every button. */
-.seg[data-sliding]:not(.work-list > .seg) button[aria-pressed="true"]:not(:active) {
+.seg[data-sliding]:not(.panel-tabs) button[aria-pressed="true"]:not(:active) {
   background: transparent;
   box-shadow: none;
 }
@@ -361,12 +361,12 @@ summary:active {
   color: var(--ink);
   background: var(--surface-selected);
 }
-.seg:not(.work-list > .seg) button:not(:disabled, [aria-pressed="true"]):hover,
+.seg:not(.panel-tabs) button:not(:disabled, [aria-pressed="true"]):hover,
 .segment button:not(:disabled, [aria-pressed="true"]):hover {
   color: var(--ink);
   background: var(--surface-hover);
 }
-.seg.mini:not(.work-list > .seg) {
+.seg.mini:not(.panel-tabs) {
   min-height: var(--hit-s);
 }
 .seg.mini button {
@@ -507,7 +507,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .input::placeholder,
 .input-wrap input::placeholder,
 .input-wrap textarea::placeholder {
-  color: var(--off);
+  color: var(--placeholder);
 }
 textarea.input {
   height: auto;

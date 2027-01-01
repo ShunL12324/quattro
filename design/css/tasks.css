@@ -37,79 +37,19 @@
   min-height: 0;
   overflow: hidden;
 }
-/* A view of the panel: its share of the height (PanelSplit.tsx), all of it when it is alone. */
+/* A view of the panel: all of its height, or a share (PanelSplit.tsx) where several are shown together. */
 .panel-view {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-}
-.panel-view[data-view="members"] {
-  flex: var(--share-members, 57) 1 0;
-}
-.panel-view[data-view="tasks"] {
-  flex: var(--share-tasks, 21) 1 0;
-}
-/* folded to its line under a thread's map: only as high as that */
-.panel-view[data-folded="true"] {
-  flex: none;
-}
-.panel-view[data-folded="true"] .tasks-view {
-  flex: none;
-}
-.panel-view[data-view="project"] {
-  flex: var(--share-project, 22) 1 0;
-}
-/* The top of the Members view has what the lines under it leave. */
-.team-body {
-  flex: 1 1 0;
   min-height: 0;
 }
 .team-list {
   position: relative;
   display: flex;
-  flex: none;
   flex-direction: column;
-  max-height: min(48%, max(76px, 100% - 190px));
-  padding-block: var(--u1);
-  overflow: hidden auto;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-}
-.team-list[data-open="true"] {
-  max-height: min(56%, max(76px, 100% - 160px));
-}
-/* unlinked active lines above the toggle cap at five rows while closed; when expanded, .team-list scrolls as one pane */
-.team-list > .team-busy {
-  flex: 0 0 auto;
-  min-height: var(--panel-row);
-  max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row));
-  overflow: hidden auto;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-}
-.team-list[data-open="true"] > .team-busy {
-  max-height: none;
-  overflow: visible;
-}
-.team-roster-body {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-}
-.team-roster-body > .team-busy,
-.team-roster-body > .team-rest {
-  flex: none;
-  overflow: visible;
-}
-.team-roster-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  padding: var(--u1) var(--row-pad) var(--u2);
-}
-.team-roster-add {
-  margin-left: calc(-1 * var(--u4));
+  padding-block: 0;
 }
 .tasks-view {
   display: flex;
@@ -168,7 +108,6 @@
   gap: var(--xs);
   padding-top: var(--u2);
 }
-.work-list > .seg,
 .panel-content,
 .team-list {
   /* One shared text edge. Hover targets bleed into the outer padding. */
@@ -480,45 +419,27 @@
   border-radius: var(--r-bar);
   background: var(--dot-past);
 }
-.work-list > .seg {
+/* The panel's tabs stand on the pane, side by side, each as wide as its word. */
+.seg.panel-tabs {
   flex: none;
-  padding: 0;
-  margin-bottom: var(--xs);
-}
-.work-list > .seg button {
-  padding-inline: var(--hair);
-  height: var(--regular);
-}
-.work-list > .seg:lang(en) button {
-  flex: 1 1 auto;
-}
-/* A tab keeps the full target even at the smallest panel width. */
-.work-list > .seg.panel-tabs:lang(en) {
   gap: 0;
-  margin-inline: var(--u1);
-  width: auto;
+  padding: 0;
 }
-.work-list > .seg.panel-tabs:lang(en) button {
-  font-size: var(--text-meta);
-  padding-inline: 0;
-  letter-spacing: -0.01em;
+.seg.panel-tabs button {
+  flex: none;
+  height: var(--hit);
+  padding-inline: var(--u4);
 }
-@container (max-width: 355px) {
-  .work-list > .seg.panel-tabs:lang(en) {
-    margin-inline: calc(-1 * var(--u2));
-  }
-}
-
-.work-list > .seg button[aria-pressed]:not(:disabled),
-.work-list > .seg .thumb {
+.seg.panel-tabs button[aria-pressed]:not(:disabled),
+.seg.panel-tabs .thumb {
   background: none;
   transition-property: color;
 }
-.work-list > .seg button[aria-pressed="true"] {
+.seg.panel-tabs button[aria-pressed="true"] {
   color: var(--text-1);
   font-weight: var(--weight-medium);
 }
-.work-list > .seg button[aria-pressed="false"]:hover:not(:disabled) {
+.seg.panel-tabs button[aria-pressed="false"]:hover:not(:disabled) {
   color: var(--text-2);
 }
 .panel-tab-label {
@@ -538,10 +459,8 @@
   font-weight: var(--weight-medium);
 }
 /* One travelling surface sits underneath a full-size tab while its label stays still. */
-.work-list
-  > .seg:not([data-sliding])
-  button[aria-pressed="true"]:not(:disabled),
-.work-list > .seg > .thumb {
+.seg.panel-tabs:not([data-sliding]) button[aria-pressed="true"]:not(:disabled),
+.seg.panel-tabs > .thumb {
   background: var(--surface-tab);
   box-shadow: var(--depth-tab);
   border-radius: var(--r-row);
@@ -575,33 +494,9 @@
   flex-direction: column;
   min-width: 0;
 }
-.board-stage {
-  min-width: 0;
-}
-.board-stage + .board-stage {
-  margin-top: var(--u1);
-}
-.board-stage.open + .board-stage {
-  margin-top: var(--u4);
-}
-.task-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  margin-bottom: 0;
-  min-width: 0;
-}
-.board-stage.open > .task-heading {
-  margin-bottom: var(--u1);
-}
-.task-heading > .tool {
-  margin-right: var(--u2);
-}
-/* A line over or under a list: a heading (.line-head), a stage of the board that opens, and what is out of
- * the way behind one line (.quiet-line). They look the same everywhere: a word, how many, the arrow on
- * the right edge. */
+/* A line over or under a list: a heading (.line-head), and what is out of the way behind one line
+ * (.quiet-line). They look the same everywhere: a word, how many, the arrow on the right edge. */
 .line-head,
-.board-stage-title,
 .quiet-line {
   display: flex;
   flex: none;
@@ -618,19 +513,12 @@
   color: var(--dim);
   text-align: left;
 }
-.task-heading > .board-stage-title {
-  flex: 1;
-}
-:is(.board-stage-title, .quiet-line):hover {
+.quiet-line:hover {
   background: var(--surface-hover);
   color: var(--ink);
 }
-:is(.board-stage-title, .quiet-line):active {
+.quiet-line:active {
   background: var(--surface-press);
-}
-.board-stage-title b {
-  font: inherit;
-  color: var(--ink);
 }
 :is(.tasks-view, .team-list) .quiet-line > .clip {
   color: var(--ink);
@@ -649,7 +537,7 @@
   color: var(--dim);
 }
 /* the arrow's ink ends on the edge, turned or not */
-:is(.board-stage-title, .quiet-line) > .svgbox:last-child > svg {
+.quiet-line > .svgbox:last-child > svg {
   flex: none;
   margin-left: auto;
   translate: var(--inset-arrow) 0;
@@ -660,9 +548,7 @@
 .quiet-line > .quiet-detail + .svgbox > svg {
   margin-left: 0;
 }
-:is(.board-stage-title, .quiet-line)[aria-expanded="true"]
-  > .svgbox:last-child
-  > svg {
+.quiet-line[aria-expanded="true"] > .svgbox:last-child > svg {
   rotate: 90deg;
   translate: var(--inset-arrow-down) 0;
 }
@@ -680,10 +566,6 @@
 /* under the subtasks it adds to */
 .task-card > .task-more {
   margin-left: var(--u8);
-}
-
-.board + .quiet-line {
-  margin-top: var(--u1);
 }
 
 /* The window of what is finished: tasks, threads (ui/Finished.tsx) */
@@ -780,14 +662,29 @@
   text-align: right;
 }
 
-/* In Headquarters: the thread the rows under it belong to */
-.task-thread {
-  margin: var(--u3) 0 0;
+/* The list of open work: what waits, what is stuck, in progress, to do; space parts them */
+.task-section,
+.task-rest {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.task-section + :is(.task-section, .task-rest) {
+  margin-top: var(--u5);
+}
+.task-section-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  min-height: var(--hit-s);
+  margin: 0;
   padding: 0 var(--row-pad);
-  font: var(--micro);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
   color: var(--muted);
 }
-
 /* Task rows */
 .task-card {
   display: flex;
@@ -833,18 +730,107 @@
 .task-body[aria-current="page"] .task-title {
   font-weight: var(--strong);
 }
-.board-stage[data-stage="doing"] .task-body {
-  font-weight: var(--weight-regular);
+/* A row of the open work: the face opens its member, the rest of it the task. They lie on one surface. */
+.task-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--r-row);
+}
+.task-line:hover {
+  background: var(--surface-hover);
+}
+.task-line:has(> .task-body:active) {
+  background: var(--surface-press);
+}
+.task-line:has(> .task-body[aria-current="page"]),
+.task-card.marked > .task-line {
+  background: var(--surface-current);
+  box-shadow: var(--edge-selected);
+}
+.task-line > .task-body {
+  flex: 1;
+  background: none;
+  box-shadow: none;
+}
+.task-line.two > .task-body {
+  height: var(--row-l);
   color: var(--ink);
 }
-.board-stage[data-stage="todo"]
-  .task-body:not(:hover, :focus-visible, [aria-current="page"]) {
+.task-face + .task-body {
+  padding-left: var(--u4);
+}
+.task-face {
+  display: grid;
+  flex: none;
+  align-self: stretch;
+  place-items: center;
+  /* the row's edge and the face; the room to the words is theirs */
+  width: calc(var(--row-pad) + var(--avatar-md));
+  padding: 0 0 0 var(--row-pad);
+  border-radius: var(--r-row);
+  color: var(--dim);
+}
+.task-face .av {
+  --s: var(--avatar-md);
+}
+button.task-face:hover {
+  background: var(--surface-press);
+}
+.task-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.task-line.two .task-title {
+  font-weight: var(--weight-medium);
+}
+.task-copy > small,
+.task-line .elapsed {
+  font: var(--meta);
   color: var(--muted);
 }
-.board-stage:not([data-stage="doing"])
-  .task-body:not(:hover, :focus-visible, [aria-current="page"])
-  .av {
-  opacity: 0.82;
+.task-now {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.task-who {
+  flex: none;
+}
+.task-who:not(.clip, :last-child)::after,
+.task-who.clip + .task-held::before {
+  content: "·";
+  margin-inline: var(--u2);
+}
+/* (a thread's name gives way before the reason does) */
+.task-who.clip {
+  flex: 0 1 auto;
+  max-width: 45%;
+}
+.task-held {
+  color: var(--bad);
+}
+.task-now > .action {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.task-line .elapsed {
+  flex: none;
+  font-variant-numeric: var(--numbers);
+  color: var(--dim);
+}
+.task-more-waits {
+  flex: none;
+  margin-left: var(--u4);
+}
+.task-line .task-count {
+  margin-left: auto;
+}
+.task-answer {
+  flex: none;
+  margin-right: var(--row-pad);
 }
 .task-ring-box {
   display: inline-flex;
@@ -877,8 +863,7 @@
   color: var(--dim);
 }
 /* On the task page, the subtask's own title gets space first; the prerequisite name yields first. */
-.subtask-sec .task-body > .task-title,
-.subtask-sec .child-task > .clip.fill {
+.subtask-sec .task-body > .task-title {
   flex: 1 1 auto;
 }
 .task-count {
@@ -939,15 +924,15 @@
 .task-ring.bad {
   color: var(--bad);
 }
-/* Subtasks with SVG tree lines (board & detail) */
+/* Subtasks with SVG tree lines */
 .task-children {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* its rows' signs stand under the parent's words */
-  margin-left: var(--u8);
+  /* the tree's line comes down from the middle of the parent's face */
+  margin-left: calc(var(--row-pad) + var(--avatar-md) / 2 + var(--u3));
 }
-.child-task-row {
+.task-card.child {
   position: relative;
   min-width: 0;
 }
@@ -979,67 +964,12 @@
   top: calc(50% - var(--u3));
   height: var(--task-elbow-h);
 }
-.child-task-row:first-child > .tree-joint {
+.task-card.child:first-child > .tree-joint {
   --above: var(--u2);
 }
-.child-task-row:last-child > .tree-joint .trunk {
+.task-card.child:last-child > .tree-joint .trunk {
   height: calc(50% + var(--above) - var(--u3));
 }
-.child-task {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  width: 100%;
-  min-width: 0;
-  min-height: var(--hit);
-  padding: 0 var(--row-pad);
-  border-radius: var(--r-row);
-  font: var(--label);
-  color: var(--body-ink);
-  text-align: left;
-}
-.child-task-row[data-done="true"] .child-task {
-  color: var(--dim);
-}
-.child-task:hover,
-.child-task:focus-visible {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.child-task:active {
-  background: var(--surface-press);
-}
-/* the ring is drawn inside: a subtask row reaches the right edge of the scrolling list */
-.child-task:focus-visible {
-  outline-offset: var(--focus-inside);
-}
-.child-task[aria-current="page"] {
-  background: var(--surface-current);
-  box-shadow: var(--edge-selected);
-  color: var(--ink);
-}
-.child-task .child-ring {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--task-ring);
-  height: var(--task-ring);
-  margin-inline: calc(-1 * var(--inset-round)) var(--inset-round);
-  color: var(--dim);
-}
-.child-task .assignee {
-  display: none;
-  flex: none;
-  font: var(--micro);
-  color: var(--dim);
-}
-@container (min-width: 410px) {
-  .child-task .assignee {
-    display: inline;
-  }
-}
-
 /* Inline rename form (Silver editing.css) */
 .rename {
   display: flex;
@@ -1208,24 +1138,45 @@ button.task-owner-line:active {
 .task-hold.bad {
   background: var(--surface-danger-soft);
 }
-.task-hold-head {
+.task-hold-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--u3);
+  min-width: 0;
+}
+.task-hold-main > :is(svg, .svgbox) {
+  flex: none;
+  margin-top: var(--u2);
+  color: var(--muted);
+}
+.task-hold.warn .task-hold-main > :is(svg, .svgbox),
+.task-hold.warn .task-hold-label {
+  color: var(--warn);
+}
+.task-hold.bad .task-hold-main > :is(svg, .svgbox),
+.task-hold.bad .task-hold-label {
+  color: var(--bad);
+}
+.task-hold-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: var(--u1);
+  font: var(--label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.task-hold-main > .btn {
+  flex: none;
+  margin-left: auto;
+}
+.task-hold-foot {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--u2) var(--u3);
+  padding-left: calc(var(--icon-inline) + var(--u3));
   min-width: 0;
-}
-.task-hold-head > :is(svg, .svgbox) {
-  flex: none;
-  color: var(--muted);
-}
-.task-hold.warn .task-hold-head > :is(svg, .svgbox),
-.task-hold.warn .task-hold-label {
-  color: var(--warn);
-}
-.task-hold.bad .task-hold-head > :is(svg, .svgbox),
-.task-hold.bad .task-hold-label {
-  color: var(--bad);
 }
 .task-hold-label {
   font: var(--meta);
@@ -1239,15 +1190,8 @@ button.task-owner-line:active {
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.task-hold-head > .btn {
-  flex: none;
-  margin-left: auto;
-}
-.task-hold-text {
-  margin: 0;
-  font: var(--label);
-  color: var(--ink);
-  overflow-wrap: anywhere;
+.task-time {
+  border-radius: var(--r-inline);
 }
 .task-waits {
   display: flex;
@@ -1409,11 +1353,10 @@ button.task-owner-line:active {
   white-space: nowrap;
 }
 
-/* New task: in a low window the description gives way, so that every field fits above the foot. */
-@container viewport (max-height: 820px) {
-  .sheet-dialog[data-dialog="new-task"] textarea {
-    min-height: 88px;
-  }
+/* New task: start the optional description at three rows at every window height and allow vertical resize. */
+.sheet-dialog[data-dialog="new-task"] textarea {
+  min-height: 88px;
+  resize: vertical;
 }
 
 /* Inline title + body editor inside task detail */

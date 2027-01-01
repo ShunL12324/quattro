@@ -1,10 +1,10 @@
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
-import { tip } from "../../ui/tooltip";
-import { figureForName, headerCounts } from "./flat-plan-helpers";
+import { type Action, Actions } from "../../ui/Actions";
+import { figureForName, firstTasks } from "./flat-plan-helpers";
 import type { Held, Zone } from "./model";
 import { TaskActor } from "./TaskActor";
 import type { useCanvasFocusLayout } from "./useCanvasFocus";
@@ -51,121 +51,24 @@ export function ThreadNotice({
   );
 }
 
-export function PlanHeader({
-  zone,
-  project,
-  owner,
-  ownerResting,
-  result,
-  onJumpTask,
-  onAsk,
-  children,
-}: {
-  zone: Zone;
-  project: number;
-  owner: string;
-  ownerResting: boolean;
-  /** How a closed thread ended: stands below the title. */
-  result: string | null;
-  onJumpTask: (taskId: number) => void;
-  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
-  /** Beside the title. Without a map, the goal of the thread stands below it. */
-  children?: React.ReactNode;
-}) {
-  const { t } = useTranslation("app");
-  const titleText = zone.name || zone.goal || "";
-  const goalText = zone.goal && zone.goal !== titleText ? zone.goal : null;
-  const below = result ?? (children ? null : goalText);
-  const ownerLabel = owner ? shownName(owner) : "";
-  const { asks, blocked, running, firstAskId, firstBadId, firstRunId } = headerCounts(zone);
-  const showBlocked = blocked > 0 && firstBadId !== null;
-  const hasCounts = asks > 0 || showBlocked || running > 0;
-  const showResting = ownerResting && Boolean(ownerLabel) && zone.held?.is !== "failed" && zone.held?.is !== "bad";
-
-  return (
-    <header className="fp-head">
-      <div className="fp-head-bar">
-        <button type="button" className="fp-back" data-flat-back="" onClick={() => void actions.open(project)}>
-          <Icon name="back" size={12} />
-          <span>{t("space.back")}</span>
-        </button>
-        {hasCounts ? (
-          <span className="fp-head-counts">
-            {asks > 0 && (
-              <button
-                type="button"
-                className="fp-head-count-btn is-ask"
-                onClick={(e) => {
-                  if (firstAskId !== null) onJumpTask(firstAskId);
-                  else if (zone.held?.is === "ask" && zone.held.askId !== null) {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    onAsk(zone.id, { x: r.left, y: r.bottom }, zone.held.askId ?? undefined);
-                  }
-                }}
-              >
-                {t("flatPlan.countAsk", { count: asks })}
-              </button>
-            )}
-            {showBlocked && (
-              <button type="button" className="fp-head-count-btn is-bad" onClick={() => onJumpTask(firstBadId)}>
-                {t("flatPlan.countBad", { count: blocked })}
-              </button>
-            )}
-            {running > 0 && (
-              <button
-                type="button"
-                className="fp-head-count-btn is-run"
-                disabled={firstRunId === null}
-                onClick={() => firstRunId !== null && onJumpTask(firstRunId)}
-              >
-                {t("flatPlan.countRun", { count: running })}
-              </button>
-            )}
-          </span>
-        ) : showResting ? (
-          <button
-            type="button"
-            className="fp-head-resting"
-            aria-label={t("flatPlan.viewMember", { name: ownerLabel })}
-            onClick={() => actions.openMember(owner, zone.id)}
-          >
-            {t("flatPlan.restingOwner", { name: ownerLabel })}
-          </button>
-        ) : null}
-      </div>
-      <div className="fp-head-row">
-        <h1 className="fp-head-title" {...tip(titleText)}>
-          {titleText}
-        </h1>
-        {children}
-      </div>
-      {below !== null && (
-        <p className="fp-head-goal" {...tip(below)}>
-          {below}
-        </p>
-      )}
-    </header>
-  );
-}
-
 export function EmptyThread({
   zone,
   project,
   owner,
   closed,
-  canCreate,
-  onNewTask,
+  result,
 }: {
   zone: Zone;
   project: number;
   owner: string;
   closed: boolean;
-  canCreate: boolean;
-  onNewTask: () => void;
+  /** How a closed thread ended, as its owner said it. */
+  result: string;
 }) {
-  const { t } = useTranslation(["app", "tasks"]);
+  const { t } = useTranslation("app");
   const ownerLabel = owner ? shownName(owner) : "";
   const figure = owner ? figureForName(zone, owner) : "";
+  const waits = ownerLabel ? t("flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("flatPlan.emptySub");
 
   return (
     <div className="fp-empty-view" data-flat-empty="">
@@ -174,53 +77,96 @@ export function EmptyThread({
         <button
           type="button"
           className="fp-empty-actor"
-          aria-label={t("app:flatPlan.viewMember", { name: ownerLabel })}
+          aria-label={t("flatPlan.viewMember", { name: ownerLabel })}
           onClick={() => actions.openMember(owner, zone.id)}
         >
           <TaskActor figure={figure} act="stand" size={76} animated={false} seed={`${project}:${owner}`} />
         </button>
       )}
-      <h2 className="fp-empty-title">{t(closed ? "app:flatPlan.closedTitle" : "app:flatPlan.emptyTitle")}</h2>
-      {!closed && (
-        <p className="fp-empty-sub">
-          {ownerLabel ? t("app:flatPlan.emptyOwnerSub", { name: ownerLabel }) : t("app:flatPlan.emptySub")}
-        </p>
-      )}
-      {canCreate && (
-        <button type="button" className="fp-key-btn" data-flat-new-task="" onClick={onNewTask}>
-          {t("tasks:newTask")}
-        </button>
-      )}
+      <h2 className="fp-empty-title">{t(closed ? "flatPlan.closedTitle" : "flatPlan.emptyTitle")}</h2>
+      {(!closed || result) && <p className="fp-empty-sub">{closed ? result : waits}</p>}
     </div>
   );
 }
 
-export function ZoomBar({
+/** The line below a map or the column of maps: the way back to the usual view, and the zoom. */
+export function ZoomLine({
+  middle,
+  onZoomOut,
+  onZoomIn,
+  children,
+}: {
+  middle: { step: "all" | "back"; label: string; onClick: () => void } | null;
+  onZoomOut: () => void;
+  onZoomIn: () => void;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation("app");
+  return (
+    <div className="fp-controls">
+      {middle && (
+        <button type="button" data-flat-overview={middle.step} onClick={middle.onClick}>
+          {middle.label}
+        </button>
+      )}
+      <button type="button" aria-label={t("flatPlan.zoomOut")} onClick={onZoomOut}>
+        −
+      </button>
+      <button type="button" aria-label={t("flatPlan.zoomIn")} onClick={onZoomIn}>
+        +
+      </button>
+      {children}
+    </div>
+  );
+}
+
+/** The one line below the map: how much of it is seen, and the ways to what matters on it. */
+export function MapControls({
+  zone,
   middle,
   onZoomOut,
   onZoomIn,
   onMiddle,
+  onJumpTask,
+  onAsk,
 }: {
+  zone: Zone;
   middle: "all" | "back" | null;
   onZoomOut: () => void;
   onZoomIn: () => void;
   onMiddle: () => void;
+  onJumpTask: (taskId: number) => void;
+  onAsk: (thread: number, at: { x: number; y: number }, askId?: number) => void;
 }) {
   const { t } = useTranslation("app");
+  const more = useRef<HTMLButtonElement>(null);
+  const { firstAskId, firstBadId, firstRunId } = firstTasks(zone);
+  // (a question that names no task has no place on the map: it opens itself)
+  const looseAskId = firstAskId === null && zone.held?.is === "ask" ? zone.held.askId : null;
+  const openAsk = (askId: number) => {
+    const r = more.current?.getBoundingClientRect();
+    onAsk(zone.id, { x: r?.left ?? 0, y: r?.bottom ?? 0 }, askId);
+  };
+  const jump = (id: "ask" | "bad" | "run", to: number | null): Action[] =>
+    to === null ? [] : [{ id, label: t(`flatPlan.jump.${id}`), onSelect: () => onJumpTask(to) }];
+  const loose: Action[] =
+    looseAskId == null ? [] : [{ id: "ask", label: t("flatPlan.jump.ask"), onSelect: () => openAsk(looseAskId) }];
+  const jumps = [...jump("ask", firstAskId), ...loose, ...jump("bad", firstBadId), ...jump("run", firstRunId)];
   return (
-    <div className="fp-zoom">
-      <button type="button" aria-label={t("flatPlan.zoomOut")} onClick={onZoomOut}>
-        −
-      </button>
-      {middle !== null && (
-        <button type="button" data-flat-overview={middle} onClick={onMiddle}>
-          {t(middle === "back" ? "flatPlan.backToNow" : "flatPlan.seeAll")}
-        </button>
-      )}
-      <button type="button" aria-label={t("flatPlan.zoomIn")} onClick={onZoomIn}>
-        +
-      </button>
-    </div>
+    <ZoomLine
+      middle={
+        middle && {
+          step: middle,
+          label: t(middle === "back" ? "flatPlan.backToNow" : "flatPlan.seeAll"),
+          onClick: onMiddle,
+        }
+      }
+      onZoomOut={onZoomOut}
+      onZoomIn={onZoomIn}
+    >
+      {/* eslint-disable-next-line react-hooks/refs -- read only when an entry is chosen, never while drawing */}
+      {jumps.length > 0 && <Actions label={t("flatPlan.jump.label")} items={jumps} compact triggerRef={more} />}
+    </ZoomLine>
   );
 }
 

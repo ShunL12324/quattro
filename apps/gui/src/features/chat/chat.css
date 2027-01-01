@@ -223,6 +223,27 @@
   rotate: 90deg;
 }
 
+.event-line > .failure-report {
+  width: 100%;
+}
+
+.failure-cause > .svgbox > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: calc((var(--line-body) - var(--icon-row)) / 2);
+  color: var(--bad);
+}
+
+.failure-task > .svgbox > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.inbox-source .inbox-group-link > .svgbox > svg {
+  flex: none;
+  color: var(--muted);
+}
+
 /* ------------------------------------------------------------------ not for the boss */
 
 /* said while working: one quiet line a member, its small portrait in the middle of the portraits' column
