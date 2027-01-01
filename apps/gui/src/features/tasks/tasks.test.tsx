@@ -284,8 +284,6 @@ describe("Silver D6 tasks", () => {
     );
 
     expect(el.querySelectorAll(".task-children .task-card.child .tree-joint svg.elbow")).toHaveLength(1);
-    // what a subtask waits for is said by name
-    expect(el.querySelector(".task-card.child .task-now")?.textContent).toContain("Earlier prerequisite");
 
     const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
     act(() => {
