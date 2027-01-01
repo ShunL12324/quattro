@@ -404,7 +404,9 @@ function taskOf(cards: Card[], name: string, started?: number | null): Card | un
 function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; omit?: number }) {
   const { t } = useTranslation(["members", "common"]);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
-  const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name));
+  // primitives only: failedTasks creates new objects on every call
+  const failedCard = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.card);
+  const autoRetryAt = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.retry?.at);
   const retrying = useStore((s) => retryingCard(s, groupId, name));
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
@@ -426,8 +428,8 @@ function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; o
                 key={c.id}
                 id={c.id}
                 card={c}
-                failed={!!failed && !failed.retry && c.id === failed.card}
-                autoRetry={c.id === failed?.card ? failed.retry?.at : undefined}
+                failed={failedCard === c.id && !autoRetryAt}
+                autoRetry={failedCard === c.id ? autoRetryAt : undefined}
                 retrying={c.id === retrying}
               />
             ))}
