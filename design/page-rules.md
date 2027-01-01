@@ -15,16 +15,16 @@
 
 ### Measures
 
-| What                | Measure                                                                         |
-| ------------------- | ------------------------------------------------------------------------------- |
-| Row                 | One line `--panel-row` (32 px), two lines `--row-l` (48)                        |
-| Left edge           | One for each column. Words after an icon stand on one second line               |
-| Right edge          | Faces, times, arrows and actions end on it: the drawing, not its box            |
-| Action of a row     | A word at the right edge. A link to the chat (`.chat-link`) has no plate at all |
-| Button with a plate | Forms, dialogs, decision and failure cards                                      |
-| Text                | One size for list titles, one for remarks beside them. Icons `--icon-row` (16)  |
-| Form                | One edge: the label over its field                                              |
-| Between views       | Space. The line shows only while it is dragged or under the pointer             |
+| What                | Measure                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| Row                 | One line `--panel-row` (32 px), two lines `--row-l` (48)                       |
+| Left edge           | One for each column. Words after an icon stand on one second line              |
+| Right edge          | Faces, times, arrows and actions end on it: the drawing, not its box           |
+| Action of a row     | A word at the right edge (`.chat-link`), its plate only under the pointer      |
+| Button with a plate | Forms, dialogs, decision and failure cards                                     |
+| Text                | One size for list titles, one for remarks beside them. Icons `--icon-row` (16) |
+| Form                | One edge: the label over its field                                             |
+| Between views       | Space. The line shows only while it is dragged or under the pointer            |
 
 ### Alignment inside a row
 

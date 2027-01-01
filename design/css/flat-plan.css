@@ -369,6 +369,12 @@
   margin-top: 6px;
 }
 
+/* (room on its plate also where the map is drawn smaller) */
+.fp-task-ask > .chat-link {
+  margin-left: calc(-1 * var(--u3));
+  padding-left: var(--u3);
+}
+
 /* Many tasks: smaller pieces, so that more of them can be seen. */
 .is-dense .fp-card,
 .is-dense .fp-task.is-live .fp-card {
