@@ -297,18 +297,19 @@ function ScheduleRow({
               ·
             </span>
             <span className="sched-thread clip">{threadLabel}</span>
-            <span className="sched-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="sched-cadence clip">{cadence}</span>
           </span>
         </span>
 
-        <span
-          className={`sched-next clip${next?.overdue ? " is-overdue" : ""}`}
-          {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
-        >
-          {next?.text ?? "—"}
+        <span className="sched-when">
+          <span
+            className={`sched-next clip${next?.overdue ? " is-overdue" : ""}`}
+            {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
+          >
+            {next?.text ?? "—"}
+          </span>
+          <span className="sched-cadence clip" {...tip(cadence, { clipped: true })}>
+            {cadence}
+          </span>
         </span>
 
         <span

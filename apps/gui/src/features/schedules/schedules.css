@@ -113,7 +113,7 @@
 
 .sched-col-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px 168px 64px;
+  grid-template-columns: minmax(0, 1fr) 152px 152px 64px;
   gap: var(--u4);
   padding: 0 var(--u3);
   margin-bottom: calc(-1 * var(--u3));
@@ -187,7 +187,7 @@
 
 .sched-open {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px 168px;
+  grid-template-columns: minmax(0, 1fr) 152px 152px;
   align-items: center;
   gap: var(--u4);
   min-width: 0;
@@ -245,15 +245,28 @@
   color: var(--off);
 }
 
-.sched-thread,
-.sched-cadence {
+.sched-thread {
+  min-width: 0;
+}
+
+/* when it runs next, and below it how often */
+.sched-when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u1);
   min-width: 0;
 }
 
 .sched-next {
-  font: var(--label);
+  font: var(--body);
+  font-weight: var(--weight-medium);
   font-variant-numeric: var(--numbers);
-  color: var(--muted);
+  color: var(--ink);
+}
+
+.sched-cadence {
+  font: var(--meta);
+  color: var(--dim);
 }
 
 .sched-next.is-overdue {
@@ -317,6 +330,10 @@
   padding-top: var(--u2);
 }
 
+.sched-checks > .quiet-line {
+  padding-inline: var(--u3);
+}
+
 .sched-check-list {
   padding-top: var(--u1);
 }
@@ -330,6 +347,16 @@
   .sched-check-open {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--u1);
+  }
+
+  .sched-when {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--u3);
+  }
+
+  .sched-next {
+    flex: none;
   }
 
   .sched-check-freq {
