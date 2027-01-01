@@ -259,10 +259,3 @@
 .cm-rest .av {
   --s: 24px;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .cm-picture.is-ready .cm-canvas,
-  .cm-task {
-    transition: none;
-  }
-}

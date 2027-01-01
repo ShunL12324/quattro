@@ -154,11 +154,12 @@ void main(){
 }`;
 
 // ---- what the canvas shows: the new picture, and where that is not good enough yet the last one, moved to its place
+// (beyond its edge that edge goes on, until the first rays are there)
 const JOIN_FS = `${HEAD}uniform sampler2D picture,last;uniform vec4 part,lastPart;uniform int mode;out vec4 O;
 void main(){vec4 a=texelFetch(picture,ivec2(gl_FragCoord.xy),0);vec3 c=a.rgb/max(a.a,1.);
   if(mode>0){vec2 u=((gl_FragCoord.xy*part.xy+part.zw)-lastPart.zw)/lastPart.xy/vec2(textureSize(last,0));
     bool there=all(equal(u,clamp(u,0.,1.)));
-    if(mode==2)c=texture(last,u).rgb;else if(there)c=mix(texture(last,u).rgb,c,smoothstep(6.,24.,a.a));}
+    if(mode==2)c=texture(last,u).rgb;else if(there||a.a<1.)c=mix(texture(last,u).rgb,c,smoothstep(6.,24.,a.a));}
   O=vec4(c,1.);}`;
 
 // ---- bloom and development
