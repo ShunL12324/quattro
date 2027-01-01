@@ -284,6 +284,7 @@
   "flatPlan": {
     "label": "任务图",
     "emptyTitle": "还没有计划",
+    "closedTitle": "这个 thread 已关闭",
     "emptyOwnerSub": "告诉 {{name}} 你要做什么，任务会出现在这里。",
     "emptySub": "新建任务或在聊天中说明需求即可开始。",
     "restingOwner": "{{name}} 休息中",

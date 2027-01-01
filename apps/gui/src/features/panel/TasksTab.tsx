@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { ThreadWork } from "../../lib/api";
 import { leafCards } from "../../lib/cards";
+import { plain } from "../../lib/format";
 import { actions, EMPTY, finishedCards, projectCards, type TaskView, useStore } from "../../lib/store";
 import { takesWork, threadTitle } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
@@ -60,7 +61,9 @@ function TasksHead({
   const inThread = active !== project;
   // (the map says it itself, where its branches lead)
   const group = groups.find((g) => g.id === active);
-  const aim = inThread && view === "list" ? goalOf(group?.work) : "";
+  // (a closed thread says how it ended)
+  const ended = group?.closed_at && group.result ? plain(group.result) : "";
+  const aim = inThread && view === "list" ? ended || goalOf(group?.work) : "";
   // (over the chat stands the title: the same words again say nothing)
   const goal = group && bare(aim) === bare(threadTitle(group)) ? "" : aim;
   const threads = groups.filter((g) => g.project === project && !g.closed_at && !g.draft).length;

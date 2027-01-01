@@ -1,7 +1,7 @@
 // A card's detail as a page of the side panel (<DetailPage>):
 // its state, #id, optional parent, clickable assignee, title (inline editable in place); why it stands still
-// (open boss question, problem/question/sent back, failed turn, unmet prerequisites by name); the markdown body;
-// subtasks (finished/dropped behind unfolding lines); linked cards; related messages; and its record.
+// (open boss question, problem/question/sent back, failed turn, unmet prerequisites by name); its subtasks
+// (finished/dropped behind unfolding lines); the markdown body; linked cards; related messages; and its record.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -429,18 +429,18 @@ export function TaskDetail({ card }: { card: Card }) {
           hasOtherContent={hasOtherContent}
           editing={!!edit}
           onJumpToMessage={(messageId, chat = card.group_id) => void goTo(chat, messageId)}
-        />
-
-        {kids.length > 0 && (
-          <TaskSubtasksSection
-            kids={kids}
-            cards={cards}
-            members={members}
-            forms={forms}
-            busy={busy}
-            failures={failures}
-          />
-        )}
+        >
+          {kids.length > 0 && (
+            <TaskSubtasksSection
+              kids={kids}
+              cards={cards}
+              members={members}
+              forms={forms}
+              busy={busy}
+              failures={failures}
+            />
+          )}
+        </TaskReader>
 
         <CardLinks card={card} cards={cards} omitWaiting={waiting} busy={busy} />
 

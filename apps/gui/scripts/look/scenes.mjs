@@ -96,6 +96,7 @@ All three bring a parcel in two days. They differ in price and in what happens w
 
 export const SCREENS = [
   { name: "main window", go: async () => {} },
+  { name: "schedules", go: (w) => w.click(at(w, ".rail-schedules")) },
   {
     name: "list under the title",
     go: async (w) => {
