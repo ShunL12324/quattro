@@ -31,6 +31,8 @@ const mock = vi.hoisted(() => {
     state,
     open: vi.fn<(id: number) => Promise<void>>(),
     stopSchedule: vi.fn<(groupId: number, id: number) => Promise<void>>(),
+    confirmAction:
+      vi.fn<(req: { title: string; body?: unknown; action: string; danger?: boolean }) => Promise<boolean>>(),
   };
 });
 
@@ -40,6 +42,9 @@ vi.mock("../../lib/store", () => ({
     open: (id: number) => mock.open(id),
     stopSchedule: (groupId: number, id: number) => mock.stopSchedule(groupId, id),
   },
+}));
+vi.mock("../../ui/confirmAction", () => ({
+  confirmAction: (req: { title: string; body?: unknown; action: string; danger?: boolean }) => mock.confirmAction(req),
 }));
 vi.mock("../../design", () => ({
   Avatar: () => null,
@@ -95,6 +100,7 @@ beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   mock.open.mockReset().mockResolvedValue(undefined);
   mock.stopSchedule.mockReset().mockResolvedValue(undefined);
+  mock.confirmAction.mockReset().mockResolvedValue(true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -152,10 +158,69 @@ describe("SchedulesView", () => {
     expect(mock.open).toHaveBeenCalledWith(2);
 
     const stopBtns = host?.querySelectorAll<HTMLButtonElement>(".sched-stop") ?? [];
+    expect(stopBtns[0].classList.contains("btn")).toBe(true);
+    expect(stopBtns[0].classList.contains("mini")).toBe(true);
+    expect(stopBtns[0].textContent).toBe("End schedule");
     await act(async () => {
       stopBtns[0].click();
     });
+    expect(mock.confirmAction).toHaveBeenCalledWith({
+      title: "End this schedule?",
+      body: "“Run tests” will be removed, and its text and times are deleted.",
+      action: "End schedule",
+      danger: true,
+    });
     expect(mock.stopSchedule).toHaveBeenCalledWith(2, 11);
+  });
+
+  it("does not stop the schedule when the confirmation is cancelled", async () => {
+    mock.confirmAction.mockResolvedValueOnce(false);
+    render({ schedules: [makeSchedule({ id: 7, group_id: 1, note: "Weekly report" })] });
+
+    const stopBtn = host?.querySelector<HTMLButtonElement>(".sched-stop");
+    await act(async () => {
+      stopBtn?.click();
+    });
+    expect(mock.confirmAction).toHaveBeenCalledWith({
+      title: "End this schedule?",
+      body: "“Weekly report” will be removed, and its text and times are deleted.",
+      action: "End schedule",
+      danger: true,
+    });
+    expect(mock.stopSchedule).not.toHaveBeenCalled();
+    expect(stopBtn?.disabled).toBe(false);
+    expect(stopBtn?.textContent).toBe("End schedule");
+  });
+
+  it("asks before ending a condition check as well", async () => {
+    mock.confirmAction.mockResolvedValueOnce(false);
+    const check = makeSchedule({
+      id: 98,
+      group_id: 2,
+      project_id: 1,
+      note: "Watch deploy",
+      due_at: null,
+      cmd: ["check-deploy"],
+      repeat: null,
+    });
+    render({ schedules: [check] });
+
+    const toggle = host?.querySelector<HTMLButtonElement>(".sched-checks .quiet-line");
+    act(() => toggle?.click());
+
+    const stopBtn = host?.querySelector<HTMLButtonElement>(".sched-check-row .sched-stop");
+    expect(stopBtn?.classList.contains("btn")).toBe(true);
+    expect(stopBtn?.classList.contains("mini")).toBe(true);
+    await act(async () => {
+      stopBtn?.click();
+    });
+    expect(mock.confirmAction).toHaveBeenCalledWith({
+      title: "End this schedule?",
+      body: "“Watch deploy” will be removed, and its text and times are deleted.",
+      action: "End schedule",
+      danger: true,
+    });
+    expect(mock.stopSchedule).not.toHaveBeenCalled();
   });
 
   it("shows an inline alert if stopping a schedule fails", async () => {
@@ -283,9 +348,12 @@ describe("SchedulesView", () => {
     const stopBtns = [...(host?.querySelectorAll<HTMLButtonElement>(".sched-stop") ?? [])];
     expect(stopBtns[1]?.disabled).toBe(true);
 
-    act(() => stopBtns[0].click());
+    await act(async () => {
+      stopBtns[0].click();
+      await Promise.resolve();
+    });
     expect(stopBtns[0].disabled).toBe(true);
-    expect(stopBtns[0].textContent).toBe("Stopping…");
+    expect(stopBtns[0].textContent).toBe("Ending…");
 
     await act(async () => {
       resolveStop();
