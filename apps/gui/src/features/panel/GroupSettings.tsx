@@ -66,6 +66,83 @@ function Setting({
   );
 }
 
+/** Working folder control: editable field with copy button locally, or plain copyable text on a remote host. */
+function WorkingFolderField({
+  groupId,
+  cwd,
+  remote,
+  resetKey,
+  onError,
+  onSave,
+}: {
+  groupId: number;
+  cwd: string;
+  remote: boolean;
+  resetKey: number;
+  onError: (msg: string | null) => void;
+  onSave: (value: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation(["panel", "common"]);
+  const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
+
+  if (remote) {
+    return (
+      <div className="pset-static line">
+        <span className="mono fill clip" {...tip(cwd, { clipped: true })}>
+          {cwd}
+        </span>
+        <button
+          type="button"
+          className="tool"
+          aria-label={t("common:action.copy")}
+          {...tip(t("common:action.copy"))}
+          onClick={() => void copy(cwd)}
+        >
+          <Icon name={copied ? "check" : "copy"} size={14} />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="input-wrap pset-cwd" ref={box}>
+      <Field
+        key={`${groupId}-cwd-${resetKey}`}
+        bare
+        mono
+        value={cwd}
+        validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
+        onError={onError}
+        onSave={onSave}
+      />
+      <button
+        type="button"
+        className="tool"
+        aria-label={t("common:action.copy")}
+        {...tip(t("common:action.copy"))}
+        onClick={() => void copy(box.current?.querySelector("input")?.value ?? cwd)}
+      >
+        <Icon name={copied ? "check" : "copy"} size={14} />
+      </button>
+    </div>
+  );
+}
+
 /** The group's settings, inline in the side panel (saved as you change them). */
 export function GroupSettings({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["panel", "common"]);
@@ -78,23 +155,8 @@ export function GroupSettings({ groupId }: { groupId: number }) {
   const [cwdErr, setCwdErr] = useState<{ id: number; msg: string } | null>(null);
   const [nameReset, setNameReset] = useState(0);
   const [cwdReset, setCwdReset] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const cwdBox = useRef<HTMLDivElement>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   if (!group) return null;
-  const copyCwd = async (text: string) => {
-    try {
-      await navigator.clipboard?.writeText(text);
-      setCopied(true);
-      clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), 1500);
-    } catch (e) {
-      actions.fail(errorText(e));
-    }
-  };
   const setErr = (setter: typeof setNameErr) => (msg: string | null) => setter(msg ? { id: group.id, msg } : null);
   const nameError = nameErr?.id === group.id ? nameErr.msg : null;
   const cwdError = cwdErr?.id === group.id ? cwdErr.msg : null;
@@ -167,43 +229,14 @@ export function GroupSettings({ groupId }: { groupId: number }) {
               }
         }
       >
-        {remote ? (
-          <div className="pset-static line">
-            <span className="mono fill clip" {...tip(group.cwd, { clipped: true })}>
-              {group.cwd}
-            </span>
-            <button
-              type="button"
-              className="tool"
-              aria-label={t("common:action.copy")}
-              {...tip(t("common:action.copy"))}
-              onClick={() => void copyCwd(group.cwd)}
-            >
-              <Icon name={copied ? "check" : "copy"} size={14} />
-            </button>
-          </div>
-        ) : (
-          <div className="input-wrap pset-cwd" ref={cwdBox}>
-            <Field
-              key={`${group.id}-cwd-${cwdReset}`}
-              bare
-              mono
-              value={group.cwd}
-              validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
-              onError={setErr(setCwdErr)}
-              onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
-            />
-            <button
-              type="button"
-              className="tool"
-              aria-label={t("common:action.copy")}
-              {...tip(t("common:action.copy"))}
-              onClick={() => void copyCwd(cwdBox.current?.querySelector("input")?.value ?? group.cwd)}
-            >
-              <Icon name={copied ? "check" : "copy"} size={14} />
-            </button>
-          </div>
-        )}
+        <WorkingFolderField
+          groupId={group.id}
+          cwd={group.cwd}
+          remote={remote}
+          resetKey={cwdReset}
+          onError={setErr(setCwdErr)}
+          onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
+        />
       </Setting>
 
       {!remote && (

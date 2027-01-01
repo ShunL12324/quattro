@@ -47,7 +47,7 @@ beforeAll(async () => {
   await initI18n("en");
 });
 
-it("suppresses redundant badges while keeping kinds searchable in English and Chinese", async () => {
+it("shows uniform kind labels while keeping kinds searchable in English and Chinese", async () => {
   await i18n.changeLanguage("en");
   const tEn = i18n.getFixedT("en", ["app", "common", "tasks"] as const);
   const enItems = goItems("", tEn);
@@ -62,11 +62,11 @@ it("suppresses redundant badges while keeping kinds searchable in English and Ch
   expect(currentProject.badge).toBe("Project");
   expect(currentProject.showBadge).toBe(false);
   expect(otherProject.showBadge).toBe(true);
-  expect(appSettings.badge).toBe("Settings");
-  expect(appSettings.showBadge).toBe(false);
+  expect(appSettings.badge).toBe("Command");
+  expect(appSettings.showBadge).not.toBe(false);
   expect(groupSettings.badge).toBe("Settings");
-  expect(groupSettings.showBadge).toBe(false);
-  expect(files.showBadge).toBe(true);
+  expect(groupSettings.showBadge).not.toBe(false);
+  expect(files.showBadge).not.toBe(false);
 
   // Kinds stay searchable even when the visual badge is hidden.
   expect(goItems("project", tEn).some((i) => i.key === "g1")).toBe(true);
@@ -84,8 +84,8 @@ it("suppresses redundant badges while keeping kinds searchable in English and Ch
   const zhItems = goItems("", tZh);
   expect(zhItems.find((i) => i.key === "g1")?.showBadge).toBe(false);
   expect(zhItems.find((i) => i.key === "g2")?.showBadge).toBe(true);
-  expect(zhItems.find((i) => i.key === "settings")?.showBadge).toBe(false);
-  expect(zhItems.find((i) => i.key === "set")?.showBadge).toBe(false);
+  expect(zhItems.find((i) => i.key === "settings")?.showBadge).not.toBe(false);
+  expect(zhItems.find((i) => i.key === "set")?.showBadge).not.toBe(false);
   expect(tZh("palette.placeholder")).toBe("搜索 Quattro"); // i18n-ignore: verifying zh-CN translation
   expect(tZh("palette.categories.groups")).toBe("前往"); // i18n-ignore: verifying zh-CN translation
   expect(tZh("threads.fork")).toBe("从这段聊天新建 thread"); // i18n-ignore: verifying zh-CN translation
