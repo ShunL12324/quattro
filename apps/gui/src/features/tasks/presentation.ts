@@ -62,6 +62,18 @@ const TONES: Record<CardStanding, TaskPresentation["tone"]> = {
   ...{ question: "warn", handed: "", doing: "doing", todo: "" },
 };
 
+function taskTone(
+  how: CardStanding,
+  hardFailed: boolean,
+  autoRetry: boolean,
+  openKind: TaskPresentation["openKind"],
+): TaskPresentation["tone"] {
+  if (hardFailed) return "bad";
+  // ("Sent back" and waiting for an automatic retry are said without a colour)
+  if (autoRetry || openKind === "sent_back") return "";
+  return TONES[how];
+}
+
 /** `failedTurn`: the failed turn that left the task standing (lib/failed.ts). */
 export function taskPresentation(
   card: Card,
@@ -88,10 +100,10 @@ export function taskPresentation(
 
   // one word for how it stands, matching the board row
   const how = cardStanding(card);
-  const flag = taskFlag(card, how, !!failedTurn);
+  const hardFailed = !!failedTurn && !failedTurn.retry;
+  const flag = taskFlag(card, how, hardFailed);
   const openKind = !done && !flag ? card.open?.kind : undefined;
-  // ("Sent back" is said without a colour)
-  const tone = failedTurn ? "bad" : openKind === "sent_back" ? "" : TONES[how];
+  const tone = taskTone(how, hardFailed, !!failedTurn?.retry, openKind);
 
   return {
     done,

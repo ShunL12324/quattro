@@ -37,6 +37,7 @@ export function renamed(s: Named, id: number, from: string, to: string): Partial
             at_work: g.at_work?.map(now),
             waited_for: g.waited_for?.map(now),
             failed: g.failed?.map(now),
+            retrying: g.retrying?.map((r) => (r.name === from ? { ...r, name: to } : r)),
             stopped: g.stopped?.map(now),
             work: g.work && {
               ...g.work,

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
-import { askPrompt, dayKey, fileNames, namedWhen, runError, shortTitle } from "./format";
+import zhChat from "../i18n/locales/zh-CN/chat.json";
+import { askPrompt, dayKey, fileNames, namedWhen, runError, shortTitle, triesAgainText } from "./format";
 
 describe("dayKey", () => {
   it("works out each timestamp once, however many a chat holds", () => {
@@ -96,5 +97,31 @@ describe("runError", () => {
     expect(runError("Check ``foo`` and `bar`\n```\ncodex login\n```\nUnclosed `cmd")).toBe(
       "Check foo and bar\ncodex login\n\nUnclosed cmd",
     );
+  });
+});
+
+describe("triesAgainText", () => {
+  it("formats today as HH:MM and another local day with date, with optional count in English and Chinese", async () => {
+    await initI18n("en");
+    const today = new Date();
+    today.setHours(14, 35, 0, 0);
+    const todayIso = today.toISOString();
+    expect(triesAgainText(todayIso)).toBe("Tries again at 14:35");
+    expect(triesAgainText(todayIso, { n: 2, of: 5 })).toBe("Tries again at 14:35 (2 of 5)");
+
+    const otherDay = "2025-01-02T09:15:00Z";
+    const enOther = triesAgainText(otherDay);
+    expect(enOther).toMatch(/^Tries again at Jan \d+ \d{2}:\d{2}$/);
+
+    await i18n.changeLanguage("zh-CN");
+    expect(triesAgainText(todayIso)).toBe(zhChat.notice.triesAgain.replace("{{time}}", "14:35"));
+    expect(triesAgainText(todayIso, { n: 2, of: 5 })).toBe(
+      zhChat.notice.triesAgainCount.replace("{{time}}", "14:35").replace("{{n}}", "2").replace("{{of}}", "5"),
+    );
+    const zhDate = new Intl.DateTimeFormat("zh-CN", { month: "short", day: "numeric" }).format(new Date(otherDay));
+    expect(triesAgainText(otherDay)).toContain(zhDate);
+    expect(triesAgainText(otherDay)).toContain(zhChat.notice.triesAgain.replace("{{time}} ", ""));
+
+    await i18n.changeLanguage("en");
   });
 });

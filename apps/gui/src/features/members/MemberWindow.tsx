@@ -10,7 +10,7 @@ import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
 import { failedTasks, isRetrying, retryingCard, retryTurn } from "../../lib/failed";
-import { runError, shownName } from "../../lib/format";
+import { runError, shownName, triesAgainText } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
@@ -61,7 +61,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
 
   const latestRun = runState.runs[0];
   // what went wrong stands once: in the head, and then not in that run's row
-  const failureText = m && !asked && !retrying ? failureOf(m, groupId, latestRun) : null;
+  const failureText = m && !asked && !retrying && !m.retry ? failureOf(m, groupId, latestRun) : null;
 
   const runList = (
     <MemberRunList
@@ -139,6 +139,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
         <MemberWindowTools
           status={m.status}
           retrying={retrying}
+          autoRetry={!!m.retry}
           asked={asked}
           busy={busyAct !== null}
           onRetry={() => void retryTurn(groupId, name)}
@@ -240,6 +241,7 @@ function statusDisplay(
 ): { tone: string; label: string } {
   if (m.status === "working") return { tone: "doing", label: t("run.status.running") };
   if (retrying) return { tone: "doing", label: t("chat:notice.retrying") };
+  if (m.status === "error" && m.retry) return { tone: "", label: triesAgainText(m.retry.at) };
   if (m.status === "error") return { tone: "bad", label: t("list.error") };
   if (m.status === "stopped") return { tone: "", label: t("list.stopped") };
   const tone = waiting?.kind === "boss" ? "warn" : "";
@@ -304,12 +306,14 @@ function MemberHeading({
 function MemberWindowTools({
   status,
   retrying,
+  autoRetry,
   asked,
   busy,
   onRetry,
 }: {
   status: Member["status"];
   retrying: boolean;
+  autoRetry?: boolean;
   asked: { answer: () => void } | null;
   busy: boolean;
   onRetry: () => void;
@@ -324,7 +328,7 @@ function MemberWindowTools({
   }
   if (!retrying && (status === "error" || status === "stopped")) {
     return (
-      <button type="button" className="btn mini" disabled={busy} onClick={onRetry}>
+      <button type="button" className={autoRetry ? "btn ghost mini" : "btn mini"} disabled={busy} onClick={onRetry}>
         <Icon name="retry" size={14} />
         {t("common:action.retry")}
       </button>
@@ -400,7 +404,7 @@ function taskOf(cards: Card[], name: string, started?: number | null): Card | un
 function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; omit?: number }) {
   const { t } = useTranslation(["members", "common"]);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
-  const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.card);
+  const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name));
   const retrying = useStore((s) => retryingCard(s, groupId, name));
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
@@ -418,7 +422,14 @@ function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; o
           <h2>{t("page.tasks")}</h2>
           <div className="task-links">
             {openShown.map((c) => (
-              <CardLink key={c.id} id={c.id} card={c} failed={c.id === failed} retrying={c.id === retrying} />
+              <CardLink
+                key={c.id}
+                id={c.id}
+                card={c}
+                failed={!!failed && !failed.retry && c.id === failed.card}
+                autoRetry={c.id === failed?.card ? failed.retry?.at : undefined}
+                retrying={c.id === retrying}
+              />
             ))}
           </div>
           {openMore}

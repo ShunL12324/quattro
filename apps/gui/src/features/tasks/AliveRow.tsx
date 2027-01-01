@@ -1,12 +1,12 @@
 // A task that is alive, in the list of open work: the face of who is at it, its title, and under that what they do now
 // (or what it is held up by). Under one not begun stands the task it waits for, else who has it.
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, type Member } from "../../lib/api";
 import { retryingCard, retryTurn } from "../../lib/failed";
-import { shownName } from "../../lib/format";
+import { shownName, triesAgainText } from "../../lib/format";
 import { LONG } from "../../lib/span";
 import { actions, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
@@ -66,7 +66,19 @@ function useStanding(card: Card, sole: boolean, progress: string, m: Member | un
 
 /** Under the title: who, and what they do at it right now, else how it stands; at the right, since when. It reads the
  *  one member itself, so that a step of theirs draws nothing but this. */
-function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; progress: string; retrying: boolean }) {
+function Doing({
+  card,
+  sole,
+  progress,
+  retrying,
+  autoRetry,
+}: {
+  card: Card;
+  sole: boolean;
+  progress: string;
+  retrying: boolean;
+  autoRetry?: string;
+}) {
   const { t } = useTranslation(["tasks", "chat"]);
   const { m, run, here } = useAtTask(card, sole);
   const who = card.assignee ? shownName(card.assignee) : t("nobody");
@@ -81,6 +93,8 @@ function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; 
             <ActionLine action={currentAction(m)} live />
           ) : retrying ? (
             <span className="task-retrying clip">{t("chat:notice.retrying")}</span>
+          ) : autoRetry ? (
+            <span className="clip">{triesAgainText(autoRetry)}</span>
           ) : (
             rest && <span className="clip">{rest}</span>
           )}
@@ -105,12 +119,13 @@ function Copy(props: {
   all: number;
   why?: string;
   retrying: boolean;
+  autoRetry?: string;
   who: string;
   /** `who` is a thread's name, which gives way to the reason. */
   clips: boolean;
   waits: string[];
 }) {
-  const { card, next, sole, done, all, why, retrying, who, clips, waits } = props;
+  const { card, next, sole, done, all, why, retrying, autoRetry, who, clips, waits } = props;
   const { t } = useTranslation("tasks");
   if (next)
     return (
@@ -140,7 +155,13 @@ function Copy(props: {
       </span>
     );
   return (
-    <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} retrying={retrying} />
+    <Doing
+      card={card}
+      sole={sole}
+      progress={all > 0 ? t("progress", { done, total: all }) : ""}
+      retrying={retrying}
+      autoRetry={autoRetry}
+    />
   );
 }
 
@@ -155,6 +176,8 @@ interface AliveRowProps {
   why?: string;
   /** Its last turn failed: it can run again from here. */
   failed?: boolean;
+  /** Tasks waiting for an automatic retry (`cardId -> ISO time`). */
+  autoRetries?: ReadonlyMap<number, string>;
   /** The thread it is in, where the list has several: said in place of its member, whose face stands there. */
   where?: string;
   /** The tasks that are the only one in progress of their member. */
@@ -173,18 +196,107 @@ const same = (a: AliveRowProps, b: AliveRowProps) =>
   a.all === b.all &&
   a.why === b.why &&
   a.failed === b.failed &&
+  a.autoRetries === b.autoRetries &&
   a.where === b.where &&
   a.members === b.members &&
   a.forms === b.forms &&
   [a.card, ...(a.kids ?? NONE)].every((c) => a.soles.has(c.id) === b.soles.has(c.id));
 
+function RetryTaskButton({ card, failed, retrying }: { card: Card; failed?: boolean; retrying: boolean }) {
+  const { t } = useTranslation("common");
+  if (!failed || retrying || !card.assignee) return null;
+  return (
+    <button
+      type="button"
+      className="btn mini task-answer"
+      onClick={() => void retryTurn(card.group_id, card.assignee!, { cardId: card.id })}
+    >
+      <Icon name="retry" size={14} />
+      {t("action.retry")}
+    </button>
+  );
+}
+
+function SubtaskRows({
+  card,
+  kids,
+  shown,
+  more,
+  next,
+  autoRetries,
+  soles,
+  members,
+  forms,
+}: {
+  card: Card;
+  kids: Card[];
+  shown: Card[];
+  more: ReactNode;
+  next: boolean;
+  autoRetries?: ReadonlyMap<number, string>;
+  soles: ReadonlySet<number>;
+  members: Teammate[];
+  forms: Record<string, string>;
+}) {
+  const { t } = useTranslation("tasks");
+  if (next || kids.length === 0) return null;
+  return (
+    <>
+      <div className="task-children" role="group" aria-label={t("subtasksOf", { title: card.title })}>
+        {shown.map((k) => (
+          <AliveRow key={k.id} card={k} autoRetries={autoRetries} soles={soles} members={members} forms={forms} child />
+        ))}
+      </div>
+      {more}
+    </>
+  );
+}
+function aliveHint({
+  card,
+  where,
+  owner,
+  retrying,
+  autoRetry,
+  why,
+  waits,
+  retryingWord,
+  waitsText,
+}: {
+  card: Card;
+  where?: string;
+  owner: string;
+  retrying: boolean;
+  autoRetry?: string;
+  why?: string;
+  waits: string[];
+  retryingWord: string;
+  waitsText: string;
+}) {
+  const status = retrying ? retryingWord : autoRetry ? triesAgainText(autoRetry) : why;
+  return [`#${card.id} ${card.title}`, where, owner, status, waits.length > 0 && waitsText].filter(Boolean).join(" · ");
+}
+
 export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
-  const { card, kids = NONE, done = 0, all = 0, why, failed, where, soles, members, forms, child = false } = props;
+  const {
+    card,
+    kids = NONE,
+    done = 0,
+    all = 0,
+    why,
+    failed,
+    autoRetries,
+    where,
+    soles,
+    members,
+    forms,
+    child = false,
+  } = props;
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const selected = useStore((s) => s.taskDetail === card.id);
   const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
+  const autoRetry = !retrying ? autoRetries?.get(card.id) : undefined;
   const [shown, more] = usePart(kids, SUBTASKS);
-  const next = why === undefined && !retrying && isNext({ card, kids });
+  const next = why === undefined && !retrying && !autoRetry && isNext({ card, kids });
   // (its subtasks are not listed yet: it answers for them)
   const { ref, button, marked, form, menu, onContextMenu, onKeyDown } = useTaskRow(
     card,
@@ -194,13 +306,17 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
   );
   const waits = useWaits(card);
   const owner = card.assignee ? shownName(card.assignee) : t("nobody");
-  const hint = [
-    `#${card.id} ${card.title}`,
+  const hint = aliveHint({
+    card,
     where,
     owner,
-    retrying ? t("chat:notice.retrying") : why,
-    waits.length > 0 && t("waitsOnTitle", { ids: waits.join(t("common:listSeparator")) }),
-  ];
+    retrying,
+    autoRetry,
+    why,
+    waits,
+    retryingWord: t("chat:notice.retrying"),
+    waitsText: t("waitsOnTitle", { ids: waits.join(t("common:listSeparator")) }),
+  });
 
   return (
     <article
@@ -221,7 +337,7 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
             aria-current={selected ? "page" : undefined}
             onClick={() => actions.openCard(card.id)}
             onKeyDown={onKeyDown}
-            {...tip(hint.filter(Boolean).join(" · "))}
+            {...tip(hint)}
           >
             <Copy
               card={card}
@@ -231,31 +347,26 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
               all={all}
               why={retrying ? undefined : why}
               retrying={retrying}
+              autoRetry={autoRetry}
               who={where ?? owner}
               clips={!!where}
               waits={waits}
             />
           </button>
-          {failed && !retrying && card.assignee && (
-            <button
-              type="button"
-              className="btn mini task-answer"
-              onClick={() => void retryTurn(card.group_id, card.assignee!, { cardId: card.id })}
-            >
-              <Icon name="retry" size={14} />
-              {t("common:action.retry")}
-            </button>
-          )}
+          <RetryTaskButton card={card} failed={failed} retrying={retrying} />
         </div>
       )}
-      {!next && kids.length > 0 && (
-        <div className="task-children" role="group" aria-label={t("subtasksOf", { title: card.title })}>
-          {shown.map((k) => (
-            <AliveRow key={k.id} card={k} soles={soles} members={members} forms={forms} child />
-          ))}
-        </div>
-      )}
-      {!next && more}
+      <SubtaskRows
+        card={card}
+        kids={kids}
+        shown={shown}
+        more={more}
+        next={next}
+        autoRetries={autoRetries}
+        soles={soles}
+        members={members}
+        forms={forms}
+      />
       {menu}
     </article>
   );

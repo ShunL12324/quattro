@@ -9,7 +9,7 @@ import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { isRetrying, retryTurn } from "../../lib/failed";
-import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
+import { besideName, nameAndTitle, roleLabel, shownName, triesAgainText } from "../../lib/format";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
@@ -35,15 +35,26 @@ interface RowProps {
   baseMenu: (t: TFunction<["members", "common", "chat"]>, name: string, groupId?: number) => Action[];
 }
 
+function rowFlags(m: Member, retrying: boolean, stuck: string | undefined) {
+  const autoRetry = m.status === "error" && !retrying ? (m.retry ?? null) : null;
+  // (a blocked task comes before what they wait for: that may be for another task of theirs)
+  const waiting = !retrying && !autoRetry && stuck === undefined ? waitingOf(m) : null;
+  const held = retrying || autoRetry || stuck === undefined ? "" : heldText(m, stuck);
+  return { autoRetry, waiting, held };
+}
+
+function rowShape(state: string, retrying: boolean, autoRetry: boolean, waiting: Waiting | null, held: string) {
+  const tag = retrying ? "retrying" : autoRetry ? "auto-retry" : (waiting?.kind ?? (held && "stuck"));
+  return `${state} ${tag}`;
+}
+
 /** (memoized: a member's step draws its own row only) */
 export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, baseMenu }: RowProps) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
   const retrying = useStore((s) => isRetrying(s, groupId, m.name));
-  // (a blocked task comes before what they wait for: that may be for another task of theirs)
-  const waiting = !retrying && stuck === undefined ? waitingOf(m) : null;
-  const held = retrying || stuck === undefined ? "" : heldText(m, stuck);
+  const { autoRetry, waiting, held } = rowFlags(m, retrying, stuck);
   const { peek, peeking, show, hide, showImmediate } = useHoverPeek(working);
   // the earlier steps are read only while the peek is open
   const { run, recent } = useLiveRun(groupId, m, peek);
@@ -72,11 +83,11 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
 
   const now = useNow(live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
-  const hint = buildRowHint({ m, since, retrying, askedText: asked?.text, waiting, held, t });
-  const state = rowState(m, working, retrying, waiting, held);
+  const hint = buildRowHint({ m, since, retrying, autoRetry, askedText: asked?.text, waiting, held, t });
+  const state = rowState(m, working, retrying, !!autoRetry, waiting, held);
   // Counts arrive in the peek only. Replaying the whole row when they arrive
   // would put a copy of the previous action over the new step's own reveal.
-  const shape = `${state} ${retrying ? "retrying" : (waiting?.kind ?? (held && "stuck"))}`;
+  const shape = rowShape(state, retrying, !!autoRetry, waiting, held);
   // its engine has used up its allowance: no new turns until it resets
   const limited = useEngineLimited(m.engine);
 
@@ -103,6 +114,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         form={form}
         working={working}
         retrying={retrying}
+        autoRetry={autoRetry}
         limited={limited}
         liveRun={live ? run : undefined}
         asked={asked}
@@ -175,7 +187,7 @@ function MemberRowActions({
       {m.status === "error" && !retrying && (
         <button
           type="button"
-          className="btn mini member-act"
+          className={m.retry ? "btn ghost mini member-act" : "btn mini member-act"}
           disabled={busy}
           onClick={() => void retryTurn(groupId, m.name)}
         >
@@ -218,6 +230,7 @@ function MemberSummaryButton({
   form,
   working,
   retrying,
+  autoRetry,
   limited,
   liveRun,
   asked,
@@ -237,6 +250,7 @@ function MemberSummaryButton({
   form?: string;
   working: boolean;
   retrying: boolean;
+  autoRetry: Member["retry"] | null;
   limited: boolean;
   liveRun?: Run;
   asked: { text: string } | null;
@@ -295,6 +309,7 @@ function MemberSummaryButton({
             m={m}
             working={working}
             retrying={retrying}
+            autoRetry={autoRetry}
             asked={asked}
             waiting={waiting}
             held={held}
@@ -329,10 +344,17 @@ function rowMenuItems(
   ];
 }
 
-function rowState(m: Member, working: boolean, retrying: boolean, waiting: Waiting | null, held: string): string {
+function rowState(
+  m: Member,
+  working: boolean,
+  retrying: boolean,
+  autoRetry: boolean,
+  waiting: Waiting | null,
+  held: string,
+): string {
   // (somebody with a blocked task does not look like one at rest)
   if (working) return "working";
-  if (retrying || waiting || (held && m.status === "idle")) return "waiting";
+  if (retrying || autoRetry || waiting || (held && m.status === "idle")) return "waiting";
   return m.status;
 }
 
@@ -340,6 +362,7 @@ function buildRowHint({
   m,
   since,
   retrying,
+  autoRetry,
   askedText,
   waiting,
   held,
@@ -348,6 +371,7 @@ function buildRowHint({
   m: Member;
   since: string;
   retrying: boolean;
+  autoRetry: Member["retry"] | null;
   askedText?: string;
   waiting: Waiting | null;
   held: string;
@@ -355,6 +379,7 @@ function buildRowHint({
 }): string {
   let detail = "";
   if (retrying) detail = t("chat:notice.retrying");
+  else if (autoRetry) detail = triesAgainText(autoRetry.at);
   else if (askedText !== undefined) detail = askedText;
   else if (waiting) detail = waiting.until ? waiting.what : waitingText(waiting);
   else if (held) detail = held;
@@ -366,6 +391,7 @@ function MemberStatusCopy({
   m,
   working,
   retrying,
+  autoRetry,
   asked,
   waiting,
   held,
@@ -374,6 +400,7 @@ function MemberStatusCopy({
   m: Member;
   working: boolean;
   retrying: boolean;
+  autoRetry: Member["retry"] | null;
   asked: { text: string } | null;
   waiting: Waiting | null;
   held: string;
@@ -391,6 +418,13 @@ function MemberStatusCopy({
     return (
       <span className="member-why retrying">
         <span className="clip">{t("chat:notice.retrying")}</span>
+      </span>
+    );
+  }
+  if (autoRetry) {
+    return (
+      <span className="member-why">
+        <span className="clip">{triesAgainText(autoRetry.at)}</span>
       </span>
     );
   }

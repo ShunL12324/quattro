@@ -4,7 +4,7 @@
 import type { Action, Card, Group, Member, Message, Run, Waiting } from "../../lib/api";
 import { type CardStanding, cardStanding } from "../../lib/cards";
 import { failedTasks } from "../../lib/failed";
-import { plain } from "../../lib/format";
+import { plain, triesAgainText } from "../../lib/format";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
 import { floorThreads } from "../office/band/who";
@@ -187,8 +187,10 @@ interface ZoneData {
   leaves: Card[];
   standing: Standing;
   told: { who: string; text: string } | null | undefined;
-  /** The task of each member whose last turn failed there. */
+  /** The task of each member whose last turn failed there (not waiting for an automatic retry). */
   failed: Map<string, number>;
+  /** The task of each member waiting for an automatic retry there. */
+  retrying: Map<string, number>;
 }
 
 const personAt = (people: Zone["people"], c: Card, does: One["does"]) =>
@@ -314,6 +316,8 @@ function memberEntry(m: Member, d: ZoneData): Zone["people"][number] | null {
   if (d.told?.who === m.name) return makePerson(m, d, "ask", own.find(isAsking)?.id);
   if (m.waiting?.kind === "review")
     return makePerson(m, d, "wait", openLeafId(d, m.waiting.card) ?? own[0]?.id, m.waiting.since);
+  if (now === "wait" && !m.waiting)
+    return makePerson(m, d, "wait", openLeafId(d, d.retrying.get(m.name)) ?? own[0]?.id, m.last_turn_at);
   if (now === "wait") return waitingMemberEntry(m, d, own);
   return idleOwnEntry(m, d, own);
 }
@@ -521,6 +525,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const home = g.project === undefined;
   const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
   const standing: Standing = g.work && !home ? standingOf(g, s.seen) : bare(g);
+  const allFailed = failedTasks(s, g.id);
   const d: ZoneData = {
     g,
     s,
@@ -533,7 +538,8 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     leaves: cards.filter((c) => !c.children?.length),
     standing,
     told: standing === "quiet" ? g.work?.to_boss : undefined,
-    failed: new Map(failedTasks(s, g.id).map((f) => [f.member, f.card])),
+    failed: new Map(allFailed.filter((f) => !f.retry).map((f) => [f.member, f.card])),
+    retrying: new Map(allFailed.filter((f) => !!f.retry).map((f) => [f.member, f.card])),
   };
   const { people, broke } = zonePeople(d);
   const known = new Set(d.leaves.map((c) => c.id));
@@ -693,7 +699,9 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
       const words = step
         ? `${verb(step.kind)} ${subject(step, true)}`.trim()
         : m.status === "error"
-          ? line(m.activity) || failed
+          ? m.retry
+            ? triesAgainText(m.retry.at)
+            : line(m.activity) || failed
           : m.status === "idle" && m.waiting && !rests(m.waiting, one, at)
             ? // (numbers of tasks say nothing in a picture)
               waitingText({ ...m.waiting, card: null }, m.waiting.kind === "card")

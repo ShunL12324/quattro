@@ -711,3 +711,37 @@ it("keeps retrying while queued and clears it once the new turn starts, ends, or
   await actions.retryMember(2, "ravi", { messageId: 11, runId: 73 });
   expect(getState().retrying["2:ravi"]).toBeUndefined();
 });
+
+it("tracks waiting auto-retry members in group.retrying instead of group.failed, and clears on removal", async () => {
+  const { getState, emit } = await start();
+  const at = "2027-01-01T14:35:00Z";
+  emit({
+    kind: "member",
+    group_id: 2,
+    member: { ...member, group_id: 2, status: "error", retry: { n: 1, of: 5, at } },
+  });
+  expect(getState().groups.find((g) => g.id === 2)?.failed ?? []).toEqual([]);
+  expect(getState().groups.find((g) => g.id === 2)?.retrying).toEqual([{ name: "lee", at }]);
+
+  // once the last try fails (retry: null), the member moves to failed and leaves retrying
+  emit({
+    kind: "member",
+    group_id: 2,
+    member: { ...member, group_id: 2, status: "error", retry: null },
+  });
+  await vi.waitFor(() => {
+    expect(getState().groups.find((g) => g.id === 2)?.failed).toEqual(["lee"]);
+    expect(getState().groups.find((g) => g.id === 2)?.retrying).toEqual([]);
+  });
+
+  // removing a waiting member clears retrying
+  emit({
+    kind: "member",
+    group_id: 2,
+    member: { ...member, group_id: 2, status: "error", retry: { n: 2, of: 5, at } },
+  });
+  emit({ kind: "member_removed", group_id: 2, name: "lee" });
+  await vi.waitFor(() => {
+    expect(getState().groups.find((g) => g.id === 2)?.retrying).toEqual([]);
+  });
+});

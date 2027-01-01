@@ -10,7 +10,7 @@ export const LINGER = 30 * 60_000;
 /** What a member does in this thread; `free` when there is nothing to do here. */
 export function doing(m: Member): Doing {
   if (m.status === "working") return "work";
-  if (m.status === "error") return "stuck";
+  if (m.status === "error") return m.retry ? "wait" : "stuck";
   if (m.status === "idle" && m.waiting) return m.waiting.kind === "boss" ? "ask" : "wait";
   return "free";
 }

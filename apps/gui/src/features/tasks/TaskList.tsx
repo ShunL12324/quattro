@@ -67,15 +67,23 @@ export function TaskList({ groupId }: { groupId: number }) {
   );
   useThreads(groupId, names);
 
-  // the tasks whose last turn failed, and with what (in one string: this changes with no other step of anybody's)
+  // the tasks whose last turn failed, split into hard failures and automatic retries (in one string: changes with no other step)
   const failed = useStore((s) =>
     JSON.stringify(
       [groupId, ...names.keys()].flatMap((id) =>
-        failedTasks(s, id).map((f) => [f.card, line(runError(f.error))] as const),
+        failedTasks(s, id).map((f) => [f.card, line(runError(f.error)), f.retry?.at ?? null] as const),
       ),
     ),
   );
-  const errors = useMemo(() => new Map(JSON.parse(failed) as [number, string][]), [failed]);
+  const { errors, autoRetries } = useMemo(() => {
+    const errs = new Map<number, string>();
+    const retries = new Map<number, string>();
+    for (const [cardId, why, at] of JSON.parse(failed) as [number, string, string | null][]) {
+      if (at) retries.set(cardId, at);
+      else errs.set(cardId, why);
+    }
+    return { errors: errs, autoRetries: retries };
+  }, [failed]);
   const { asked, stuck, parts } = useMemo(() => {
     const asks = Object.fromEntries([groupId, ...names.keys()].map((id) => [id, everyAsk[id] ?? []]));
     return arrange(groupId, cards, asks, new Set(errors.keys()));
@@ -104,7 +112,9 @@ export function TaskList({ groupId }: { groupId: number }) {
   }, [isThread, finished.length, cards]);
 
   const [own, ...others] = parts;
-  const row = (e: Entry) => <AliveRow key={e.card.id} {...e} soles={soles} members={members} forms={forms} />;
+  const row = (e: Entry) => (
+    <AliveRow key={e.card.id} {...e} autoRetries={autoRetries} soles={soles} members={members} forms={forms} />
+  );
   const quiet = !asked.length && !stuck.length && parts.every((p) => !p.doing.length && !p.todo.length);
   return (
     <div className="ptab-body task-tab" ref={list}>

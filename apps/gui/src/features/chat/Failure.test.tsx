@@ -275,3 +275,77 @@ it("strips raw backticks from failure text and shows multi-line errors in full w
     "Sign-in for Codex has expired.\nRun codex login on this computer, then try again.",
   );
 });
+
+it("shows the quiet line with live auto-retry schedule, raw error tooltip, and Retry in opened record and menu", async () => {
+  const today = new Date();
+  today.setHours(14, 35, 0, 0);
+  const at = today.toISOString();
+  state.members = {
+    2: [
+      { name: "rex", title: "Performance", status: "error", retry: { n: 2, of: 5, at } },
+      { name: "mira", title: "App", status: "idle" },
+    ],
+  };
+  // message params may carry an older retry time; UI reads live member.retry
+  show({
+    ...failed,
+    error: "API Error: 502 Bad Gateway",
+    retry: { n: 1, of: 5, at: "2026-01-01T00:00:00Z" },
+  });
+  expect(host.querySelector(".failure-quiet")).not.toBeNull();
+  expect(host.querySelector(".failure-compact")).toBeNull();
+  const summary = host.querySelector<HTMLElement>(".failure-line .failure-summary")!;
+  expect(summary.textContent).toBe("Connection lost");
+  expect(summary.hasAttribute("data-tip")).toBe(true);
+  expect(summary.getAttribute("aria-description")).toBe("API Error: 502 Bad Gateway");
+  const badge = host.querySelector(".failure-line .failure-state")!;
+  expect(badge.textContent).toBe("Tries again at 14:35 (2 of 5)");
+  expect(badge.classList.contains("retrying")).toBe(false);
+
+  await toggleOpen();
+  expect(host.querySelector(".failure-full")?.textContent).toBe("API Error: 502 Bad Gateway");
+  await click("Retry");
+  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", { messageId: 9, runId: 71, cardId: 12 });
+
+  // Chinese wording
+  await act(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+  show({ ...failed, error: "API Error: 502 Bad Gateway" });
+  expect(host.querySelector(".failure-line .failure-summary")?.textContent).toBe(zhChat.notice.connectionLost);
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe(
+    zhChat.notice.triesAgainCount.replace("{{time}}", "14:35").replace("{{n}}", "2").replace("{{of}}", "5"),
+  );
+  await act(async () => {
+    await i18n.changeLanguage("en");
+  });
+
+  // an older failure notice does not show member.retry
+  const newer = {
+    ...message,
+    id: 10,
+    kind: "system",
+    meta: { code: "turn_failed", params: { ...failed } },
+  };
+  state.messages = { 2: [message, newer] };
+  show({ ...failed, error: "API Error: 502 Bad Gateway" });
+  expect(host.querySelector(".failure-line .failure-state")?.textContent).toBe("Failed");
+});
+
+it("shows the compact card with Tried 5 times after the last failed try", async () => {
+  show({ ...failed, error: "API Error: 502 Bad Gateway", tries: 5 });
+  expect(host.querySelector(".failure-compact")).not.toBeNull();
+  expect(host.querySelector(".failure-tries")?.textContent).toBe("Tried 5 times");
+  expect(primaryButton().textContent).toBe("Retry");
+
+  await act(async () => {
+    await i18n.changeLanguage("zh-CN");
+  });
+  show({ ...failed, error: "API Error: 502 Bad Gateway", tries: 5 });
+  expect(host.querySelector(".failure-tries")?.textContent).toBe(
+    zhChat.notice.triedTimes_other.replace("{{count}}", "5"),
+  );
+  await act(async () => {
+    await i18n.changeLanguage("en");
+  });
+});

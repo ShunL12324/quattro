@@ -440,3 +440,30 @@ it("shows only Trying again without Blocked on a retrying task row", async () =>
   const flags = [...document.querySelectorAll(".task-links .task-flag")].map((el) => el.textContent);
   expect(flags).toEqual(["Trying again"]);
 });
+
+it("shows when the next automatic try comes in neutral tone on the member window and its task link", async () => {
+  const today = new Date();
+  today.setHours(14, 35, 0, 0);
+  state.members = {
+    2: [
+      {
+        name: "rex",
+        title: "Performance",
+        engine: "claude",
+        status: "error",
+        retry: { n: 2, of: 5, at: today.toISOString() },
+      },
+    ],
+  };
+  state.cards = {
+    2: [{ id: 12, group_id: 2, title: "Fix the rounding", assignee: "rex", status: "doing", flags: [] }],
+  };
+  await show();
+  const statusEl = document.querySelector<HTMLElement>(".profile-state")!;
+  expect(statusEl.textContent).toBe("Tries again at 14:35");
+  expect(statusEl.className).not.toContain("bad");
+  const retryBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+  expect(retryBtn.classList.contains("ghost")).toBe(true);
+  expect(document.querySelector(".task-link")?.textContent).toBe("Fix the roundingTries again at 14:35");
+  expect(document.querySelector(".task-link .task-flag")?.classList.contains("dim")).toBe(true);
+});

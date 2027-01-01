@@ -1,5 +1,5 @@
 // The task a failed turn was at, by one rule for the task list, the maps and the chat's Retry.
-import { type Card, type Member, type Message } from "./api";
+import { type Card, type Member, type MemberRetry, type Message } from "./api";
 import { cardStanding, leafCards } from "./cards";
 import { noticeOf } from "./notice";
 import { actions, liveKey } from "./store";
@@ -13,6 +13,10 @@ export interface FailedTask {
   /** The run and when it broke off, where the chat tells. */
   run?: number;
   at?: string;
+  /** The planned automatic retry while the member waits; null/absent when no retry is planned. */
+  retry?: MemberRetry | null;
+  /** How many automatic tries failed before giving up, from the last turn_failed notice. */
+  tries?: number | null;
 }
 
 interface Of {
@@ -40,7 +44,7 @@ function lastFailure(messages: Message[], member: string) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const n = noticeOf(messages[i]);
     if (n?.code === "turn_failed" && n.params.member === member) {
-      return { card: n.params.card?.id, run: n.params.run, at: messages[i].created_at };
+      return { card: n.params.card?.id, run: n.params.run, at: messages[i].created_at, tries: n.params.tries };
     }
   }
   return undefined;
@@ -77,7 +81,17 @@ export function failedTasks({ members, cards, messages, retrying }: Of, thread: 
     if (m.status !== "error" || isRetrying({ members, retrying }, thread, m.name)) return [];
     const found = failedCardFor(all, messages?.[thread] ?? [], m);
     if (!found) return [];
-    return [{ card: found.card.id, member: m.name, error: m.activity, run: found.last?.run, at: found.last?.at }];
+    return [
+      {
+        card: found.card.id,
+        member: m.name,
+        error: m.activity,
+        run: found.last?.run,
+        at: found.last?.at,
+        retry: m.retry ?? null,
+        tries: found.last?.tries ?? null,
+      },
+    ];
   });
 }
 

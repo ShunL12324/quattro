@@ -6,7 +6,7 @@ import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card, type Message } from "../../lib/api";
 import { retryTurn } from "../../lib/failed";
-import { fullTime, nameAndTitle, namedWhen, runError, shownName } from "../../lib/format";
+import { fullTime, nameAndTitle, namedWhen, runError, shownName, triesAgainText } from "../../lib/format";
 import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
@@ -180,6 +180,72 @@ function TaskDecisionHold({
   );
 }
 
+function FailedTurnHold({
+  card,
+  failedTurn,
+  state,
+  sender,
+}: {
+  card: Card;
+  failedTurn: NonNullable<TaskPresentation["failedTurn"]>;
+  state: string;
+  sender: string | null;
+}) {
+  const { t } = useTranslation(["tasks", "common", "chat"]);
+  const failedError = runError(failedTurn.error);
+  const retry = failedTurn.retry;
+  const failedTries =
+    !retry && failedTurn.tries != null ? t("chat:notice.triedTimes", { count: failedTurn.tries }) : undefined;
+
+  return (
+    <HoldCard
+      tone={retry ? "" : "bad"}
+      icon={retry ? "retry" : "error"}
+      lead={retry ? t("chat:notice.connectionLost") : failedError}
+      leadTip={retry && failedError ? failedError : undefined}
+      fallback={t("common:flag.failed")}
+      label={retry ? triesAgainText(retry.at, retry) : t("common:flag.failed")}
+      detail={failedTries}
+      state={state}
+      sender={sender}
+      at={failedTurn.at}
+      selectableClass={retry ? "text" : "failure-text"}
+      action={
+        <>
+          {failedTurn.run !== undefined && (
+            <button
+              type="button"
+              className="btn ghost mini"
+              onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
+            >
+              {t("openLog")}
+            </button>
+          )}
+          {retry && failedError && (
+            <button
+              type="button"
+              className="btn ghost mini"
+              onClick={() =>
+                void navigator.clipboard.writeText(failedError).catch(() => actions.fail(t("chat:message.copyFailed")))
+              }
+            >
+              {t("chat:notice.copyError")}
+            </button>
+          )}
+          <button
+            type="button"
+            className={retry ? "btn ghost mini" : "btn mini"}
+            onClick={() => void retryTurn(card.group_id, failedTurn.member, { runId: failedTurn.run, cardId: card.id })}
+          >
+            <Icon name="retry" size={14} />
+            {t("common:action.retry")}
+          </button>
+        </>
+      }
+    />
+  );
+}
+
 /** Active reasons why a task stands still: open boss ask, open report, failed turn, or unmet prerequisites. */
 function TaskHolds({
   card,
@@ -208,7 +274,7 @@ function TaskHolds({
   onAnswered: (message: Message, choice?: string, reply?: string) => void;
   onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "chat"]);
   const { waiting, askHold, openHold, failedTurn } = presentation;
   // only show the sender (with job) below when different from the owner named above
   const otherSender = (name?: string | null) => {
@@ -266,40 +332,7 @@ function TaskHolds({
         ))}
 
       {failedTurn && (
-        <HoldCard
-          tone="bad"
-          icon="error"
-          lead={runError(failedTurn.error)}
-          fallback={t("common:flag.failed")}
-          label={t("common:flag.failed")}
-          state={state}
-          sender={otherSender(failedTurn.member)}
-          at={failedTurn.at}
-          selectableClass="failure-text"
-          action={
-            <>
-              {failedTurn.run !== undefined && (
-                <button
-                  type="button"
-                  className="btn ghost mini"
-                  onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
-                >
-                  {t("openLog")}
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn mini"
-                onClick={() =>
-                  void retryTurn(card.group_id, failedTurn.member, { runId: failedTurn.run, cardId: card.id })
-                }
-              >
-                <Icon name="retry" size={14} />
-                {t("common:action.retry")}
-              </button>
-            </>
-          }
-        />
+        <FailedTurnHold card={card} failedTurn={failedTurn} state={state} sender={otherSender(failedTurn.member)} />
       )}
 
       {waiting.length > 0 && (
@@ -381,8 +414,10 @@ function HoldCard({
   tone,
   icon,
   lead,
+  leadTip,
   fallback,
   label,
+  detail,
   state,
   sender,
   at,
@@ -392,8 +427,10 @@ function HoldCard({
   tone: "" | "warn" | "bad";
   icon: string;
   lead: string;
+  leadTip?: string;
   fallback: string;
   label: string;
+  detail?: string;
   state: string;
   sender: string | null;
   at?: string;
@@ -404,7 +441,8 @@ function HoldCard({
   const main = trimmed || fallback;
   // a card under the title says its state only when the line above the title says another one (and not already used as fallback)
   const showLabel = !!trimmed && label !== state;
-  const hasFoot = showLabel || Boolean(sender);
+  const meta = [detail, sender].filter(Boolean).join(" · ");
+  const hasFoot = showLabel || Boolean(meta);
 
   return (
     <div className={`task-hold${tone ? ` ${tone}` : ""}`}>
@@ -413,7 +451,9 @@ function HoldCard({
           <Icon name={icon} size={14} />
         </span>
         <p className="task-hold-body">
-          <span className={`task-hold-text ${selectableClass}`}>{main}</span>
+          <span className={`task-hold-text ${selectableClass}`} {...(leadTip ? tip(leadTip) : {})}>
+            {main}
+          </span>
           {at && (
             // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip
             <time className="task-time task-hold-time" tabIndex={0} dateTime={at} {...tip(fullTime(at))}>
@@ -426,7 +466,7 @@ function HoldCard({
       {hasFoot && (
         <div className="task-hold-foot">
           {showLabel && <span className="task-hold-label">{label}</span>}
-          {sender && <span className="task-hold-meta">{sender}</span>}
+          {meta && <span className="task-hold-meta">{meta}</span>}
         </div>
       )}
     </div>
