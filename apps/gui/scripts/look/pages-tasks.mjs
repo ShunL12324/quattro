@@ -51,6 +51,15 @@ const answer = (w, path, body, status = 200) =>
     },
     [path, body, status],
   );
+/** Two tasks are handed in after what the boss has read; one of them is accepted by now. */
+async function results(w) {
+  await panel(w);
+  const came = (by, message, text) => ({ text, message, by, at: `2026-01-15T09:${message - 100_000}:00Z` });
+  const text = "Answers come in 80 ms, with the same results for names with accents, also on a slow phone.";
+  await change(w, 46, { ...left("finished", "Hao", text), result: came("Hao", 100_052, text) });
+  await change(w, 42, { status: "done", result: came("Mei", 100_048, "The three steps are on one page.") });
+  await w.run(0.6);
+}
 const menu = async (w, id) => {
   await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
   await w.run(0.4);
@@ -119,6 +128,17 @@ export const TASK_SCREENS = [
       await change(w, 43, left("question", "Jun", "Which cards does the test bank decline?"));
       await change(w, 46, left("sent_back", "Lin", "Results differ for names with accents."));
       await change(w, 47, PROBLEM);
+    },
+  },
+  { name: "tasks new results", go: results },
+  {
+    name: "tasks new results headquarters",
+    async go(w) {
+      await results(w);
+      await w.click(at(w, ".hq-card"));
+      await w.run(0.5);
+      await panel(w);
+      await w.run(0.4);
     },
   },
   {

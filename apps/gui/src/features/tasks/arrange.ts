@@ -1,7 +1,8 @@
-// The open work as the list shows it (TaskList.tsx): what waits for the boss, what is stuck, then what is worked on and
-// what comes next, the chat's own first and each thread's after it. Every task stands in one place only.
+// The work as the list shows it (TaskList.tsx): what waits for the boss, what is stuck, what came out since they last
+// looked, then what is worked on and what comes next, the chat's own first and each thread's after it. Every task stands in one place only.
 import { type Card, type Message } from "../../lib/api";
 import { cardIndex, type CardStanding, cardStanding, stageOf, subtasks } from "../../lib/cards";
+import { type LastRead, newResultOf } from "../../lib/newResult";
 
 /** Something the boss is asked. Without `ask` its words are not known, only the task that waits. */
 export interface Asked {
@@ -30,6 +31,8 @@ interface Part {
 export interface Arranged {
   asked: Asked[];
   stuck: Stuck[];
+  /** Handed in since the boss last read, the latest first. Some are accepted by now, others still wait for that. */
+  fresh: Card[];
   /** Of the chat itself (always there, also when it is empty), then of each thread that has open work. */
   parts: Part[];
 }
@@ -46,12 +49,13 @@ function askOf(card: Card, asks: Message[], loose: Message[], rivals: Card[]): M
 }
 
 /** `cards`: of the chat `home` and, where it is the Main thread, of its open threads. `failed`: the
- *  tasks whose last turn failed (lib/failed.ts). */
+ *  tasks whose last turn failed (lib/failed.ts). `read`: what the boss has read. */
 export function arrange(
   home: number,
   cards: Card[],
   asks: Record<number, Message[]>,
   failed: ReadonlySet<number>,
+  read: LastRead,
 ): Arranged {
   const index = cardIndex(cards);
   const how = new Map<Card, CardStanding>();
@@ -86,7 +90,20 @@ export function arrange(
     .sort((a, b) => b.id - a.id)
     .map((card) => ({ card, failed: failed.has(card.id) }));
 
-  const above = (c: Card) => how.get(c) === "boss" || isStuck(c);
+  const urgent = (c: Card) => how.get(c) === "boss" || isStuck(c);
+  const results = new Map(cards.flatMap((c) => (urgent(c) ? [] : [[c, newResultOf(c, read)] as const])));
+  const cameOut = (c: Card) => !!results.get(c);
+  // (the result of the whole task says it for its finished parts)
+  const told = (c: Card): boolean => {
+    const parent = c.parent ? index.get(c.parent) : undefined;
+    return !!parent && (cameOut(parent) || told(parent));
+  };
+  const at = (c: Card) => Date.parse(results.get(c)!.at) || 0;
+  const fresh = cards
+    .filter((c) => cameOut(c) && !(c.status === "done" && told(c)))
+    .sort((a, b) => at(b) - at(a) || b.id - a.id);
+
+  const above = (c: Card) => urgent(c) || cameOut(c);
   const isOpen = (c: Card) => c.status !== "done" && !above(c);
   const entry = (card: Card): Entry => {
     const kids = subtasks(card, cards);
@@ -116,5 +133,5 @@ export function arrange(
   }
   const [own, ...rest] = [...parts.values()];
   rest.sort((a, b) => Number(!!b.doing.length) - Number(!!a.doing.length) || b.thread - a.thread);
-  return { asked, stuck, parts: [own, ...rest] };
+  return { asked, stuck, fresh, parts: [own, ...rest] };
 }

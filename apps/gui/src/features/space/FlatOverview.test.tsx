@@ -29,7 +29,7 @@ vi.mock("../../design", () => ({
 }));
 vi.mock("../runs/format", async (load) => ({
   ...(await load<object>()),
-  useLastRun: (_thread: number, _member: object, on: boolean) => (on ? { error: "Sign-in has expired" } : undefined),
+  useLastRun: (_thread: number, _member: object, on: boolean) => (on ? { engine: "agy", error: "Sign-in has expired" } : undefined),
 }));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
@@ -185,6 +185,7 @@ describe("FlatOverview", () => {
   });
 
   it("says why a turn broke off, and for whom a thread waits", async () => {
+    await initI18n("en");
     const root = createRoot(host);
     const bare = { steps: [], done: 0, total: 0, people: [], front: [], goal: "" };
     const failed = { is: "failed", says: "", who: "dawei", at: null, since: "", more: 0 };
@@ -207,7 +208,7 @@ describe("FlatOverview", () => {
       ),
     );
     const line = (id: number) => host.querySelector(`[data-ov-row="${id}"] .flat-ov-line`)!.textContent;
-    expect(line(5)).toBe('threads.line:{"who":"Dawei","text":"Sign-in has expired"}');
+    expect(line(5)).toBe('threads.line:{"who":"Dawei","text":"Antigravity is not signed in"}');
     expect(line(6)).toBe('threads.line:{"who":"Dawei","text":"Waiting for the parcel service."}');
     act(() => root.unmount());
   });

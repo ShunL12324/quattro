@@ -13,7 +13,7 @@ import { isConnectionLost, retryTurn } from "../../lib/failed";
 import { chatMessageId, goToTask } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
-import { repairTitle } from "../../lib/repairs";
+import { repairTitle } from "../../lib/failed";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";

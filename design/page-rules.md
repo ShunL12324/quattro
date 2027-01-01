@@ -64,9 +64,10 @@ Start with List. Remember List / Map (列表 / 地图) separately for Main threa
 1. Begin List with the outcome, up to two lines above progress. Keep the full goal reachable. Skip a missing goal and one that merely repeats the thread title. For a closed thread put its result here and first in the line at the foot of chat. An empty closed thread says it is closed.
 2. **Waiting for you** shows each actual question, including one without a task. Answer opens that question.
 3. **Blocked** shows the reported obstacle. **Failed** shows the cause of a failed run on this task, even if nobody marked it blocked. Agree across the list, its unfolded row, the map and search. The list has no Retry and no Answer: its row leads to the failure or the question in the chat, where they are. If a member has two tasks, only the one whose run failed shows it.
-4. **In progress** is open, with a face and title, then the member, job and current step. Show subtasks under their parent.
-5. **To do** stays open. Keep the space for a face. For an unassigned task, show the empty-person icon and “Nobody yet” (还没有人). A prerequisite takes priority on the second line. Name the task each row waits for. Shorten long names in place and show the full title on hover or focus. Show five, then “N more” to expand in place.
-6. **Finished N** and **Dropped N** are separate quiet lines. Finished opens its searchable window. Leave a way to read dropped tasks.
+4. **New result** shows each task handed in since the boss last read the thread: its title, then the member and the result in up to two lines. The latest comes first and there is no count. It stays until they leave the thread and is then under Finished.
+5. **In progress** is open, with a face and title, then the member, job and current step. Show subtasks under their parent.
+6. **To do** stays open. Keep the space for a face. For an unassigned task, show the empty-person icon and “Nobody yet” (还没有人). A prerequisite takes priority on the second line. Name the task each row waits for. Shorten long names in place and show the full title on hover or focus. Show five, then “N more” to expand in place.
+7. **Finished N** and **Dropped N** are separate quiet lines. Finished opens its searchable window. Leave a way to read dropped tasks.
 
 A row opens the task over chat. Back returns. A face opens the same member dialog everywhere. Show each task once in its most urgent applicable place.
 
@@ -75,7 +76,7 @@ Map gets the available height. Fit whole columns to the width where possible. Wh
 ### Tasks in Main thread
 
 - Open on Map. Put the open-thread count here only. Fit one column to the width and scroll vertically. Each entry has its title, one state, done / total and the small tree. Give a failure the member’s name and the cause. For a wait, show what the thread is waiting for. Keep threads without tasks and group resting threads behind one line. The title opens the thread. Use the same lower-corner zoom and reset controls as in a thread. Pan when enlarged.
-- List starts with questions for the boss, blocks and failures across the project, then Main’s own work, then the other threads’ tasks grouped by thread. Distinguish thread headings from states. Use the same task rows and order. Any count in List counts tasks. Keep finished work from closed threads reachable. Omit the goal line. When Main has neither tasks nor threads, keep New task and omit the empty bar and view switch.
+- List starts with questions for the boss, blocks and failures across the project, then new results with the member and thread below, then Main’s own work, then the other threads’ tasks grouped by thread. Distinguish thread headings from states. Use the same task rows and order. Any count in List counts tasks. Keep finished work from closed threads reachable. Omit the goal line. When Main has neither tasks nor threads, keep New task and omit the empty bar and view switch.
 
 ### People and project tools
 

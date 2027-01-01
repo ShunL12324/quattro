@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card } from "../../lib/api";
-import { goToFailure, isConnectionLost } from "../../lib/failed";
+import { failureTitle, goToFailure, isConnectionLost } from "../../lib/failed";
 import { goTo, goToTask } from "../../lib/focus";
-import { fullTime, nameAndTitle, namedWhen, runError, shownName } from "../../lib/format";
+import { fullTime, nameAndTitle, namedWhen, shownName } from "../../lib/format";
 import { type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
@@ -113,7 +113,7 @@ function TaskInChat({ card, presentation }: { card: Card; presentation: TaskPres
           onClick={() => void goToFailure(card.group_id, failedTurn.member)}
         >
           {(isConnectionLost(failedTurn) && t("chat:notice.connectionLost")) ||
-            runError(failedTurn.error) ||
+            failureTitle(failedTurn.engine, failedTurn.error) ||
             t("seeFailure")}
         </ChatLink>
       )}

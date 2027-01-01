@@ -10,7 +10,7 @@ import i18n from "../../i18n";
 import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { goToFailure, isRetrying } from "../../lib/failed";
 import { besideName, nameAndTitle, roleLabel, shownName, triesAgainText } from "../../lib/format";
-import { repairTitle } from "../../lib/repairs";
+import { repairTitle } from "../../lib/failed";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
 import { type Action, ContextMenu } from "../../ui/Actions";
