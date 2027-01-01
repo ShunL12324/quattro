@@ -3,6 +3,8 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { chooseTab } from "./panel.mjs";
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 const TAB_IDS = {
@@ -40,8 +42,7 @@ async function panel(w) {
 }
 async function open(w, name) {
   await panel(w);
-  // by stable tab id (`data-v`), not by word or position: scenes run in Chinese too
-  await w.click(w.page.locator(`.panel-tabs:visible [role=tab][data-v="${TAB_IDS[name]}"]`));
+  await chooseTab(w, TAB_IDS[name]);
   await w.run(0.6);
 }
 

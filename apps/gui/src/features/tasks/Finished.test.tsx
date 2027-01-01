@@ -42,7 +42,6 @@ const render = (groupId: number, cards: Card[]) => {
     cards: { 1: [], 4: cards },
     members: {},
     panelViews: { members: true, tasks: true, project: true },
-    tasksOpenIn: 4,
     asks: {},
     liveRuns: {},
     openCard: null,

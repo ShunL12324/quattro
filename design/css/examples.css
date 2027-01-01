@@ -79,11 +79,6 @@
 .desktop:has(.shade) .group-head h2 {
   font-weight: 400;
 }
-.desktop.has-caption .team-surface > .view-head {
-  margin-top: 0;
-  padding-right: var(--caption-reserve);
-  min-height: var(--ledge);
-}
 /* Keep the legacy expandable examples on a separate grid row, below the
    current Silver member summary. Task demo controls share the title row. */
 .desktop .team-list .member {

@@ -1,13 +1,56 @@
-import { PANEL_TAB_SPECS, type PanelTab, SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
+import {
+  PANEL_TAB_SPECS,
+  type PanelPlace,
+  type PanelTab,
+  SETTINGS_SECTIONS,
+  type SettingsSection,
+} from "../model/navigation";
 import { refreshChanges } from "./changes";
 import { findCard } from "./selectors";
-import { PANEL_VIEWS, type PanelView, set, state, type ViewerImage, VIEWS_KEY } from "./state";
+import {
+  PANEL_KEY,
+  PANEL_VIEWS,
+  type PanelView,
+  set,
+  type State,
+  state,
+  TASK_VIEWS_KEY,
+  type TaskView,
+  type ViewerImage,
+} from "./state";
 
-/** A tab of the side panel, shown. */
+type Views = Record<PanelView, boolean>;
+const only = (view: PanelView): Views => ({ tasks: false, members: false, project: false, [view]: true });
+const several = (views: Views) => PANEL_VIEWS.filter((v) => views[v]).length > 1;
+
+/** What the side panel shows, kept for the next start. */
+function setPanel(panelViews: Views, panelTab = state.panelTab) {
+  localStorage.setItem(PANEL_KEY, JSON.stringify({ ...panelViews, tab: panelTab }));
+  set({ panelViews, panelTab });
+}
+
+function readFor(tab: PanelTab) {
+  if (PANEL_TAB_SPECS[tab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
+}
+
+/** A tab of the side panel was chosen: it has the panel to itself. */
+export function choosePlace(place: PanelPlace) {
+  if (place === "tasks" || place === "members") return setPanel(only(place));
+  readFor(place);
+  setPanel(only("project"), place);
+}
+
+/** A link leads to one of the project's tabs. Views that are shown together stay. */
 export function showTab(panelTab: PanelTab) {
-  if (PANEL_TAB_SPECS[panelTab].refreshesChanges && state.active !== null) void refreshChanges(state.active);
-  showView("project");
-  set({ panelOpen: true, panelTab, schedulesOpen: false });
+  readFor(panelTab);
+  setPanel(several(state.panelViews) ? { ...state.panelViews, project: true } : only("project"), panelTab);
+  set({ panelOpen: true, schedulesOpen: false });
+}
+
+/** A link leads to the tasks or the members. */
+export function showView(view: "tasks" | "members") {
+  setPanel(several(state.panelViews) ? { ...state.panelViews, [view]: true } : only(view));
+  set({ panelOpen: true, schedulesOpen: false });
 }
 
 /** The changes, from their list. */
@@ -16,22 +59,24 @@ export function showChanges() {
   set((s) => ({ changesSeq: s.changesSeq + 1 }));
 }
 
-/** Turns a view of the side panel on or off. The last one goes with the panel, and is back when that opens. */
+/** Adds a view to those shown together, or takes it away; the last one stays. */
 export function toggleView(view: PanelView) {
-  const panelViews = { ...state.panelViews, [view]: !state.panelViews[view] };
-  if (!PANEL_VIEWS.some((v) => panelViews[v])) return set({ panelOpen: false });
-  localStorage.setItem(VIEWS_KEY, JSON.stringify(panelViews));
-  set({ panelViews });
+  const next = { ...state.panelViews, [view]: !state.panelViews[view] };
+  if (!PANEL_VIEWS.some((v) => next[v])) return;
+  if (view === "project" && next.project) readFor(state.panelTab);
+  setPanel(next);
 }
 
-export function showView(view: PanelView) {
-  if (!state.panelViews[view]) toggleView(view);
+export function setTaskView(place: keyof State["taskViews"], view: TaskView) {
+  const taskViews = { ...state.taskViews, [place]: view };
+  localStorage.setItem(TASK_VIEWS_KEY, JSON.stringify(taskViews));
+  set({ taskViews });
 }
 
-/** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. */
+/** Shows a card's page (from a chat chip, the palette, a link, the board): of any thread of the open project. It lies
+ *  over the chat; the side panel stays as it is. */
 export function openCard(id: number) {
   if (!findCard(state, id)) return;
-  showView("tasks");
   set({ member: null, taskDetail: id, schedulesOpen: false });
 }
 
@@ -46,11 +91,6 @@ export function closeTask() {
   setTimeout(() => {
     if (state.openCard === left.id) set({ openCard: null });
   }, 1800);
-}
-
-/** Unfolds the Tasks line of a thread, or folds it (null). */
-export function unfoldTasks(tasksOpenIn: number | null) {
-  set({ tasksOpenIn });
 }
 
 export function openSettings() {
