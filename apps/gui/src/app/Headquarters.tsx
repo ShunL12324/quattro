@@ -3,10 +3,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { plain, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
+import { projectLine } from "../lib/projectLine";
 import { actions, useStore } from "../lib/store";
-import { atWork, retryingOf, threadTitle } from "../lib/threads";
+import { threadTitle } from "../lib/threads";
 import { ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
@@ -21,29 +21,10 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
   const here = useStore((s) => s.active === project);
   const unread = useStore((s) => (here ? 0 : (s.unread[project] ?? 0)));
   const draft = useStore((s) => (here ? "" : (s.drafts[project]?.text ?? "").trim()));
-  const question = useStore((s) => {
-    const asks = s.asks[project];
-    return asks?.[asks.length - 1]?.text;
-  });
-  const working = useStore((s) => atWork(s.groups, project).length);
+  const line = useStore((s) => projectLine(s, project, t, draft));
   const [menu, setMenu] = useState<{ pos: { x: number; y: number }; row: HTMLElement } | null>(null);
   if (!g) return null;
   const items = folderActions(g, t);
-  const failed = g.waiting ? [] : (g.failed ?? []);
-  const retrying = g.waiting || failed.length ? undefined : retryingOf(g);
-  const line = g.waiting
-    ? question
-      ? plain(question)
-      : t("rail.decide")
-    : failed.length
-      ? t("threads.line", { who: failed.map(shownName).join(t("common:listSeparator")), text: t("threads.failed") })
-      : draft
-        ? t("threads.line", { who: t("threads.draft"), text: draft })
-        : working
-          ? t("office.nowWorking", { count: working })
-          : retrying
-            ? t("threads.line", { who: shownName(retrying.name), text: triesAgainText(retrying.at) })
-            : t("office.allFree");
   return (
     <div className="hq">
       <button
@@ -76,7 +57,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
           <b>{threadTitle(g)}</b>
           <span
             className="clip"
-            data-need={g.waiting ? "ask" : failed.length ? "failed" : undefined}
+            data-need={g.waiting ? "ask" : g.failed?.length ? "failed" : undefined}
             {...tip(line, { clipped: true })}
           >
             {line}

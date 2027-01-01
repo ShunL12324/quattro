@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { usePrefs } from "../../lib/prefs";
+import { projectLine } from "../../lib/projectLine";
+import { useStore } from "../../lib/store";
 import { QuietLine } from "../../ui/QuietLine";
 import { ZoomLine } from "./FlatPlanChrome";
 import type { Model, Now, Zone } from "./model";
@@ -29,13 +31,15 @@ export function FlatOverview(props: FlatOverviewProps) {
   const { t } = useTranslation("app");
   return (
     <section className="flat-overview" data-flat-view="overview" aria-label={t("flatOverview.label")}>
-      {model.zones.length > 0 ? (
-        <Threads key={project} {...props} />
-      ) : (
-        known && <p className="flat-ov-empty">{t("office.allFree")}</p>
-      )}
+      {model.zones.length > 0 ? <Threads key={project} {...props} /> : known && <Empty project={project} />}
     </section>
   );
+}
+
+/** Nothing to draw does not mean that nobody waits: it says what Headquarters' row says. */
+function Empty({ project }: { project: number }) {
+  const { t } = useTranslation(["app", "common"]);
+  return <p className="flat-ov-empty">{useStore((s) => projectLine(s, project, t))}</p>;
 }
 
 function Threads({ model, project, now, answered, asking, onAsk }: FlatOverviewProps) {
