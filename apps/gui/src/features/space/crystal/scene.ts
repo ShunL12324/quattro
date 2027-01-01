@@ -13,7 +13,7 @@ const enum Kind {
   Route,
 }
 type Vec = [number, number, number];
-/** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. `rim`: see `Glass`. */
+/** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. `rim`, `cloud`: see `Glass`. */
 interface Box {
   c: Vec;
   h: Vec;
@@ -25,9 +25,10 @@ interface Box {
   blue?: boolean;
   lead?: Vec;
   rim?: number;
+  cloud?: Rgb;
 }
 
-/** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`, a crystal: `rim`). */
+/** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`, a crystal: `rim` and `cloud`). */
 export const BOX_ROWS = 9;
 
 export interface Packed {
@@ -157,6 +158,7 @@ function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme:
       color: look.tint,
       glow: look.glow,
       rim: look.rim,
+      cloud: look.cloud,
       round: 0.022,
       turn: 0,
     });
@@ -326,7 +328,7 @@ export function pack(scene: MapScene, theme: Theme): Packed {
     put(i, 2, [...b.color, b.round]);
     put(i, 3, [...b.glow, b.blue ? 1 : 0]);
     if (b.lead) put(i, 4, b.lead);
-    else if (b.kind === Kind.Glass) put(i, 4, [b.rim ?? 1]);
+    else if (b.kind === Kind.Glass) put(i, 4, [b.rim ?? 1, ...(b.cloud ?? NONE)]);
   });
   const { faces, rows } = place(boxes);
   const vertices = new Float32Array(faces.length * 6 * 12);

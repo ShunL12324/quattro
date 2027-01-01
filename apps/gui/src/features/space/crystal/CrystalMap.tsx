@@ -50,13 +50,13 @@ function traceOf(needs: CrystalLayout["needs"], from: number): Set<number> {
 /** Whole when that can be read, else from the top as wide as the view: the goal and how far it is come first. */
 function homeOf(layout: CrystalLayout, space: ViewportSpace) {
   const whole = fitTransform(space);
-  if (whole.scale >= MIN_HOME_SCALE) return whole;
+  if (whole.scale >= MIN_HOME_SCALE) return { ...whole, x: Math.round(whole.x), y: Math.round(whole.y) };
   const scale = Math.min(1, space.viewport.width / layout.width);
   const room = space.viewport.height - layout.height * scale;
   return {
-    x: (space.viewport.width - layout.width * scale) / 2,
+    x: Math.round((space.viewport.width - layout.width * scale) / 2),
     // (wide: the goal stands in the middle of the height)
-    y: layout.narrow ? 0 : Math.min(0, room / 2),
+    y: layout.narrow ? 0 : Math.min(0, Math.round(room / 2)),
     scale,
   };
 }
@@ -146,6 +146,13 @@ export function CrystalMap({
     revealTask(id);
   };
 
+  // (a new task that is not drawn is in the list)
+  const onShow = () => {
+    const job = pill && !layout.needs.has(pill.taskId) ? byId.get(pill.taskId) : undefined;
+    if (job) openJob(zone, job);
+    else focus.showCurrentWork();
+  };
+
   const lines = lineHeights(uiSize);
   const style = {
     "--cm-name": `${lines.name}px`,
@@ -192,7 +199,7 @@ export function CrystalMap({
         >
           <CrystalWords {...{ layout, zone, project, byId, trace, rests }} goal={goalOf(zone)} onHover={setPointed} />
         </CanvasViewport>
-        {pill !== null && <FocusPill pill={pill} aboveDetail={false} onShow={focus.showCurrentWork} />}
+        {pill !== null && <FocusPill pill={pill} aboveDetail={false} onShow={onShow} />}
       </div>
       <MapControls
         zone={zone}

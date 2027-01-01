@@ -344,6 +344,8 @@ export interface Resources {
       "crystal": {
         "moreDone_one": "{{count}} more finished";
         "moreDone_other": "{{count}} more finished";
+        "moreOpen_one": "{{count}} more open";
+        "moreOpen_other": "{{count}} more open";
         "moreTodo_one": "{{count}} more to come";
         "moreTodo_other": "{{count}} more to come";
         "tasksDone_one": "{{done}} of {{count}} task done";

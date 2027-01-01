@@ -18,12 +18,16 @@ class PlainOnError extends Component<{ plain: ReactNode; children: ReactNode }, 
   }
 }
 
+/** A thread without tasks has nothing to draw: the plain map says so, and the graphics card is left alone. */
 export function ThreadMap(props: FlatPlanProps) {
+  return props.zone.steps.length ? <TaskMap {...props} /> : <FlatPlan {...props} />;
+}
+
+function TaskMap(props: FlatPlanProps) {
   const [cannot, setCannot] = useState(() => !crystalStage());
   const onUnavailable = useCallback(() => setCannot(true), []);
   const plain = <FlatPlan {...props} />;
-  // (a thread without tasks has nothing to draw: the plain map says so)
-  if (cannot || !props.zone.steps.length) return plain;
+  if (cannot) return plain;
   return (
     <PlainOnError plain={plain}>
       <CrystalMap {...props} onUnavailable={onUnavailable} />

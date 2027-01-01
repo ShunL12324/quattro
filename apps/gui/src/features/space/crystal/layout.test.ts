@@ -81,6 +81,50 @@ describe.each(Object.entries(plans))("crystal map of %s", (_, steps) => {
   });
 });
 
+it("keeps a question when there are more platforms than room, and says that the rest is open", () => {
+  const states = ["run", "run", "run", "run", "run", "run", "ask"] as const;
+  const map = crystalLayout(
+    input(
+      states.map((state, i) => job(i + 1, { state, part: `Part ${i}` })),
+      384,
+    ),
+  );
+  expect(map.tasks.map(({ id }) => id)).toContain(7);
+  expect(map.rest).toMatchObject({ done: 0, todo: 1, hidden: { live: true } });
+});
+
+it("has a platform for each parent, also when two have one title", () => {
+  const two = [
+    job(1, { part: "Intake", partId: 50, state: "done" }),
+    job(2, { part: "Intake", partId: 60, state: "run" }),
+  ];
+  const { tiers } = crystalLayout(input(two, 1000));
+  expect(tiers.map(({ name, done, total }) => `${name} ${done}/${total}`)).toEqual(["Intake 1/1", "Intake 0/1"]);
+});
+
+it("begins a narrow map with the question, the failure and what runs, whatever stands before them", () => {
+  const steps = [
+    job(1, { part: "Done", state: "done" }),
+    job(2, { part: "Runs", state: "done", after: [1] }),
+    job(3, { part: "Runs", state: "run", after: [2] }),
+    job(4, { part: "Runs", after: [3] }),
+    job(5, { part: "Asks", state: "run", after: [3] }),
+    job(6, { part: "Asks", state: "bad", after: [5] }),
+    job(7, { part: "Asks", state: "ask", after: [6] }),
+    job(8, { part: "Asks", after: [7] }),
+  ];
+  const { tasks, tiers, rest } = crystalLayout(input(steps, 384));
+  const seen = [...tasks].sort((a, b) => Math.round((a.blocks.y - b.blocks.y) / 30) || a.blocks.x - b.blocks.x);
+  expect(seen.map(({ id }) => id)).toEqual([7, 6, 5, 3, 4]);
+  expect(tiers.map(({ hiddenDone, hiddenTodo, hidden }) => [hiddenDone, hiddenTodo, hidden])).toEqual([
+    [0, 1, { todo: 8, live: false }],
+    [1, 0, { done: 2, live: false }],
+  ]);
+  expect(rest).toMatchObject({ done: 1, todo: 0, hidden: { done: 1 } });
+  const ends = steps.map((one) => ({ ...one, state: "done" as const }));
+  expect(crystalLayout(input(ends, 384)).tasks).toHaveLength(steps.length);
+});
+
 it("stops a line where a platform has its name", () => {
   const steps = plan(24).map((one) => ({ ...one, part: one.id % 2 ? "Address and delivery on one page" : "Help" }));
   for (const width of [340, 384]) {

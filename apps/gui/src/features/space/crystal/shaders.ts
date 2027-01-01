@@ -113,13 +113,13 @@ void main(){
   vec2 q=(gl_FragCoord.xy+j*.85)*part.xy+part.zw;
   vec3 ro=eye,rd=normalize(ahead+right*q.x+up*q.y),L=vec3(0.),w=vec3(1.);
   int in_=-1,turns=0,hits=0;
-  vec3 c,h,l,d,tint,em;float r,rim;
+  vec3 c,h,l,d,tint,em;float r;vec4 more;
   for(int b=0;b<36;b++){
     if(in_>=0){ // inside a crystal: to its next wall
       vec3 m=1./safe(d),x=-m*l+abs(m)*h;float f=max(min(min(x.x,x.y),x.z),0.);
-      L+=w*em*(glow(l+d*f*.2,h)+glow(l+d*f*.5,h)+glow(l+d*f*.8,h))*f*.7333;w*=exp(-tint*f*3.);
+      L+=w*em*(glow(l+d*f*.2,h)+glow(l+d*f*.5,h)+glow(l+d*f*.8,h))*f*.7333;vec3 pass=exp(-tint*f*3.);L+=w*more.yzw*(1.-pass);w*=pass;
       l=clamp(l+d*f,-h,h);vec3 flat_=faceN(l,h),n=cut(l,h,r);if(dot(n,d)<=0.)n=flat_;
-      facetIn(l,h,r,tint,em,rim,L,w);
+      facetIn(l,h,r,tint,em,more.x,L,w);
       vec3 o=refract(d,-n,REFRACTION);float F=o==vec3(0.)?1.:fres(dot(o,n),GLASS_BACK);
       // Deep inside, a weak mirror image costs more grain than it shows.
       if(F<.12&&hits>1||rnd()>=F){rd=o;ro=c+l+flat_*1e-3;in_=-1;}
@@ -134,7 +134,7 @@ void main(){
     h=H.xyz;l=loc(i,p);if(i==0)l.y=h.y;r=T.w;
     vec3 fn=i==0?vec3(0.,1.,0.):faceN(l,h),n=i==0?fn:cut(l,h,r);
     if(H.w==2.){
-      if(dot(n,rd)>0.)n=fn;tint=T.rgb;em=bx(i,3).rgb;rim=bx(i,4).x;facet(n,l,h,r,em,rim,L,w);
+      if(dot(n,rd)>0.)n=fn;tint=T.rgb;em=bx(i,3).rgb;more=bx(i,4);facet(n,l,h,r,em,more.x,L,w);
       float F=fres(-dot(rd,n),glassF0(tint));
       if(hits==1?own_.z<F:F>.12&&rnd()<F){rd=reflect(rd,n);if(dot(rd,fn)<0.)rd=reflect(rd,fn);ro=p+fn*1e-3;continue;}
       d=refract(rd,n,1./REFRACTION);c=bx(i,0).xyz;in_=i;turns=0;continue;}

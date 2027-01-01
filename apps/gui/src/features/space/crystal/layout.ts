@@ -1,13 +1,15 @@
 // Where everything of the crystal map stands: which tasks are drawn, their platforms, columns and rows, the lines
 // between them, the camera, and the places of the words over the picture. One unit is about 58 px. The platforms lie
 // behind each other (along z). Wide: the order runs along x, to the goal at the right. Narrow: along z, goal first.
+import type { Job } from "../model";
+import { isLive } from "../task-graph";
 import type { MapCamera, MapScene, MapState } from "./contract";
 import { blocksOf, choose, type CrystalInput, type Grid, stateOf } from "./grid";
 import { BLOCK, type Flat, FLOOR, lastOf, type Point, RAMP, type Route, type Tier, TOWER } from "./measures";
 import { type Ground, narrowRoutes, type Spot, wideRoutes } from "./routes";
 
-/** Below this width the order runs from top to bottom. */
-const NARROW = 620;
+/** Below this width the order runs from top to bottom: side by side, names would be cut and tasks left out. */
+const NARROW = 840;
 const MOST_ROUTES = 40;
 /** (a tower in a narrow map leaves the height to the tasks) */
 const MOST_PLATES = { wide: 24, narrow: 10 };
@@ -37,6 +39,13 @@ export interface TaskPlace {
   /** The room for its words. */
   label: Box;
 }
+/** Of the tasks that are not drawn: where the list opens for the finished and for the open ones. */
+export interface Hidden {
+  done?: number;
+  todo?: number;
+  /** Some of the open ones are at work already. */
+  live: boolean;
+}
 export interface TierPlace {
   id: string;
   /** The title of the task these are parts of; "" when they are parts of none. */
@@ -46,6 +55,7 @@ export interface TierPlace {
   /** How many of its tasks are not drawn. */
   hiddenDone: number;
   hiddenTodo: number;
+  hidden: Hidden;
   label: Box;
 }
 export interface CrystalLayout {
@@ -60,9 +70,19 @@ export interface CrystalLayout {
   tiers: TierPlace[];
   goal: { label: Box; tower: Box };
   /** Tasks of platforms that are not drawn. */
-  rest: { done: number; todo: number; label: Box } | null;
+  rest: { done: number; todo: number; hidden: Hidden; label: Box } | null;
   /** What each drawn task waits for among the drawn ones. */
   needs: ReadonlyMap<number, readonly number[]>;
+}
+
+const firstId = (jobs: readonly (Job | undefined)[]) => jobs[0]?.id;
+
+/** The one that finished last, and the first open one: one at work before all others. */
+function hiddenOf(jobs: readonly Job[]): Hidden {
+  const done = jobs.filter((job) => job.state === "done");
+  const open = jobs.filter((job) => job.state !== "done");
+  const latest = [...done].sort((a, b) => (b.finished ?? "").localeCompare(a.finished ?? ""));
+  return { done: firstId(latest), todo: open.find(isLive)?.id ?? firstId(open), live: open.some(isLive) };
 }
 
 // ---- The camera
@@ -236,7 +256,7 @@ function wordsOf({ input, grid, spots, ground, narrow, loose, tower, across }: W
     const hiddenDone = hidden.filter((job) => job.state === "done").length;
     return {
       ...{ id: tier.id, name, done, total: jobs.length },
-      ...{ hiddenDone, hiddenTodo: hidden.length - hiddenDone },
+      ...{ hiddenDone, hiddenTodo: hidden.length - hiddenDone, hidden: hiddenOf(hidden) },
       label: {
         x: face.x + 10,
         y: face.y + 2,
@@ -251,9 +271,9 @@ function wordsOf({ input, grid, spots, ground, narrow, loose, tower, across }: W
     [FLOOR, FLOOR + tower.high],
     [tower.z - TOWER.depth / 2, tower.z + TOWER.depth / 2],
   );
-  // (the lead stands below it once all is done)
+  // (the lead stands below it once all is done: in a narrow map in the room of the third line)
   const rests = input.done >= input.total ? LEAD : 0;
-  const goalHeight = lines.percent + lines.name * 2 + lines.second + rests;
+  const goalHeight = lines.percent + lines.name * (narrow && rests ? 2 : 3) + lines.second + rests;
   const goal: Box = narrow
     ? {
         x: body.x + body.width + 16,
@@ -309,6 +329,17 @@ function withGaps(
       .filter((points) => points.length > 1)
       .map((points, i) => ({ ...route, id: i ? `${route.id}-${i}` : route.id, points }));
   });
+}
+
+/** From the middle of the picture to its corner. */
+function placing({ width, height }: { width: number; height: number }) {
+  const move = (b: Box): Box => ({ ...b, x: b.x + width / 2, y: b.y + height / 2 });
+  /** (letters between two pixels lose their dots) */
+  const sharp = (b: Box): Box => {
+    const at = move(b);
+    return { ...at, x: Math.round(at.x), y: Math.round(at.y) };
+  };
+  return { move, sharp };
 }
 
 const quarter = (value: number) => Math.round(value * 4) / 4;
@@ -381,7 +412,7 @@ function arrange(input: CrystalInput, loose: Loose): CrystalLayout {
       // (the words of the first row may reach into the gap behind the platform, where there is one)
       at += row
         ? words + BLOCK.depth / 2 + MIRROR + loose.spread
-        : Math.max(EDGE.back, words - (narrow ? (i ? 0.12 : 0) : 0.24));
+        : Math.max(EDGE.back, words - (narrow ? (i ? -0.3 : -0.2) : 0.24));
       rowsAt[i].push(at);
     }
     const z1 = at + EDGE.front;
@@ -461,7 +492,7 @@ function arrange(input: CrystalInput, loose: Loose): CrystalLayout {
   const { camera, places, box } = seen;
   scene.routes = withGaps(scene.routes, ground, places.tiers, camera.project, uiSize);
   const size = { width: Math.ceil(box.width + 2 * SIDE), height: Math.ceil(box.height + 2 * SIDE) };
-  const move = (b: Box): Box => ({ ...b, x: b.x + size.width / 2, y: b.y + size.height / 2 });
+  const { move, sharp } = placing(size);
   const hiddenDone = grid.left.filter((job) => job.state === "done").length;
   return {
     narrow,
@@ -477,14 +508,15 @@ function arrange(input: CrystalInput, loose: Loose): CrystalLayout {
     tasks: places.tasks.map(({ id, state, big, tall: two, blocks, label }) => ({
       ...{ id, state, big, tall: two },
       blocks: move(blocks),
-      label: move(label),
+      label: sharp(label),
     })),
-    tiers: places.tiers.map((tier) => ({ ...tier, label: move(tier.label) })),
-    goal: { label: move(places.goal.label), tower: move(places.goal.tower) },
+    tiers: places.tiers.map((tier) => ({ ...tier, label: sharp(tier.label) })),
+    goal: { label: sharp(places.goal.label), tower: move(places.goal.tower) },
     rest: places.rest && {
       done: hiddenDone,
       todo: grid.left.length - hiddenDone,
-      label: move(places.rest),
+      hidden: hiddenOf(grid.left),
+      label: sharp(places.rest),
     },
     needs: grid.needs,
   };

@@ -34,6 +34,8 @@ class Stage {
   private user: StageUser | null = null;
   private wanted: Wanted | null = null;
   private size: Size | null = null;
+  /** What `wanted` says; null when the next one must be drawn in any case. */
+  private said: string | null = null;
   /** The last scene: one that says the same keeps its light. */
   private scene: { given: MapScene; kept: MapScene; text: string } | null = null;
 
@@ -49,21 +51,27 @@ class Stage {
       },
       unavailable: () => this.fail(),
     };
-    void import("./render").then(
-      ({ createMapRenderer }) => {
+    document.addEventListener("visibilitychange", this.rest);
+    // (also a renderer that cannot start ends here)
+    void import("./render")
+      .then(({ createMapRenderer }) => {
         if (stage !== this) return;
         this.renderer = createMapRenderer(this.canvas, on);
+        this.rest();
         if (this.size) this.renderer.resize(this.size.width, this.size.height, this.size.dpr);
         if (this.wanted) this.renderer.update(this.wanted.scene, this.wanted.camera, this.wanted.theme);
-      },
-      () => this.fail(),
-    );
+      })
+      .catch(() => this.fail());
   }
+
+  /** Nothing is drawn while nobody sees it. */
+  private readonly rest = () => this.renderer?.pause(!this.user || document.hidden);
 
   private fail() {
     if (stage !== this) return;
     stage = null;
     failures++;
+    document.removeEventListener("visibilitychange", this.rest);
     this.renderer?.dispose();
     this.canvas.remove();
     this.user?.unavailable();
@@ -71,13 +79,16 @@ class Stage {
 
   show(place: Element, user: StageUser) {
     this.user = user;
+    this.said = null;
     place.append(this.canvas);
+    this.rest();
   }
 
   leave(user: StageUser) {
     if (this.user !== user) return;
     this.user = null;
     this.canvas.remove();
+    this.rest();
   }
 
   resize(size: Size) {
@@ -90,6 +101,10 @@ class Stage {
       const text = JSON.stringify(given);
       this.scene = { given, text, kept: this.scene?.text === text ? this.scene.kept : given };
     }
+    // (another thread changed, and this one says the same: its picture stays)
+    const said = JSON.stringify([camera, theme]);
+    if (this.wanted?.scene === this.scene.kept && this.said === said) return;
+    this.said = said;
     this.wanted = { scene: this.scene.kept, camera, theme };
     this.renderer?.update(this.scene.kept, camera, theme);
   }

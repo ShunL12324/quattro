@@ -15,8 +15,6 @@ const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
 // How much a crystal takes out of the light that goes through it.
 const CLEAR: Record<Theme, Rgb> = { dark: [0.62, 0.56, 0.5], light: [0.16, 0.1, 0.07] };
 const SMOKE: Record<Theme, Rgb> = { dark: [5, 4.9, 4.8], light: [0.95, 0.9, 0.85] };
-// the tower's plates that are not lit yet: one dark block, not stripes
-const PLATE: Record<Theme, Rgb> = { dark: [1.7, 1.62, 1.5], light: SMOKE.light };
 const BLUE: Record<Theme, Rgb> = { dark: [4.4, 2, 0.16], light: [5, 1.9, 0.1] };
 const AMBER: Rgb = [0.1, 0.8, 2.2];
 const RED: Rgb = [0.15, 2.4, 2.4];
@@ -31,12 +29,18 @@ const LIGHT = {
 // finished blocks shine a little, so that they differ from those not started
 const DONE: Record<Theme, number> = { dark: 0.15, light: 0.02 };
 const NONE: Rgb = [0, 0, 0];
+// the tower's plates that are not lit yet: one block, not stripes
+const PLATE: Record<Theme, Glass> = {
+  dark: { tint: [1.7, 1.62, 1.5], glow: scale(LIGHT.white, 0.012), rim: 0.07 },
+  light: { tint: [3.4, 3.4, 3.4], glow: NONE, cloud: [0.32, 0.325, 0.34] },
+};
 
-/** `rim`: how bright the cut edges are in the dark theme. */
+/** `rim`: how bright the cut edges are in the dark theme. `cloud`: the colour of cloudy glass where it is thick. */
 export interface Glass {
   tint: Rgb;
   glow: Rgb;
   rim?: number;
+  cloud?: Rgb;
 }
 
 /** One block of a task. `full`: this step is done; `current`: the one being worked on. */
@@ -56,9 +60,7 @@ export function blockLook(state: MapState, full: boolean, current: boolean, them
 }
 
 export const plateLook = (done: boolean, theme: Theme): Glass =>
-  done
-    ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) }
-    : { tint: PLATE[theme], glow: theme === "dark" ? scale(LIGHT.white, 0.012) : NONE, rim: 0.07 };
+  done ? { tint: CLEAR[theme], glow: scale(LIGHT.gold, 0.2) } : PLATE[theme];
 
 export const startLook = (theme: Theme): Glass => ({ tint: CLEAR[theme], glow: scale(LIGHT.white, DONE[theme]) });
 
