@@ -76,12 +76,6 @@
   cursor: pointer;
 }
 
-/* the name keeps its place; a long role beside it in an open card gives way first */
-.member-summary b.clip {
-  flex-shrink: 0;
-  max-width: 50%;
-}
-
 .portrait {
   position: relative;
   flex: none;
