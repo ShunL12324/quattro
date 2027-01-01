@@ -341,6 +341,11 @@ const STATES: Record<CardStanding, Job["state"]> = {
 function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job[] {
   const parts = new Map(d.cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
   const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const says = (c: Card, state: Job["state"], failed: boolean) => {
+    if (state === "ask") return questionText(d, people, c);
+    const why = state === "bad" || state === "question" ? line(c.open?.text ?? "") : "";
+    return (failed && error(c.assignee!)) || why;
+  };
   const asker = (c: Card) => d.asks.find((a) => a.id === c.asks)?.sender ?? personAt(people, c, "ask")?.name;
   const comes = (c: Card): number[] => {
     const parent = parts.get(c.parent ?? NaN);
@@ -357,14 +362,10 @@ function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job
       const works = !!personAt(people, c, "work");
       const state = failed ? "bad" : STATES[cardStanding(c)];
       const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
-      const says =
-        state === "ask"
-          ? questionText(d, people, c)
-          : (failed && error(c.assignee!)) || (state === "bad" || state === "question" ? line(c.open?.text ?? "") : "");
       const part = parts.get(c.parent ?? NaN)?.title;
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
-        ...{ state, says, after: comes(c) },
+        ...{ state, says: says(c, state, failed), after: comes(c) },
         ...(state === "ask" && { askId: askId ?? null }),
         ...(state === "run" && !works && { idle: true }),
         ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),

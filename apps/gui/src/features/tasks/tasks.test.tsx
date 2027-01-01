@@ -15,7 +15,7 @@ import { toneOf } from "./tone";
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
-const memberActionSpy = vi.fn();
+const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();

@@ -51,7 +51,8 @@ function findOpenHold(
   return { ...card.open, text };
 }
 
-function taskFlag(card: Card, how: CardStanding): TaskPresentation["flag"] {
+function taskFlag(card: Card, how: CardStanding, failed: boolean): TaskPresentation["flag"] {
+  if (failed) return "failed";
   if (how === "boss") return "needs";
   return how === "stuck" && card.flags.includes("blocked") ? "blocked" : undefined;
 }
@@ -87,7 +88,7 @@ export function taskPresentation(
 
   // one word for how it stands, matching the board row
   const how = cardStanding(card);
-  const flag = failedTurn ? "failed" : taskFlag(card, how);
+  const flag = taskFlag(card, how, !!failedTurn);
   const openKind = !done && !flag ? card.open?.kind : undefined;
   // ("Sent back" is said without a colour)
   const tone = failedTurn ? "bad" : openKind === "sent_back" ? "" : TONES[how];
