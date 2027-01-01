@@ -30,7 +30,13 @@ const { api, actions, state } = vi.hoisted(() => {
       ]),
     ),
   };
-  const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
+  const actions = {
+    fail: vi.fn(),
+    closeMember: vi.fn(),
+    runShown: vi.fn(),
+    openCard: vi.fn(),
+    retryMember: vi.fn(() => Promise.resolve()),
+  };
   const state: Record<string, unknown> = {};
   return { api, actions, state };
 });
@@ -62,6 +68,7 @@ beforeEach(() => {
     cards: {},
     asks: {},
     liveRuns: {},
+    retrying: {},
     runSeq: 0,
     runToOpen: null,
   });
@@ -274,10 +281,20 @@ it("opens the run a failure names, not the newest", async () => {
   expect(document.getElementById("run-72")!.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("offers Retry after a failure", async () => {
+it("offers Retry after a failure, and shows Trying again with no second Retry while retrying", async () => {
+  const task = { group_id: 2, assignee: "rex", labels: [], children: [], flags: [] };
+  state.cards = { 2: [{ ...task, id: 12, title: "Fix rounding", status: "doing" }] };
   await show();
   await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")!.click());
-  expect(api.memberAction).toHaveBeenCalledWith(2, "rex", "retry");
+  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", undefined);
+
+  state.retrying = { "2:rex": { accepted: true, token: 1 } };
+  await show();
+  expect(document.querySelector(".profile-state")?.textContent).toBe("Trying again");
+  expect(document.querySelector(".profile-detail")).toBeNull();
+  expect([...document.querySelectorAll("button")].find((b) => b.textContent === "Retry")).toBeUndefined();
+  expect(document.querySelector(".task-link")?.textContent).toContain("Trying again");
+  expect(document.querySelector(".task-link")?.textContent).not.toContain("Failed");
 });
 
 it("shows the runs of someone who has left", async () => {

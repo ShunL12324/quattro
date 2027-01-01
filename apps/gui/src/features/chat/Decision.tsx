@@ -2,8 +2,8 @@
 // the heading row (Waiting for you + optional right-side Details toggle), question, one column of
 // options A/B… with radio marks and Recommended at the far end, a full-width reply entry (typing
 // there and picking an option exclude each other: one answer) and one primary Confirm answer button.
-// Once answered it folds into one line in place with the settle animation; expanding it shows the
-// question, its options and the answer.
+// Once answered it folds into one line in place with the settle animation; expanding it shows that
+// line's question in full and, below it, the context, the options and the answer, each once.
 import { Component, type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -75,25 +75,26 @@ function AnsweredDecision({
   choice,
   reply,
   names,
-  heading,
   cardRef,
 }: {
   m: Message;
   choice?: string;
   reply?: string;
   names: Set<string>;
-  heading: "h2" | "h3";
   cardRef: RefObject<(HTMLElement & HTMLDetailsElement) | null>;
 }) {
   const { t } = useTranslation("chat");
   const ask = m.ask;
-  const Heading = heading;
-  const answer = ask?.options.find((o) => o.id === choice)?.label ?? reply?.trim();
-  const [question, context] = ask ? split(askPrompt(m)) : ["", ""];
+  const chosen = ask?.options.find((o) => o.id === choice);
+  const typed = chosen ? undefined : reply?.trim();
+  const answer = chosen?.label ?? typed;
+  const [question, context] = split(ask ? askPrompt(m) : m.text);
   const summaryQuestion = ask ? plain(question, true) : plain(m.text).split("\n")[0]?.trim();
   const answerText = answer ? plain(answer) : "";
+  // the line names the question already; a first line it cannot show as written (a link) stays below
+  const body = ask || question.trim() === summaryQuestion ? context : m.text;
 
-  // the question, its options and the whole answer stay one click away
+  // the whole question, its options and the whole answer stay one click away
   return (
     <details className="decision answered" ref={cardRef}>
       <summary>
@@ -118,28 +119,22 @@ function AnsweredDecision({
         <Icon name="chevron-right" size={14} />
       </summary>
       <div className="decision-body answer-body">
-        {ask ? (
-          <>
-            <Heading className="md-block">{plain(question, true)}</Heading>
-            {context && <MarkdownBody text={context} names={names} />}
-            {ask.options.length > 0 && (
-              <ol className="md-block answer-options" type="A">
-                {ask.options.map((o) => (
-                  <li key={o.id}>
-                    {o.label}
-                    {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </>
-        ) : (
-          <MarkdownBody text={m.text} names={names} />
+        {body && <MarkdownBody text={body} names={names} />}
+        {!!ask?.options.length && (
+          <ol className="md-block answer-options" type="A">
+            {ask.options.map((o) => (
+              <li key={o.id} className={o === chosen ? "answer-given" : undefined}>
+                {o.label}
+                {o === chosen && <small>{t("decision.yourAnswer")}</small>}
+                {o.id === ask.recommended && <small>{t("decision.recommended")}</small>}
+              </li>
+            ))}
+          </ol>
         )}
-        {answer && (
+        {typed && (
           <div className="answer-given">
             <small>{t("decision.yourAnswer")}</small>
-            <MarkdownBody text={answer} names={names} />
+            <MarkdownBody text={typed} names={names} />
           </div>
         )}
       </div>
@@ -422,7 +417,7 @@ export function Decision({
   return (
     <>
       {answered ? (
-        <AnsweredDecision m={m} choice={choice} reply={reply} names={names} heading={heading} cardRef={card} />
+        <AnsweredDecision m={m} choice={choice} reply={reply} names={names} cardRef={card} />
       ) : (
         <OpenDecision m={m} groupId={groupId} names={names} heading={heading} cardRef={card} onAnswered={onAnswered} />
       )}

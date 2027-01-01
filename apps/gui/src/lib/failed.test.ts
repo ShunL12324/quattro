@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { Card, Member, Message } from "./api";
-import { failedTasks } from "./failed";
+import { failedTasks, isRetrying, retryingCard } from "./failed";
 
 const card = (id: number, more: Partial<Card> = {}) =>
   ({
@@ -49,4 +49,26 @@ it("a bare mark gives way to the failure, a reported problem or a question to th
 it("is over once the member goes on, or the task went to somebody else", () => {
   expect(ids([card(1)], [failure(1)], { ...iris, status: "working" })).toEqual([]);
   expect(ids([card(1, { assignee: "june" })], [failure(1)])).toEqual([]);
+});
+
+it("drops from failedTasks and reports retryingCard while a retry is queued or starting", () => {
+  const retrying = { "1:iris": { cardId: 1, accepted: true, token: 1 } };
+  const s = { members: { 1: [iris] }, cards: { 1: [card(1), card(2)] }, messages: { 1: [failure(1)] }, retrying };
+  expect(isRetrying(s, 1, "iris")).toBe(true);
+  expect(failedTasks(s, 1)).toEqual([]);
+  expect(retryingCard(s, 1, "iris")).toBe(1);
+
+  // still retrying while daemon returns idle before the new turn begins (also without explicit cardId)
+  const queued = {
+    ...s,
+    members: { 1: [{ ...iris, status: "idle" as const }] },
+    retrying: { "1:iris": { accepted: true, token: 1 } },
+  };
+  expect(isRetrying(queued, 1, "iris")).toBe(true);
+  expect(retryingCard(queued, 1, "iris")).toBe(1);
+
+  // cleared as soon as the member is working
+  const running = { ...s, members: { 1: [{ ...iris, status: "working" as const }] } };
+  expect(isRetrying(running, 1, "iris")).toBe(false);
+  expect(retryingCard(running, 1, "iris")).toBeUndefined();
 });

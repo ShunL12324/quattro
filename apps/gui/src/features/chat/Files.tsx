@@ -140,9 +140,7 @@ function OtherFileChip({
       onClick={onOpen}
       {...menuEvents(path, null, onMenu)}
     >
-      <span className="msg-file-mark">
-        <KindIcon name={path} size={16} />
-      </span>
+      <KindIcon name={path} size={16} />
       <span className="msg-file-name clip">{fileName(path)}</span>
       <span className="msg-file-open">
         <Icon name="external" size={14} />

@@ -556,10 +556,6 @@
   color: var(--bad);
   overflow-wrap: anywhere;
 }
-.profile .runs-more {
-  align-self: flex-start;
-  margin-left: var(--u1);
-}
 
 /* frameless surface, single scroll area with the dialog (#card-1301) */
 .profile .runlog {
@@ -638,8 +634,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.profile .runlog-view {
+  margin-inline-start: auto;
+}
 .profile .runlog > .log {
-  background: transparent;
+  margin: 0 var(--u4) var(--u4);
 }
 .profile .runlog-body .log {
   margin-top: var(--u2);
@@ -809,6 +808,9 @@
 .member-why.alert,
 .member-why.alert > svg {
   color: var(--bad);
+}
+.member-why.retrying {
+  color: var(--working);
 }
 .member-stamp {
   /* Keep the pulse in place when the elapsed time first appears at ten minutes. */
