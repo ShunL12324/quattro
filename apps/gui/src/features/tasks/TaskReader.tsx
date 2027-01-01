@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
-import { type Card } from "../../lib/api";
+import { type Card, type Message } from "../../lib/api";
 import { retryTurn } from "../../lib/failed";
-import { askPrompt, fullTime, nameAndTitle, namedWhen, plain, runError, shownName } from "../../lib/format";
+import { fullTime, nameAndTitle, namedWhen, runError, shownName } from "../../lib/format";
 import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
+import { Decision } from "../chat/Decision";
 import { MarkdownBody } from "../chat/Markdown";
 import { type TaskPresentation } from "./presentation";
 import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
@@ -18,10 +19,20 @@ import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 const FOLD_H = 180;
 const FOLD_SLACK = 48;
 
+interface AnsweredAsk {
+  key: string;
+  message: Message;
+  choice?: string;
+  reply?: string;
+}
+
 export function TaskReader({
   card,
   cards,
   members,
+  messages,
+  asks,
+  asksLoaded,
   names,
   presentation,
   state,
@@ -37,6 +48,9 @@ export function TaskReader({
   card: Card;
   cards: Card[];
   members: Teammate[];
+  messages: Message[];
+  asks: Message[];
+  asksLoaded: boolean;
   names: Set<string>;
   presentation: TaskPresentation;
   state: string;
@@ -52,16 +66,25 @@ export function TaskReader({
 }) {
   const { t } = useTranslation(["tasks", "common"]);
   const { dropped, shownResult, resultFirst, shownOutcome, shownCheckpoints, hasFacts, hasHolds } = presentation;
+  const cardKey = `${card.group_id}:${card.id}`;
+  const [answered, setAnswered] = useState<AnsweredAsk | null>(null);
+  const keptAnswer = answered?.key === cardKey ? answered : null;
 
   return (
     <>
-      {hasHolds && (
+      {(hasHolds || !!keptAnswer) && (
         <TaskHolds
           card={card}
           cards={cards}
           members={members}
+          messages={messages}
+          asks={asks}
+          asksLoaded={asksLoaded}
+          names={names}
           presentation={presentation}
           state={state}
+          keptAnswer={keptAnswer}
+          onAnswered={(message, choice, reply) => setAnswered({ key: cardKey, message, choice, reply })}
           onJumpToMessage={onJumpToMessage}
         />
       )}
@@ -107,20 +130,82 @@ export function TaskReader({
   );
 }
 
+/** Open boss decision rendered right on the task page using the chat's Decision card. */
+function TaskDecisionHold({
+  card,
+  askHold,
+  messages,
+  asks,
+  asksLoaded,
+  names,
+  state,
+  keptAnswer,
+  onAnswered,
+}: {
+  card: Card;
+  askHold: Message | undefined;
+  messages: Message[];
+  asks: Message[];
+  asksLoaded: boolean;
+  names: Set<string>;
+  state: string;
+  keptAnswer: AnsweredAsk | null;
+  onAnswered: (message: Message, choice?: string, reply?: string) => void;
+}) {
+  const { t } = useTranslation("common");
+  const decisionMessage = askHold ?? keptAnswer?.message;
+  if (!decisionMessage) return null;
+  const localAnswer = keptAnswer?.message.id === decisionMessage.id ? keptAnswer : null;
+  const inAsks = asks.some((a) => a.id === decisionMessage.id);
+  const replyMsg =
+    !inAsks && !localAnswer
+      ? messages.find(
+          (m) => m.answer?.ask === decisionMessage.id || (m.reply_to === decisionMessage.id && m.sender === "boss"),
+        )
+      : undefined;
+  const stillWaiting = !!askHold && !localAnswer && (inAsks || (!asksLoaded && !replyMsg));
+
+  return (
+    <div className="task-hold-decision" data-repeat-state={state === t("flag.needs") ? "" : undefined}>
+      <Decision
+        m={decisionMessage}
+        groupId={card.group_id}
+        waiting={stillWaiting}
+        choice={localAnswer ? localAnswer.choice : replyMsg?.answer?.choice}
+        reply={localAnswer ? localAnswer.reply : replyMsg?.text}
+        names={names}
+        onAnswered={(choice, reply) => onAnswered(decisionMessage, choice, reply)}
+      />
+    </div>
+  );
+}
+
 /** Active reasons why a task stands still: open boss ask, open report, failed turn, or unmet prerequisites. */
 function TaskHolds({
   card,
   cards,
   members,
+  messages,
+  asks,
+  asksLoaded,
+  names,
   presentation,
   state,
+  keptAnswer,
+  onAnswered,
   onJumpToMessage,
 }: {
   card: Card;
   cards: Card[];
   members: Teammate[];
+  messages: Message[];
+  asks: Message[];
+  asksLoaded: boolean;
+  names: Set<string>;
   presentation: TaskPresentation;
   state: string;
+  keptAnswer: AnsweredAsk | null;
+  onAnswered: (message: Message, choice?: string, reply?: string) => void;
   onJumpToMessage: (messageId: number, chat?: number) => void;
 }) {
   const { t } = useTranslation(["tasks", "common"]);
@@ -131,43 +216,38 @@ function TaskHolds({
     const m = members.find((x) => x.name === name);
     return m ? nameAndTitle(m) : shownName(name);
   };
+  const shownOpenHold = openHold && openHold.message !== keptAnswer?.message.id ? openHold : undefined;
 
   return (
     <div className="task-holds">
-      {askHold && (
-        <HoldCard
-          tone="warn"
-          icon="chat"
-          lead={plain(askPrompt(askHold), true)}
-          fallback={t("common:flag.needs")}
-          label={t("common:flag.needs")}
-          state={state}
-          sender={otherSender(askHold.sender)}
-          at={askHold.created_at}
-          action={
-            <button type="button" className="btn mini" onClick={() => onJumpToMessage(askHold.id)}>
-              {t("answer")}
-            </button>
-          }
-        />
-      )}
+      <TaskDecisionHold
+        card={card}
+        askHold={askHold}
+        messages={messages}
+        asks={asks}
+        asksLoaded={asksLoaded}
+        names={names}
+        state={state}
+        keptAnswer={keptAnswer}
+        onAnswered={onAnswered}
+      />
 
-      {openHold &&
-        (openHold.kind === "question" ? (
+      {shownOpenHold &&
+        (shownOpenHold.kind === "question" ? (
           <HoldCard
             tone="warn"
             icon="chat"
-            lead={openHold.text ?? ""}
+            lead={shownOpenHold.text ?? ""}
             fallback={t("open.question")}
             label={t("open.question")}
             state={state}
-            sender={otherSender(openHold.by)}
-            at={openHold.at}
+            sender={otherSender(shownOpenHold.by)}
+            at={shownOpenHold.at}
             action={
               <button
                 type="button"
                 className="btn mini"
-                onClick={() => onJumpToMessage(openHold.message, openHold.group_id)}
+                onClick={() => onJumpToMessage(shownOpenHold.message, shownOpenHold.group_id)}
               >
                 {t("openInChat")}
               </button>
@@ -175,12 +255,13 @@ function TaskHolds({
           />
         ) : (
           <QuietHold
-            lead={openHold.text ?? ""}
-            fallback={t(`open.${openHold.kind}`)}
-            label={t(`open.${openHold.kind}`)}
-            sender={otherSender(openHold.by)}
-            at={openHold.at}
-            onOpenInChat={() => onJumpToMessage(openHold.message, openHold.group_id)}
+            lead={shownOpenHold.text ?? ""}
+            fallback={t(`open.${shownOpenHold.kind}`)}
+            label={t(`open.${shownOpenHold.kind}`)}
+            state={state}
+            sender={otherSender(shownOpenHold.by)}
+            at={shownOpenHold.at}
+            onOpenInChat={() => onJumpToMessage(shownOpenHold.message, shownOpenHold.group_id)}
           />
         ))}
 
@@ -245,6 +326,7 @@ function QuietHold({
   lead,
   fallback,
   label,
+  state,
   sender,
   at,
   onOpenInChat,
@@ -252,13 +334,15 @@ function QuietHold({
   lead: string;
   fallback: string;
   label: string;
+  state: string;
   sender: string | null;
   at?: string;
   onOpenInChat: () => void;
 }) {
   const { t } = useTranslation("tasks");
   const trimmed = lead.trim();
-  const text = trimmed ? t("saidOpen", { what: label, text: trimmed }) : fallback;
+  // when the title line already says the state (e.g. Blocked), leave the word out of the sentence
+  const text = trimmed ? (label === state ? trimmed : t("saidOpen", { what: label, text: trimmed })) : fallback;
 
   return (
     <p className="task-hold-quiet">
