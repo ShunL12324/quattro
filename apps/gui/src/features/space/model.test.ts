@@ -251,7 +251,7 @@ test("a question to a colleague is said at its task, and does not wait for the b
   expect(firstTasks(z).asks).toBe(0);
 });
 
-test("a turn that broke off is seen at the member and not in the state of the task", () => {
+test("a turn that broke off is seen at the member and at the task it was at", () => {
   const r = read("omar") as unknown as { members: Record<number, Member[]> };
   const members = r.members[2].map((m) =>
     m.name === "nina" ? { ...m, status: "error", activity: "429 quota exceeded", waiting: null } : m,
@@ -259,7 +259,7 @@ test("a turn that broke off is seen at the member and not in the state of the ta
   const all = { ...r, members: { ...r.members, 2: members }, cards: { 2: [card(1, "nina", "doing")] } };
   const z = zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
   expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "stuck" } });
-  expect(job(z, 1)).toMatchObject({ state: "run", member: "broke", says: "429 quota exceeded" });
+  expect(job(z, 1)).toMatchObject({ state: "bad", member: "broke", says: "429 quota exceeded" });
   expect(actorActForJob(job(z, 1))).toBe("stuck");
   expect(z.held).toMatchObject({ is: "failed", who: "nina", says: "429 quota exceeded" });
 });

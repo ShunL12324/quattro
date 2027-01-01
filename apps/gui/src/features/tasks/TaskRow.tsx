@@ -19,6 +19,7 @@ export function TaskRow({
   members,
   forms,
   busy,
+  failed,
 }: {
   card: Card;
   cards: Card[];
@@ -26,6 +27,8 @@ export function TaskRow({
   forms: Record<string, string>;
   /** Members working now (`<group>:<name>`). */
   busy: Set<string>;
+  /** Its last turn failed. */
+  failed?: boolean;
 }) {
   const { t } = useTranslation("tasks");
   const isSelected = useStore((s) => s.taskDetail === card.id);
@@ -36,7 +39,7 @@ export function TaskRow({
   const kidsDone = kids.filter((k) => stageOf(k) === "done").length;
   const kidsAll = kids.filter((k) => stageOf(k) !== "dropped").length;
   const isRunning = card.status === "doing" && !!card.assignee && busy.has(`${card.group_id}:${card.assignee}`);
-  const owner = card.assignee ? shownName(card.assignee) : t("unassigned");
+  const owner = card.assignee ? shownName(card.assignee) : t("nobody");
 
   return (
     <article
@@ -63,7 +66,7 @@ export function TaskRow({
               <TaskRing
                 percent={kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0}
                 size={16}
-                tone={toneOf(card)}
+                tone={failed ? "bad" : toneOf(card)}
                 waiting={cardStanding(card) === "boss"}
                 running={isRunning}
               />
@@ -77,7 +80,7 @@ export function TaskRow({
           ) : (
             <span className="task-title clip fill">{card.title}</span>
           )}
-          <TaskFlags card={card} waiting={done ? [] : (card.waiting_on ?? [])} cards={cards} />
+          <TaskFlags card={card} failed={failed} waiting={done ? [] : (card.waiting_on ?? [])} cards={cards} />
           {kidsAll > 0 && (
             <small className="task-count">
               {kidsDone}/{kidsAll}
@@ -94,12 +97,22 @@ export function TaskRow({
   );
 }
 
-/** Compact inline flags on a task or subtask row (blocked / needs boss / waiting on cards). */
-export function TaskFlags({ card, waiting, cards }: { card: Card; waiting: number[]; cards?: Card[] }) {
+/** Compact inline flags on a task or subtask row (failed / blocked / needs boss / waiting on cards). */
+export function TaskFlags({
+  card,
+  waiting,
+  cards,
+  failed,
+}: {
+  card: Card;
+  waiting: number[];
+  cards?: Card[];
+  failed?: boolean;
+}) {
   const { t } = useTranslation(["tasks", "common"]);
   const sep = t("common:listSeparator");
   const done = card.status === "done";
-  const blocked = !done && card.flags.includes("blocked");
+  const blocked = !done && !failed && card.flags.includes("blocked");
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
@@ -107,6 +120,7 @@ export function TaskFlags({ card, waiting, cards }: { card: Card; waiting: numbe
   return (
     <>
       {cardStanding(card) === "boss" && <small className="task-flag warn">{t("common:flag.needs")}</small>}
+      {failed && <small className="task-flag bad">{t("common:flag.failed")}</small>}
       {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
       {card.open && !done && !(blocked && card.open.kind === "problem") && (
         <small
