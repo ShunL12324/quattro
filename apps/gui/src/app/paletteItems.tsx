@@ -9,8 +9,8 @@ import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
 import { isSearchableMessage } from "../lib/model/messages";
 import { PANEL_TAB_SPECS, type PanelTab, visiblePaletteTabs } from "../lib/model/navigation";
-import { actions, EMPTY, threadToOpen } from "../lib/store";
-import { projectOf, several, threadsOn, threadTitle } from "../lib/threads";
+import { actions, EMPTY, getState, threadToOpen } from "../lib/store";
+import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { KindIcon } from "../ui/KindIcon";
 
 export type Category = "all" | "groups" | "members" | "tasks" | "messages" | "library";
@@ -45,7 +45,8 @@ export interface PaletteSectionInput {
   groups: Group[];
   members: Member[];
   forms: Record<string, string>;
-  cards: Card[];
+  /** The tasks of each chat, as far as they are read. */
+  cards: Record<number, Card[]>;
   messages: Message[];
   found: { term: string; group: number; list: Said[] } | null;
   libDocs: { group: number; list: LibraryDoc[] } | null;
@@ -67,6 +68,22 @@ const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
 /** Messages listed before anything is typed, and at most while searching. */
 const RECENT = 20;
 export const FOUND = 50;
+
+/** The chats a search looks in: the project's main one and all its threads, closed ones too. Where a thing was
+ *  said or done is what one forgets. */
+export function searchedChats(groups: Group[], active: number): number[] {
+  const project = mainOf(groups, active);
+  return [project, ...threadsOf(groups, project).flatMap((g) => (g.draft ? [] : [g.id]))];
+}
+
+/** The title of a chat, where the project has several. */
+const titlesIn = (groups: Group[], active: number) => {
+  const many = several(groups, active);
+  return (chat: number) => {
+    const g = many ? groups.find((x) => x.id === chat) : undefined;
+    return g && threadTitle(g);
+  };
+};
 
 const icon = (name: string) => <Icon name={name} size={18} />;
 
@@ -187,16 +204,12 @@ function buildMessageItems(
   const { active, term, groups, messages, found, t } = input;
   if (active === null) return [];
   const said: PaletteItem[] = [];
-  const titleOf = (chat: number) => {
-    const g = groups.find((x) => x.id === chat);
-    return g && threadTitle(g);
-  };
+  const titleOf = titlesIn(groups, active);
   // newest first: what the chat has loaded, and while searching what the daemon found further back
   const far = term && found?.term === term && found.group === active ? found.list : EMPTY;
   const here = messages.map((m) => ({ chat: active, m }));
   const pool = far.length ? [...new Map([...far, ...here].map((x) => [x.m.id, x])).values()] : here;
   if (far.length) pool.sort((a, b) => a.m.id - b.m.id);
-  const many = several(groups, active);
   const limit = term ? FOUND : RECENT;
   for (let i = pool.length - 1; i >= 0 && said.length < limit; i--) {
     const { chat, m } = pool[i];
@@ -216,7 +229,7 @@ function buildMessageItems(
       key: `t${m.id}`,
       icon: icon("chat"),
       label,
-      detail: [sender, shortWhen(m.created_at), many && titleOf(chat)].filter(Boolean).join(" · "),
+      detail: [sender, shortWhen(m.created_at), titleOf(chat)].filter(Boolean).join(" · "),
       badge: t("palette.section.messages"),
       showBadge: false,
       run: () => {
@@ -244,8 +257,41 @@ function taskBadge(c: Card, t: TFunction<["app", "common", "tasks"]>): { badge: 
   return { badge: t("common:stage.todo") };
 }
 
+/** The open chat's tasks; while searching, those of the whole project, the open chat's first. */
+function buildTaskItems(input: Pick<PaletteSectionInput, "active" | "term" | "groups" | "cards" | "t">) {
+  const { active, term, groups, cards, t } = input;
+  if (active === null) return [];
+  const chats = term ? new Set([active, ...searchedChats(groups, active)]) : [active];
+  const titleOf = titlesIn(groups, active);
+  const tasks: PaletteItem[] = [];
+  for (const chat of chats) {
+    const title = titleOf(chat);
+    for (const c of cards[chat] ?? EMPTY) {
+      const { badge, badgeTone } = taskBadge(c, t);
+      const label = `#${c.id} ${c.title}`;
+      // (not by the thread's title: that would find every task in it)
+      if (term && ![label, c.assignee ?? "", badge].some((words) => words.toLowerCase().includes(term))) continue;
+      tasks.push({
+        key: `c${c.id}`,
+        icon: icon("tasks"),
+        label,
+        detail: [c.assignee && shownName(c.assignee), title].filter(Boolean).join(" · ") || undefined,
+        badge,
+        badgeTone,
+        run: () => void openTask(chat, c.id),
+      });
+    }
+  }
+  return tasks;
+}
+
+/** Opens a task in the thread it is in. */
+async function openTask(chat: number, id: number) {
+  if (getState().active === chat || (await goTo(chat))) actions.openCard(id);
+}
+
 export function buildPaletteSections(input: PaletteSectionInput): PaletteSection[] {
-  const { term, cat, groups, members, forms, cards, active, hasChanges, onNew, t } = input;
+  const { term, cat, groups, members, forms, active, hasChanges, onNew, t } = input;
   const kind = {
     group: t("palette.kind.group"),
     member: t("palette.kind.member"),
@@ -276,18 +322,6 @@ export function buildPaletteSections(input: PaletteSectionInput): PaletteSection
     showBadge: m.is_lead,
     run: () => actions.openMember(m.name),
   }));
-  const tasks: PaletteItem[] = cards.map((c) => {
-    const { badge, badgeTone } = taskBadge(c, t);
-    return {
-      key: `c${c.id}`,
-      icon: icon("tasks"),
-      label: `#${c.id} ${c.title}`,
-      detail: c.assignee ? shownName(c.assignee) : undefined,
-      badge,
-      badgeTone,
-      run: () => actions.openCard(c.id),
-    };
-  });
   const docs = buildLibraryItems(input, kind.library);
   const said = buildMessageItems(input);
   const hit = (i: PaletteItem) =>
@@ -298,7 +332,7 @@ export function buildPaletteSections(input: PaletteSectionInput): PaletteSection
   const allSections: PaletteSection[] = [
     { key: "groups", title: t("palette.section.go"), items: [...threads, ...go.filter(hit)] },
     { key: "members", title: t("palette.section.members"), items: people.filter(hit) },
-    { key: "tasks", title: t("palette.section.tasks"), items: tasks.filter(hit) },
+    { key: "tasks", title: t("palette.section.tasks"), items: buildTaskItems(input) },
     { key: "messages", title: t("palette.section.messages"), items: said },
     { key: "library", title: t("palette.section.library"), items: docs },
   ];

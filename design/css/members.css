@@ -267,7 +267,10 @@
   color: var(--dim);
   transition: rotate var(--step) var(--ease);
 }
-:is(.profile-setup-head, .profile-fold)[aria-expanded="true"] > .fill ~ .svgbox svg {
+:is(.profile-setup-head, .profile-fold)[aria-expanded="true"]
+  > .fill
+  ~ .svgbox
+  svg {
   rotate: 180deg;
 }
 .profile-setup {
@@ -887,6 +890,10 @@
 }
 .member:has(> .member-act) > .member-summary {
   padding-right: 0;
+}
+/* (who asked and works on has both) */
+.member[data-status="live"]:has(> .member-act) > .member-summary {
+  padding-right: var(--u4);
 }
 /* a working row's peek: beside the row, over the chat */
 .member-peek {

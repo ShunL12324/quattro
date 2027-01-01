@@ -393,9 +393,11 @@ impl App {
             None
         };
         let reached = plan.as_ref().is_some_and(|p| p.reached);
-        let before = plan.as_ref().and_then(|p| p.card).map(|_| db.cards(group_id)).transpose()?;
+        let about_card = plan.as_ref().and_then(|p| p.card.as_ref()).map(|(id, _)| *id).or(about);
+        let before = about_card.map(|_| db.cards(group_id)).transpose()?;
         let step = plan.as_ref().map(|p| crate::work::carry_out(&db, p, &msg)).transpose()?.flatten();
-        let asks_on = about.map(|id| db.card(group_id, id)).transpose()?;
+        // (so the answer does not put the card back among those nobody has begun)
+        let asks_on = about.map(|id| crate::work::begin(&db, sender, db.card(group_id, id)?)).transpose()?;
         for card in step.iter().chain(&asks_on) {
             db.turn_does(group_id, sender, card, false)?;
         }
@@ -436,12 +438,12 @@ impl App {
         for card in outcome.asked {
             self.emit(Event::Card { group_id, card });
         }
-        if let Some(card) = outcome.step {
-            if card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished) {
-                self.emit(Event::HandedBack { group_id, card: card.id, member: outcome.msg.sender.clone() });
-            }
-            self.emit_cards(outcome.changed);
+        if let Some(card) = outcome.step
+            && card.open.as_ref().is_some_and(|o| o.kind == crate::model::SaidKind::Finished)
+        {
+            self.emit(Event::HandedBack { group_id, card: card.id, member: outcome.msg.sender.clone() });
         }
+        self.emit_cards(outcome.changed);
         if outcome.reached {
             self.thread_done(group_id);
         }
@@ -640,6 +642,7 @@ fn route_deliveries(
 mod tests {
     use super::*;
     use crate::app::tests::{running, team_app};
+    use crate::tasks::CardStatus;
 
     fn member(name: &str, lead: bool) -> Member {
         Member {
@@ -768,6 +771,39 @@ mod tests {
         assert_eq!(kind().as_deref(), Some("boss"));
         app.post(g.id, BOSS, "go on", &MessageExtra::default()).unwrap();
         assert_eq!(kind(), None, "a plain message answers too");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// Who asks the boss about a card of their own has begun it: answered, it is not "to do" again. Of
+    /// somebody else's card the question says nothing.
+    #[test]
+    fn a_card_its_member_asks_about_has_begun() {
+        let (app, g, home) = team_app("ask-begins");
+        let card = |who, parent| app.create_card(g.id, "lead", "Fees", "", Some(who), parent, &[]).unwrap().id;
+        let ask = |card| {
+            let x = MessageExtra { ask: true, card: Some(card), ..Default::default() };
+            app.post(g.id, "lead", "flat fee?", &x).unwrap()
+        };
+        let status = |id| app.db().card(g.id, id).unwrap().status;
+        let parent = card("lead", None);
+        let one = card("lead", Some(parent));
+        let kais = card("kai", None);
+        ask(kais);
+        assert_eq!(status(kais), CardStatus::Todo);
+
+        let mut events = app.events.subscribe();
+        let asked = ask(one);
+        assert_eq!((status(one), status(parent)), (CardStatus::Doing, CardStatus::Doing));
+        let mut told = std::collections::HashMap::new();
+        while let Ok(e) = events.try_recv() {
+            if let Event::Card { card, .. } = e {
+                told.insert(card.id, card.status);
+            }
+        }
+        assert_eq!((told.get(&one), told.get(&parent)), (Some(&CardStatus::Doing), Some(&CardStatus::Doing)));
+
+        app.post(g.id, BOSS, "yes", &MessageExtra { reply_to: Some(asked.id), ..Default::default() }).unwrap();
+        assert_eq!(status(one), CardStatus::Doing);
         let _ = std::fs::remove_dir_all(home);
     }
 

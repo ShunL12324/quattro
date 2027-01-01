@@ -732,6 +732,7 @@ export interface Resources {
       "sending": "Sending your answer";
       "reply": "Your answer";
       "answered": "Answered";
+      "answeredBelow": "Answered below";
       "answeredWith": "Answered · {{choice}}";
       "yourAnswer": "Your answer";
       "more": "Details";

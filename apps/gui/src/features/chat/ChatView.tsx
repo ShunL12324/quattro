@@ -69,7 +69,7 @@ export function ChatView({ groupId }: { groupId: number }) {
         earlier={m.id < data.lastOwn && m.sender === "boss"}
         waiting={data.waiting.has(m.id)}
         choice={data.choices.get(m.id)}
-        reply={data.replies.get(m.id)}
+        answeredBelow={data.replies.has(m.id)}
         quoted={m.reply_to ? data.byId.get(m.reply_to) : undefined}
         readBy={receipt?.read}
         unreadBy={receipt?.unread}

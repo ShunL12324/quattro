@@ -924,19 +924,22 @@ export const SCENARIOS = [
   {
     // a project with a thousand open tasks draws the first part of them, and every one can be reached
     name: "tasks: a thousand open",
-    run: async ({ page }) => {
+    run: async ({ page, groupId }) => {
       const out = [];
       const fail = (detail) => out.push({ check: "many tasks", detail });
       const other = await page.context().newPage();
       other.setDefaultTimeout(10000);
       other.on("pageerror", (e) => fail(`script error: ${e.message.split("\n")[0]}`));
+      // A refresh from Members or the map must see the same tasks as the conversation.
+      const group = `/api/groups/${groupId}`;
       await other.route(
-        (url) => /\/api\/groups\/\d+$/.test(url.pathname) && url.searchParams.has("conversation"),
+        (url) => (url.pathname === group && url.searchParams.has("conversation")) || url.pathname === `${group}/cards`,
         async (route) => {
           const res = await route.fetch();
           const body = await res.json();
+          const cards = Array.isArray(body) ? body : body.cards;
           const made = Array.from({ length: 1000 }, (_, i) => ({
-            ...body.cards[0],
+            ...cards[0],
             id: 5000 + i,
             title: `很多任务 ${i}`,
             body: "",
@@ -955,12 +958,14 @@ export const SCENARIOS = [
             parent: 5999,
             children: [],
           }));
-          await route.fulfill({ response: res, json: { ...body, cards: [...body.cards, ...made, ...subs] } });
+          const allCards = [...cards, ...made, ...subs];
+          await route.fulfill({ response: res, json: Array.isArray(body) ? allCards : { ...body, cards: allCards } });
         },
       );
       try {
         await other.goto(page.url());
         await other.locator(".stream:visible > .vrow").first().waitFor();
+        await view(other, "members");
         await tab(other, "任务");
         const todo = other.locator('.task-section[data-section="todo"]:visible');
         const rows = todo.locator(".task-card");

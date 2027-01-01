@@ -7,7 +7,7 @@ import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
 import { groupChanges } from "./selectors";
 import { CACHED_VIEWS, failReading, SEEN_KEY, set, state } from "./state";
-import { bumpAskVersion, currentAskVersion, readingCards, withChanges } from "./tasks";
+import { bumpAskVersion, cardsRead, currentAskVersion, readingCards, withChanges } from "./tasks";
 
 /** Whether the conversation is the one on the screen. */
 export const reading = (id: number) => state.active === id;
@@ -76,6 +76,7 @@ async function readGroup(api: Api, id: number) {
   if (group?.draft) detail.cards = detail.messages = detail.asks = [];
   const { messages, asks } = detail;
   if (state.api !== api || groupReads.get(api) !== reads || !state.groups.some((g) => g.id === id)) return;
+  cardsRead(api, id);
   const freshAsks = currentAskVersion(id) === askSeq;
   if (freshAsks) {
     bumpAskVersion(id);

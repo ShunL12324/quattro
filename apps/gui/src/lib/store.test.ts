@@ -745,3 +745,16 @@ it("tracks waiting auto-retry members in group.retrying instead of group.failed,
     expect(getState().groups.find((g) => g.id === 2)?.retrying).toEqual([]);
   });
 });
+
+it("reads a closed thread's tasks once, also when a change to one of them came first", async () => {
+  const { actions, getState, api, emit } = await start();
+  const card = (id: number) => ({ id, group_id: 3, title: "Links", updated_at: "1" }) as Card;
+  const cards = vi.fn(() => Promise.resolve([card(5), card(6)]));
+  Object.assign(api, { cards });
+  emit({ kind: "group", group: { ...group(3), project: 1, closed_at: "2026-12-31T10:00:00Z" } });
+  emit({ kind: "card", group_id: 3, card: card(6) });
+  await actions.loadClosedCards(1);
+  expect(getState().cards[3].map((c) => c.id)).toEqual([5, 6]);
+  await actions.loadClosedCards(1);
+  expect(cards).toHaveBeenCalledOnce();
+});

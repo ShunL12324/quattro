@@ -184,6 +184,7 @@
     "sending": "正在提交答复",
     "reply": "你的答复",
     "answered": "已答复",
+    "answeredBelow": "已在下方答复",
     "answeredWith": "已答复 · {{choice}}",
     "yourAnswer": "你的答复",
     "more": "查看说明",

@@ -98,7 +98,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
       aria-current={profiled ? "true" : undefined}
       data-status={live ? "live" : m.status}
       data-who={m.name}
-      data-need={rowNeed(waiting, held)}
+      data-need={asked ? "ask" : rowNeed(waiting, held)}
       onPointerEnter={show}
       onPointerLeave={hide}
       onContextMenu={(e) => {

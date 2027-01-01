@@ -74,12 +74,14 @@ function AnsweredDecision({
   m,
   choice,
   reply,
+  answeredBelow,
   names,
   cardRef,
 }: {
   m: Message;
   choice?: string;
   reply?: string;
+  answeredBelow?: boolean;
   names: Set<string>;
   cardRef: RefObject<(HTMLElement & HTMLDetailsElement) | null>;
 }) {
@@ -91,12 +93,13 @@ function AnsweredDecision({
   const [question, context] = split(ask ? askPrompt(m) : m.text);
   const summaryQuestion = ask ? plain(question, true) : plain(m.text).split("\n")[0]?.trim();
   const answerText = answer ? plain(answer) : "";
+  const withoutWords = t(answeredBelow ? "decision.answeredBelow" : "decision.answered");
   // the line names the question already; a first line it cannot show as written (a link) stays below
   const body = ask || question.trim() === summaryQuestion ? context : m.text;
 
   // the whole question, its options and the whole answer stay one click away
   return (
-    <details className="decision answered" ref={cardRef}>
+    <details className="decision answered" data-below={answeredBelow && !answer ? "" : undefined} ref={cardRef}>
       <summary>
         <span className="decision-done">
           <span className="decision-done-icon">
@@ -108,11 +111,11 @@ function AnsweredDecision({
               <span className="decision-done-sep" aria-hidden="true">
                 ·
               </span>
-              <span className="decision-done-a clip">{answerText || t("decision.answered")}</span>
+              <span className="decision-done-a clip">{answerText || withoutWords}</span>
             </span>
           ) : (
             <span className="clip">
-              {answerText ? t("decision.answeredWith", { choice: answerText }) : t("decision.answered")}
+              {answerText ? t("decision.answeredWith", { choice: answerText }) : withoutWords}
             </span>
           )}
         </span>
@@ -389,6 +392,7 @@ export function Decision({
   waiting,
   choice,
   reply,
+  answeredBelow,
   names,
   heading = "h3",
   onAnswered,
@@ -401,6 +405,8 @@ export function Decision({
   choice?: string;
   /** The boss's answer in words (their reply to it), when not an option. */
   reply?: string;
+  /** They answered in words, and their own message with them stands below: the line only says so. */
+  answeredBelow?: boolean;
   names: Set<string>;
   /** Heading tag for the question ("h3" in chat stream, "h2" in cross-group inbox). */
   heading?: "h2" | "h3";
@@ -417,7 +423,14 @@ export function Decision({
   return (
     <>
       {answered ? (
-        <AnsweredDecision m={m} choice={choice} reply={reply} names={names} cardRef={card} />
+        <AnsweredDecision
+          m={m}
+          choice={choice}
+          reply={reply}
+          answeredBelow={answeredBelow}
+          names={names}
+          cardRef={card}
+        />
       ) : (
         <OpenDecision m={m} groupId={groupId} names={names} heading={heading} cardRef={card} onAnswered={onAnswered} />
       )}

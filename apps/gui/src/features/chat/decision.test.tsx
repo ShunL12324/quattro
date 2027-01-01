@@ -139,6 +139,16 @@ describe("Decision folded row", () => {
     host.remove();
   });
 
+  it("only points to an answer in words where the boss's own message stands below, open or not", () => {
+    act(() =>
+      root.render(<Decision m={askMsg(10, "lead")} groupId={1} waiting={false} answeredBelow names={new Set()} />),
+    );
+    expect(host.querySelector(".decision-done-copy")?.textContent).toBe(
+      "Which version should we publish?·Answered below",
+    );
+    expect(host.querySelector(".answer-given")).toBeNull();
+  });
+
   it("shows question and answer when answered via a plain chat message", () => {
     act(() =>
       root.render(

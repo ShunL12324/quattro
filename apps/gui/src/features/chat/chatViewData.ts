@@ -5,7 +5,7 @@ import { besideName } from "../../lib/format";
 import { canGroupAsFollowup, showsRunSummary } from "../../lib/model/messages";
 import { EMPTY, useStore } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
-import { foldedAskId, resolveDisplayedHitId, useChatFind } from "./chatFind";
+import { foldedAskId, resolveDisplayedHitId, saysOnlyOption, useChatFind } from "./chatFind";
 import { linkDecisionAnswers } from "./decisionLinks";
 import type { Receipt } from "./MessageRow";
 import { messageOf, partFrom } from "./part";
@@ -38,8 +38,9 @@ function seatsOf(members: Member[]) {
 }
 
 /** Decisions answered with an option or in words, and the last message of each turn whose summary goes under it.
- *  A bare choice answer ("B: label") shows in place on its decision, not again as a bubble. */
-function buildShownMessages(
+ *  A bare choice answer ("B: label") shows in place on its decision, not again as a bubble; one with files
+ *  keeps its bubble for these, without the words. */
+export function buildShownMessages(
   messages: Message[],
   byId: { get: (id: number) => Message | undefined },
   names: Set<string>,
@@ -58,7 +59,9 @@ function buildShownMessages(
     }
     if (m.run_id && showsRunSummary(m) && !foldsAway(m, names)) runs.set(m.run_id, m.id);
   }
-  const shown = folded.size ? messages.filter((m) => !folded.has(m.id)) : messages;
+  const shown = messages.some((m) => m.answer)
+    ? messages.filter((m) => !folded.has(m.id)).map((m) => (saysOnlyOption(m, byId) ? { ...m, text: "" } : m))
+    : messages;
   return { choices, replies, lastOfRun: new Set(runs.values()), shown, foldedToAsk };
 }
 
