@@ -29,7 +29,7 @@ import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, ChatGroup, findCard, getState, useStore } from "../lib/store";
+import { actions, ChatGroup, findCard, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -110,14 +110,7 @@ function useResponsiveChrome(threaded: boolean, appRef: RefObject<HTMLDivElement
     setNarrowExpanded(false);
   }
   const tight = useMediaQuery(PANEL_LIES_OVER) && threaded;
-  const foldedPanel = useRef(false);
-  useEffect(() => {
-    // it comes back with the room, unless it was closed by hand
-    if (tight ? getState().panelOpen : foldedPanel.current && !getState().panelOpen) {
-      foldedPanel.current = tight;
-      actions.togglePanel();
-    } else if (!tight) foldedPanel.current = false;
-  }, [tight]);
+  useEffect(() => actions.layPanelOver(tight), [tight]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
 

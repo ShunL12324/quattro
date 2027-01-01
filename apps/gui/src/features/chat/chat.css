@@ -39,6 +39,16 @@
   mask-image: linear-gradient(transparent, black var(--lg), black calc(100% - var(--lg)), transparent);
 }
 
+/* under a second line in the heading the messages end before they reach it */
+.chat-pane:has(.heading-line-two) .history {
+  mask-image: linear-gradient(
+    transparent var(--under-head),
+    black calc(var(--under-head) + var(--lg)),
+    black calc(100% - var(--lg)),
+    transparent
+  );
+}
+
 /* the group header, the messages and the composer share one centred column */
 .stream,
 .dock {
@@ -482,10 +492,9 @@
   font: var(--label);
 }
 
-/* beside its icon also where it takes two lines */
 .closed-thread > .fill {
   flex: 1 1 auto;
-  max-width: calc(100% - 16px - var(--u4));
+  max-width: 100%;
 }
 
 .closed-thread-result {
@@ -494,6 +503,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   color: var(--ink);
+  font-weight: var(--weight-medium);
 }
 
 .closed-thread-result + .closed-thread-text {

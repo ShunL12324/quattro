@@ -73,6 +73,9 @@
       n = node.nodeType === 3 ? null : walker.nextNode()
     ) {
       if (!n.data.trim() || !n.parentElement || !seen(n.parentElement)) continue;
+      // what opens out of it lies over the page, not in its row
+      const over = n.parentElement.closest("[popover]");
+      if (over && over !== node && node.contains(over)) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
       const size = parseFloat(getComputedStyle(n.parentElement).fontSize);

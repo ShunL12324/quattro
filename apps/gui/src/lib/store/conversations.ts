@@ -5,6 +5,7 @@ import { mainOf, projectOf } from "../threads";
 import { refreshChanges } from "./changes";
 import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
+import { panelFor } from "./panel";
 import { groupChanges } from "./selectors";
 import { CACHED_VIEWS, failReading, saveClosings, SEEN_KEY, set, state } from "./state";
 import { bumpAskVersion, cardsRead, currentAskVersion, readingCards, withChanges } from "./tasks";
@@ -133,6 +134,7 @@ export async function select(id: number) {
     openCard: null,
     taskDetail: null,
   });
+  panelFor(id);
   try {
     await loadGroup(id);
   } catch (e) {

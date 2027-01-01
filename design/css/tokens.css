@@ -595,6 +595,7 @@
   --surface-window: var(--base);
   --floating-ink: var(--ink);
   --floating-meta: var(--muted);
+  --heading-meta: var(--muted);
   --floating-warn: var(--warn);
   --floating-bad: var(--bad);
   --under-head: 40px;

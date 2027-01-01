@@ -615,10 +615,8 @@ it("applies the four message kinds consistently to unread counts, alerts, and la
 it("shows one view of the panel at a time, several from its menu, and keeps both over a restart", async () => {
   const { actions, getState } = await start();
   const on = () => Object.entries(getState().panelViews).flatMap(([v, shown]) => (shown ? [v] : []));
-  actions.choosePlace("members");
-  expect(on()).toEqual(["members"]);
-  actions.choosePlace("library");
-  expect([on(), getState().panelTab]).toEqual([["project"], "library"]);
+  actions.choosePlace("graph");
+  expect([on(), getState().panelTab]).toEqual([["project"], "graph"]);
 
   actions.toggleView("tasks");
   expect(on().sort()).toEqual(["project", "tasks"]);
@@ -779,6 +777,7 @@ it("keeps a new result in its place while the boss is in its thread, and knows w
     holders: [],
     waiting_on: [],
     after: [],
+    steps: { done: 1, total: 1 },
     reached,
   } as unknown as Group["work"];
   Object.assign(api, { closeThread: vi.fn(async () => undefined) });

@@ -110,6 +110,22 @@ export const threadTitle = (g: Group) => {
   return title.replace(/`/g, "").trim() || title;
 };
 
+/** The words alone, to tell whether two lines say the same. */
+const wordsOf = (text: string) =>
+  text
+    .replace(/[`*.。\s]+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** What is to come out of a thread, on one line: its outcome is one sentence, of a goal the first line says what it is
+ *  about. "" where it only repeats the title, and for the main thread, which has none. */
+export const goalLine = (g: Group) => {
+  if (g.project === undefined || g.draft) return "";
+  const text = g.work?.outcome?.trim() || g.work?.goal.trim() || "";
+  const line = text.split("\n", 1)[0].replace(/^#+\s*/, "");
+  return wordsOf(line) === wordsOf(threadTitle(g)) ? "" : line;
+};
+
 /** The last words in a chat. An answer by option is written "A: its words" there; the letter says nothing outside. */
 export const lastWords = ({ who, text }: NonNullable<Group["last_line"]>) =>
   plain(who === "boss" ? text.replace(/^[A-Z]: /, "") : text);

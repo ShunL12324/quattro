@@ -7,13 +7,22 @@ import { closeThread } from "./store/events";
 import { loadOlder, loadThrough } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, retryMember, runShown, showMemberLog } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
+import {
+  choosePlace,
+  closePlace,
+  foldPanel,
+  layPanelOver,
+  openPlace,
+  showTab,
+  togglePanel,
+  toggleView,
+} from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards } from "./store/tasks";
 import {
   appSettings,
-  choosePlace,
   closeTask,
   libraryOpened,
   newGroup,
@@ -22,16 +31,12 @@ import {
   openSettings,
   setTaskView,
   showChanges,
-  showTab,
-  showView,
-  togglePanel,
-  toggleView,
   viewChatMedia,
   viewImages,
 } from "./store/views";
-
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
+export { placeAlone } from "./store/panel";
 export {
   EMPTY,
   findCard,
@@ -83,8 +88,9 @@ export const actions = {
   showChanges,
   toggleView,
   choosePlace,
+  openPlace,
+  closePlace,
   setTaskView,
-  showView,
   openCard,
   closeTask,
   loadCardBody,
@@ -95,6 +101,8 @@ export const actions = {
   showMemberLog,
   runShown,
   togglePanel,
+  foldPanel,
+  layPanelOver,
   reply,
   draft: updateDraft,
   upload,

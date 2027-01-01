@@ -55,11 +55,6 @@ const NOW = Date.parse("2026-01-15T10:01:00");
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
 
 async function openPanel(w) {
-  const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    await w.click(toggle);
-    await w.run(0.6);
-  }
   await chooseTab(w, "members");
   await w.run(0.4);
 }
