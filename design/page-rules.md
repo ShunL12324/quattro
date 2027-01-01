@@ -48,6 +48,7 @@ Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16).
 - Start with Tasks at full height. In order, show Tasks, Members, Changes, Files, Knowledge and … (任务、成员、改动、文件、知识、…). Fit the words at their actual size, with padding. Move the rightmost that do not fit into … and keep the selected destination visible, including one opened by a link or the search palette. Reserve space for window controls above the tabs on Windows. Check English and Chinese at 252 and 360 px and in the 340 px overlay.
 - In … put overflowed destinations in order, then Commits, Project settings and **Show together**. Its check marks are Members, Tasks and Project. Several checked panes stack vertically with the existing adjustable dividers. A regular tab click returns to one full view. Switch everyone from the old initial combination to the single view once. Preserve subsequent choices.
 - Keep panel visibility, resizing, keyboard access and existing links. A hidden map does no reading or drawing. Preserve the reader’s position when returning to a list.
+- In a threaded project, the right panel stands beside the chat down to 1041 px (leaving room for the folded rail, thread column and chat, including at 1100 px). At 1040 px and below it folds away and opens as a 340 px overlay under the chat header.
 
 ### Tasks in a thread
 

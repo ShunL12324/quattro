@@ -179,7 +179,7 @@ try {
     };
     // in a small window the side panel lies over the conversation: open for its own scenarios, away for the chat's and the threads'
     const panelFor = async (name) => {
-      if (cfg.w > 1180) return;
+      if (cfg.w > 1040) return;
       const toggle = page.locator(".dock-toggle:visible");
       if ((await toggle.getAttribute("aria-expanded")) !== String(!/^(chat|threads):/.test(name))) {
         await toggle.click();

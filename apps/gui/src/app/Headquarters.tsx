@@ -6,7 +6,7 @@ import { Icon } from "../design";
 import { plain } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, useStore } from "../lib/store";
-import { threadTitle } from "../lib/threads";
+import { atWork, threadTitle } from "../lib/threads";
 import { ContextMenu } from "../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { tip } from "../ui/tooltip";
@@ -25,14 +25,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
     const asks = s.asks[project];
     return asks?.[asks.length - 1]?.text;
   });
-  const working = useStore(
-    (s) =>
-      new Set(
-        s.groups
-          .filter((x) => (x.id === project || x.project === project) && !x.closed_at)
-          .flatMap((x) => x.at_work ?? []),
-      ).size,
-  );
+  const working = useStore((s) => atWork(s.groups, project).length);
   const [menu, setMenu] = useState<{ pos: { x: number; y: number }; row: HTMLElement } | null>(null);
   if (!g) return null;
   const items = folderActions(g, t);
@@ -46,7 +39,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
       : draft
         ? t("threads.line", { who: t("threads.draft"), text: draft })
         : working
-          ? t("office.working", { count: working })
+          ? t("office.nowWorking", { count: working })
           : t("office.allFree");
   return (
     <div className="hq">

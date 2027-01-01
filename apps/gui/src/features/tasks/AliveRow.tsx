@@ -1,11 +1,12 @@
 // A task that is alive, in the list of open work: the face of who is at it, its title, and under that what they do now
-// (or what it is held up by). One not begun is a single line, with the task it waits for under it.
+// (or what it is held up by). Under one not begun stands the task it waits for, else who has it.
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, type Member } from "../../lib/api";
 import { cardStanding } from "../../lib/cards";
+import { retryTurn } from "../../lib/failed";
 import { shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
 import { actions, findCard, liveKey, type Teammate, useStore } from "../../lib/store";
@@ -28,7 +29,7 @@ export function Face({ name, thread, form }: { name: string | null; thread: numb
   const { t } = useTranslation("tasks");
   if (!name)
     return (
-      <span className="task-face" {...tip(t("unassigned"))}>
+      <span className="task-face" {...tip(t("nobody"))}>
         <Icon name="person" size={16} />
       </span>
     );
@@ -69,7 +70,7 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
   const m = useStore((s) => memberOf(s, card));
   const run = useStore((s) => (card.assignee ? s.liveRuns[liveKey(card.group_id, card.assignee)] : undefined));
   const how = cardStanding(card);
-  const who = card.assignee ? shownName(card.assignee) : t("unassigned");
+  const who = card.assignee ? shownName(card.assignee) : t("nobody");
   // (with several tasks in progress only the turn says which one they are at)
   const here = m?.status === "working" && how !== "handed" && (run?.card_id != null ? run.card_id === card.id : sole);
   const rest = useStanding(card, sole, progress, m);
@@ -84,7 +85,7 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
       </span>
       {here &&
         (m.action?.since ? (
-          <Since at={m.action.since} from={60} long={LONG.step} />
+          <Since at={m.action.since} from={60} long={LONG.step} hint={t("stepTime", { count: LONG.step / 60 })} />
         ) : (
           run && <Since at={run.started_at} from={600} />
         ))}
@@ -117,17 +118,13 @@ function Copy(props: {
   if (next)
     return (
       <>
-        {waits.length > 0 ? (
-          <span className="task-copy">
-            <span className="task-title clip">{card.title}</span>
-            <small className="task-now">
-              <span className="clip">{t("waitsOn", { ids: waits[0] })}</span>
-              {waits.length > 1 && <span className="task-more-waits">+{waits.length - 1}</span>}
-            </small>
-          </span>
-        ) : (
+        <span className="task-copy">
           <span className="task-title clip">{card.title}</span>
-        )}
+          <small className="task-now">
+            <span className="clip">{waits.length > 0 ? t("waitsOn", { ids: waits[0] }) : who}</span>
+            {waits.length > 1 && <span className="task-more-waits">+{waits.length - 1}</span>}
+          </small>
+        </span>
         {all > 0 && (
           <small className="task-count">
             {done}/{all}
@@ -157,6 +154,8 @@ interface AliveRowProps {
   all?: number;
   /** What holds it up ("" where nobody said), in place of what its member does. */
   why?: string;
+  /** Its last turn failed: it can run again from here. */
+  failed?: boolean;
   /** The thread it is in, where the list has several: said in place of its member, whose face stands there. */
   where?: string;
   /** The tasks that are the only one in progress of their member. */
@@ -174,13 +173,14 @@ const same = (a: AliveRowProps, b: AliveRowProps) =>
   a.done === b.done &&
   a.all === b.all &&
   a.why === b.why &&
+  a.failed === b.failed &&
   a.where === b.where &&
   a.members === b.members &&
   a.forms === b.forms &&
   [a.card, ...(a.kids ?? NONE)].every((c) => a.soles.has(c.id) === b.soles.has(c.id));
 
 export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
-  const { card, kids = NONE, done = 0, all = 0, why, where, soles, members, forms, child = false } = props;
+  const { card, kids = NONE, done = 0, all = 0, why, failed, where, soles, members, forms, child = false } = props;
   const { t } = useTranslation(["tasks", "common"]);
   const selected = useStore((s) => s.taskDetail === card.id);
   const [shown, more] = usePart(kids, SUBTASKS);
@@ -192,10 +192,8 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
     forms,
     next ? kids : NONE,
   );
-  // among subtasks every row has a face, so that their titles stand in line
-  const face = !next || child;
   const waits = useWaits(card);
-  const owner = card.assignee ? shownName(card.assignee) : t("unassigned");
+  const owner = card.assignee ? shownName(card.assignee) : t("nobody");
   const hint = [
     `#${card.id} ${card.title}`,
     where,
@@ -214,10 +212,8 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
     >
       {child && <TreeJoint span={13} />}
       {form ?? (
-        <div className={`task-line ${next && !waits.length ? "" : "two"}`}>
-          {face && (
-            <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
-          )}
+        <div className="task-line two">
+          <Face name={card.assignee} thread={card.group_id} form={card.assignee ? forms[card.assignee] : undefined} />
           <button
             ref={button}
             type="button"
@@ -239,6 +235,16 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
               waits={waits}
             />
           </button>
+          {failed && card.assignee && (
+            <button
+              type="button"
+              className="btn mini task-answer"
+              onClick={() => retryTurn(card.group_id, card.assignee!)}
+            >
+              <Icon name="retry" size={14} />
+              {t("common:action.retry")}
+            </button>
+          )}
         </div>
       )}
       {!next && kids.length > 0 && (

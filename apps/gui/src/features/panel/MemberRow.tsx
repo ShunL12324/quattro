@@ -116,7 +116,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
       {asked && (
         <button
           type="button"
-          className="member-retry"
+          className="btn primary mini member-act"
           {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
           onClick={asked.answer}
         >
@@ -124,7 +124,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         </button>
       )}
       {m.status === "error" && (
-        <button type="button" className="member-retry" disabled={busy} onClick={() => void act("retry")}>
+        <button type="button" className="btn mini member-act" disabled={busy} onClick={() => void act("retry")}>
           {t("common:action.retry")}
         </button>
       )}
