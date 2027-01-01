@@ -124,7 +124,11 @@
     }
     const box = n.getBoundingClientRect();
     const lines = n.matches("svg, img, .av") ? [] : linesOf(n);
-    if (isButton(n)) return { n, kind: "button", box, lines, mids: [mid(box)], at: n };
+    if (isButton(n)) {
+      // words of several lines that can be pressed, without a plate: what stands beside them may go by the first line
+      const first = lines.length > 1 && !painted(n) ? [mid(lines[0].r)] : [];
+      return { n, kind: "button", box, lines, mids: [mid(box), ...first], at: n };
+    }
     if (!lines.length) {
       const sign = n.matches("svg, img, .av") ? n : n.querySelector("svg, img, .av");
       if (!sign || !seen(sign)) return null;
@@ -200,6 +204,9 @@
       // two columns of a page are no row
       if (Math.min(a.box.height, b.box.height) > 120) continue;
       let off = Infinity;
+      // what reaches over several rows of a grid stands in the middle of all that is beside it
+      if (a.n.nodeType === 1 && /^span [2-9]/.test(getComputedStyle(a.n).gridRowEnd))
+        b.mids.push(mid(union(parts.filter((p) => p.box.left >= a.box.right - 2).map((p) => p.box))));
       for (const x of a.mids) for (const y of b.mids) if (Math.abs(x - y) < Math.abs(off)) off = x - y;
       if (a.kind === "text" && b.kind === "text") {
         for (const x of [a.lines[0], a.lines.at(-1)])

@@ -880,14 +880,17 @@ button.task-face:hover {
   font: inherit;
   overflow-wrap: anywhere;
 }
-/* From a task to what the chat says of it */
+/* From a task to what the chat says of it. Its words stay on the text's edge and the plate reaches out past them, by as
+   much as the arrow keeps from the other end. */
 .chat-link {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
   gap: var(--u2);
   min-width: 0;
-  max-width: 100%;
+  max-width: calc(100% + var(--u2));
+  margin-left: calc(-1 * var(--u2));
+  padding-left: var(--u2);
   border-radius: var(--r-inline);
   font: var(--meta);
   font-weight: var(--weight-medium);
@@ -1126,10 +1129,11 @@ button.task-face:hover {
   color: var(--bad);
 }
 
-/* A task unfolded in its row: one surface holds its name and all of it. */
+/* A task unfolded in its row: one surface holds its name and all of it. Face and menu stand on the name's first line,
+   however many lines it takes. */
 .task-card.is-open {
   margin-block: var(--u1);
-  padding-block: var(--u3);
+  padding-block: var(--u4);
   background: var(--surface-active-row);
   box-shadow: var(--depth-active-row);
 }
@@ -1140,8 +1144,13 @@ button.task-face:hover {
   box-shadow: none;
 }
 .task-card.is-open > .task-line > .task-face {
+  --tall: calc(var(--avatar-md) + 2 * var(--u1));
   align-self: flex-start;
-  padding-top: var(--u2);
+  height: var(--tall);
+  margin-top: calc((var(--line-label) - var(--tall)) / 2);
+}
+.task-card.is-open > .task-line > .tool {
+  margin-top: calc((var(--line-label) - var(--hit-s)) / 2);
 }
 .task-card.is-open > .task-line > .task-body {
   height: auto;
@@ -1162,8 +1171,9 @@ button.task-face:hover {
   align-self: flex-start;
   gap: var(--u2);
   max-width: 100%;
-  margin-left: calc(-1 * var(--u2));
-  padding: var(--u1) var(--u3) var(--u1) var(--u1);
+  /* the arrow's ink stands on the text's edge: the blank margin of its 16 px is the plate's room */
+  margin-left: -5.33px;
+  padding: var(--u1) var(--u3) var(--u1) 0;
   border-radius: var(--r-inline);
   font: var(--meta);
   color: var(--muted);
