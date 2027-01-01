@@ -1279,9 +1279,6 @@
   align-items: center;
   gap: var(--u2);
 }
-.launch-env-add {
-  align-self: start;
-}
 .launch-preview {
   display: flex;
   flex-direction: column;

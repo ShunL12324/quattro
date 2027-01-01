@@ -556,16 +556,16 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  --list-inset: var(--row-pad);
 }
 .task-more {
-  align-self: flex-start;
-  margin: var(--u2) 0 var(--u1) calc(var(--row-pad) - var(--u4));
+  margin-block: var(--u2) var(--u1);
   color: var(--muted);
 }
 
 /* under the subtasks it adds to */
 .task-card > .task-more {
-  margin-left: var(--u8);
+  --list-inset: calc(var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad));
 }
 
 /* The window of what is finished: tasks, threads (ui/Finished.tsx) */
@@ -604,6 +604,7 @@
   max-height: min(56vh, 560px);
   overflow: hidden auto;
   scrollbar-width: thin;
+  --list-inset: var(--u5);
 }
 .finished-none {
   display: grid;
@@ -1578,6 +1579,15 @@ textarea.task-edit-body {
   :is(.line-head, .quiet-line, .task-card) {
   margin-inline: calc(-1 * var(--row-pad));
   width: calc(100% + 2 * var(--row-pad));
+}
+.task-view :is(.subtask-sec, .task-history) .unfold,
+.task-rest .unfold {
+  margin-inline: calc(-1 * var(--u4));
+  width: calc(100% + 2 * var(--u4));
+}
+.task-view :is(.subtask-sec, .task-history) .unfold > div,
+.task-rest .unfold > div {
+  padding-inline: var(--u4);
 }
 /* a list's signs stand on the edge, its words on the second one */
 .task-view .md :is(ul, ol) {

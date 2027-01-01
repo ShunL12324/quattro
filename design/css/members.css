@@ -531,10 +531,6 @@
   color: var(--bad);
   overflow-wrap: anywhere;
 }
-.profile .runs-more {
-  align-self: flex-start;
-  margin-left: var(--u1);
-}
 
 /* frameless surface, single scroll area with the dialog (#card-1301) */
 .profile .runlog {

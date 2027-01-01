@@ -289,7 +289,7 @@
     "bucketEmpty": "无已上报用量",
     "enginesHeading": "引擎",
     "modelsHeading": "模型",
-    "threadsHeading": "Thread",
+    "threadsHeading": "对话",
     "notReported": "未上报",
     "notReportedTurns_other": "未上报 · {{count}} 轮",
     "notReportedTip_other": "这个引擎未上报 token 用量（{{count}} 轮）。",

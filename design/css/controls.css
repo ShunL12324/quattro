@@ -126,6 +126,12 @@ summary:active {
 .btn.mini {
   padding: 0 var(--u4);
 }
+/* Plain buttons under a list: content sits on the list's left edge (--list-inset, default 0),
+ * and the hover plate grows outwards by the button's horizontal padding (--u4). */
+.btn.mini.ghost:is(.task-more, .runs-more, .launch-env-add) {
+  align-self: flex-start;
+  margin-left: calc(var(--list-inset, 0px) - var(--u4));
+}
 
 .btn.ghost {
   background: none;
