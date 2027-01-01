@@ -1,6 +1,6 @@
 // Turns the map into boxes, sorts them into a tree for the rays, and gives each matt face its place in the light atlas.
 import type { MapScene } from "./contract";
-import { blockLook, METAL, plateLook, type Rgb, routeLook, STONE, startLook, type Theme } from "./look";
+import { blockLook, METAL, plateLook, type Rgb, routeLook, startLook, STONE, type Theme } from "./look";
 
 export const FLOOR = -0.3;
 export const TASK_DEPTH = 0.6;
@@ -14,12 +14,12 @@ const enum Kind {
 }
 type Vec = [number, number, number];
 /** `turn`: angle about z, or about x when 20 is added to it. `lead`: what is left of a route here, and its direction. */
-type Box = { c: Vec; h: Vec; kind: Kind; color: Rgb; glow: Rgb; round: number; turn: number; blue?: boolean; lead?: Vec };
+interface Box { c: Vec; h: Vec; kind: Kind; color: Rgb; glow: Rgb; round: number; turn: number; blue?: boolean; lead?: Vec }
 
 /** Rows of the box texture: place, size, colour, glow, and the atlas place of up to five faces (a route: `lead`). */
 export const BOX_ROWS = 9;
 
-export type Packed = {
+export interface Packed {
   boxes: Float32Array;
   boxCount: number;
   nodes: Float32Array;
@@ -30,96 +30,110 @@ export type Packed = {
   atlasRows: number;
   /** Middle and half size of what stands on the floor. */
   content: [number, number, number, number];
-};
+}
 
 const ROUTE_W = 0.038;
 const ROUTE_H = 0.014;
 const LIFT = 0.016;
 
-function build(scene: MapScene, theme: Theme): { boxes: Box[]; content: Packed["content"] } {
+const NONE: Rgb = [0, 0, 0];
+const metalBox = (c: Vec, h: Vec, round: number, theme: Theme): Box => ({ c, h, kind: Kind.Metal, color: METAL[theme], glow: NONE, round, turn: 0 });
+
+function tierBox(t: MapScene["tiers"][number], theme: Theme): Box {
+  const h = Math.max(0.01, (t.top - FLOOR) / 2);
+  const c: Vec = [(t.x0 + t.x1) / 2, FLOOR + h, (t.z0 + t.z1) / 2];
+  return metalBox(c, [Math.abs(t.x1 - t.x0) / 2, h, Math.abs(t.z1 - t.z0) / 2], 0.03, theme);
+}
+
+/** The base of a task and one block for each step. */
+function taskBoxes(t: MapScene["tasks"][number], theme: Theme): Box[] {
+  const boxes = [metalBox([t.x, t.y + 0.01, t.z], [t.w / 2 + 0.045, 0.01, TASK_DEPTH / 2 + 0.045], 0.008, theme)];
+  const n = Math.max(1, t.steps);
+  const gap = Math.min(0.05, (t.w / n) * 0.16);
+  const w = (t.w - gap * (n - 1)) / n;
+  const working = t.state === "now";
+  const stopped = !working && t.state !== "todo" && t.state !== "done";
+  for (let i = 0; i < n; i++) {
+    const full = t.state === "done" || i < t.done;
+    // A task that waits or failed after its last step still has to show it.
+    const current = stopped ? i === Math.min(t.done, n - 1) : working && i === t.done;
+    const look = blockLook(t.state, full && !current, current, theme);
+    const h = look.height / 2;
+    boxes.push({
+      c: [t.x - t.w / 2 + w / 2 + i * (w + gap), t.y + 0.022 + h, t.z],
+      h: [w / 2, h, TASK_DEPTH / 2],
+      kind: Kind.Glass,
+      color: look.tint,
+      glow: look.glow,
+      round: Math.min(0.035, w * 0.2),
+      turn: 0,
+      blue: working,
+    });
+  }
+  return boxes;
+}
+
+function routeBoxes(r: MapScene["routes"][number], theme: Theme): Box[] {
+  const pieces = r.points.slice(1).map((b, i) => {
+    const a = r.points[i];
+    const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    return { a, b, d, len: Math.hypot(...d) };
+  });
+  let rest = pieces.reduce((sum, p) => sum + p.len, 0);
   const boxes: Box[] = [];
-  const add = (c: Vec, h: Vec, kind: Kind, color: Rgb, glow: Rgb, round: number, more: Partial<Box> = {}) =>
-    boxes.push({ c, h, kind, color, glow, round, turn: 0, ...more });
-  const none: Rgb = [0, 0, 0];
-  const metal = METAL[theme];
+  for (const { a, b, d, len } of pieces) {
+    if (len < 0.01) continue;
+    const alongZ = Math.abs(d[2]) > Math.abs(d[0]);
+    const along = alongZ ? d[2] : d[0];
+    const rises = Math.abs(d[1]) > 0.01;
+    const half = len / 2 + (alongZ ? ROUTE_W : rises ? 0.004 : ROUTE_W / 2);
+    const angle = Math.atan2(d[1] * Math.sign(along), Math.abs(along));
+    boxes.push({
+      c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + LIFT, (a[2] + b[2]) / 2],
+      h: alongZ ? [ROUTE_W, ROUTE_H, half] : [half, ROUTE_H, ROUTE_W],
+      kind: Kind.Route,
+      color: NONE,
+      glow: routeLook(r.state, theme),
+      round: 0.008,
+      turn: !rises ? 0 : alongZ ? 20 - angle : angle,
+      blue: r.state === "now",
+      lead: [rest - len / 2, alongZ ? 0 : Math.sign(along), alongZ ? Math.sign(along) : 0],
+    });
+    rest -= len;
+  }
+  return boxes;
+}
 
-  for (const t of scene.tiers) {
-    const h = Math.max(0.01, (t.top - FLOOR) / 2);
-    add(
-      [(t.x0 + t.x1) / 2, FLOOR + h, (t.z0 + t.z1) / 2],
-      [Math.abs(t.x1 - t.x0) / 2, h, Math.abs(t.z1 - t.z0) / 2],
-      Kind.Metal,
-      metal,
-      none,
-      0.03,
-    );
+/** The start block stands left of where its routes begin. */
+function startBoxes(routes: MapScene["routes"], theme: Theme): Box[] {
+  const places = new Map<string, Vec>();
+  for (const { points } of routes) {
+    const first = points[0];
+    if (first && Math.abs(first[1] - FLOOR) < 0.02)
+      places.set(`${first[0].toFixed(2)} ${first[2].toFixed(2)}`, [first[0] - 0.3, FLOOR + 0.17, first[2]]);
   }
-  for (const t of scene.tasks) {
-    const n = Math.max(1, t.steps);
-    add([t.x, t.y + 0.01, t.z], [t.w / 2 + 0.045, 0.01, TASK_DEPTH / 2 + 0.045], Kind.Metal, metal, none, 0.008);
-    const gap = Math.min(0.05, (t.w / n) * 0.16);
-    const w = (t.w - gap * (n - 1)) / n;
-    const idle = t.state === "todo" || t.state === "done";
-    for (let i = 0; i < n; i++) {
-      const full = t.state === "done" || i < t.done;
-      // A task that waits or failed after its last step still has to show it.
-      const current = !idle && i === Math.min(t.done, n - 1);
-      const look = blockLook(t.state, full && !(current && t.state !== "now"), current && (!full || t.state !== "now"), theme);
-      const h = look.height / 2;
-      add(
-        [t.x - t.w / 2 + w / 2 + i * (w + gap), t.y + 0.022 + h, t.z],
-        [w / 2, h, TASK_DEPTH / 2],
-        Kind.Glass,
-        look.tint,
-        look.glow,
-        Math.min(0.035, w * 0.2),
-        { blue: t.state === "now" },
-      );
-    }
-  }
+  const look = startLook(theme);
+  return [...places.values()].map((c) => ({ c, h: [0.3, 0.165, 0.3], kind: Kind.Glass, color: look.tint, glow: look.glow, round: 0.05, turn: 0 }));
+}
 
-  // The start block stands left of where its routes begin.
-  const starts = new Map<string, [number, number]>();
-  for (const r of scene.routes) {
-    const first = r.points[0];
-    if (first && Math.abs(first[1] - FLOOR) < 0.02) starts.set(`${first[0].toFixed(2)} ${first[2].toFixed(2)}`, [first[0], first[2]]);
-    const glow = routeLook(r.state, theme);
-    let rest = 0;
-    for (let i = 1; i < r.points.length; i++) rest += Math.hypot(...r.points[i].map((v, k) => v - r.points[i - 1][k]));
-    for (let i = 1; i < r.points.length; i++) {
-      const a = r.points[i - 1];
-      const b = r.points[i];
-      const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-      const len = Math.hypot(...d);
-      if (len < 0.01) continue;
-      const alongZ = Math.abs(d[2]) > Math.abs(d[0]);
-      const half = len / 2 + (alongZ ? ROUTE_W : Math.abs(d[1]) > 0.01 ? 0.004 : ROUTE_W / 2);
-      const turn = Math.abs(d[1]) < 0.001 ? 0 : alongZ ? 20 + Math.atan2(-d[1] * Math.sign(d[2]), Math.abs(d[2])) : Math.atan2(d[1] * Math.sign(d[0]), Math.abs(d[0]));
-      add(
-        [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + LIFT, (a[2] + b[2]) / 2],
-        alongZ ? [ROUTE_W, ROUTE_H, half] : [half, ROUTE_H, ROUTE_W],
-        Kind.Route,
-        none,
-        glow,
-        0.008,
-        { turn, blue: r.state === "now", lead: [rest - len / 2, alongZ ? 0 : Math.sign(d[0]), alongZ ? Math.sign(d[2]) : 0] },
-      );
-      rest -= len;
-    }
+function goalBoxes({ x, z, plates, done }: NonNullable<MapScene["goal"]>, theme: Theme): Box[] {
+  const boxes = [metalBox([x, FLOOR + 0.14, z], [1.15, 0.14, 1], 0.04, theme)];
+  for (let i = 0; i < plates; i++) {
+    const look = plateLook(i < done, theme);
+    const c: Vec = [x, FLOOR + 0.331 + i * 0.148, z];
+    boxes.push({ c, h: [0.875, 0.031, 0.72], kind: Kind.Glass, color: look.tint, glow: look.glow, round: 0.022, turn: 0 });
   }
-  for (const [x, z] of starts.values()) {
-    const look = startLook(theme);
-    add([x - 0.3, FLOOR + 0.17, z], [0.3, 0.165, 0.3], Kind.Glass, look.tint, look.glow, 0.05);
-  }
+  return boxes;
+}
 
-  if (scene.goal) {
-    const { x, z, plates, done } = scene.goal;
-    add([x, FLOOR + 0.14, z], [1.15, 0.14, 1], Kind.Metal, metal, none, 0.04);
-    for (let i = 0; i < plates; i++) {
-      const look = plateLook(i < done, theme);
-      add([x, FLOOR + 0.331 + i * 0.148, z], [0.875, 0.031, 0.72], Kind.Glass, look.tint, look.glow, 0.022);
-    }
-  }
+function build(scene: MapScene, theme: Theme): { boxes: Box[]; content: Packed["content"] } {
+  const boxes = [
+    ...scene.tiers.map((t) => tierBox(t, theme)),
+    ...scene.tasks.flatMap((t) => taskBoxes(t, theme)),
+    ...scene.routes.flatMap((r) => routeBoxes(r, theme)),
+    ...startBoxes(scene.routes, theme),
+    ...(scene.goal ? goalBoxes(scene.goal, theme) : []),
+  ];
 
   let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const { c, h } of boxes) {
@@ -136,7 +150,7 @@ function build(scene: MapScene, theme: Theme): { boxes: Box[]; content: Packed["
     h: [content[2] + 8, 0.5, content[3] + 5],
     kind: Kind.Stone,
     color: STONE[theme],
-    glow: none,
+    glow: NONE,
     round: 0.03,
     turn: 0,
   });
@@ -222,7 +236,7 @@ const SIDES = [
   [2, -1, 0, 1],
 ] as const;
 
-type Face = { box: number; side: number; w: number; h: number; x: number; y: number };
+interface Face { box: number; side: number; w: number; h: number; x: number; y: number }
 
 /** Gives each face a rectangle; coarser when they do not all fit. */
 function place(boxes: Box[]): { faces: Face[]; rows: number } {
