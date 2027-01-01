@@ -1767,7 +1767,7 @@ export interface Resources {
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
-    "waitsOn": "waits for {{ids}}";
+    "waitsOn": "Waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
     "saidOpen": "{{what}}: {{text}}";
