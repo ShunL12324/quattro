@@ -8,6 +8,7 @@ import {
   fitTransform,
   isWorldRectInView,
   MIN_READABLE_FIT,
+  overflowOf,
   overviewStep,
   panBounds,
   panBy,
@@ -16,7 +17,6 @@ import {
   preserveOnResize,
   revealClientDelta,
   revealWorldRect,
-  verticalOverflow,
   type ViewportSpace,
   wheelPanDelta,
   wheelZoomMultiplier,
@@ -229,8 +229,15 @@ describe("canvas-viewport-math", () => {
     expect(isWorldRectInView(view, { x: 750, y: 300, width: 120, height: 60 }, space)).toBe(false);
 
     // Vertical overflow accounts for bottomInset.
-    expect(verticalOverflow({ x: 0, y: 0, scale: 1 }, space)).toEqual({ top: false, bottom: true });
-    expect(verticalOverflow({ x: 0, y: -800, scale: 1 }, space)).toEqual({ top: true, bottom: false });
+    expect(overflowOf({ x: 0, y: 0, scale: 1 }, space)).toMatchObject({ top: false, bottom: true });
+    expect(overflowOf({ x: 0, y: -800, scale: 1 }, space)).toMatchObject({ top: true, bottom: false });
+
+    const { width } = space.world;
+    expect(overflowOf({ x: 0, y: 0, scale: 1 }, space)).toMatchObject({
+      left: false,
+      right: width > space.viewport.width,
+    });
+    expect(overflowOf({ x: -20, y: 0, scale: 0.01 }, space)).toMatchObject({ left: true, right: false });
 
     // Anchor prefers selected task, else the one nearest the middle, and keeps screen position exact at any scale.
     const rects = new Map([

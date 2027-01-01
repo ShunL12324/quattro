@@ -9,6 +9,7 @@ import {
   DEFAULT_VIEWPORT_PADDING,
   fitTransform,
   isWorldRectInView,
+  overflowOf,
   panBy,
   type Point2D,
   preserveOnResize,
@@ -16,7 +17,6 @@ import {
   revealWorldRect,
   sameTransform,
   validSize,
-  verticalOverflow,
   type ViewportRect,
   type ViewportSize,
   type ViewportSpace,
@@ -410,7 +410,7 @@ export function useCanvasViewport(options: UseCanvasViewportOptions) {
     onBackgroundClickRef,
   });
 
-  const overflow = verticalOverflow(transform, {
+  const overflow = overflowOf(transform, {
     world: { width: worldWidth, height: worldHeight },
     viewport: viewportSize,
     padding,

@@ -1,6 +1,7 @@
 // Where the tasks of a tree stand. The goal is at the bottom; everything else stands in columns of the same width above
 // it. One line of work goes straight down a column, and what else leads to it joins from the left and the right, so no
 // line crosses another one. It knows nothing of words and pictures: heights are given to it.
+import { MIN_WHOLE_SCALE } from "./canvas-viewport-math";
 import { isLive, type TaskGraph, type TreeId } from "./task-graph";
 
 export interface TreeBox {
@@ -38,13 +39,16 @@ export interface TreeSizes {
 export const TREE = {
   /** From `denseFrom` tasks and stops on, all of them are narrower. */
   ...{ denseFrom: 8, dense: 136, wide: 156 },
+  /** In a narrow view they are narrower still, down to this, so that two stand side by side. */
+  narrow: 120,
   ...{ gap: 22, row: 28, corner: 14, edge: 14, top: 18, bottom: 18 },
   /** The goal is as wide as the tree, up to so many columns; when the tree is wider than the view, `beside` stays free
    *  on both sides of the goal. */
   goal: { least: 230, columns: 3, beside: 28 },
-  /** A plan is tried with each of these numbers of columns, and the lowest tree wins; how wide it is, and how far its
-   *  main line is from the middle, count too. */
-  ...{ columns: [3, 5, 7], cost: { width: 0.7, aside: 40 } },
+  /** A plan is tried with as many columns as can be read in the view, and with each of these numbers. The lowest tree
+   *  that fits wins; how wide it is, and how far its main line is from the middle, count too, and `over` what does not
+   *  fit. */
+  ...{ columns: [3, 5, 7], cost: { width: 0.7, aside: 40, over: 3 } },
 };
 
 /** Room above a task, beside a line, and from one joining line to the next. */
@@ -335,27 +339,39 @@ class Search {
 }
 
 export function layTree(graph: TaskGraph, sizes: TreeSizes, viewportWidth: number): TreeLayout {
-  const own = graph.size >= TREE.denseFrom ? TREE.dense : TREE.wide;
+  // (as wide as the whole tree may be and still be read)
+  const readable = viewportWidth / MIN_WHOLE_SCALE;
+  const inside = readable - TREE.edge * 2;
+  const pair = Math.floor((inside - TREE.gap) / 2);
+  const own = Math.min(graph.size >= TREE.denseFrom ? TREE.dense : TREE.wide, Math.max(TREE.narrow, pair));
   const pitch = own + TREE.gap;
   // (the goal hangs below the tree: how high it is depends on how wide the tree gets)
   const size = new Map<TreeId, TreeSize>([["goal", { height: 0, head: sizes.goal(TREE.goal.least).head }]]);
   for (const id of graph.keys()) if (id !== "goal") size.set(id, sizes.node(id, own));
 
-  let chosen: { block: Block; cost: number } | null = null;
   const lastTry = TREE.columns[TREE.columns.length - 1];
-  for (let i = 0; i < TREE.columns.length || !chosen; i++)
-    for (const block of new Search(graph, size, TREE.columns[i] ?? lastTry + i).blocks("goal")) {
+  const fitting = Math.max(2, Math.min(lastTry, Math.floor((inside + TREE.gap) / pitch)));
+  const tries = [...new Set([fitting, ...TREE.columns])];
+  let chosen: { block: Block; cost: number; over: number } | null = null;
+  for (let i = 0; i < tries.length || !chosen; i++) {
+    // (more columns than fit are only for a plan that cannot do with fewer)
+    if (chosen?.over === 0 && tries[i] > fitting) break;
+    for (const block of new Search(graph, size, tries[i] ?? lastTry + i).blocks("goal")) {
       const width = (block.high - block.low) * pitch;
-      const cost = block.height + width * TREE.cost.width + Math.abs(block.low + block.high) * TREE.cost.aside;
-      if (!chosen || cost < chosen.cost) chosen = { block, cost };
+      const over = Math.max(0, width + own - inside);
+      const aside = Math.abs(block.low + block.high) * TREE.cost.aside;
+      const cost = block.height + width * TREE.cost.width + aside + over * TREE.cost.over;
+      if (!chosen || (over === 0) > (chosen.over === 0) || ((over === 0) === (chosen.over === 0) && cost < chosen.cost))
+        chosen = { block, cost, over };
     }
+  }
 
   const { block } = chosen;
   const puts = block.puts();
   const span = (block.high - block.low) * pitch + own;
   const { least, columns, beside } = TREE.goal;
   const width = Math.max(span, least) + TREE.edge * 2;
-  const room = width > viewportWidth ? viewportWidth - beside * 2 : Infinity;
+  const room = width > readable ? viewportWidth - beside * 2 : Infinity;
   const goal = Math.round(Math.max(least, Math.min(span, (columns - 1) * pitch + own, room)));
   const foot = sizes.goal(goal).height;
   const floor = TREE.top + block.height;
