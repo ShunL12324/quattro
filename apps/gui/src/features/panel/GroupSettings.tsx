@@ -1,8 +1,9 @@
 // A project's settings, a page in the place of the chat: form rows on one left edge, saved as you change them, and
 // deleting it at the end.
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../../design";
 import { errorText, isRemote } from "../../lib/api";
 import { channelName } from "../../lib/im";
 import { actions, useStore } from "../../lib/store";
@@ -11,6 +12,7 @@ import { confirmAction } from "../../ui/confirmAction";
 import { Field } from "../../ui/Field";
 import { Help } from "../../ui/Form";
 import { Select } from "../../ui/Select";
+import { tip } from "../../ui/tooltip";
 
 /** A stacked setting row: label (+ "?"), control below, then inline error or quiet note. */
 function Setting({
@@ -60,6 +62,83 @@ function Setting({
       ) : (
         note && <small className="help">{note}</small>
       )}
+    </div>
+  );
+}
+
+/** Working folder control: editable field with copy button locally, or plain copyable text on a remote host. */
+function WorkingFolderField({
+  groupId,
+  cwd,
+  remote,
+  resetKey,
+  onError,
+  onSave,
+}: {
+  groupId: number;
+  cwd: string;
+  remote: boolean;
+  resetKey: number;
+  onError: (msg: string | null) => void;
+  onSave: (value: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation(["panel", "common"]);
+  const [copied, setCopied] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    } catch (e) {
+      actions.fail(errorText(e));
+    }
+  };
+
+  if (remote) {
+    return (
+      <div className="pset-static line">
+        <span className="mono fill clip" {...tip(cwd, { clipped: true })}>
+          {cwd}
+        </span>
+        <button
+          type="button"
+          className="tool"
+          aria-label={t("common:action.copy")}
+          {...tip(t("common:action.copy"))}
+          onClick={() => void copy(cwd)}
+        >
+          <Icon name={copied ? "check" : "copy"} size={14} />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="input-wrap pset-cwd" ref={box}>
+      <Field
+        key={`${groupId}-cwd-${resetKey}`}
+        bare
+        mono
+        value={cwd}
+        validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
+        onError={onError}
+        onSave={onSave}
+      />
+      <button
+        type="button"
+        className="tool"
+        aria-label={t("common:action.copy")}
+        {...tip(t("common:action.copy"))}
+        onClick={() => void copy(box.current?.querySelector("input")?.value ?? cwd)}
+      >
+        <Icon name={copied ? "check" : "copy"} size={14} />
+      </button>
     </div>
   );
 }
@@ -150,18 +229,14 @@ export function GroupSettings({ groupId }: { groupId: number }) {
               }
         }
       >
-        {remote ? (
-          <div className="pset-static mono">{group.cwd}</div>
-        ) : (
-          <Field
-            key={`${group.id}-cwd-${cwdReset}`}
-            mono
-            value={group.cwd}
-            validate={(v) => (v.trim() ? null : t("settings.cwdRequired"))}
-            onError={setErr(setCwdErr)}
-            onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
-          />
-        )}
+        <WorkingFolderField
+          groupId={group.id}
+          cwd={group.cwd}
+          remote={remote}
+          resetKey={cwdReset}
+          onError={setErr(setCwdErr)}
+          onSave={(v) => save({ cwd: v.trim() }, setErr(setCwdErr))}
+        />
       </Setting>
 
       {!remote && (
@@ -186,7 +261,7 @@ export function GroupSettings({ groupId }: { groupId: number }) {
         <div className="danger-zone">
           <b>{t("settings.dangerZone")}</b>
           <small>{t("settings.dangerHint")}</small>
-          <button type="button" className="btn mini danger" onClick={() => void remove()}>
+          <button type="button" className="btn mini destructive" onClick={() => void remove()}>
             {t("settings.delete")}
           </button>
         </div>

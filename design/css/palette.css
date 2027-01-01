@@ -101,10 +101,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: var(--palette-mark-w);
-  height: var(--hit);
-  border-radius: var(--r-chip);
-  background: var(--surface-hover);
+  width: var(--mark);
+  height: var(--mark);
   color: var(--muted);
 }
 
@@ -129,6 +127,29 @@
 
 .palette-entry .badge {
   flex: none;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font: var(--meta);
+  color: var(--dim);
+}
+
+.palette-entry .badge.good {
+  color: var(--good);
+}
+
+.palette-entry .badge.warn {
+  color: var(--warn);
+}
+
+.palette-entry .badge.bad {
+  color: var(--bad);
+}
+
+.palette-entry .badge.info {
+  color: var(--info);
 }
 
 .palette-entry mark {

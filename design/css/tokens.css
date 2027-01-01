@@ -851,6 +851,9 @@
 
   /* Depth: what floats over others */
   --depth-menu: var(--overlay);
+  --depth-menu-over:
+    inset 0 1px var(--light), 0 0 0 var(--stroke) var(--line-strong), 0 4px 12px var(--black-shadow),
+    0 12px 28px color-mix(in srgb, var(--cover) 60%, transparent);
   --depth-tip: var(--overlay);
   --depth-dialog: var(--overlay);
   --depth-over: var(--overlay);

@@ -9,6 +9,7 @@ export function Field({
   onSave,
   mono = false,
   area = false,
+  bare = false,
   placeholder,
   validate,
   onError,
@@ -17,6 +18,8 @@ export function Field({
   onSave: ((v: string) => Promise<boolean>) | ((v: string) => void);
   mono?: boolean;
   area?: boolean;
+  /** When inside `.input-wrap`, omit the outer `.input` box class so the wrapper owns surface and focus ring. */
+  bare?: boolean;
   placeholder?: string;
   /** What is wrong with a value (null: nothing); a wrong value is not saved and stays to be fixed. */
   validate?: (v: string) => string | null;
@@ -58,7 +61,7 @@ export function Field({
     />
   ) : (
     <input
-      className={`input ${mono ? "input--mono" : ""}`}
+      className={bare ? (mono ? "input--mono" : undefined) : `input ${mono ? "input--mono" : ""}`}
       data-saves=""
       value={v}
       {...tip(v, { clipped: true })}

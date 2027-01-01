@@ -33,14 +33,46 @@
 }
 
 .group-settings .input,
+.group-settings .input-wrap,
 .group-settings .select {
   width: 100%;
   font: var(--label);
   color: var(--ink);
 }
 
-.group-settings .input--mono {
+/* One field surface and height across text inputs and the channel select. */
+.group-settings .input,
+.group-settings .input-wrap,
+.group-settings .select-trigger {
+  height: var(--hit);
+  min-height: var(--hit);
+  border-radius: var(--r-field);
+  background: var(--surface-field);
+  box-shadow: var(--edge-field);
+}
+
+.group-settings .select-trigger:not(:disabled):hover {
+  background: var(--surface-field);
+  box-shadow: var(--edge-field-hover);
+}
+
+.group-settings .select-trigger:not(:disabled):active {
+  background: var(--surface-press);
+}
+
+.group-settings .select-trigger[aria-expanded="true"]:not(:disabled),
+.group-settings .select-trigger:not(:disabled):focus-visible {
+  box-shadow: var(--edge-field-focus);
+}
+
+.group-settings .input--mono,
+.group-settings .input-wrap .input--mono {
   font: var(--code);
+}
+
+.group-settings .pset-cwd .tool,
+.group-settings .pset-static .tool {
+  flex: none;
 }
 
 .group-settings .field-error {
@@ -54,6 +86,7 @@
 }
 
 .group-settings .pset-static {
+  gap: var(--u2);
   padding: var(--u2) 0;
 }
 
