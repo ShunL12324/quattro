@@ -125,12 +125,7 @@ function ImChannel({ ch }: { ch: ImStatus }) {
   return (
     <div className="wx-panel">
       <Row title={name} help={status}>
-        <button
-          type="button"
-          className="btn mini"
-          disabled={busy}
-          onClick={() => void run(() => api!.imLogout(ch.id))}
-        >
+        <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api!.imLogout(ch.id))}>
           {t("im.logout")}
         </button>
       </Row>
