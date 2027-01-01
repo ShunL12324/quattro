@@ -254,14 +254,23 @@ class CrystalRenderer implements MapRenderer {
     // The same scene with finished light must not look rougher than the picture it takes the place of.
     const good = paths >= (stand === "held" && !this.owed ? PATHS.show : PATHS.first);
     const mode = !last || stand === "none" || (stand === "held" && good) ? 0 : stand === "held" ? 2 : 1;
-    gpu.take("join", { picture: sums[0].texture, last: (last ?? this.calm).texture, part, lastPart: this.lastPart, mode });
+    gpu.take("join", {
+      picture: sums[0].texture,
+      last: (last ?? this.calm).texture,
+      part,
+      lastPart: this.lastPart,
+      mode,
+    });
     gpu.draw(shown);
     this.filled = true;
     gpu.take("bright", { picture: shown.texture, again: 0 });
     gpu.draw(near);
     gpu.take("bright", { picture: near.texture, again: 1 });
     gpu.draw(wide);
-    for (const [a, b] of [[near, near2], [wide, wide2]]) {
+    for (const [a, b] of [
+      [near, near2],
+      [wide, wide2],
+    ]) {
       gpu.take("blur", { picture: a.texture, dir: [1, 0] });
       gpu.draw(b);
       gpu.take("blur", { picture: b.texture, dir: [0, 1] });
@@ -305,7 +314,10 @@ class CrystalRenderer implements MapRenderer {
   }
 
   private finished(): boolean {
-    return this.paths >= PATHS.full || (this.paths >= PATHS.least && !this.row && this.viewMs > LONG_MS && this.presented === this.paths);
+    return (
+      this.paths >= PATHS.full ||
+      (this.paths >= PATHS.least && !this.row && this.viewMs > LONG_MS && this.presented === this.paths)
+    );
   }
 
   private rows(kind: "light" | "view", packed: Packed, until: number): void {
@@ -316,7 +328,15 @@ class CrystalRenderer implements MapRenderer {
       gpu.draw(this.light[1], packed.faceVertices, this.row, until);
     } else if (sums) {
       const light = this.calm.texture;
-      gpu.take("view", { ...scene, ...this.rays, part: this.part, content: packed.content, light, before: sums[0].texture, turn: this.paths });
+      gpu.take("view", {
+        ...scene,
+        ...this.rays,
+        part: this.part,
+        content: packed.content,
+        light,
+        before: sums[0].texture,
+        turn: this.paths,
+      });
       gpu.draw(sums[1], 0, this.row, until);
     }
   }
@@ -331,7 +351,10 @@ class CrystalRenderer implements MapRenderer {
   private turnView(): boolean {
     this.sums?.reverse();
     const n = ++this.paths;
-    const due = n >= PATHS.least ? n % PATHS.least === 0 : n === PATHS.first || n === PATHS.show || (this.stand === "moved" && n % 8 === 0);
+    const due =
+      n >= PATHS.least
+        ? n % PATHS.least === 0
+        : n === PATHS.first || n === PATHS.show || (this.stand === "moved" && n % 8 === 0);
     if (!due) return true;
     this.present();
     this.presented = n;
