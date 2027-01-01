@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { ThreadWork } from "../../lib/api";
 import { leafCards } from "../../lib/cards";
-import { actions, EMPTY, projectCards, type TaskView, useStore } from "../../lib/store";
+import { actions, EMPTY, finishedCards, projectCards, type TaskView, useStore } from "../../lib/store";
 import { takesWork, threadTitle } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
@@ -65,13 +65,16 @@ function TasksHead({
   const goal = group && bare(aim) === bare(threadTitle(group)) ? "" : aim;
   const threads = groups.filter((g) => g.project === project && !g.closed_at && !g.draft).length;
   const every = useStore((s) => s.cards);
-  const open = useMemo(
-    () =>
-      inThread
-        ? 0
-        : leafCards(projectCards({ groups, cards: every }, active)).filter((c) => c.status !== "done").length,
-    [inThread, groups, every, active],
-  );
+  const { open, hasMain } = useMemo(() => {
+    if (inThread) return { open: 0, hasMain: false };
+    const all = projectCards({ groups, cards: every }, active);
+    const finished = finishedCards({ groups, cards: every }, active);
+    return {
+      open: leafCards(all).filter((c) => c.status !== "done").length,
+      hasMain: all.length > 0 || finished.length > 0,
+    };
+  }, [inThread, groups, every, active]);
+  const showSwitch = inThread || hasMain || threads > 0;
   const sum = view === "map" ? threads > 0 && t("threads", { count: threads }) : open > 0 && t("open", { count: open });
   // the same tasks as on the map: a parent that only groups its subtasks is none
   const { done, total } = useMemo(() => {
@@ -101,16 +104,18 @@ function TasksHead({
             <span>{t("tasks:newTask")}</span>
           </button>
         )}
-        <Seg
-          small
-          label={t("taskView.label")}
-          value={view}
-          onChange={onView}
-          options={[
-            { value: "list", label: t("taskView.list") },
-            { value: "map", label: t("taskView.map") },
-          ]}
-        />
+        {showSwitch && (
+          <Seg
+            small
+            label={t("taskView.label")}
+            value={view}
+            onChange={onView}
+            options={[
+              { value: "list", label: t("taskView.list") },
+              { value: "map", label: t("taskView.map") },
+            ]}
+          />
+        )}
       </div>
       {inThread && total > 0 && (
         <span className="tasks-bar" aria-hidden="true">

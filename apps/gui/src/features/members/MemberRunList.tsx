@@ -28,6 +28,7 @@ export function MemberRunList({
   moreRuns,
   loadingRuns,
   liveRun,
+  toldRun,
   openRun,
   log,
   earlier,
@@ -45,6 +46,8 @@ export function MemberRunList({
   moreRuns: boolean;
   loadingRuns: boolean;
   liveRun?: Run;
+  /** The failed run whose reason the window's head already says. */
+  toldRun: number | null;
   openRun: number | null;
   log: TailLogState | null;
   earlier: EarlierLogState | null;
@@ -76,6 +79,7 @@ export function MemberRunList({
                 <RunRow
                   run={r.status === "running" && liveRun?.id === r.id ? liveRun : r}
                   open={isOpen}
+                  told={r.id === toldRun}
                   onToggle={() => onToggleLog(r.id)}
                 />
                 <Unfold open={isOpen}>
@@ -128,13 +132,13 @@ function runWhen(iso: string) {
   return `${dayLabel(iso)} ${time}`;
 }
 
-/** One run: when, how many steps, tokens and how long; its error when it failed. Opens its log. */
-function RunRow({ run, open, onToggle }: { run: Run; open: boolean; onToggle: () => void }) {
+/** One run: when, how many steps, tokens and how long; its error when it failed, unless that is told already. Opens its log. */
+function RunRow({ run, open, told, onToggle }: { run: Run; open: boolean; told: boolean; onToggle: () => void }) {
   const { t } = useTranslation(["members", "common", "chat"]);
   const seconds = useRunSeconds(run);
   // a run that ended without an end time (cut short by a restart) has no length to show
   const timed = run.status === "running" || !!run.ended_at;
-  const error = run.error ? runError(run.error) : null;
+  const error = run.error && !told ? runError(run.error) : null;
   const total = run.tokens ? tokenSum(run.tokens) : 0;
   return (
     <button

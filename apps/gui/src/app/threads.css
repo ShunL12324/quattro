@@ -260,10 +260,21 @@
     font: inherit;
   }
 
+  /* the hover plate grows outwards so the words stay aligned with the message edge and time */
+  .moved:not(.where) > button {
+    margin: calc(-1 * var(--u1)) calc(-1 * var(--u2));
+    padding: var(--u1) var(--u2);
+    border-radius: var(--r-inline);
+  }
+
   .moved > .moved-link {
     flex: 0 1 auto;
     max-width: 240px;
     color: var(--info);
+  }
+
+  .moved:not(.where) > .moved-link {
+    max-width: calc(240px + 2 * var(--u2));
   }
 
   .moved > button:hover:not(:disabled) {
