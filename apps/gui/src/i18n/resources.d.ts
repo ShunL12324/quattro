@@ -77,8 +77,6 @@ export interface Resources {
       "searchKeys": "Search ({{keys}})";
       "inbox": "Decisions";
       "schedules": "Schedules";
-      "schedulesCount_one": "{{count}} scheduled";
-      "schedulesCount_other": "{{count}} scheduled";
       "groups": "Projects";
       "thisComputer": "This computer";
       "noGroups": "No projects yet";
@@ -223,6 +221,7 @@ export interface Resources {
       "you": "You";
       "line": "{{who}}: {{text}}";
       "closed": "Closed";
+      "closedAgo": "Closed {{ago}}";
       "draft": "Draft";
       "split": "Split off “{{thread}}”";
       "splitAt": "Split off “{{thread}}”; open the message it started from";

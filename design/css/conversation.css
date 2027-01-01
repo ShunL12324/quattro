@@ -11,6 +11,12 @@
   color: var(--ink);
 }
 
+/* the open thread, closed: what else there is to say stands over the chat and under it */
+.thread-entry[data-name-only] {
+  height: var(--hit);
+  min-height: var(--hit);
+}
+
 .thread-entry :is(.thread-subject, .thread-preview) {
   display: flex;
   align-items: center;

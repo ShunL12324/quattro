@@ -46,6 +46,30 @@
     letter-spacing: -0.02em;
   }
 
+  /* the project's members and documents, under its name; the words start where the name does */
+  .project-places {
+    display: flex;
+    flex: none;
+    gap: var(--u3);
+    margin: calc(-1 * var(--u2)) var(--u3) var(--u3);
+  }
+
+  .project-places > .btn {
+    padding-inline: var(--nav-pad);
+    font: var(--label);
+  }
+
+  .project-places > [aria-pressed="true"],
+  .project-places > [aria-pressed="true"]:hover {
+    background: var(--surface-active-row);
+    box-shadow: var(--depth-active-row);
+    color: var(--ink);
+  }
+
+  .thread-pop > .project-places {
+    margin: 0 0 var(--u3);
+  }
+
   .thread-scroll {
     flex: 1;
     min-height: 0;

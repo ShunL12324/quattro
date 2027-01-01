@@ -85,9 +85,9 @@ it("folds a panel that lies over it, which is back with the last page's end", ()
   draw(null);
   expect(open()).toBe(true);
   // one that was closed before stays closed
-  act(() => actions.togglePanel());
+  act(() => actions.foldPanel(true));
   draw(file);
   draw(null);
   expect(open()).toBe(false);
-  act(() => actions.togglePanel());
+  act(() => actions.foldPanel(false));
 });

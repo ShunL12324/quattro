@@ -19,6 +19,7 @@ import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
+import { ProjectPlaces } from "./ProjectPlaces";
 import { useThreadActions } from "./threadActions";
 import { RenameThread, ThreadRow } from "./ThreadRow";
 
@@ -211,6 +212,7 @@ export function ThreadPane({ project }: { project: number }) {
         </h2>
         {threaded && <NewThreadButton project={project} />}
       </div>
+      <ProjectPlaces />
       <HeadquartersCard project={project} />
       <div className="thread-scroll">
         <ThreadList project={project} onFinished={() => setLooking(true)} />
@@ -331,6 +333,7 @@ function ThreadPopover({
             <span className="clip fill">{name}</span>
             {threaded && <NewThreadButton project={project} onBeforeOpen={onPick} />}
           </div>
+          <ProjectPlaces onPick={onPick} />
           <HeadquartersCard project={project} onPick={onPick} />
           <ThreadList
             project={project}
@@ -347,16 +350,13 @@ function ThreadPopover({
   );
 }
 
-/** The conversation's title. `page`: the name
- *  of a page that takes the conversation's place. `renaming`: its title is a field now. */
+/** The conversation's title. `renaming`: it is a field now. */
 export function ThreadHeading({
   group,
-  page,
   renaming = false,
   onRenaming,
 }: {
   group: Group;
-  page?: string;
   renaming?: boolean;
   onRenaming?: (on: boolean) => void;
 }) {
@@ -387,7 +387,7 @@ export function ThreadHeading({
   }, [open]);
   const items = useThreadActions(group, () => onRenaming?.(true));
   const main = group.project === undefined;
-  const said = page ?? threadTitle(group);
+  const said = threadTitle(group);
   const pick = () => pop.current?.hidePopover();
   const headItems = main ? folderActions(group, t) : items;
   return (
@@ -399,7 +399,7 @@ export function ThreadHeading({
           className={slim ? "conversation-title thread-heading" : "conversation-title clip"}
           {...(slim ? {} : tip(said, { clipped: true }))}
           onContextMenu={(e) => {
-            if (page || !headItems.length) return;
+            if (!headItems.length) return;
             e.preventDefault();
             setHeadMenu({ x: e.clientX, y: e.clientY });
           }}

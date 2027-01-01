@@ -231,6 +231,9 @@ function failureSummary(
   return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
 }
 
+/** The time the list is ordered by. */
+const lastAt = (g: Group) => g.closed_at ?? g.last_at ?? undefined;
+
 function activeWork(g: Group) {
   return g.closed_at || g.draft ? undefined : g.work;
 }
@@ -309,12 +312,15 @@ export function ThreadRow({
   const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
   const splitTip = from?.project !== undefined ? t("threads.split", { thread: threadTitle(from) }) : undefined;
   const indicator = rowIndicator(input);
+  // open beside it, a closed one says over the chat when it closed, and under it how it ended
+  const nameOnly = here && !!g.closed_at;
 
   return (
     <button
       type="button"
       data-group={g.id}
       data-state={indicator.state}
+      data-name-only={nameOnly ? "" : undefined}
       data-draft={draft ? "" : undefined}
       tabIndex={tabStop ? 0 : -1}
       className={threadRowClass(here, unread, standing, !!retrying, menuOpen)}
@@ -330,12 +336,12 @@ export function ThreadRow({
       <ThreadRowTop
         g={g}
         indicator={indicator}
-        at={g.closed_at ?? g.last_at ?? undefined}
+        at={nameOnly ? undefined : lastAt(g)}
         work={work}
         state={state}
         stateWord={stateWord}
       />
-      <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />
+      {!nameOnly && <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />}
     </button>
   );
 }

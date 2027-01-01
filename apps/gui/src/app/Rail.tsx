@@ -273,23 +273,17 @@ function RailFooter() {
 function RailTopButtons({
   totalWaiting,
   schedulesOpen,
-  timedSchedules,
   onOpenPalette,
   onOpenInbox,
 }: {
   totalWaiting: number;
   schedulesOpen: boolean;
-  timedSchedules: number;
   onOpenPalette: () => void;
   onOpenInbox: () => void;
 }) {
   const { t } = useTranslation(["app", "common"]);
   const inboxLabel =
     totalWaiting > 0 ? `${t("rail.inbox")} · ${t("rail.waiting", { count: totalWaiting })}` : t("rail.inbox");
-  const schedulesLabel =
-    timedSchedules > 0
-      ? `${t("rail.schedules")} · ${t("rail.schedulesCount", { count: timedSchedules })}`
-      : t("rail.schedules");
   return (
     <>
       <button
@@ -321,13 +315,12 @@ function RailTopButtons({
         type="button"
         className={`nav-row rail-schedules ${schedulesOpen ? "selected chosen" : ""}`}
         aria-current={schedulesOpen ? "page" : undefined}
-        aria-label={schedulesLabel}
-        {...tip(schedulesLabel)}
+        aria-label={t("rail.schedules")}
+        {...tip(t("rail.schedules"))}
         onClick={() => actions.openSchedules()}
       >
         <Icon name="clock" size={18} />
         <span className="wide clip fill">{t("rail.schedules")}</span>
-        {timedSchedules > 0 && <span className="counter">{timedSchedules > 99 ? "99+" : timedSchedules}</span>}
       </button>
     </>
   );
@@ -340,7 +333,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const active = useStore((s) => s.active);
   const schedulesOpen = useStore((s) => s.schedulesOpen);
-  const timedSchedules = useStore((s) => s.schedules.filter((w) => w.due_at !== null).length);
   const seen = useStore((s) => s.seen);
   const unreadCounts = useStore((s) => s.unread);
   const hosts = useStore((s) => s.hosts);
@@ -424,7 +416,6 @@ export function Rail({ onOpenInbox }: { onOpenInbox: () => void }) {
       <RailTopButtons
         totalWaiting={totalWaiting}
         schedulesOpen={schedulesOpen}
-        timedSchedules={timedSchedules}
         onOpenPalette={() => setPalette(true)}
         onOpenInbox={onOpenInbox}
       />

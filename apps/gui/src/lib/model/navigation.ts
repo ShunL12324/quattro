@@ -76,13 +76,20 @@ export function visiblePanelTabs({
   });
 }
 
-/** What the side panel can show, each by its tab: the open thread's tasks and members, then the project's tabs. */
+/** What the side panel can show: the open thread's tasks, the project's members, and the project's tabs. */
 export type PanelPlace = "tasks" | "members" | PanelTab;
 
-/** The panel's tabs in their order: those with a place in the row, then those of its "…" menu. */
-export function panelPlaces(tabs: PanelTab[]): { row: PanelPlace[]; menu: PanelTab[] } {
+/** The project's places: its head opens them, not the panel's tabs. */
+export const PROJECT_PLACES = ["members", "library"] as const;
+export type ProjectPlace = (typeof PROJECT_PLACES)[number];
+export const isProjectPlace = (place: PanelPlace): place is ProjectPlace => place === "members" || place === "library";
+
+/** The panel's tabs in their order: those with a place in the row, then those of its "…" menu. `together`: what is
+ *  shown under each other, where the project's places have a tab too. */
+export function panelPlaces(tabs: PanelTab[], together: PanelPlace[] = []): { row: PanelPlace[]; menu: PanelTab[] } {
+  const here = (id: PanelPlace) => !isProjectPlace(id) || together.includes(id);
   return {
-    row: ["tasks", "members", ...tabs.filter((id) => !PANEL_TAB_SPECS[id].inMenu)],
+    row: (["tasks", "members", ...tabs.filter((id) => !PANEL_TAB_SPECS[id].inMenu)] as const).filter(here),
     menu: tabs.filter((id) => PANEL_TAB_SPECS[id].inMenu),
   };
 }

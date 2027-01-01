@@ -5,6 +5,7 @@ import { type Group, groupRef, type ThreadState, type ThreadWork } from "./api";
 import {
   arrange,
   draftThread,
+  goalLine,
   sameThreads,
   type Seen,
   several,
@@ -224,4 +225,14 @@ describe("a thread that is a task", () => {
     expect(stateOf(thread(2, at, { waiting: 0, work: work("asks") }))).toBe("idle");
     expect(stateOf(thread(2, at, { closed_at: at, work: work("working") }))).toBe("done");
   });
+});
+
+it("a thread's goal in one line: its outcome, else the goal's first line, and not its name again", () => {
+  const goal = (outcome: string, goal: string, over: Partial<Group> = {}) =>
+    goalLine(thread(2, "2026-12-24T08:00:00Z", { ...says("working", { outcome, goal }), ...over }));
+  expect(goal("Pay on one page.", "Something longer")).toBe("Pay on one page.");
+  expect(goal("", "# Pay at once\n\nMore of it")).toBe("Pay at once");
+  expect(goal("", "")).toBe("");
+  expect(goal("", "Pay at once", { title: "Pay at once" })).toBe("");
+  expect(goalLine(main)).toBe("");
 });

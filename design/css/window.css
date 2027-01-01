@@ -870,6 +870,74 @@
   margin-right: 0;
 }
 
+/* Beside the title who leads, under it what is to come out of it (or when it closed): both lines fit the ledge. */
+.heading-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.heading-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--u5);
+  min-width: 0;
+}
+
+.heading-owner,
+.heading-line-two {
+  color: var(--muted);
+  font: var(--meta);
+  letter-spacing: normal;
+}
+
+/* (the title gives way first: it stands in the list too) */
+.heading-owner {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+.heading-line-two {
+  align-self: flex-start;
+  max-width: 100%;
+  text-align: left;
+}
+
+.heading-goal {
+  display: block;
+  max-width: calc(100% + 2 * var(--u2));
+  margin-inline: calc(-1 * var(--u2));
+  padding-inline: var(--u2);
+  border-radius: var(--r-inline);
+}
+
+.heading-goal:is(:hover, [aria-expanded="true"]) {
+  color: var(--ink);
+}
+
+/* (the title as a button is as low as its words here, so that the second line fits under it) */
+.heading-words:has(.heading-line-two) .conversation-title > button {
+  min-height: 0;
+}
+
+/* the whole of a goal, under its line */
+.goal-pop {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(480px, calc(100vw - 2 * var(--u4)));
+  margin: 0;
+  padding: var(--u5) var(--lg);
+  overflow: auto;
+  border: 0;
+  border-radius: var(--r-menu);
+  background: var(--surface-menu);
+  box-shadow: var(--depth-menu);
+  color: var(--ink);
+  font: var(--label);
+}
+
 .group-head h2 {
   max-width: 38%;
   font: var(--title);

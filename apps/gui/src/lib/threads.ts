@@ -108,6 +108,22 @@ export const threadTitle = (g: Group) => {
   return title.replace(/`/g, "").trim() || title;
 };
 
+/** The words alone, to tell whether two lines say the same. */
+const wordsOf = (text: string) =>
+  text
+    .replace(/[`*.。\s]+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** What is to come out of a thread, on one line: its outcome is one sentence, of a goal the first line says what it is
+ *  about. "" where it only repeats the title, and for the main thread, which has none. */
+export const goalLine = (g: Group) => {
+  if (g.project === undefined || g.draft) return "";
+  const text = g.work?.outcome?.trim() || g.work?.goal.trim() || "";
+  const line = text.split("\n", 1)[0].replace(/^#+\s*/, "");
+  return wordsOf(line) === wordsOf(threadTitle(g)) ? "" : line;
+};
+
 /** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
 export const chatName = (groups: Group[], g: Group) => {
   const main = find(groups, projectOf(g));
