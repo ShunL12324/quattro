@@ -46,7 +46,7 @@
   flex-wrap: wrap;
   flex: none;
   gap: var(--u2);
-  padding: var(--u4) var(--u6);
+  padding: var(--u4) var(--u7);
   border-bottom: var(--divider-bar);
 }
 
