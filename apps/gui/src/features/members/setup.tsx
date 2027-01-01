@@ -80,11 +80,10 @@ export function SetupLine({ m }: { m: Member }) {
       chosen.default_effort && chosen.efforts.includes(chosen.default_effort)
         ? byDefault(level(chosen.default_effort))
         : t("setup.defaultEffort");
+  const facts = { title: m.title, engine: engineFacts(m.engine).name, model, effort };
   return (
     <p className="profile-facts">
-      {[m.title, engineFacts(m.engine).name, model, effort].filter(Boolean).map((fact, i) => (
-        <span key={i}>{fact}</span>
-      ))}
+      {Object.entries(facts).map(([what, fact]) => fact && <span key={what}>{fact}</span>)}
     </p>
   );
 }
