@@ -86,6 +86,12 @@
   color: var(--body-ink);
 }
 
+/* what is compared for a decision takes the question's full width */
+.decision .md-table,
+.decision .md-table table {
+  width: 100%;
+}
+
 .decision[aria-busy="true"] .ic-stage-active {
   animation: q-spin var(--spin) linear infinite;
 }
@@ -326,10 +332,9 @@
 
 .decision.answered > summary {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--u3);
-  min-height: var(--hit-s);
-  padding: var(--u1) var(--u3);
+  padding: calc((var(--hit-s) - var(--line-label)) / 2) var(--u3);
   margin: calc(-1 * var(--u1)) calc(-1 * var(--u3));
   border-radius: var(--r-row);
   cursor: pointer;
@@ -348,15 +353,22 @@
 .decision-done {
   display: flex;
   flex: 1;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--u3);
   min-width: 0;
   color: var(--ink);
 }
 
-.decision-done-icon {
+/* level with the line's first row, also when the opened question takes several */
+.decision-done-icon,
+.decision.answered > summary > .svgbox {
   display: inline-flex;
+  align-items: center;
   flex: none;
+  height: var(--line-label);
+}
+
+.decision-done-icon {
   color: var(--good);
 }
 
@@ -386,28 +398,48 @@
   font-weight: var(--weight-medium);
 }
 
+/* Opened, the line is the question in full; the answer stands below, where the body tells it. */
+.decision.answered[open] .decision-done-q {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.decision.answered[open]:has(.answer-given) :is(.decision-done-sep, .decision-done-a) {
+  display: none;
+}
+
+/* everything below stands on the question's left edge */
 .decision.answered .answer-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
   margin-top: var(--u3);
-  padding: var(--u4) var(--u5);
-  border-radius: var(--r-card-inner);
-  background: var(--surface-sunken);
+  padding-inline-start: calc(16px + var(--u3));
   overflow-wrap: anywhere;
 }
 
-.answer-body h3,
-.answer-body h2 {
-  margin: 0;
-  font: var(--heading);
-  color: var(--ink);
+.decision.answered .answer-body:empty {
+  display: none;
 }
 
-.answer-options {
-  margin: 0;
-  padding-inline-start: var(--u7);
+.answer-body > .answer-options {
+  padding: 0;
+  list-style: none;
+  counter-reset: option;
   color: var(--muted);
+}
+
+/* the letter on the text's left edge, a long option's lines under its own first word */
+.answer-body > .answer-options > li {
+  position: relative;
+  padding-inline-start: var(--u6);
+  counter-increment: option;
+}
+
+.answer-options > li::before {
+  content: counter(option, upper-alpha) ".";
+  position: absolute;
+  inset-inline-start: 0;
 }
 
 .answer-options small {
@@ -420,7 +452,11 @@
   color: var(--ink);
 }
 
-.answer-given > small {
+li.answer-given {
+  font-weight: var(--weight-medium);
+}
+
+div.answer-given > small {
   display: block;
   font: var(--meta);
   color: var(--dim);
@@ -444,7 +480,7 @@
 .inbox-dialog {
   display: flex;
   flex-direction: column;
-  gap: var(--u6);
+  gap: var(--u8);
 }
 
 .inbox-item {
@@ -505,6 +541,20 @@
 .inbox-dialog .decision {
   margin-top: 0;
   max-width: 100%;
+}
+
+/* The window is the card: the question stands on it, in line with where it comes from. */
+.inbox-dialog .decision {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+/* an option is as light as the window: a line gives it its shape */
+.inbox-dialog .choices .choice {
+  box-shadow: inset 0 0 0 var(--stroke) var(--edge);
 }
 
 /* The destination is one button. Only the question needs the reader's

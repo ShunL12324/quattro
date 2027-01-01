@@ -463,7 +463,7 @@ export const SCREENS = [
       await tell(w, "Lin", text, ask(text, ["Keep it a week", "Take it away"], "A"));
       await w.run(0.4);
       await w.click(w.page.locator(".choice").last());
-      await w.click(w.page.locator(".decision-reply textarea").last());
+      await w.click(w.page.locator(".decision-reply").last());
     },
   },
   {
@@ -482,6 +482,28 @@ export const SCREENS = [
       await w.click(at(w, ".decision-foot .btn"));
       await w.run(1);
       await w.click(at(w, ".decision.answered summary"));
+    },
+  },
+  {
+    name: "chat decision answered in words",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await w.run(0.4);
+      await w.page
+        .locator(".decision-reply")
+        .last()
+        .fill("North for letters.\n\nFor everything above 2 kg take **Quick**.");
+      await w.click(w.page.locator(".decision-foot .btn").last());
+      await w.run(1);
+      await w.click(w.page.locator(".decision.answered summary").last());
+    },
+  },
+  {
+    name: "decisions two",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await w.run(0.4);
+      await w.click(at(w, ".inbox"));
     },
   },
   {

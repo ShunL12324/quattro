@@ -820,6 +820,11 @@ summary.steps-head {
   padding-left: var(--u7);
 }
 
+/* an answered decision's options stand on the question's left edge (design/css/decision.css) */
+.answer-body > .answer-options {
+  padding-left: 0;
+}
+
 :is(.text, .md, .doc-text, .decision-body) li::marker {
   color: var(--dim);
 }

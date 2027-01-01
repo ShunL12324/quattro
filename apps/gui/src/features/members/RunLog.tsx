@@ -1,4 +1,5 @@
 // One run's log as readable steps (commands + output, files, messages, errors), with the raw log a click away.
+// How many steps the run took is told once, in its row above: this may hold only the log's last part.
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,10 +18,6 @@ const ICON: Record<RunStep["kind"], string> = {
   raw: "more",
   input: "reply",
 };
-
-/** What counts as a step, as the run's own count does (Run.steps): each tool call, not the member's
- *  text, its prompt or the log's other lines. */
-const TOOL_STEPS = new Set<RunStep["kind"]>(["cmd", "edit", "read", "say"]);
 
 /** Inline `code` spans inside a member's note so backticks read as code, not punctuation. */
 function inlineCode(s: string) {
@@ -79,18 +76,16 @@ export function RunLog({
       </div>
     );
   }
-  const stepCount = steps.filter((s) => TOOL_STEPS.has(s.kind)).length;
   return (
     <div className="runlog">
       <div className="runlog-bar">
-        <span className="fill">{t(earlier ? "runLog.lastSteps" : "runLog.steps", { count: stepCount })}</span>
         {earlier && (
           <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
             <Icon name="clock" size={14} />
             {t("runLog.earlier", { count: 400 })}
           </button>
         )}
-        <button type="button" className="btn mini ghost" onClick={() => setRaw((v) => !v)}>
+        <button type="button" className="btn mini ghost runlog-view" onClick={() => setRaw((v) => !v)}>
           <Icon name={raw ? "steps" : "terminal"} size={14} />
           {raw ? t("runLog.showSteps") : t("runLog.showRaw")}
         </button>

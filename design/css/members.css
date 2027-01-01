@@ -638,8 +638,11 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.profile .runlog-view {
+  margin-inline-start: auto;
+}
 .profile .runlog > .log {
-  background: transparent;
+  margin: 0 var(--u4) var(--u4);
 }
 .profile .runlog-body .log {
   margin-top: var(--u2);

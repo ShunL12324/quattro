@@ -30,9 +30,7 @@ export function StagedFiles({ files, onRemove }: { files: Upload[]; onRemove: (i
               <img src={f.preview} alt="" />
             </button>
           ) : (
-            <span className="chip-icon">
-              <KindIcon name={f.name} size={18} />
-            </span>
+            <KindIcon name={f.name} size={16} />
           )}
           <span className="file-chip-meta">
             <span className="file-chip-name clip">{f.name}</span>
