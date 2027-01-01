@@ -178,3 +178,94 @@
   display: flex;
   align-items: center;
 }
+/* Keep the chat's first pixels clear of the two-line thread heading. */
+.ol-goal {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-pane:has(.ol-goal) .history {
+  mask-image: linear-gradient(
+    transparent var(--under-head),
+    black calc(var(--under-head) + var(--lg)),
+    black calc(100% - var(--lg)),
+    transparent
+  );
+}
+:is(.ol-result, [data-section="asked"]) .task-line.two .task-body {
+  height: auto;
+  min-height: var(--row-l);
+  padding-block: var(--u2);
+}
+:is(.ol-result, [data-section="asked"]) .task-copy > :is(.task-title, small) {
+  white-space: normal;
+  text-align: left;
+}
+.ol-result .task-now {
+  display: block;
+}
+.ol-result .thread-new {
+  margin-inline-end: var(--row-pad);
+}
+[data-section="asked"] .ol-jump {
+  display: inline;
+}
+.ol-jump::after {
+  vertical-align: 1px;
+}
+.task-copy .ol-source {
+  color: var(--dim);
+}
+.task-copy:has(.ol-source) .task-now {
+  color: var(--ink);
+}
+.task-copy:has(.ol-source) .ol-jump {
+  display: inline-block;
+  max-width: 100%;
+}
+.ol-project [aria-pressed="true"] {
+  background: var(--surface-active-row);
+  color: var(--ink);
+  box-shadow: var(--depth-active-row);
+}
+.ol-tool-title {
+  margin: 0 0 0 var(--u4);
+  color: var(--ink);
+  font: var(--label);
+  font-weight: var(--weight-medium);
+}
+.ol-member-link {
+  flex: none;
+  min-height: var(--panel-row);
+  padding-inline: var(--row-pad);
+  color: var(--warn);
+}
+.member[data-status="error"] .ol-member-link {
+  color: var(--bad);
+}
+.member:has(.ol-member-link) .member-role {
+  max-width: none;
+  flex: 1;
+  text-align: left;
+}
+/* Use the dialog's surface, the same source line and one action per item. */
+.ol-repair-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u4);
+}
+.ol-repair-body h3 {
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--bad);
+  margin: 0;
+}
+.ol-repair-body p {
+  font: var(--label);
+  color: var(--muted);
+  margin: var(--u2) 0 0;
+}
+.ol-repair-body .btn {
+  flex: none;
+}
