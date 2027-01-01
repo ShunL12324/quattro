@@ -424,6 +424,8 @@ impl App {
 
     fn broadcast_post(&self, outcome: PostOutcome, note: bool) {
         let group_id = outcome.msg.group_id;
+        // (an answer of the boss's ends a wait before the asker's next turn, which may be long in coming)
+        let waits = outcome.step.is_some() || outcome.msg.sender == BOSS || outcome.msg.kind == MessageKind::Ask;
         if let Some(message) = outcome.moved {
             self.emit(Event::Message { group_id: message.group_id, message });
         }
@@ -439,7 +441,6 @@ impl App {
                 self.emit(Event::HandedBack { group_id, card: card.id, member: outcome.msg.sender.clone() });
             }
             self.emit_cards(outcome.changed);
-            self.waiting_changed(group_id);
         }
         if outcome.reached {
             self.thread_done(group_id);
@@ -450,6 +451,10 @@ impl App {
         }
         if let Some(g) = outcome.group {
             self.emit(Event::Group { group: g });
+        }
+        // after the woken members' events, which were read before this
+        if waits {
+            self.waiting_changed(group_id);
         }
         self.wake.notify_one();
     }
@@ -730,6 +735,38 @@ mod tests {
         assert_eq!(answer.answer, Some(crate::model::Answer { ask: ask.id, choice: "B".into() }));
         assert_eq!(answer.text, "B: 先不发");
         assert!(app.db().open_asks(g.id).unwrap().is_empty(), "answered");
+        let _ = std::fs::remove_dir_all(home);
+    }
+
+    /// Once the boss has answered, the asker stops waiting on them, though its next turn has not
+    /// started (paused, queued); an answer to someone else leaves it waiting.
+    #[test]
+    fn an_answered_question_is_not_waited_on_any_more() {
+        let (app, g, home) = team_app("ask-answered");
+        let kind = || app.member(g.id, "lead").unwrap().waiting.map(|w| w.kind);
+        let ask = || app.post(g.id, "lead", "ship it?", &MessageExtra { ask: true, ..Default::default() }).unwrap();
+        let first = ask();
+        assert_eq!(kind().as_deref(), Some("boss"));
+        app.post(g.id, BOSS, "@kai look at this", &MessageExtra::default()).unwrap();
+        assert_eq!(kind().as_deref(), Some("boss"), "not an answer");
+
+        let mut events = app.events.subscribe();
+        app.post(g.id, BOSS, "yes", &MessageExtra { reply_to: Some(first.id), ..Default::default() }).unwrap();
+        assert_eq!(kind(), None);
+        let mut told = None;
+        while let Ok(e) = events.try_recv() {
+            if let Event::Member { member, .. } = e
+                && member.name == "lead"
+            {
+                told = Some(member.waiting.is_none());
+            }
+        }
+        assert_eq!(told, Some(true), "the app hears of it");
+
+        ask();
+        assert_eq!(kind().as_deref(), Some("boss"));
+        app.post(g.id, BOSS, "go on", &MessageExtra::default()).unwrap();
+        assert_eq!(kind(), None, "a plain message answers too");
         let _ = std::fs::remove_dir_all(home);
     }
 
