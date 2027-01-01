@@ -135,32 +135,45 @@
       ${body}
     </div></article>`;
 
-  function failure(active) {
+  function failure(active, trying = false) {
     const task = text("Send order mails again after the mail server was away", "邮件服务器恢复后重发订单邮件");
     const retry = text("Retry", "重试");
     const log = text("Open log", "打开日志");
     const give = text("Give to someone else", "交给其他人");
-    return `<article class="failure-report" tabindex="-1">
-      <div class="failure-cause">
-        ${i("error")}<b>${expired}</b><time>09:45</time>
+    const duration = text("Failed after 16m", "运行 16 分钟后失败");
+    const instruction = text("Sign in again before retrying.", "请重新登录后再重试。");
+    const state = trying ? text("Trying again", "再次尝试中") : states.failed[1];
+    const actionable = active && !trying;
+    const menu = actions(more, [
+      ...(actionable ? [[retry, "exampleRetry", "retry"], [give, "exampleGive", "people"]] : []),
+      [log, "exampleLog", "run"],
+      [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
+    ], true);
+    const who = `<span>Dawei · ${text("Mail", "邮件")}</span>`;
+    const context = active ? `<button class="example-task line" ${tip("#49 " + task)}>
+      <span class="clip">${task}</span>${i("chevron-right", 14)}</button>` : `<span class="clip">${threads[2].title}</span>`;
+    const details = `<div class="example-record" hidden>
+      ${actionable ? "" : `<p>${expired}</p><div class="example-owner">${who}${context}</div>`}
+      <div class="line"><span class="fill">${duration}</span><button class="btn mini">${log}</button>${actionable ? "" : menu}</div>
+    </div>`;
+    if (!actionable) return `<article class="failure-report example-status rp-talk">
+      <button class="rp-foldline" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
+        <span class="example-symbol">${i(trying ? "retry" : "error", 16)}</span>
+        <span class="rp-foldlabel">Dawei</span><span class="rp-foldsub">${expired}</span>
+        <span class="${trying ? "" : "failure-state"}">${state}</span><time>09:45</time>
+      </button>${details}
+    </article>`;
+    return `<article class="failure-report example-retry">
+      <div class="example-body">
+        <button class="example-cause" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
+          ${i("error", 16)}
+          <span class="example-explanation"><b class="clip">${expired}${text(".", "。")}</b><span>${instruction}</span></span>
+          <time>09:45</time>
+        </button>
+        <div class="example-owner">${who}${context}</div>
       </div>
-      <div class="failure-detail">
-        <span>Dawei · ${text("Mail", "邮件")}</span>
-        <span class="failure-state">${text("Failed after 16m", "运行 16 分钟后失败")}</span>
-      </div>
-      <div class="failure-next">
-        ${active ? `<button class="failure-task" ${tip("#49 " + task)}>
-          <span>#49</span><span class="clip">${task}</span>${i("chevron-right", 14)}
-        </button>` : `<span class="clip fill">${threads[2].title}</span>`}
-        <div class="line">
-          <button class="btn mini">${active ? i("retry", 14) + retry : log}</button>
-          ${actions(more, [
-            ...(active ? [[retry, "exampleRetry", "retry"], [give, "exampleGive", "people"]] : []),
-            [log, "exampleLog", "run"],
-            [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
-          ], true)}
-        </div>
-      </div>
+      <div class="line example-actions"><button class="btn mini" data-act="exampleRetry">${i("retry", 14)}${retry}</button>${menu}</div>
+      ${details}
     </article>`;
   }
 
@@ -281,6 +294,22 @@
       if (target.matches(".decision-reply")) replies.set(target.closest(".decision").dataset.request, { text: target.value });
     });
     app.addEventListener("click", (event) => {
+      const report = event.target.closest(".failure-report");
+      if (report && event.target.closest('[data-act="exampleRetry"]')) {
+        event.stopPropagation();
+        const parent = report.parentElement;
+        report.outerHTML = failure(true, true);
+        $(".example-status .rp-foldline", parent).focus({ preventScroll: true });
+        return;
+      }
+      const record = event.target.closest('[data-act="exampleRecord"]');
+      if (record) {
+        event.stopPropagation();
+        const detail = $(".example-record", report);
+        detail.hidden = !detail.hidden;
+        record.setAttribute("aria-expanded", String(!detail.hidden));
+        return;
+      }
       if (event.target.closest('[data-act="exampleOrigin"]')) {
         event.stopPropagation();
         const { thread, message } = threads[current].origin;
