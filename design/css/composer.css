@@ -238,6 +238,15 @@
   opacity: 1;
 }
 
+/* nobody can write here: the field says why, and it is the only place that does */
+.composer textarea:disabled {
+  opacity: 1;
+}
+
+.composer textarea:disabled::placeholder {
+  color: var(--dim);
+}
+
 .composer-mirror {
   position: absolute;
   inset: 0;

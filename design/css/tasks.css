@@ -873,6 +873,12 @@ button.task-face:hover {
 .task-flag.dim {
   color: var(--dim);
 }
+.task-waits-on {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+}
 /* On the task page, the subtask's own title gets space first; the prerequisite name yields first. */
 .subtask-sec .task-body > .task-title {
   flex: 1 1 auto;
@@ -1068,6 +1074,18 @@ button.task-face:hover {
 .state-word.bad {
   color: var(--bad);
 }
+/* what its member does at it right now: one line, whatever the step */
+.task-step {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.task-step > .action {
+  min-width: 0;
+}
 .task-parent-chip {
   display: inline-flex;
   align-items: center;
@@ -1135,6 +1153,25 @@ button.task-owner-line:active {
   flex-direction: column;
   gap: var(--u3);
 }
+.task-hold-decision .decision {
+  margin-top: 0;
+  max-width: 100%;
+}
+/* The task header above already states "Waiting for you"; keep the optional Details toggle when long context folds. */
+.task-hold-decision[data-repeat-state] .decision-stack .decision-status,
+.task-hold-decision[data-repeat-state]
+  .decision-stack
+  .decision-heading:not(:has(.decision-explain)) {
+  display: none;
+}
+.task-hold-decision[data-repeat-state] .decision-stack .decision-heading {
+  justify-content: end;
+}
+.task-hold-decision[data-repeat-state]
+  .decision-stack:not(:has(.decision-explain))
+  > :is(h2, h3, .decision-text) {
+  margin-top: 0;
+}
 .task-hold {
   display: flex;
   flex-direction: column;
@@ -1142,9 +1179,6 @@ button.task-owner-line:active {
   padding: var(--u4) var(--u5);
   border-radius: var(--r-row);
   background: var(--surface-decision);
-}
-.task-hold.warn {
-  background: var(--surface-signal);
 }
 .task-hold.bad {
   background: var(--surface-danger-soft);
@@ -1268,7 +1302,7 @@ button.task-owner-line:active {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.task-hold-quiet > .task-hold-link:is(:hover, :focus-visible) {
+button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   background: none;
   color: var(--ink);
   text-decoration-color: currentColor;
@@ -1327,7 +1361,7 @@ button.task-owner-line:active {
 .task-fact-result {
   display: flex;
   flex-direction: column;
-  gap: var(--u2);
+  gap: var(--u3);
   padding: var(--u4) var(--u5);
   border-radius: var(--r-row);
   background: var(--surface-good);
@@ -1364,6 +1398,10 @@ button.task-owner-line:active {
   font: var(--body);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+/* Begins under the word "Result", past its icon */
+.task-fact-result > .task-fact-text {
+  padding-inline-start: calc(14px + var(--u3));
 }
 .task-fact-block {
   display: flex;
@@ -1458,10 +1496,9 @@ button.task-owner-line:active {
   color: var(--bad);
 }
 .task-edit-title {
-  width: calc(100% + 2 * var(--u3));
+  width: 100%;
   height: auto;
-  margin-inline: calc(-1 * var(--u3));
-  padding: var(--u2) var(--u3);
+  padding: var(--u2) var(--u4);
   font: var(--display);
   color: var(--ink);
 }
