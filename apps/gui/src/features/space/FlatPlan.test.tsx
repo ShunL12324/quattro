@@ -38,14 +38,6 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
-vi.mock("../tasks/NewTaskDialog", () => ({
-  NewTaskDialog: ({ groupId, onClose }: { groupId: number; onClose: () => void }) => (
-    <div data-new-task-dialog={groupId}>
-      <button type="button" data-close-new-task="" onClick={onClose} />
-    </div>
-  ),
-}));
-
 vi.mock("../../lib/store", () => ({
   liveKey: (thread: number, name: string) => `${thread}:${name}`,
   useStore: (select: (s: { members: typeof mocks.members; groups: Group[] }) => unknown) =>
@@ -259,7 +251,6 @@ describe("FlatPlan", () => {
     const plan = host.querySelector(".flat-plan")!;
     expect(plan.getAttribute("data-flat-view")).toBe("plan");
     expect(Number(plan.getAttribute("data-map-content-height"))).toBeGreaterThan(0);
-    expect(host.querySelector(".fp-head-title")?.textContent).toBe("Checkout flow");
     expect(host.querySelector(".fp-goal-title")?.textContent).toBe("Accept card payments and send receipts reliably");
 
     // Finished tasks are not on the map: only the goal counts them.
@@ -274,25 +265,19 @@ describe("FlatPlan", () => {
     expect(seated.map((el) => Number(el.getAttribute("data-card-id"))).sort((a, b) => a - b)).toEqual([3, 4, 5]);
     expect(host.querySelector("svg.fp-links g.fp-line")).not.toBeNull();
 
-    // On an all-done thread whose actual owner is confirmed free, header shows the resting owner
+    // On an all-done thread whose actual owner is confirmed free, the owner sleeps on the goal
     await act(async () => root.render(<FlatPlan zone={allDoneHistoryZone()} project={7} onAsk={onAsk} />));
-    expect(host.querySelector(".fp-head-resting")?.textContent).toContain("Stella");
-    expect(host.querySelector("[data-flat-goal] [data-flat-rest]")).not.toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-flat-goal] [data-flat-rest]")!.click());
+    expect(mocks.openMember).toHaveBeenCalledWith("stella", expect.anything());
     expect(host.querySelectorAll("[data-flat-task]")).toHaveLength(0);
 
     act(() => root.unmount());
   });
 
-  it("handles back, head click, task detail + openCard, exact askId, and tracing a path", async () => {
+  it("handles head click, task detail + openCard, exact askId, and tracing a path", async () => {
     const onAsk = vi.fn();
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={sampleZone()} project={7} onAsk={onAsk} />));
-
-    // Back button opens project overview
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-flat-back]")!.click();
-    });
-    expect(mocks.open).toHaveBeenCalledWith(7);
 
     // Clicking the person opens member profile
     await act(async () => {
@@ -530,22 +515,14 @@ describe("FlatPlan", () => {
     expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
     expect(host.querySelector(".fp-empty-actor [data-task-actor]")).not.toBeNull();
     expect(host.querySelector(".fp-empty-sub")?.textContent).toContain("Stella");
-    // Owner state is unknown (absent from zone.people), so no fake "resting" label in header
-    expect(host.querySelector(".fp-head-resting")).toBeNull();
-    // Clicking New task opens NewTaskDialog for this thread
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-flat-new-task]")!.click();
-    });
-    expect(host.querySelector('[data-new-task-dialog="98"]')).not.toBeNull();
 
-    // 2. Archived / read-only empty thread with no owner omits actor and New task button
+    // 2. Archived / read-only empty thread with no owner omits actor
     mocks.groups = [...mocks.groups, makeGroup(97, null, true)];
     const emptyReadOnly: Zone = { ...emptyOwned, id: 97 };
     await act(async () => root.render(<FlatPlan zone={emptyReadOnly} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-empty-actor")).toBeNull();
-    expect(host.querySelector("[data-flat-new-task]")).toBeNull();
 
-    // 3. Zero real tasks with a pending negative-ID off-card question keeps Answer + one New task, excludes from completed count
+    // 3. Zero real tasks with a pending negative-ID off-card question keeps Answer, excludes from completed count
     const offCardOnly: Zone = {
       id: 99,
       name: "Quiet thread",
@@ -561,7 +538,6 @@ describe("FlatPlan", () => {
     await act(async () => root.render(<FlatPlan zone={offCardOnly} project={7} onAsk={onAsk} />));
     expect(host.querySelector(".fp-notice.is-wait")).not.toBeNull();
     expect(host.querySelector("[data-flat-sum]")).toBeNull();
-    expect(host.querySelector("[data-flat-new-task]")).not.toBeNull();
     const askRow = host.querySelector('[data-job-state="ask"]')!;
     expect(askRow.textContent).toContain("Ship tonight?");
     await act(async () => {
@@ -599,7 +575,7 @@ describe("FlatPlan", () => {
     act(() => root.unmount());
   });
 
-  it("omits the blocked header shortcut on a failed turn with no blocked task while keeping the failure notice", async () => {
+  it("keeps the failure notice of a failed turn in a thread with no task", async () => {
     const onAsk = vi.fn();
     const failedEmpty: Zone = {
       ...sampleZone(),
@@ -614,8 +590,6 @@ describe("FlatPlan", () => {
     const root = createRoot(host);
     await act(async () => root.render(<FlatPlan zone={failedEmpty} project={7} onAsk={onAsk} />));
 
-    expect(host.querySelector(".fp-head-count-btn.is-bad")).toBeNull();
-    expect(host.querySelector(".fp-head-resting")).toBeNull();
     expect(host.querySelector(".fp-notice.is-bad")?.textContent).toContain("Turn failed");
     expect(host.querySelector("[data-flat-empty]")).not.toBeNull();
 
