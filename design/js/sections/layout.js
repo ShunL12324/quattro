@@ -1,7 +1,7 @@
 Q.sections.layout = (el) => {
   const { head, part, sample, btn, i } = Q;
   const table = (headers, rows) =>
-    `<div class="plate"><table><thead><tr>${headers.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((text) => `<td>${text}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    `<div class="plate"><table class="layout-table"><thead><tr>${headers.map((x) => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((text) => `<td>${text}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   const model = (width, height, projects, panel) => {
     const threads = 272;
     const track = (px) => (px / width) * 100 + "%";
@@ -22,7 +22,7 @@ Q.sections.layout = (el) => {
     ) +
     part(
       "桌面窗口",
-      "项目栏宽 216 px，窗口宽度降到 1320 px 时收为 60 px。侧栏通常占 27%，最窄 330 px，最宽 480 px。窗口宽度不超过 1040 px 时，侧栏默认收起，打开后在对话标题下方覆盖 340 px。窗口宽度不超过 840 px 时从标题打开 thread 列表，仍可新建 thread。",
+      "项目栏宽 216 px，窗口宽度降到 1320 px 时收为 60 px。侧栏通常占 27%，最窄 330 px，最宽 480 px。窗口宽度不超过 1040 px 时，侧栏默认收起，打开后以 340 px 宽悬在对话标题下方。窗口宽度不超过 840 px 时从标题打开 thread 列表，仍可新建 thread。",
       sample("标准窗口", model(1440, 900, 216, 389)) +
         sample("窄窗口 · 侧栏与对话并排", model(1100, 700, 60, 330)) +
         sample("小窗口 · 侧栏收起", model(960, 600, 60, 0)),
@@ -157,7 +157,7 @@ Q.sections.layout = (el) => {
         ["位置", "默认规则", "边界情况"],
         [
           ["左栏", "待决定、提及、未读依次取一种。远端项目按电脑分组。", "使用 thread 时宽度不超过 1320 px 收为图标栏，其他窗口为 965 px。悬停或聚焦显示全名。普通未读用灰点，待决定和提到你的 @ 用琥珀点。"],
-          ["决定", "问题下方直接显示简短说明，只有较长或多行的补充文字可以收起。", "图片、链接、清单和表格始终显示。所有选项排成一列。「推荐」跟在选项文字后，颜色比输入提示深一档。"],
+          ["决定", "问题下方直接显示简短说明，只有较长或多行的补充文字可以收起。", "图片、链接、清单和表格始终显示。所有选项排成一列。「推荐」跟在选项文字后，比输入提示更醒目。"],
           ["进展", "命令显示程序名，读写显示文件名，悬停看原文。成员标题用进度环和时钟分别显示工作和等待人数，省略零值。", "步数没有总量。用量用十进制 k 和 M，明细显示原值。"],
           ["任务", "从列表末尾打开已完成的任务，按标题搜索。", "父任务随子任务更新，叶子任务可完成或重新打开。"],
           ["资料", "文件名 14 px 常规，更新时间 12 px。文件夹在前，组内缩进 24 px。", "新建提示显示总数。顶层资料在后，空列表只留新建和添加文件。"],

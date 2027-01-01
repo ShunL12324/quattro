@@ -373,6 +373,10 @@ td {
   vertical-align: top;
   overflow-wrap: anywhere;
 }
+.layout-table :is(td, th):first-child {
+  min-width: 7em;
+  text-wrap: balance;
+}
 td:first-child,
 th {
   font-weight: var(--weight-medium);

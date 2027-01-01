@@ -6,7 +6,7 @@
     ["done", "已完成"],
   ];
   const cards = [
-    [108, "同步远程电脑上的知识库", "otto", 0, "等 #104"],
+    [108, "同步远程电脑上的知识库", "otto", 0],
     [
       104,
       "知识库支持浏览、编辑和恢复版本",
@@ -38,7 +38,7 @@
     if (flag === "待你决定") return { label: flag, tone: "warn" };
     return { label: stages[stage][1], tone: ["", "doing", "good"][stage] };
   }
-  function card([id, title, name, stage, flag, children], canFinish = false, demo = false) {
+  function card([id, title, name, stage, flag, children], canFinish = false, demo = false, finished = initialDone()) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
     const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], done ? 18 : 21);
@@ -54,6 +54,7 @@
         ${children ? Q.tally(children.length - remaining, "task-count", children.length) : ""}
         <span class="line task-owner">${av(name, 19)}<small>${Q.shownName(name)}</small></span>
       </button>
+      ${done ? "" : waitingFor(id, finished).map((before) => waitingChip(before, finished)).join("")}
       ${
         demo && finish && id === 105
           ? `<div class="verify-task">${btn("验证", "verifyTask", "", "mini ghost", 'title="验证附件可用性"')}</div>`
@@ -88,8 +89,7 @@
     const [id, title, owner, stage, flag, children] = item;
     const kids = children?.map((c) => resolve(c, finished));
     const done = kids ? kids.every((c) => c[3] === 2) : finished.has(String(id));
-    const unblocked = id === 108 && resolve(cards[1], finished)[3] === 2;
-    return [id, title, owner, done ? 2 : stage === 2 ? 1 : stage, done || unblocked ? "" : flag, kids];
+    return [id, title, owner, done ? 2 : stage === 2 ? 1 : stage, done ? "" : flag, kids];
   };
   const currentTasks = (finished = initialDone()) => cards.map((item) => resolve(item, finished));
   // Same structure and search as ui/Finished.tsx. The sample fits in the first page.
@@ -126,19 +126,20 @@
   }
   function board(expanded = false, finished = initialDone(), history = false) {
     const items = (history ? historyCards : cards).map((c) => resolve(c, finished));
-    const n = items.filter((c) => c[3] === 2).length;
+    const leaves = items.flatMap((c) => c[5] || [c]);
+    const n = leaves.filter((c) => c[3] === 2).length;
     const order = [1, 0, 2];
     const first = order.find((j) => items.some((c) => c[3] === j));
-    const progress = `<span class="board-head line">${ring(items.length, n)}</span>`;
+    const progress = `<span class="board-head line">${ring(leaves.length, n)}</span>`;
     return `<section class="board">
       ${order
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
-          if (j === 2) return `<button class="quiet-line" data-act="finished" data-stage="2" ${n ? "" : "hidden"}>
-            ${stages[j][1]}${Q.tally(n, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</button>`;
-          return `<details class="stage" data-stage="${j}" ${j === 1 || expanded ? "open" : ""} ${list.length ? "" : "hidden"}>
-        <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${items.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
-        <div class="stack">${list.map((c) => card(c, true, expanded)).join("")}</div></details>`;
+          if (j === 2) return `<button class="quiet-line" data-act="finished" data-stage="2" ${list.length ? "" : "hidden"}>
+            ${stages[j][1]}${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</button>`;
+          return `<details class="stage" data-stage="${j}" open ${list.length ? "" : "hidden"}>
+        <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${leaves.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
+        <div class="stack">${list.map((c) => card(c, true, expanded, finished)).join("")}</div></details>`;
         })
         .join("")}</section>`;
   }
@@ -236,8 +237,9 @@
       // Keep the total in the first visible section as stages empty out.
       if (current.contains(progress)) $(".stage:not([hidden]) summary, .quiet-line", board).lastElementChild.before(progress);
     }
-    if (item[5]) $('[data-task="108"] .tag', board)?.remove();
-    Q.roll($(".count", done), n + 1);
+    for (const chip of all(`.waiting-chip[data-id="${item[0]}"]`, board)) chip.remove();
+    const doneCount = $(".count", done);
+    Q.roll(doneCount, Number(doneCount.textContent) + 1);
     Q.roll($(".count", current), all(".task-card", current).length);
     if (restoreFocus) done.focus({ preventScroll: true });
     for (const [j, el] of elements.entries()) {
@@ -267,6 +269,17 @@
     );
   const taskById = (id, finished) => resolve(allCards.find((c) => c[0] === +id) || cards[1], finished);
   const dependencies = [[104, 108], [102, 103]];
+  function waitingFor(num, finished) {
+    return dependencies.filter(([before, after]) =>
+      after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
+  }
+  function waitingChip(before, finished, showNumber = false) {
+    const name = taskById(before, finished)[1];
+    return `<button class="waiting-chip" data-act="task" data-id="${before}" ${Q.tip(name)}>
+      ${i("clock", 14)}<span class="waiting-label">等待</span>
+      <span class="waiting-title clip fill">${name}</span>${showNumber ? `<span class="task-id">#${before}</span>` : ""}
+    </button>`;
+  }
   function links(num, finished, waiting) {
     const rows = [];
     function link(label, id) {
@@ -320,17 +333,10 @@
     const [num, title, owner, stage, flag, children] = taskById(id, finished);
     const done = stage === 2;
     const usage = taskUsage(num);
-    const waiting = done ? [] : dependencies.filter(([before, after]) =>
-      after === num && taskById(before, finished)[3] !== 2).map(([before]) => before);
+    const waiting = done ? [] : waitingFor(num, finished);
     const { label, tone } = taskState(stage, flag);
     const reason = flag === "受阻" ? `<p class="task-hold-quiet"><span class="task-hold-text">等待旧项目数据的访问权限。</span><span class="task-hold-sep" aria-hidden="true">·</span><time class="task-time task-hold-quiet-meta">09:42</time><span class="task-hold-sep" aria-hidden="true">·</span><button type="button" class="task-hold-link">在对话中查看</button></p>` : "";
-    const waits = waiting.map((before) => {
-      const name = taskById(before, finished)[1];
-      return `<button class="waiting-chip" data-act="task" data-id="${before}" ${Q.tip(name)}>
-        ${i("clock", 14)}<span class="waiting-label">等待</span>
-        <span class="waiting-title clip fill">${name}</span><span class="task-id">#${before}</span>
-      </button>`;
-    }).join("");
+    const waits = waiting.map((before) => waitingChip(before, finished, true)).join("");
     return `<div class="detail stack task-detail">
       <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}</div>
       <div class="task-meta-line">
@@ -342,9 +348,9 @@
       ${reason || waits ? `<div class="task-holds">${reason}${waits ? `<div class="task-waits">${waits}</div>` : ""}</div>` : ""}
       ${
         children
-          ? `<p>从项目里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>
-            <section class="stack task-sec"><h4 class="line">子任务${Q.tally(children.filter((c) => c[3] === 2).length, "task-count", children.length)} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
-            <div class="detail-tasks">${children.map((child) => card(child)).join("")}</div></section>`
+          ? `<section class="stack task-sec"><h4 class="line">子任务${Q.tally(children.filter((c) => c[3] === 2).length, "task-count", children.length)} ${Q.help("子任务", "子任务全部完成后，父任务自动完成。")}</h4>
+            <div class="detail-tasks">${children.map((child) => card(child, false, false, finished)).join("")}</div></section>
+            <p>从项目里的文件夹找到文档。编辑并保存后可以查看历史记录，恢复时保留现有版本。</p>`
           : `<p>${num === 109 ? "将旧项目中的附件迁入知识库，保留原来的文件名和版本。" : "完成后在项目内回报验证结果。"}</p>`
       }
       ${links(num, finished, waiting)}
