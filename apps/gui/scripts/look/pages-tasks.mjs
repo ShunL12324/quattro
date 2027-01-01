@@ -136,10 +136,10 @@ export const TASK_SCREENS = [
     },
   },
   {
-    name: "tasks board stage folded",
+    name: "tasks board answer",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".board-stage-title"));
+      await w.click(at(w, ".task-answer"));
     },
   },
   {

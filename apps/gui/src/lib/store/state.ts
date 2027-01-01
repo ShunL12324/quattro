@@ -3,7 +3,6 @@ import { createContext, useSyncExternalStore } from "react";
 import type {
   Api,
   Card,
-  CardStatus,
   ChangeRoot,
   Group,
   ImStatus,
@@ -41,12 +40,8 @@ export interface State {
   panelViews: Record<PanelView, boolean>;
   /** The thread whose Tasks line under the map is unfolded. */
   tasksOpenIn: number | null;
-  /** The card whose page was just left: scrolled to and briefly marked on the board. */
+  /** The card whose page was just left: scrolled to and briefly marked in the list. */
   openCard: number | null;
-  /** Which stages of the board are unfolded (persisted). */
-  stagesOpen: Record<OpenStage, boolean>;
-  /** How many cards each stage shows (more on request). */
-  stageShown: Record<OpenStage, number>;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** The card whose page is open. */
@@ -158,11 +153,6 @@ type ViewerState =
   | { mode: "chat"; groupId: number; initialKey: string; fallback: ViewerImage; seq: number };
 
 export const SEEN_KEY = "quattro.seen";
-/** The stages the board shows; the finished tasks have a window of their own. */
-export type OpenStage = Exclude<CardStatus, "done">;
-export const STAGES_KEY = "quattro.stagesOpen";
-/** How many cards a stage of the board shows at a time. */
-export const STAGE_PAGE: Record<OpenStage, number> = { doing: 50, todo: 50 };
 const parseObject = (raw: string | null): Record<string, unknown> => {
   if (!raw) return {};
   try {
@@ -173,13 +163,6 @@ const parseObject = (raw: string | null): Record<string, unknown> => {
   }
 };
 
-const loadStages = (): Record<OpenStage, boolean> => {
-  const raw = parseObject(localStorage.getItem(STAGES_KEY));
-  return {
-    todo: typeof raw.todo === "boolean" ? raw.todo : false,
-    doing: typeof raw.doing === "boolean" ? raw.doing : false,
-  };
-};
 /** The views of the side panel, from the top down. */
 export const PANEL_VIEWS = ["members", "tasks", "project"] as const;
 export type PanelView = (typeof PANEL_VIEWS)[number];
@@ -225,8 +208,6 @@ export let state: State = {
   tasksOpenIn: null,
   openCard: null,
   taskDetail: null,
-  stagesOpen: loadStages(),
-  stageShown: STAGE_PAGE,
   changes: {},
   changesSeq: 0,
   runToOpen: null,
