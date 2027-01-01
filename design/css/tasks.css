@@ -1074,6 +1074,16 @@ button.task-face:hover {
 .task-card.child:last-child > .tree-joint .trunk {
   height: calc(50% + var(--above) - var(--u3));
 }
+/* an unfolded one is joined at its face, not at its middle */
+.task-card.child.is-open > .tree-joint {
+  --joint: calc(var(--u2) + var(--avatar-md) / 2);
+}
+.task-card.child.is-open > .tree-joint .elbow {
+  top: var(--joint);
+}
+.task-card.child.is-open:last-child > .tree-joint .trunk {
+  height: calc(var(--joint) + var(--above));
+}
 /* Inline rename form (Silver editing.css) */
 .rename {
   display: flex;

@@ -29,6 +29,10 @@ vi.mock("../../lib/store", () => ({
   useStore: (pick: (s: unknown) => unknown) => pick(state),
   useTeam: (id: number) => (state.members as Record<number, unknown[]>)[id] ?? [],
   getState: () => state,
+  findCard: (s: { cards: Record<number, { id: number }[]> }, id: number) =>
+    Object.values(s.cards)
+      .flat()
+      .find((c) => c.id === id),
   liveKey: (groupId: number, name: string) => `${groupId}:${name}`,
   actions,
 }));
@@ -68,7 +72,8 @@ beforeEach(() => {
       { name: "mira", title: "App", status: "idle" },
     ],
   };
-  state.cards = { 2: [{ id: 12, assignee: "rex", status: "doing" }] };
+  state.active = 2;
+  state.cards = { 2: [{ id: 12, group_id: 2, assignee: "rex", status: "doing" }] };
   state.messages = { 2: [message] };
   state.retrying = {};
   turns();
@@ -111,7 +116,7 @@ it("shows a compact two-line card when Retry stands, moving duration and Open lo
 
   const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
   act(() => task.click());
-  expect(actions.openCard).toHaveBeenCalledWith(12);
+  expect(actions.openCard).toHaveBeenCalledWith(12, null);
 
   await toggleOpen();
   expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");

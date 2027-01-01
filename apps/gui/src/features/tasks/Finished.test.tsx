@@ -7,9 +7,9 @@ import { type Card } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
 import { Tasks } from "./Tasks";
 
-const { state, openCard } = vi.hoisted(() => ({
+const { state, toggleCard } = vi.hoisted(() => ({
   state: {},
-  openCard: vi.fn<(id: number) => void>(),
+  toggleCard: vi.fn<(id: number) => void>(),
 }));
 vi.mock("../../design", () => ({ Icon: () => <svg />, Avatar: () => <span /> }));
 vi.mock("../../lib/store", async (load) => {
@@ -19,7 +19,7 @@ vi.mock("../../lib/store", async (load) => {
     ...actual,
     useStore: (select: (s: unknown) => unknown) => select(state),
     useTeam: () => [],
-    actions: { ...actual.actions, openCard, loadClosedCards: nothing, loadOffice: nothing, loadProjectCards: nothing },
+    actions: { ...actual.actions, toggleCard, loadClosedCards: nothing, loadOffice: nothing, loadProjectCards: nothing },
   };
 });
 
@@ -45,19 +45,22 @@ const render = (groupId: number, cards: Card[]) => {
     asks: {},
     liveRuns: {},
     openCard: null,
+    taskDetail: null,
+    taskFrom: null,
+    retrying: {},
     active: groupId,
   });
   act(() => root.render(<Tasks groupId={groupId} />));
 };
-const line = () => host.querySelector<HTMLButtonElement>('.task-tab .quiet-line[aria-haspopup="dialog"]');
-const rows = () => [...document.querySelectorAll<HTMLButtonElement>(".finished-row")];
+const line = () => host.querySelector<HTMLButtonElement>('.task-rest > .quiet-line');
+const rows = () => [...document.querySelectorAll<HTMLButtonElement>(".task-rest .task-card .task-body")];
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   // happy-dom has no popovers
   HTMLElement.prototype.showPopover ??= () => {};
   HTMLElement.prototype.hidePopover ??= () => {};
-  openCard.mockClear();
+  toggleCard.mockClear();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -75,9 +78,9 @@ it("lists and opens a finished subtask of an open task, also when nothing else i
   ]);
   expect(line()!.querySelector(".board-count")?.textContent).toBe("1");
   act(() => line()!.click());
-  expect(rows().map((r) => r.querySelector(".fill")?.textContent)).toEqual(["Task 11"]);
+  expect(rows().map((r) => r.querySelector(".task-title")?.textContent)).toEqual(["Task 11"]);
   act(() => rows()[0].click());
-  expect(openCard).toHaveBeenCalledExactlyOnceWith(11);
+  expect(toggleCard).toHaveBeenCalledExactlyOnceWith(11);
 });
 
 it("keeps a finished task in one row with its subtasks, and leaves dropped ones out", () => {
@@ -90,11 +93,35 @@ it("keeps a finished task in one row with its subtasks, and leaves dropped ones 
     card(32, { parent: 30, dropped: "Not needed" }),
   ]);
   act(() => line()!.click());
-  expect(rows().map((r) => r.querySelector(".fill")?.textContent)).toEqual(["Task 31", "Task 20"]);
+  expect(rows().map((r) => r.querySelector(".task-title")?.textContent)).toEqual(["Task 31", "Task 20"]);
 });
 
 it("lists only whole tasks in the overview", () => {
   render(1, [card(20, {}), card(30, { status: "doing", children: [31] }), card(31, { parent: 30 })]);
   act(() => line()!.click());
-  expect(rows().map((r) => r.querySelector(".fill")?.textContent)).toEqual(["Task 20"]);
+  expect(rows().map((r) => r.querySelector(".task-title")?.textContent)).toEqual(["Task 20"]);
+});
+
+it("finds a finished task by its name or number, once there are many", () => {
+  render(4, [card(20, {}), card(21, {})]);
+  act(() => line()!.click());
+  expect(host.querySelector(".task-rest input")).toBeNull();
+
+  const many = Array.from({ length: 30 }, (_, i) => card(20 + i, {}));
+  render(4, many);
+  const input = host.querySelector<HTMLInputElement>(".task-rest input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "#27");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(rows().map((r) => r.querySelector(".task-title")?.textContent)).toEqual(["Task 27"]);
+});
+
+it("unfolds the finished for a task a link leads to", () => {
+  render(4, [card(20, {}), card(21, {})]);
+  expect(line()!.getAttribute("aria-expanded")).toBe("false");
+  Object.assign(state, { taskDetail: 20, openCard: 20 });
+  act(() => root.render(<Tasks key="again" groupId={4} />));
+  expect(line()!.getAttribute("aria-expanded")).toBe("true");
+  expect(host.querySelector("#task-20")!.classList.contains("is-open")).toBe(true);
 });

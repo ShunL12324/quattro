@@ -1,4 +1,4 @@
-// How a card hangs together with others, in its detail: the cards it waits on (already finished or
+// How a card hangs together with others, where it is unfolded: the cards it waits on (already finished or
 // not shown above) and the cards waiting on it; deleted cards show dimmed.
 import { useTranslation } from "react-i18next";
 
@@ -21,7 +21,7 @@ export function CardLinks({
 }: {
   card: Card;
   cards: Card[];
-  /** Prerequisite IDs already shown at the top of the page. */
+  /** Prerequisite IDs already shown above. */
   omitWaiting?: number[];
   /** Members working now (`<group>:<name>`). */
   busy?: Set<string>;

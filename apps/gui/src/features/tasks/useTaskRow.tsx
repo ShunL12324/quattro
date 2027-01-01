@@ -117,6 +117,7 @@ function useRowMenuItems({ card, members, forms, open, onRename, onEdit, onAddSu
         id: "copy",
         label: copiedId ? t("copiedId") : t("copyId"),
         icon: copiedId ? "check" : "copy",
+        meta: `#${card.id}`,
         onSelect: copyId,
       },
     );

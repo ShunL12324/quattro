@@ -741,7 +741,7 @@ export const MOMENTS = [
     async go(w) {
       await w.click(task(w, "Checkout on one page"));
       await w.run(1.4);
-      await w.click(at(w, ".detail-page .page-head .btn.ghost", "Back"));
+      await w.click(task(w, "Checkout on one page"));
     },
   },
   {

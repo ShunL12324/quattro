@@ -1,8 +1,8 @@
 // What a member waits for from the boss: the question, and the way to its answer (the member list and its window).
 import type { Member } from "../../lib/api";
-import { goTo } from "../../lib/focus";
+import { goTo, goToTask } from "../../lib/focus";
 import { askPrompt, plain } from "../../lib/format";
-import { actions, getState, useStore } from "../../lib/store";
+import { actions, findCard, getState, useStore } from "../../lib/store";
 
 /** The question a member waits on the boss with, or has asked and works on meanwhile; null when there is none. `text` is empty when
  *  what it asked is not known here: then there is nothing to go to in the open thread, and `otherwise` is done. */
@@ -21,10 +21,13 @@ export function useAsked(
   return {
     text: waiting?.what || (ask && plain(askPrompt(ask))) || "",
     answer: () => {
-      if (waiting?.card != null) return actions.openCard(waiting.card);
-      if (!ask && getState().active === groupId) return otherwise();
+      const s = getState();
+      // (the question of a task stands in the chat too; where it is not known, the task is next to it)
+      const asks = waiting?.card == null ? ask?.id : findCard(s, waiting.card)?.asks;
+      if (waiting?.card == null && !ask && s.active === groupId) return otherwise();
       actions.closeMember();
-      void goTo(groupId, ask?.id);
+      if (waiting?.card != null && asks == null) return void goToTask(waiting.card);
+      void goTo(groupId, asks);
     },
   };
 }

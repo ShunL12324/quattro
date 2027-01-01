@@ -1,5 +1,5 @@
-// The tasks as a list, in the side panel (panel/TasksTab.tsx): the open thread's, in Headquarters the whole project's. An opened card's detail is a
-// page in the place of the chat (app/App.tsx); the list keeps its row marked meanwhile.
+// The tasks as a list, in the side panel (panel/TasksTab.tsx): the open thread's, in Headquarters the whole project's.
+// A task opens in its row, and the chat stays beside it.
 import { useTranslation } from "react-i18next";
 
 import { Pane } from "../panel/Pane";

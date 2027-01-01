@@ -64,11 +64,7 @@ vi.mock("./TabPane", () => ({
 }));
 
 vi.mock("../tasks/Finished", () => ({
-  Finished: ({ cards, onClose }: { cards: Card[]; onClose: () => void }) => (
-    <div data-testid="finished-dialog" data-count={cards.length}>
-      <button type="button" aria-label="x" onClick={onClose} />
-    </div>
-  ),
+  Finished: ({ cards }: { cards: Card[] }) => <div data-testid="finished-tasks" data-count={cards.length} />,
 }));
 
 vi.mock("../tasks/NewTaskDialog", () => ({
@@ -317,9 +313,8 @@ it("has no New task in a closed thread, and keeps its finished tasks", () => {
   store.state.groups = shop.read.groups.map((g) => (g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z" } : g));
   const el = renderPanel(4);
   expect(newTask(el)).toBeNull();
-  act(() => el.querySelector<HTMLButtonElement>(".task-tab .quiet-line")!.click());
   const done = (shop.read.cards[4] ?? []).filter((c) => c.status === "done" && !c.dropped).length;
-  expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe(String(done));
+  expect(el.querySelector('[data-testid="finished-tasks"]')?.getAttribute("data-count")).toBe(String(done));
 });
 
 it("says over the list of a closed thread how it ended, and no longer how to begin", () => {

@@ -111,7 +111,7 @@ export function TaskShell({
             className="task-body"
             aria-expanded={onPick ? undefined : open}
             onClick={onPick ?? row.toggle}
-            {...tip(open ? `#${card.id}` : hint)}
+            {...tip(open ? undefined : hint)}
           >
             {open ? <OpenHead card={card} sole={sole} /> : children}
           </button>

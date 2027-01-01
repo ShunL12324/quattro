@@ -133,19 +133,41 @@ it("goTo leaves Schedules for the chat that was open before, and shows the messa
   expect(document.activeElement).toBe(drawn[0]);
 });
 
-it("jumpToMessage closes an open task even when its close handler leaves taskDetail set", async () => {
-  const closed: string[] = [];
+it("jumpToMessage leaves the unfolded task as it is, beside the chat", async () => {
   state.taskDetail = 7;
-  // Simulates TaskDetail in unmodified edit mode where onClose only exits editing.
-  mountPage("task", () => closed.push("stopEdit"));
   const row = mountMessage(1, 15);
 
   await jumpToMessage(1, 15);
 
-  expect(closed).toEqual(["stopEdit"]);
-  expect(closeTaskSpy).toHaveBeenCalledTimes(1);
-  expect(state.taskDetail).toBeNull();
+  expect(state.taskDetail).toBe(7);
   expect(row.scrollIntoView).toHaveBeenCalled();
   expect(document.activeElement).toBe(row);
   expect(row.classList.contains("flash")).toBe(true);
+});
+
+it("goToTask opens the task's thread, then unfolds it there", async () => {
+  state.groups = [{ id: 1 }, { id: 2, project: 1 }, { id: 3, project: 1, closed_at: "2026-12-28" }];
+  state.cards = { 1: [{ id: 5, group_id: 1 }], 2: [{ id: 7, group_id: 2 }], 3: [{ id: 9, group_id: 3 }] };
+
+  await goToTask(7);
+  expect(openSpy).toHaveBeenCalledExactlyOnceWith(2);
+  expect(openCardSpy).toHaveBeenLastCalledWith(7, null);
+
+  // from a task in the Main thread, whose list has both
+  openSpy.mockClear();
+  state.active = 1;
+  await goToTask(7, 5);
+  expect(openSpy).not.toHaveBeenCalled();
+  expect(openCardSpy).toHaveBeenLastCalledWith(7, 5);
+  // the way back leaves none
+  await goToTask(5, 7, true);
+  expect(openCardSpy).toHaveBeenLastCalledWith(5, null);
+  // those of a closed thread are only in its own list
+  await goToTask(9, 5);
+  expect(openSpy).toHaveBeenCalledExactlyOnceWith(3);
+
+  // one that is gone leads nowhere
+  openCardSpy.mockClear();
+  await goToTask(404);
+  expect(openCardSpy).not.toHaveBeenCalled();
 });

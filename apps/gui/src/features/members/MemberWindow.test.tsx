@@ -40,8 +40,11 @@ const { api, actions, state } = vi.hoisted(() => {
   const state: Record<string, unknown> = {};
   return { api, actions, state };
 });
-const { goTo } = vi.hoisted(() => ({ goTo: vi.fn(() => Promise.resolve()) }));
-vi.mock("../../lib/focus", () => ({ goTo }));
+const { goTo, goToTask } = vi.hoisted(() => ({
+  goTo: vi.fn(() => Promise.resolve()),
+  goToTask: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("../../lib/focus", () => ({ goTo, goToTask }));
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", async (original) => ({
   ...(await original<object>()),
@@ -151,7 +154,13 @@ it("shows the question a member waits with on its own line, with source thread s
   expect(document.querySelector(".profile-detail")!.textContent).toBe("Which colour?");
   expect(document.querySelector(".profile-thread")).toBeNull();
   answer();
-  expect(actions.openCard).toHaveBeenCalledWith(48);
+  expect(goToTask).toHaveBeenCalledWith(48);
+  // where the question is known, it leads to it in the chat
+  state.cards = { 2: [{ id: 48, group_id: 2, asks: 7 }] };
+  await show();
+  answer();
+  expect(goTo).toHaveBeenCalledWith(2, 7);
+  state.cards = {};
 
   // asked in the chat from another thread, without a card: question first, thread separate below
   state.groups = [
