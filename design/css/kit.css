@@ -5,7 +5,7 @@
    Class contract for both renderers
    - Actions: .btn with .primary, .ghost, .destructive and/or .mini. Icon only: .tool[.mini].
    - Input: .field wraps the label, .input and help. .input--mono / .input--num modify .input.
-     .seg[.mini] buttons use aria-pressed. In .work-list each button wraps a
+     .seg[.mini] buttons use aria-pressed. In .panel-tabs each button wraps a
      .panel-tab-label[data-label] repeating its text to reserve the selected width.
      Slide the surface between buttons, keeping the full button hit targets.
      .toggle (switch) and [role="checkbox"] > .tick use aria-checked on the button.
@@ -36,15 +36,15 @@
    - .message > .message-in > .text is the message body. .md is detail prose.
    - .desktop > .columns holds .rail, .main-card and .side-dock. .main-card holds .group-head + .main-body.
      Keep .conversation mounted under the member dialog (.profile). Use .main-card.blank-card without a header for .blank.
-   - .panel contains .team-surface and .work-list. Keep the title outside the scrolling list:
-     .team-surface > .view-head + .team-body + .team-list.
+   - .panel shows one view at a time: .panel-top with the .seg.panel-tabs, then the .panel-view.
+     The preview puts .team-surface > .team-list over a .work-list instead.
      .team-list takes --team-count (all members, including idle rows). Its direct children
      are .member > .member-summary + .unfold. Mount the full body before opening the fold.
      Every .member-summary toggles its own .unfold. A .member-body stacks a live
      .progress-now, optional scrollable .progress (history or status), .member-model
      and .member-tools. Keep .member-details at the start of the tools and only add
      stop for a working member. The log belongs to .profile. Keep the outer tabs in
-     .work-list > .seg + .panel-content.
+     .work-list > .seg.panel-tabs + .panel-content.
    Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
 */
 @import "./tokens.css";

@@ -37,79 +37,19 @@
   min-height: 0;
   overflow: hidden;
 }
-/* A view of the panel: its share of the height (PanelSplit.tsx), all of it when it is alone. */
+/* A view of the panel: all of its height, or a share (PanelSplit.tsx) where several are shown together. */
 .panel-view {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-}
-.panel-view[data-view="members"] {
-  flex: var(--share-members, 57) 1 0;
-}
-.panel-view[data-view="tasks"] {
-  flex: var(--share-tasks, 21) 1 0;
-}
-/* folded to its line under a thread's map: only as high as that */
-.panel-view[data-folded="true"] {
-  flex: none;
-}
-.panel-view[data-folded="true"] .tasks-view {
-  flex: none;
-}
-.panel-view[data-view="project"] {
-  flex: var(--share-project, 22) 1 0;
-}
-/* The top of the Members view has what the lines under it leave. */
-.team-body {
-  flex: 1 1 0;
   min-height: 0;
 }
 .team-list {
   position: relative;
   display: flex;
-  flex: none;
   flex-direction: column;
-  max-height: min(48%, max(76px, 100% - 190px));
-  padding-block: var(--u1);
-  overflow: hidden auto;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-}
-.team-list[data-open="true"] {
-  max-height: min(56%, max(76px, 100% - 160px));
-}
-/* unlinked active lines above the toggle cap at five rows while closed; when expanded, .team-list scrolls as one pane */
-.team-list > .team-busy {
-  flex: 0 0 auto;
-  min-height: var(--panel-row);
-  max-height: round(down, min(5 * var(--panel-row), 15vh), var(--panel-row));
-  overflow: hidden auto;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-}
-.team-list[data-open="true"] > .team-busy {
-  max-height: none;
-  overflow: visible;
-}
-.team-roster-body {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-}
-.team-roster-body > .team-busy,
-.team-roster-body > .team-rest {
-  flex: none;
-  overflow: visible;
-}
-.team-roster-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  padding: var(--u1) var(--row-pad) var(--u2);
-}
-.team-roster-add {
-  margin-left: calc(-1 * var(--u4));
+  padding-block: 0;
 }
 .tasks-view {
   display: flex;
@@ -168,7 +108,6 @@
   gap: var(--xs);
   padding-top: var(--u2);
 }
-.work-list > .seg,
 .panel-content,
 .team-list {
   /* One shared text edge. Hover targets bleed into the outer padding. */
@@ -480,45 +419,27 @@
   border-radius: var(--r-bar);
   background: var(--dot-past);
 }
-.work-list > .seg {
+/* The panel's tabs stand on the pane, side by side, each as wide as its word. */
+.seg.panel-tabs {
   flex: none;
-  padding: 0;
-  margin-bottom: var(--xs);
-}
-.work-list > .seg button {
-  padding-inline: var(--hair);
-  height: var(--regular);
-}
-.work-list > .seg:lang(en) button {
-  flex: 1 1 auto;
-}
-/* A tab keeps the full target even at the smallest panel width. */
-.work-list > .seg.panel-tabs:lang(en) {
   gap: 0;
-  margin-inline: var(--u1);
-  width: auto;
+  padding: 0;
 }
-.work-list > .seg.panel-tabs:lang(en) button {
-  font-size: var(--text-meta);
-  padding-inline: 0;
-  letter-spacing: -0.01em;
+.seg.panel-tabs button {
+  flex: none;
+  height: var(--hit);
+  padding-inline: var(--u4);
 }
-@container (max-width: 355px) {
-  .work-list > .seg.panel-tabs:lang(en) {
-    margin-inline: calc(-1 * var(--u2));
-  }
-}
-
-.work-list > .seg button[aria-pressed]:not(:disabled),
-.work-list > .seg .thumb {
+.seg.panel-tabs button[aria-pressed]:not(:disabled),
+.seg.panel-tabs .thumb {
   background: none;
   transition-property: color;
 }
-.work-list > .seg button[aria-pressed="true"] {
+.seg.panel-tabs button[aria-pressed="true"] {
   color: var(--text-1);
   font-weight: var(--weight-medium);
 }
-.work-list > .seg button[aria-pressed="false"]:hover:not(:disabled) {
+.seg.panel-tabs button[aria-pressed="false"]:hover:not(:disabled) {
   color: var(--text-2);
 }
 .panel-tab-label {
@@ -538,10 +459,8 @@
   font-weight: var(--weight-medium);
 }
 /* One travelling surface sits underneath a full-size tab while its label stays still. */
-.work-list
-  > .seg:not([data-sliding])
-  button[aria-pressed="true"]:not(:disabled),
-.work-list > .seg > .thumb {
+.seg.panel-tabs:not([data-sliding]) button[aria-pressed="true"]:not(:disabled),
+.seg.panel-tabs > .thumb {
   background: var(--surface-tab);
   box-shadow: var(--depth-tab);
   border-radius: var(--r-row);

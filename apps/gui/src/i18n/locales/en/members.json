@@ -13,8 +13,10 @@
     "error": "Failed",
     "owner": "Owner",
     "stopped": "Stopped",
-    "others": "Others",
-    "resting": "Resting"
+    "resting": "Resting",
+    "here": "In this thread",
+    "elsewhere": "Elsewhere in the project",
+    "nobody": "Nobody works in this thread yet."
   },
   "waiting": {
     "card": "Waiting for #{{card}} {{what}}",

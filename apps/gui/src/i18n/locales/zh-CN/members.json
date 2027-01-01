@@ -9,8 +9,10 @@
     "error": "失败",
     "owner": "负责人",
     "stopped": "已停止",
-    "others": "其他成员",
-    "resting": "休息中"
+    "resting": "休息中",
+    "here": "在这个 thread",
+    "elsewhere": "项目里的其他成员",
+    "nobody": "还没有人在这个 thread 工作。"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",

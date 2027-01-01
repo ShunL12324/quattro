@@ -27,13 +27,13 @@ export function projectRows(team: Member[], seats: Member[], stuck: Stuck): Rows
   };
 }
 
-/** One thread: what they do there, then who has worked in it, the last one first. A seat alone gives no line. */
-export function threadRows(team: Member[], seats: Member[], stuck: Stuck): Rows {
+/** One thread: who does something there, who has worked in it and rests (the last one first; its owner too), and the
+ *  others, whose seat alone gives no line. */
+export function threadRows(team: Member[], seats: Member[], stuck: Stuck, owner?: string): Rows & { others: Member[] } {
   const rank = (m: Member) => rankOf(m, stuck);
   const last = (m: Member) => (m.last_turn_at ? Date.parse(m.last_turn_at) : 0);
-  const busy = seats
-    .filter((m) => rank(m) < REST || last(m))
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) === REST ? last(b) - last(a) : 0));
-  const shown = new Set(busy.map((m) => m.name));
-  return { busy, rest: team.filter((m) => !shown.has(m.name)) };
+  const busy = seats.filter((m) => rank(m) < REST).sort((a, b) => rank(a) - rank(b));
+  const rest = seats.filter((m) => rank(m) === REST && (last(m) || m.name === owner)).sort((a, b) => last(b) - last(a));
+  const here = new Set([...busy, ...rest].map((m) => m.name));
+  return { busy, rest, others: team.filter((m) => !here.has(m.name)) };
 }

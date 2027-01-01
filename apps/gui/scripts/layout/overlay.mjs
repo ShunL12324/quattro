@@ -609,6 +609,18 @@ export async function install(page, { groupId, groupName }, { threads = false, t
       await route.fulfill({ response: res, headers });
     },
   );
+  // the Members tab reads the whole project's people once more: the same one is at work there
+  await page.route(
+    (url) => !tasks && url.pathname === `/api/groups/${groupId}/office`,
+    async (route) => {
+      const res = await route.fetch();
+      if (!res.ok()) return route.fulfill({ response: res });
+      const list = await res.json();
+      await route.fulfill({
+        json: list.map((m) => (m.group_id === groupId && m.name === WORKING && working ? { ...m, ...working } : m)),
+      });
+    },
+  );
   await page.route(
     (url) => url.pathname === `/api/groups/${groupId}` && url.searchParams.has("conversation"),
     async (route) => {
