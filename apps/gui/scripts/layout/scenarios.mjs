@@ -191,8 +191,11 @@ const openTalk = async (page, wanted) => {
 /** Opens a thread from the overview. By keyboard: it may be scrolled out of sight. */
 const openThread = (thread) => thread.press("Enter");
 
-/** Back to the overview: the way to the Main thread before the thread's name. */
-const openMain = (page) => page.locator(".hq-back:visible").first().click();
+/** Back to the overview: the Main thread's row over the threads, or in the list under the title. */
+const openMain = async (page) => {
+  if (!(await page.locator(".thread-pane:visible").count())) await page.locator(".thread-heading > button").click();
+  await page.locator(":is(.thread-pane, .thread-pop) .hq-card:visible").first().click();
+};
 
 /** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
 const spaceNames = async ({ page, snap }) => {

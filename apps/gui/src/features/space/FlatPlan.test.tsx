@@ -38,7 +38,6 @@ vi.mock("../../design", () => ({
   Icon: ({ name }: { name: string }) => <span data-icon={name} />,
 }));
 
-
 vi.mock("../../lib/store", () => ({
   liveKey: (thread: number, name: string) => `${thread}:${name}`,
   useStore: (select: (s: { members: typeof mocks.members; groups: Group[] }) => unknown) =>

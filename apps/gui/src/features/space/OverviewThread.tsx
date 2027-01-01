@@ -65,9 +65,9 @@ export function OverviewThread(props: OverviewThreadProps) {
     </>
   );
   const line = useLine(props);
-  const standing = useId();
+  const standingId = useId();
   const same = {
-    "aria-describedby": standing,
+    "aria-describedby": standingId,
     "data-flat-thread": "",
     "data-thread-id": zone.id,
     "data-full-title": zone.name,
@@ -96,7 +96,7 @@ export function OverviewThread(props: OverviewThreadProps) {
         </div>
       )}
       <div className="flat-ov-row">
-        <span id={standing} className="flat-ov-standing">
+        <span id={standingId} className="flat-ov-standing">
           {state && (
             <b className={`is-${state}`}>
               <StateWord zone={zone} state={state} />
@@ -167,8 +167,7 @@ function useLine({ zone, zones, links, now, quiet }: OverviewThreadProps): strin
 
   const { held } = zone;
   if (held?.over) return t("flatPlan.heldBrokeOff", { name: shownName(held.who) });
-  if (held?.is === "ask" || held?.is === "bad" || held?.is === "failed")
-    return said(held.who, held.says) || (zone.goal ?? "");
+  if (held && ["ask", "bad", "failed"].includes(held.is)) return said(held.who, held.says) || (zone.goal ?? "");
   if (held?.is === "waits") return t("threads.waitsOn", { threads: held.says });
   // (work is left, and nobody goes on)
   if (zone.standing === "quiet" && !quiet) return t("threads.stoppedLine");

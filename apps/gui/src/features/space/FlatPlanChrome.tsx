@@ -51,15 +51,7 @@ export function ThreadNotice({
   );
 }
 
-export function EmptyThread({
-  zone,
-  project,
-  owner,
-}: {
-  zone: Zone;
-  project: number;
-  owner: string;
-}) {
+export function EmptyThread({ zone, project, owner }: { zone: Zone; project: number; owner: string }) {
   const { t } = useTranslation("app");
   const ownerLabel = owner ? shownName(owner) : "";
   const figure = owner ? figureForName(zone, owner) : "";
@@ -143,17 +135,11 @@ export function MapControls({
     const r = more.current?.getBoundingClientRect();
     onAsk(zone.id, { x: r?.left ?? 0, y: r?.bottom ?? 0 }, askId);
   };
-  const jumps: Action[] = [];
-  if (firstAskId !== null || looseAskId !== null)
-    jumps.push({
-      id: "ask",
-      label: t("flatPlan.jump.ask"),
-      onSelect: () => (firstAskId !== null ? onJumpTask(firstAskId) : openAsk(looseAskId!)),
-    });
-  if (firstBadId !== null)
-    jumps.push({ id: "bad", label: t("flatPlan.jump.bad"), onSelect: () => onJumpTask(firstBadId) });
-  if (firstRunId !== null)
-    jumps.push({ id: "run", label: t("flatPlan.jump.run"), onSelect: () => onJumpTask(firstRunId) });
+  const jump = (id: "ask" | "bad" | "run", to: number | null): Action[] =>
+    to === null ? [] : [{ id, label: t(`flatPlan.jump.${id}`), onSelect: () => onJumpTask(to) }];
+  const loose: Action[] =
+    looseAskId == null ? [] : [{ id: "ask", label: t("flatPlan.jump.ask"), onSelect: () => openAsk(looseAskId) }];
+  const jumps = [...jump("ask", firstAskId), ...loose, ...jump("bad", firstBadId), ...jump("run", firstRunId)];
   return (
     <ZoomLine
       middle={
@@ -166,6 +152,7 @@ export function MapControls({
       onZoomOut={onZoomOut}
       onZoomIn={onZoomIn}
     >
+      {/* eslint-disable-next-line react-hooks/refs -- read only when an entry is chosen, never while drawing */}
       {jumps.length > 0 && <Actions label={t("flatPlan.jump.label")} items={jumps} compact triggerRef={more} />}
     </ZoomLine>
   );
