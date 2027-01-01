@@ -12,7 +12,7 @@ const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} 
 const findOpen = vi.hoisted(() => vi.fn());
 const slimMatch = vi.hoisted((): { value: boolean } => ({ value: false }));
 const loadAsks = vi.hoisted(() => vi.fn());
-const lastRun = vi.hoisted((): { value: { error?: string } | undefined } => ({ value: undefined }));
+const lastRun = vi.hoisted((): { value: { engine: string; error: string } | undefined } => ({ value: undefined }));
 
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
@@ -256,12 +256,19 @@ it("shows a direct search button when search is the only chat action, and a menu
 });
 
 it("shows clean failure text without raw backticks in the thread list", () => {
-  lastRun.value = { error: "Sign-in for Codex has expired. Run `codex login` on this computer, then try again." };
+  lastRun.value = { engine: "codex", error: "No model `gpt-9`, choose another one." };
   const failed = has(2, { ...work, owner: "ravi" }, { failed: ["ravi"] });
   show([failed]);
   const line = host.querySelector('.thread-row[data-group="2"] .thread-preview')?.textContent ?? "";
-  expect(line).toBe("Sign-in for Codex has expired. Run codex login on this computer, then try again.");
-  expect(line).not.toContain("`");
+  expect(line).toBe("No model gpt-9, choose another one.");
+});
+
+it("says what is to be repaired in the words Decisions has for it", () => {
+  lastRun.value = { engine: "agy", error: "agy session/new: Authentication required" };
+  show([has(2, { ...work, owner: "ravi" }, { failed: ["ravi"] })]);
+  expect(host.querySelector('.thread-row[data-group="2"] .thread-preview')?.textContent).toBe(
+    "Antigravity is not signed in",
+  );
 });
 
 it("keeps a thread with an auto-retrying member under In progress in ordinary grey, not Need you", () => {

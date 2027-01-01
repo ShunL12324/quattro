@@ -10,7 +10,8 @@ import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
 import { failedTasks, goToFailure, isRetrying, lostConnection, retryingCard, retryTurn } from "../../lib/failed";
-import { runError, shownName, triesAgainText } from "../../lib/format";
+import { shownName, triesAgainText } from "../../lib/format";
+import { failureTitle } from "../../lib/repairs";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
@@ -189,7 +190,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
 function failureOf(m: Member, groupId: number, run: Run | undefined): string | null {
   const theirs = run?.member === m.name && run.group_id === groupId && run.engine === m.engine;
   const error = run?.error?.trim();
-  return m.status === "error" && run?.status === "failed" && theirs && error ? runError(error) : null;
+  return m.status === "error" && run?.status === "failed" && theirs && error ? failureTitle(run.engine, error) : null;
 }
 
 function useMemberActions(groupId: number, name: string) {

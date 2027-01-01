@@ -5,6 +5,7 @@ import i18n from "../i18n";
 import { engineFacts, type Group, groupRef, type Member } from "./api";
 import { type RepairKind, repairKind } from "./engineError";
 import { isConnectionLost, isRetrying, lastFailure } from "./failed";
+import { runError } from "./format";
 import { actions, type State, useStore } from "./store";
 
 /** A member whose turn broke off, in its thread. */
@@ -27,6 +28,10 @@ export function repairTitle(engine: string, error: string): string | null {
   const kind = repairKind(error);
   return kind ? i18n.t(`app:inbox.repair.${kind}.title`, { engine: engineFacts(engine).name }) : null;
 }
+
+/** Why a turn of `engine` broke off, where there is room for one line: what is to be repaired, else the engine's own
+ *  words. The chat's failure, opened, has the full text. */
+export const failureTitle = (engine: string, error: string) => repairTitle(engine, error) ?? runError(error);
 
 /** In the order of the projects and threads. A failure Quattro tries again by itself is not among them, nor one
  *  that is being tried again right now. */

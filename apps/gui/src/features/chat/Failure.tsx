@@ -7,11 +7,13 @@ import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
+import i18n from "../../i18n";
 import { errorText, type Member, type Message } from "../../lib/api";
 import { isConnectionLost, retryTurn } from "../../lib/failed";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
+import { repairTitle } from "../../lib/repairs";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
@@ -244,6 +246,18 @@ function memberWhoLabel(member: string, who: { title?: string; is_lead?: boolean
   return title && title.toLowerCase() !== displayName.toLowerCase() ? `${displayName} · ${title}` : displayName;
 }
 
+/** The failure in one line: what is to be repaired where that is known, else its cause. Only of the newest failure is
+ *  the engine known: the one its member has now. */
+function summaryOf(
+  failed: NoticeParams["turn_failed"],
+  who: Pick<Member, "engine"> | undefined,
+  newest: boolean,
+  cause: string,
+) {
+  if (isConnectionLost(failed)) return i18n.t("chat:notice.connectionLost");
+  return (newest && who && repairTitle(who.engine, failed.error)) || cause;
+}
+
 function isRetryingNotice(
   status: string | undefined,
   retryEntry: { messageId?: number } | undefined,
@@ -291,7 +305,7 @@ export function Failure({
   const line = error.split("\n").find((l) => l.trim()) ?? "";
   const displayName = shownName(member);
   const cause = line || t("notice.failedNow", { name: displayName });
-  const summary = autoRetry || isConnectionLost(failed) ? t("notice.connectionLost") : cause;
+  const summary = autoRetry ? t("notice.connectionLost") : summaryOf(failed, who, !later, cause);
   const whoLabel = memberWhoLabel(member, who, t("common:role.lead"));
   const quietState = quietStatus({ trying, autoRetry, recovered: stands ? false : recovered, t: (k) => t(k as never) });
   const triesLabel = failed.tries != null ? t("notice.triedTimes", { count: failed.tries }) : undefined;
