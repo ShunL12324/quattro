@@ -419,6 +419,20 @@ export const MEMBER_SCREENS = [
     },
   },
   {
+    name: "member raw log",
+    async go(w) {
+      await give(w, {
+        "/groups/2/runs": RUN_LOG_HISTORY,
+        "/runs/900/log": { text: SAMPLE_LOG, before: 0, end: SAMPLE_LOG.length },
+      });
+      await member(w, "Mei");
+      await w.click(w.page.locator("dialog[open] .run-row").first());
+      await w.run(0.6);
+      await w.click(w.page.locator("dialog[open] .runlog-view"));
+      await w.run(0.3);
+    },
+  },
+  {
     name: "member setup",
     async go(w) {
       await member(w, "Fang");

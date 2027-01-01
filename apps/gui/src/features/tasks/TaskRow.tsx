@@ -12,6 +12,7 @@ import { tip } from "../../ui/tooltip";
 import { TaskRing } from "./TaskRing";
 import { toneOf } from "./tone";
 import { useTaskRow } from "./useTaskRow";
+import { useWaits } from "./useWaits";
 
 export function TaskRow({
   card,
@@ -20,6 +21,7 @@ export function TaskRow({
   forms,
   busy,
   failed,
+  retrying,
 }: {
   card: Card;
   cards: Card[];
@@ -29,6 +31,8 @@ export function TaskRow({
   busy: Set<string>;
   /** Its last turn failed. */
   failed?: boolean;
+  /** Its failed turn is being retried. */
+  retrying?: boolean;
 }) {
   const { t } = useTranslation("tasks");
   const isSelected = useStore((s) => s.taskDetail === card.id);
@@ -66,9 +70,9 @@ export function TaskRow({
               <TaskRing
                 percent={kidsAll > 0 ? (kidsDone / kidsAll) * 100 : card.status === "doing" ? 50 : 0}
                 size={16}
-                tone={failed ? "bad" : toneOf(card)}
+                tone={failed ? "bad" : retrying ? "accent" : toneOf(card)}
                 waiting={cardStanding(card) === "boss"}
-                running={isRunning}
+                running={isRunning || retrying}
               />
             )}
           </span>
@@ -80,7 +84,13 @@ export function TaskRow({
           ) : (
             <span className="task-title clip fill">{card.title}</span>
           )}
-          <TaskFlags card={card} failed={failed} waiting={done ? [] : (card.waiting_on ?? [])} cards={cards} />
+          <TaskFlags
+            card={card}
+            failed={failed}
+            retrying={retrying}
+            waiting={done ? [] : (card.waiting_on ?? [])}
+            cards={cards}
+          />
           {kidsAll > 0 && (
             <small className="task-count">
               {kidsDone}/{kidsAll}
@@ -103,16 +113,19 @@ export function TaskFlags({
   waiting,
   cards,
   failed,
+  retrying,
 }: {
   card: Card;
   waiting: number[];
   cards?: Card[];
   failed?: boolean;
+  retrying?: boolean;
 }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "chat"]);
   const sep = t("common:listSeparator");
   const done = card.status === "done";
   const blocked = !done && !failed && card.flags.includes("blocked");
+  const names = useWaits(card);
   const fullWait = (id: number) => {
     const target = cards?.find((c) => c.id === id);
     return target ? `#${id} ${target.title}` : `#${id}`;
@@ -121,6 +134,7 @@ export function TaskFlags({
     <>
       {cardStanding(card) === "boss" && <small className="task-flag warn">{t("common:flag.needs")}</small>}
       {failed && <small className="task-flag bad">{t("common:flag.failed")}</small>}
+      {retrying && !done && <small className="task-flag doing">{t("chat:notice.retrying")}</small>}
       {blocked && <small className="task-flag bad">{t("common:flag.blocked")}</small>}
       {card.open && !done && !(blocked && card.open.kind === "problem") && (
         <small
@@ -130,8 +144,12 @@ export function TaskFlags({
         </small>
       )}
       {waiting.length > 0 && (
-        <small className="task-flag dim" {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}>
-          {t("waitsOn", { ids: waiting.map((id) => `#${id}`).join(sep) })}
+        <small
+          className="task-flag task-waits-on dim"
+          {...tip(t("waitsOnTitle", { ids: waiting.map(fullWait).join(sep) }))}
+        >
+          <span className="clip">{t("waitsOn", { ids: names[0] })}</span>
+          {names.length > 1 && <span className="task-more-waits">+{names.length - 1}</span>}
         </small>
       )}
     </>

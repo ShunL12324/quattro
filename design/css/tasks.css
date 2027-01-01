@@ -556,16 +556,18 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  --list-inset: var(--row-pad);
 }
 .task-more {
-  align-self: flex-start;
-  margin: var(--u2) 0 var(--u1) calc(var(--row-pad) - var(--u4));
+  margin-block: var(--u2) var(--u1);
   color: var(--muted);
 }
 
 /* under the subtasks it adds to */
 .task-card > .task-more {
-  margin-left: var(--u8);
+  --list-inset: calc(
+    var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad)
+  );
 }
 
 /* The window of what is finished: tasks, threads (ui/Finished.tsx) */
@@ -604,6 +606,7 @@
   max-height: min(56vh, 560px);
   overflow: hidden auto;
   scrollbar-width: thin;
+  --list-inset: var(--u5);
 }
 .finished-none {
   display: grid;
@@ -748,7 +751,8 @@
   background: var(--surface-current);
   box-shadow: var(--edge-selected);
 }
-.task-line > .task-body {
+/* the line carries the plate, so the button in it stays clear under the pointer too */
+.task-line > .task-body:not(:disabled) {
   flex: 1;
   background: none;
   box-shadow: none;
@@ -812,6 +816,9 @@ button.task-face:hover {
 .task-held {
   color: var(--bad);
 }
+.task-retrying {
+  color: var(--working);
+}
 .task-now > .action {
   flex: 0 1 auto;
   min-width: 0;
@@ -855,12 +862,22 @@ button.task-face:hover {
   color: var(--bad);
   font-weight: var(--weight-regular);
 }
+.task-flag.doing {
+  color: var(--working);
+  font-weight: var(--weight-regular);
+}
 .task-flag.warn {
   color: var(--warn);
   font-weight: var(--weight-regular);
 }
 .task-flag.dim {
   color: var(--dim);
+}
+.task-waits-on {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
 }
 /* On the task page, the subtask's own title gets space first; the prerequisite name yields first. */
 .subtask-sec .task-body > .task-title {
@@ -1056,6 +1073,18 @@ button.task-face:hover {
 }
 .state-word.bad {
   color: var(--bad);
+}
+/* what its member does at it right now: one line, whatever the step */
+.task-step {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font: var(--label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.task-step > .action {
+  min-width: 0;
 }
 .task-parent-chip {
   display: inline-flex;
@@ -1257,7 +1286,8 @@ button.task-owner-line:active {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.task-hold-link:is(:hover, :focus-visible) {
+.task-hold-quiet > .task-hold-link:is(:hover, :focus-visible) {
+  background: none;
   color: var(--ink);
   text-decoration-color: currentColor;
 }
@@ -1315,7 +1345,7 @@ button.task-owner-line:active {
 .task-fact-result {
   display: flex;
   flex-direction: column;
-  gap: var(--u2);
+  gap: var(--u3);
   padding: var(--u4) var(--u5);
   border-radius: var(--r-row);
   background: var(--surface-good);
@@ -1352,6 +1382,10 @@ button.task-owner-line:active {
   font: var(--body);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+/* Begins under the word "Result", past its icon */
+.task-fact-result > .task-fact-text {
+  padding-inline-start: calc(14px + var(--u3));
 }
 .task-fact-block {
   display: flex;
@@ -1446,10 +1480,9 @@ button.task-owner-line:active {
   color: var(--bad);
 }
 .task-edit-title {
-  width: calc(100% + 2 * var(--u3));
+  width: 100%;
   height: auto;
-  margin-inline: calc(-1 * var(--u3));
-  padding: var(--u2) var(--u3);
+  padding: var(--u2) var(--u4);
   font: var(--display);
   color: var(--ink);
 }
@@ -1649,6 +1682,15 @@ textarea.task-edit-body {
   :is(.line-head, .quiet-line, .task-card) {
   margin-inline: calc(-1 * var(--row-pad));
   width: calc(100% + 2 * var(--row-pad));
+}
+.task-view :is(.subtask-sec, .task-history) .unfold,
+.task-rest .unfold {
+  margin-inline: calc(-1 * var(--u4));
+  width: calc(100% + 2 * var(--u4));
+}
+.task-view :is(.subtask-sec, .task-history) .unfold > div,
+.task-rest .unfold > div {
+  padding-inline: var(--u4);
 }
 /* a list's signs stand on the edge, its words on the second one */
 .task-view .md :is(ul, ol) {

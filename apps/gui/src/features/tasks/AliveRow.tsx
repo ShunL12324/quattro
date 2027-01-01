@@ -5,11 +5,10 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Card, type Member } from "../../lib/api";
-import { cardStanding } from "../../lib/cards";
-import { retryTurn } from "../../lib/failed";
+import { retryingCard, retryTurn } from "../../lib/failed";
 import { shownName } from "../../lib/format";
 import { LONG } from "../../lib/span";
-import { actions, findCard, liveKey, type Teammate, useStore } from "../../lib/store";
+import { actions, type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
 import { tip } from "../../ui/tooltip";
 import { useNow } from "../chat/runs";
@@ -17,9 +16,11 @@ import { currentAction, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
 import { line } from "../space/model";
 import { isNext } from "./arrange";
+import { useAtTask } from "./atTask";
 import { TreeJoint } from "./TaskRing";
 import { usePart } from "./usePart";
 import { useTaskRow } from "./useTaskRow";
+import { useWaits } from "./useWaits";
 
 /** A row lists this many open subtasks at a time. */
 const SUBTASKS = 20;
@@ -47,9 +48,6 @@ export function Face({ name, thread, form }: { name: string | null; thread: numb
   );
 }
 
-const memberOf = (s: { members: Record<number, Member[]> }, card: Card) =>
-  card.assignee ? s.members[card.group_id]?.find((m) => m.name === card.assignee) : undefined;
-
 /** How a task nobody is at right now stands, in words: its open point, else how far it is, else what its member
  *  waits for. */
 function useStanding(card: Card, sole: boolean, progress: string, m: Member | undefined): string {
@@ -68,14 +66,10 @@ function useStanding(card: Card, sole: boolean, progress: string, m: Member | un
 
 /** Under the title: who, and what they do at it right now, else how it stands; at the right, since when. It reads the
  *  one member itself, so that a step of theirs draws nothing but this. */
-function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: string }) {
-  const { t } = useTranslation("tasks");
-  const m = useStore((s) => memberOf(s, card));
-  const run = useStore((s) => (card.assignee ? s.liveRuns[liveKey(card.group_id, card.assignee)] : undefined));
-  const how = cardStanding(card);
+function Doing({ card, sole, progress, retrying }: { card: Card; sole: boolean; progress: string; retrying: boolean }) {
+  const { t } = useTranslation(["tasks", "chat"]);
+  const { m, run, here } = useAtTask(card, sole);
   const who = card.assignee ? shownName(card.assignee) : t("nobody");
-  // (with several tasks in progress only the turn says which one they are at)
-  const here = m?.status === "working" && how !== "handed" && (run?.card_id != null ? run.card_id === card.id : sole);
   const rest = useStanding(card, sole, progress, m);
   return (
     <>
@@ -83,7 +77,13 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
         <span className="task-title clip">{card.title}</span>
         <small className="task-now">
           <span className="task-who">{who}</span>
-          {here ? <ActionLine action={currentAction(m)} live /> : rest && <span className="clip">{rest}</span>}
+          {here ? (
+            <ActionLine action={currentAction(m)} live />
+          ) : retrying ? (
+            <span className="task-retrying clip">{t("chat:notice.retrying")}</span>
+          ) : (
+            rest && <span className="clip">{rest}</span>
+          )}
         </small>
       </span>
       {here &&
@@ -96,13 +96,6 @@ function Doing({ card, sole, progress }: { card: Card; sole: boolean; progress: 
   );
 }
 
-/** The tasks it waits for, by name: the first in the row, all of them on hover. */
-function useWaits(card: Card): string[] {
-  const ids = card.waiting_on ?? [];
-  const names = useStore((s) => JSON.stringify(ids.map((id) => findCard(s, id, card.group_id)?.title ?? `#${id}`)));
-  return JSON.parse(names) as string[];
-}
-
 /** The words of a row. */
 function Copy(props: {
   card: Card;
@@ -111,12 +104,13 @@ function Copy(props: {
   done: number;
   all: number;
   why?: string;
+  retrying: boolean;
   who: string;
   /** `who` is a thread's name, which gives way to the reason. */
   clips: boolean;
   waits: string[];
 }) {
-  const { card, next, sole, done, all, why, who, clips, waits } = props;
+  const { card, next, sole, done, all, why, retrying, who, clips, waits } = props;
   const { t } = useTranslation("tasks");
   if (next)
     return (
@@ -145,7 +139,9 @@ function Copy(props: {
         </small>
       </span>
     );
-  return <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} />;
+  return (
+    <Doing card={card} sole={sole} progress={all > 0 ? t("progress", { done, total: all }) : ""} retrying={retrying} />
+  );
 }
 
 interface AliveRowProps {
@@ -184,10 +180,11 @@ const same = (a: AliveRowProps, b: AliveRowProps) =>
 
 export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
   const { card, kids = NONE, done = 0, all = 0, why, failed, where, soles, members, forms, child = false } = props;
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "chat"]);
   const selected = useStore((s) => s.taskDetail === card.id);
+  const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
   const [shown, more] = usePart(kids, SUBTASKS);
-  const next = why === undefined && isNext({ card, kids });
+  const next = why === undefined && !retrying && isNext({ card, kids });
   // (its subtasks are not listed yet: it answers for them)
   const { ref, button, marked, form, menu, onContextMenu, onKeyDown } = useTaskRow(
     card,
@@ -201,7 +198,7 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
     `#${card.id} ${card.title}`,
     where,
     owner,
-    why,
+    retrying ? t("chat:notice.retrying") : why,
     waits.length > 0 && t("waitsOnTitle", { ids: waits.join(t("common:listSeparator")) }),
   ];
 
@@ -232,17 +229,18 @@ export const AliveRow = memo(function AliveRow(props: AliveRowProps) {
               sole={soles.has(card.id)}
               done={done}
               all={all}
-              why={why}
+              why={retrying ? undefined : why}
+              retrying={retrying}
               who={where ?? owner}
               clips={!!where}
               waits={waits}
             />
           </button>
-          {failed && card.assignee && (
+          {failed && !retrying && card.assignee && (
             <button
               type="button"
               className="btn mini task-answer"
-              onClick={() => retryTurn(card.group_id, card.assignee!)}
+              onClick={() => void retryTurn(card.group_id, card.assignee!, { cardId: card.id })}
             >
               <Icon name="retry" size={14} />
               {t("common:action.retry")}
