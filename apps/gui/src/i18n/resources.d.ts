@@ -265,7 +265,8 @@ export interface Resources {
       "waits": "Waiting";
       "failed": "Failed";
       "stoppedLine": "It stands still until you write to it";
-      "toOrigin": "Back to where it began";
+      "toOrigin": "Go to original message";
+      "toOriginChat": "Go to original chat";
       "places": "The project's pages";
       "finished": {
         "title": "Closed threads";
@@ -274,10 +275,10 @@ export interface Resources {
       };
     };
     "office": {
-      "working_one": "{{count}} at work";
-      "working_other": "{{count}} at work";
       "stuck_one": "{{count}} failed";
       "stuck_other": "{{count}} failed";
+      "blocked_one": "{{count}} blocked";
+      "blocked_other": "{{count}} blocked";
       "allFree": "Everybody is free";
       "resting_one": "{{count}} free";
       "resting_other": "{{count}} free";
@@ -1391,11 +1392,6 @@ export interface Resources {
       "dangerHint": "Deletes the project and its conversations; files in its working folder stay untouched.";
       "nameRequired": "Project name cannot be empty";
       "cwdRequired": "Working folder cannot be empty";
-    };
-    "views": {
-      "members": "Members";
-      "tasks": "Tasks";
-      "project": "Project";
     };
     "resizeViews": "Resize {{above}} and {{below}}";
     "more": "More";

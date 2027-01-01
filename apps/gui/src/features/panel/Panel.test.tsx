@@ -86,6 +86,8 @@ beforeAll(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("QAvatars", { pulsePhase: () => 0 });
   vi.stubGlobal("QIcons", { icon: () => "" });
+  // (happy-dom has no popovers)
+  Object.assign(HTMLElement.prototype, { showPopover: () => {}, hidePopover: () => {} });
   await initI18n("en");
 });
 
@@ -159,6 +161,25 @@ it("shows one view, its tab chosen, and nothing of the others", () => {
   store.state.panelViews = { members: true, tasks: false, project: false };
   renderPanel(4);
   expect(showing(el)).toEqual(["members"]);
+});
+
+it("offers beside a view only the others, by the names of their tabs", () => {
+  const offered = () => {
+    const el = renderPanel(4);
+    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
+    act(() => document.querySelector<HTMLElement>('[data-action-id="together"]')!.click());
+    const items = ["tasks", "members", "project"].flatMap((v) => {
+      const item = document.querySelector<HTMLElement>(`[role^=menuitem][data-action-id="${v}"]`);
+      return item ? [item.textContent] : [];
+    });
+    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
+    return items;
+  };
+  expect(offered()).toEqual(["Members", "Files"]);
+  store.state.panelViews = { members: false, tasks: false, project: true };
+  expect(offered()).toEqual(["Tasks", "Members"]);
+  store.state.panelViews = together;
+  expect(offered()).toEqual(["Tasks", "Members", "Files"]);
 });
 
 it("shows several under each other, each with its name and a divider between them", () => {

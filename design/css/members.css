@@ -831,8 +831,7 @@
 .member-counts em {
   font-style: normal;
 }
-.row-word,
-.member-retry {
+.row-word {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -844,12 +843,14 @@
   color: var(--ink);
   white-space: nowrap;
 }
-.row-word:hover:not(:disabled),
-.member-retry:hover {
+.row-word:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 /* the row's action stands where the time would */
-.member:has(> .member-retry) > .member-summary {
+.member-act {
+  flex: none;
+}
+.member:has(> .member-act) > .member-summary {
   padding-right: 0;
 }
 /* a working row's peek: beside the row, over the chat */

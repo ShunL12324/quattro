@@ -225,14 +225,18 @@ export class ChatScrollController {
   lastNewestId: number | null = null;
   syncFindHighlights: () => void = () => {};
 
+  /** Whether the list is at its end now; if so, that place is the one a reader leaves from. */
+  private reachedEnd(virtualizer: Virtualizer<HTMLDivElement, Element>, offset: number): boolean {
+    const end = virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0);
+    if (end - offset > AT_END_THRESHOLD_PX) return false;
+    this.lastEnd = end;
+    return true;
+  }
+
   /** Whether the chat is at its end or follows it; one that follows is scrolled there. */
   keepEnd(virtualizer: Virtualizer<HTMLDivElement, Element>): boolean {
     const offset = Math.min(virtualizer.scrollOffset ?? 0, this.lowestEnd);
-    const end = virtualizer.getTotalSize() - (virtualizer.scrollRect?.height ?? 0);
-    if (end - offset <= AT_END_THRESHOLD_PX) {
-      this.lastEnd = end;
-      return true;
-    }
+    if (this.reachedEnd(virtualizer, offset)) return true;
     if (!this.atEnd || this.revealing || offset < this.lastEnd - AT_END_THRESHOLD_PX) return false;
     virtualizer.scrollToEnd();
     return true;
@@ -554,7 +558,12 @@ export class ChatScrollController {
     // it lays nothing out (#498)
     const follow = () => {
       this.lowestEnd = Infinity;
-      if (this.resizing?.mode === "end") return;
+      if (this.resizing?.mode === "end") {
+        // the resize keeps the end itself, but where that is must be known after it: with the place from
+        // before, the reader's first step up counts as following and is taken back
+        this.reachedEnd(virtualizer, virtualizer.scrollOffset ?? 0);
+        return;
+      }
       const end = this.keepEnd(virtualizer);
       if (end !== this.atEnd) {
         this.atEnd = end;

@@ -30,11 +30,6 @@
     "nameRequired": "Project name cannot be empty",
     "cwdRequired": "Working folder cannot be empty"
   },
-  "views": {
-    "members": "Members",
-    "tasks": "Tasks",
-    "project": "Project"
-  },
   "resizeViews": "Resize {{above}} and {{below}}",
   "more": "More",
   "together": "Show together",

@@ -29,11 +29,14 @@ export function MembersTab({ project, active }: { project: number; active: numbe
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
   const threads = useMemo(() => floorThreads(groups, project, null).map((g) => g.id), [groups, project]);
-  // who sits in the threads that were not opened yet; after that the events keep them up to date
+  // who sits in the threads that were not opened yet, and the tasks, which say who is blocked; after that the events
+  // keep both up to date
   const connected = useStore((s) => s.connected);
   const known = threads.join();
   useEffect(() => {
-    if (connected !== false) void actions.loadOffice(project);
+    if (connected === false) return;
+    void actions.loadOffice(project);
+    void actions.loadProjectCards(project);
   }, [project, known, connected]);
   const stuck = useStore(useMemo(() => stuckReader(threads), [threads]));
   const owner = inThread ? groups.find((g) => g.id === active)?.work?.owner : undefined;
@@ -75,13 +78,15 @@ export function MembersTab({ project, active }: { project: number; active: numbe
         ))}
       </div>
     );
+  const failed = here.busy.filter((m) => m.status === "error").length;
+  const blocked = here.busy.filter((m) => m.status !== "error" && personKey(m.group_id, m.name) in stuck).length;
   const others = elsewhere.busy.length + elsewhere.rest.length;
   const othersWorking = elsewhere.busy.filter((m) => m.status === "working").length;
   return (
     <section className="members-tab">
       <header className="members-head">
         <div className="team-counts">
-          <Counts project={project} active={active} />
+          <Counts project={project} active={active} failed={failed} blocked={blocked} />
         </div>
         <button type="button" className="btn ghost mini" {...tip(t("list.add"))} onClick={() => setAdding(true)}>
           <Icon name="invite" size={16} />

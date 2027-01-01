@@ -35,12 +35,11 @@ export function PanelTabs({ project }: { project: number }) {
       id: "together",
       label: t("together"),
       separatorBefore: true,
-      children: PANEL_VIEWS.map((v) => ({
+      // (the tab you are on is not offered beside itself; of several each can be taken away)
+      children: PANEL_VIEWS.filter((v) => chosen.length > 1 || !views[v]).map((v) => ({
         id: v,
-        label: t(`views.${v}`),
+        label: t(`tabs.${v === "project" ? tab : v}`),
         selected: views[v],
-        // (the last one stays)
-        disabled: chosen.length === 1 && views[v],
         onSelect: () => actions.toggleView(v),
       })),
     },

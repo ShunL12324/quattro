@@ -37,7 +37,7 @@
 }
 
 .palette-search input::placeholder {
-  color: var(--dim);
+  color: var(--placeholder);
 }
 
 .palette-categories {
