@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { afterEach, expect, it, vi } from "vitest";
 
