@@ -318,6 +318,29 @@ impl Notice {
         }
     }
 
+    /// It is tried again by itself (`retry`), or was so often in vain (`tries`).
+    pub fn with_tries(mut self, retry: Option<&crate::model::Retry>, tries: Option<usize>) -> Self {
+        self.params["retry"] = json!(retry);
+        self.params["tries"] = json!(tries);
+        let (member, error) = (&self.params["member"], &self.params["error"]);
+        let member = member.as_str().unwrap_or_default();
+        let error = error.as_str().unwrap_or_default().trim_end_matches('.');
+        if let Some(r) = retry {
+            self.text = format!(
+                "{member}'s connection failed: {error}. It tries again by itself at {}, and up to {} times with longer \
+                 pauses. To try at once, message it or retry on its page.",
+                r.clock(),
+                r.of
+            );
+        } else if let Some(n) = tries {
+            self.text = format!(
+                "{member}'s connection still fails after {n} more tries: {error}. The messages sent to it are kept: \
+                 message it, or retry on its page, to carry on."
+            );
+        }
+        self
+    }
+
     pub fn card_assigned(card: i64, title: &str, member: &str) -> Self {
         Self {
             code: "card_assigned",

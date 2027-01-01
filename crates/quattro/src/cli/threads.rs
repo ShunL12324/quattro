@@ -138,6 +138,9 @@ fn format_thread(t: &Value) -> String {
         parts.extend(t["merging_into"].as_i64().map(|into| format!("is to go on in #{into}")));
         parts.extend((!names("at_work").is_empty()).then(|| format!("at work: {}", names("at_work").join(", "))));
         parts.extend((!names("waited_for").is_empty()).then(|| format!("waiting: {}", names("waited_for").join(", "))));
+        let again: Vec<&str> =
+            t["retrying"].as_array().into_iter().flatten().filter_map(|r| r["name"].as_str()).collect();
+        parts.extend((!again.is_empty()).then(|| format!("connection failed, tried again: {}", again.join(", "))));
         parts.extend(t["waiting"].as_i64().filter(|n| *n > 0).map(|n| format!("{n} open questions to the boss")));
         if parts.is_empty() { "at rest".into() } else { parts.join(" · ") }
     };

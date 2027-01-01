@@ -120,6 +120,13 @@ impl Store {
             self.cancel_schedule(wake.id)?;
         }
         tx.execute("UPDATE groups SET closed_at = ?, result = ? WHERE id = ?", params![now(), result, id])?;
+        // (no more tries; what waited for one goes on if the thread is opened again, like any message there)
+        tx.execute(
+            "UPDATE members SET retry = NULL,
+                    status = CASE WHEN json_extract(retry, '$.at') IS NULL THEN status ELSE 'idle' END
+             WHERE group_id = ? AND retry IS NOT NULL",
+            [id],
+        )?;
         tx.commit()?;
         let asks = asks.into_iter().map(|a| self.message(id, a)).collect::<Result<_>>()?;
         Ok((self.group(id)?, asks))
@@ -147,13 +154,14 @@ impl Store {
             .optional()?)
     }
 
-    /// Members not at work whose turn is still to come: they wait on something (crate::work::waiting), or
-    /// a message to them has not started a turn yet. (Who waits on the boss is not among them: the
+    /// Members not at work whose turn is still to come: they wait on something (crate::work::waiting) or
+    /// for the next try after their connection failed, or a message to them has not started a turn yet. (Who waits on the boss is not among them: the
     /// question is counted on its own, Self::boss_waiting.)
     pub fn waited_for(&self, group_id: i64) -> Result<Vec<String>> {
         let mut st = self.conn.prepare(
             "SELECT name FROM members m WHERE group_id = ? AND removed = 0 AND status != 'working'
-             AND (json_extract(waiting, '$.kind') != 'boss' OR (status = 'idle' AND EXISTS
+             AND (json_extract(waiting, '$.kind') != 'boss'
+                  OR (status = 'error' AND json_extract(retry, '$.at') IS NOT NULL) OR (status = 'idle' AND EXISTS
                   (SELECT 1 FROM inbox i WHERE i.member_id = m.id AND i.acked = 0 AND i.run_id IS NULL)))
              ORDER BY is_lead DESC, id",
         )?;

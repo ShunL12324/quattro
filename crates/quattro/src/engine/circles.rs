@@ -99,14 +99,23 @@ fn tell_member(app: &App, member_id: i64, run_id: i64, text: &str) {
     }
 }
 
-/// Ends a member's running turn, for the boss or for whoever answers for this thread.
+/// Ends a member's running turn, or its wait for the next try after a broken connection, for the boss or for whoever answers for this thread.
 pub fn stop(app: &App, group_id: i64, by: &str, name: &str) -> Result<Member> {
     let lead = app.db().lead(group_id)?.name;
     if by != BOSS && by != lead {
         bail!("only @{lead}, who answers for this thread, and the boss can stop a turn in it");
     }
     let member = app.member(group_id, name)?;
-    app.stop(member.id);
+    if app.stop(member.id) {
+        return Ok(member);
+    }
+    // (on its own line: the database is free again before others are told)
+    let waited = app.db().stop_retry(member.id)?;
+    if let Some(m) = waited {
+        app.waiting_changed(group_id);
+        app.emit_member(&m);
+        return Ok(m);
+    }
     Ok(member)
 }
 

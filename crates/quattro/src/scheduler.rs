@@ -6,6 +6,7 @@
 //! by the next daemon (its engine has said how), they are left to it and this daemon exits. The next
 //! daemon takes them first thing ([`adopt`]) and settles them as if it had started them.
 
+mod again;
 mod claim;
 mod idle;
 
@@ -25,6 +26,7 @@ use crate::app::{App, RunHandle};
 use crate::engine::{self, Outcome};
 use crate::model::{Event, Group, Member, Run};
 use crate::runtime::places;
+use crate::store::Ahead;
 
 pub async fn run(app: Arc<App>) {
     match adopt(&app) {
@@ -114,6 +116,7 @@ pub(crate) fn tick_with(app: &Arc<App>, begin: impl FnMut(&Member) -> Result<()>
     }
     park_idle(app);
     app.merge_waiting();
+    again::begin_due(app)?;
     let mut candidates = app.db().members_to_wake()?;
     // one that was dismissed and came back while its turn still stops waits for the end of that
     candidates.retain(|m| !app.running.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&m.id));
@@ -434,6 +437,25 @@ impl RunUpdates<'_> {
     }
 }
 
+/// People hear of a turn that failed; of one that is tried again by itself when the tries begin and when
+/// the last has failed, not in between.
+fn tell_failed(app: &Arc<App>, t: &Turn, run: &Run, m: &Member, out: &Outcome, ahead: Option<&Ahead>) {
+    if ahead == Some(&Ahead::GoesOn) {
+        return;
+    }
+    let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
+    let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
+    let card = card.as_ref().map(|c| (c.id, c.title.as_str()));
+    let tries = if let Some(Ahead::Over(n)) = ahead { Some(*n) } else { None };
+    let notice = crate::coded::Notice::turn_failed(&t.member.name, &why, run, card);
+    app.system_message(t.group.id, notice.with_tries(m.retry.as_ref(), tries));
+    // and its lead hears of it, woken (only it sees this)
+    if m.retry.is_none() {
+        let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
+        crate::work::alerts::failed(app, m, &why, &log.to_string_lossy());
+    }
+}
+
 /// Records the run's end and returns the member to the right state.
 pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
     // (looked up before another turn of the member can begin: that one's builds are its own)
@@ -459,6 +481,8 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             &[&t.member.name],
         );
     }
+    let failed = !out.ok && !out.stopped && paused.is_none();
+    let mut ahead = None;
     let settled = (|| -> Result<(Run, Option<Member>)> {
         let db = app.db();
         // (dismissed and back already: it came back with the session it has now)
@@ -472,7 +496,12 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             (false, false) => ("failed", "error"),
         };
         let error = out.error.as_deref().filter(|_| paused.is_none());
-        let (run, changed) = db.settle_run(t.run.id, run_status, error, paused.is_some())?;
+        // (a connection that failed is tried again by itself)
+        let next = (failed && !dismissed && engine::passing::passes(&t.member.engine, &out))
+            .then(|| db.next_retry(&t.run))
+            .transpose()?;
+        let goes_on = paused.is_some() || next.as_ref().is_some_and(crate::store::NextTry::waits);
+        let (run, changed) = db.settle_run(t.run.id, run_status, error, goes_on)?;
         if changed {
             app.emit(Event::WakeupsChanged { group_id: t.group.id });
         }
@@ -482,7 +511,12 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
             return Ok((run, None));
         }
         let activity = if out.ok { "" } else { error.unwrap_or_default() };
-        let member = db.set_status(t.member.id, member_status, &engine::one_line(activity, 200))?;
+        let mut member = db.set_status(t.member.id, member_status, &engine::one_line(activity, 200))?;
+        // (a turn a pause cut is still that try)
+        if paused.is_none() {
+            member = db.keep_retry(&member, next.as_ref())?;
+        }
+        ahead = next.map(|n| n.ahead);
         Ok((run, Some(member)))
     })();
     match settled {
@@ -504,14 +538,8 @@ pub(crate) fn settle(app: &Arc<App>, t: &Turn, out: Outcome, retried: u32) {
                 _ => None,
             };
             crate::daemon::pause::settled(app, &m, interrupted);
-            if !out.ok && !out.stopped && paused.is_none() {
-                let why = out.error.as_deref().map(|e| engine::one_line(e, 300)).unwrap_or_default();
-                let card = run.card_id.and_then(|id| app.db().card(t.group.id, id).ok());
-                let card = card.as_ref().map(|c| (c.id, c.title.as_str()));
-                app.system_message(t.group.id, crate::coded::Notice::turn_failed(&t.member.name, &why, &run, card));
-                // and its lead hears of it, woken (only it sees this)
-                let log = app.runs_dir().join(t.run.id.to_string()).join("output.log");
-                crate::work::alerts::failed(app, &m, &why, &log.to_string_lossy());
+            if failed {
+                tell_failed(app, t, &run, &m, &out, ahead.as_ref());
             }
             if out.ok {
                 crate::work::alerts::turn_ok(app, &m, retried);
@@ -1514,7 +1542,7 @@ mod tests {
             app.running.lock().unwrap().get_mut(&id).unwrap().input = None;
             say(text)
         };
-        let failed = || Outcome { error: Some("API Error: 500".into()), ..Default::default() };
+        let failed = || Outcome { error: Some("API Error: 400".into()), ..Default::default() };
         let desk = kai;
 
         // the turn fails: the task and what was read come back, once

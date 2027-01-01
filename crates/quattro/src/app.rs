@@ -91,6 +91,8 @@ pub struct App {
     pub told: crate::work::alerts::Told,
     /// Whose turn waits for a place (crate::runtime::places).
     pub places: crate::runtime::places::Places,
+    /// When a broken connection was last tried again (crate::scheduler): one after another.
+    pub tried_again: Mutex<Option<std::time::Instant>>,
     /// How the threads stand, for the app.
     pub work: crate::work::Watch,
 }
@@ -126,6 +128,7 @@ impl App {
             usage: Default::default(),
             told: Default::default(),
             places: Default::default(),
+            tried_again: Mutex::default(),
             work: Default::default(),
         })
     }

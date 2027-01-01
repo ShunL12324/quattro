@@ -10,9 +10,11 @@ use super::{Store, figures};
 use crate::coded::coded;
 use crate::model::{FormerMember, Member, now};
 
-pub(super) const MEMBER_COLS: &str = "id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting";
+pub(super) const MEMBER_COLS: &str = "id, group_id, name, title, figure, role, engine, model, effort, instructions, is_lead, session_id, status, activity, action, cursor, created_at, waiting, retry";
 
 pub(super) fn member_row(r: &Row) -> rusqlite::Result<Member> {
+    let status: String = r.get("status")?;
+    let retry = super::retry::shown(&status, r.get::<_, Option<String>>("retry")?.as_deref());
     Ok(Member {
         id: r.get("id")?,
         group_id: r.get("group_id")?,
@@ -26,12 +28,13 @@ pub(super) fn member_row(r: &Row) -> rusqlite::Result<Member> {
         instructions: r.get("instructions")?,
         is_lead: r.get("is_lead")?,
         session_id: r.get("session_id")?,
-        status: r.get("status")?,
+        status,
         activity: r.get("activity")?,
         action: r.get::<_, Option<String>>("action")?.and_then(|a| serde_json::from_str(&a).ok()),
         cursor: r.get("cursor")?,
         created_at: r.get("created_at")?,
         waiting: r.get::<_, Option<String>>("waiting")?.and_then(|w| serde_json::from_str(&w).ok()),
+        retry,
         tokens_total: None,
         last_turn_at: None,
     })
@@ -186,7 +189,7 @@ impl Store {
     /// can be brought back (`restore_member`).
     pub fn remove_member(&self, id: i64, by: &str) -> Result<()> {
         self.conn.execute(
-            "UPDATE members SET removed = 1, removed_at = ?, removed_by = ? WHERE id = ?",
+            "UPDATE members SET removed = 1, removed_at = ?, removed_by = ?, retry = NULL WHERE id = ?",
             params![now(), by, id],
         )?;
         self.conn.execute("DELETE FROM inbox WHERE member_id = ?", [id])?;

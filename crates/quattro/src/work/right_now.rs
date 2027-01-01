@@ -124,7 +124,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
     let is_free = |m: &Member| m.status == "idle" && m.waiting.is_none() && !busy.contains(m.name.as_str());
     let free: Vec<String> = team.iter().filter(|m| m.name != me.name && is_free(m)).map(|m| m.name.clone()).collect();
     p.names("Free", &free);
-    let down = |m: &&Member| matches!(m.status.as_str(), "error" | "stopped");
+    let down = |m: &&Member| matches!(m.status.as_str(), "error" | "stopped") && m.retry.is_none();
     let word = |m: &Member| format!("{} ({})", m.name, if m.status == "error" { "failed" } else { "stopped" });
     p.names(
         "Stopped or failed, until somebody writes to them",
@@ -171,7 +171,7 @@ pub fn text(db: &Store, g: &Group, me: &Member, all: bool) -> Result<String> {
 
     let left = cards.iter().filter(real).filter(|c| {
         let owner = c.assignee.as_deref().and_then(|n| team.iter().find(|m| m.name == n));
-        let resting = owner.is_none_or(|m| m.status != "working" && m.waiting.is_none());
+        let resting = owner.is_none_or(|m| m.status != "working" && m.waiting.is_none() && m.retry.is_none());
         c.status == CardStatus::Doing && c.waiting_on.is_empty() && c.flags.is_empty() && c.open.is_none() && resting
     });
     let lines = left.map(|c| format!("{} ({})", card(c.id, &c.title), state(&c.assignee)));
@@ -222,6 +222,11 @@ fn waits_for(p: &mut Page, db: &Store, g: &Group, me: &Member, team: &[Member], 
             "review" => lead
                 .push((w.since.clone(), format!("{}: {} wrote about it", card(w.card.unwrap_or(0), &w.what), m.name))),
             _ => rest.push((w.since.clone(), format!("{} for {}", m.name, crate::work::waiting::describe(w)))),
+        }
+    }
+    for m in team.iter().filter(|m| m.name != me.name) {
+        if let Some(r) = &m.retry {
+            rest.push((String::new(), format!("{}: its connection failed, {}", m.name, r.told())));
         }
     }
     let mut boss: Vec<(String, String)> = vec![];

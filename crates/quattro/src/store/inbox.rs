@@ -31,10 +31,19 @@ impl Store {
 
     pub fn wake_with(&self, member: &Member, message_id: i64) -> Result<Option<Member>> {
         self.route(member.id, message_id)?;
+        // (a note of Quattro's own is no reason to try a broken connection before its time)
+        if member.retry.is_some() && self.is_note(message_id)? {
+            return Ok(None);
+        }
         if matches!(member.status.as_str(), "error" | "stopped") {
             return Ok(Some(self.set_status(member.id, "idle", "")?));
         }
         Ok(None)
+    }
+
+    fn is_note(&self, message_id: i64) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ? AND kind = 'note')";
+        Ok(self.conn.query_row(sql, [message_id], |r| r.get(0))?)
     }
 
     /// Idle members with unclaimed, unacked routed messages, one of them not held back (any more:

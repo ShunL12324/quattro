@@ -100,7 +100,9 @@ CREATE TABLE IF NOT EXISTS members (
     -- what it waits on while idle (work/waiting.rs, JSON)
     waiting TEXT,
     -- what it is doing now (JSON model::Action), next to `activity`'s line
-    action TEXT
+    action TEXT,
+    -- its connection failed: the next try (store/retry.rs, JSON)
+    retry TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS members_name ON members(group_id, name) WHERE removed = 0;
 -- Earlier names of a project's people (store/names.rs): a turn begun under one still uses it
@@ -495,6 +497,7 @@ pub(super) fn migrate(conn: &Connection) -> Result<()> {
             ("runs", "card_id", "INTEGER"),
             ("runs", "recent", "TEXT NOT NULL DEFAULT '[]'"),
             ("members", "action", "TEXT"),
+            ("members", "retry", "TEXT"),
         ],
     )?;
     let has_focus_remote =
@@ -1065,7 +1068,8 @@ mod tests {
                  ALTER TABLE messages DROP COLUMN answer;
                  ALTER TABLE runs DROP COLUMN card_id;
                  ALTER TABLE runs DROP COLUMN recent;
-                 ALTER TABLE members DROP COLUMN action;",
+                 ALTER TABLE members DROP COLUMN action;
+                 ALTER TABLE members DROP COLUMN retry;",
                 &[
                     ("messages", "run_id"),
                     ("messages", "ask"),
@@ -1073,6 +1077,7 @@ mod tests {
                     ("runs", "card_id"),
                     ("runs", "recent"),
                     ("members", "action"),
+                    ("members", "retry"),
                 ],
             ),
         ];
