@@ -685,9 +685,10 @@
 .msg-file-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--u4);
+  gap: var(--u3);
   width: fit-content;
   max-width: min(100%, 360px);
+  min-height: var(--hit);
   padding: var(--u3) var(--u4);
   background: var(--surface-card);
   box-shadow: var(--edge-chip);
@@ -701,16 +702,6 @@
 }
 .msg-file-chip:not(:disabled):active {
   background: var(--surface-press);
-}
-.msg-file-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--hit);
-  height: var(--hit);
-  border-radius: var(--r-chip);
-  background: var(--surface-file-mark);
-  color: var(--info);
 }
 .msg-file-name {
   font: var(--label);

@@ -1145,10 +1145,6 @@ export interface Resources {
       "empty": "No log yet";
       "loading": "Loading log…";
       "failed": "The log couldn't be read.";
-      "steps_one": "{{count}} step";
-      "steps_other": "{{count}} steps";
-      "lastSteps_one": "Last {{count}} step";
-      "lastSteps_other": "Last {{count}} steps";
       "showSteps": "Steps";
       "showRaw": "Raw log";
       "output": "Output";

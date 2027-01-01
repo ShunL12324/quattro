@@ -690,7 +690,6 @@
   --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
   --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);
   --surface-mention-boss: color-mix(in srgb, var(--warn) 12%, transparent);
-  --surface-file-mark: color-mix(in srgb, var(--info) 13%, transparent);
   --surface-flash: color-mix(in srgb, var(--warn) 17%, transparent);
   --surface-match: color-mix(in srgb, var(--info) 22%, transparent);
   --surface-find-row: var(--find-row);
@@ -769,6 +768,7 @@
   --edge-decision: none;
   --edge-bubble: none;
   --edge-choice: var(--drop-small);
+  --edge-choice-flat: inset 0 0 0 var(--stroke) var(--edge);
   --edge-choice-hover: none;
   --edge-choice-on: none;
   --edge-selected: none;

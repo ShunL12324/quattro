@@ -486,6 +486,28 @@ export const SCREENS = [
     },
   },
   {
+    name: "chat decision answered in words",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await w.run(0.4);
+      await w.page
+        .locator(".decision-reply")
+        .last()
+        .fill("North for letters.\n\nFor everything above 2 kg take **Quick**.");
+      await w.click(w.page.locator(".decision-foot .btn").last());
+      await w.run(1);
+      await w.click(w.page.locator(".decision.answered summary").last());
+    },
+  },
+  {
+    name: "decisions two",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await w.run(0.4);
+      await w.click(at(w, ".inbox"));
+    },
+  },
+  {
     name: "chat draft",
     async go(w) {
       await at(w, ".composer")
