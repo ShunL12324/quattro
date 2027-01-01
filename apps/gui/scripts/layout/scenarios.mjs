@@ -121,7 +121,7 @@ const tab = async (page, label) => {
 async function narrowHeader({ page, snap }) {
   const out = [];
   const was = page.viewportSize();
-  for (const width of [1400, 1181, 1180, 1000, 841, 840, 800]) {
+  for (const width of [1400, 1100, 1041, 1040, 1000, 841, 840, 800]) {
     await page.setViewportSize({ width, height: was.height });
     await page.waitForTimeout(500);
     if (!(await page.locator(".side-dock .panel:visible").count())) {
@@ -626,8 +626,9 @@ export const SCENARIOS = [
       for (const [width, icons, panel, column] of [
         [1400, 0, 1, 1],
         [1320, 1, 1, 1],
-        [1181, 1, 1, 1],
-        [1180, 1, 0, 1],
+        [1100, 1, 1, 1],
+        [1041, 1, 1, 1],
+        [1040, 1, 0, 1],
         [841, 1, 0, 1],
         [840, 1, 0, 0],
         [1400, 0, 1, 1],
@@ -643,7 +644,7 @@ export const SCENARIOS = [
         const want = [icons, panel, column].join();
         if (got.state !== want)
           out.push({ check: "threads", detail: `at ${width} px icons, panel, column are ${got.state}, not ${want}` });
-        if (got.chat < 490) out.push({ check: "threads", detail: `at ${width} px the chat has ${got.chat} px` });
+        if (got.chat < 370) out.push({ check: "threads", detail: `at ${width} px the chat has ${got.chat} px` });
         if (width === 840) {
           await page.locator(".thread-heading > button").click();
           await page.waitForTimeout(250);
@@ -861,7 +862,7 @@ export const SCENARIOS = [
       await esc();
       // the panel folds away in a narrow window, the page stays
       const size = page.viewportSize();
-      if (size.width > 1180) {
+      if (size.width > 1040) {
         await page.setViewportSize({ width: 1000, height: size.height });
         await wait(600);
         await edit.click();

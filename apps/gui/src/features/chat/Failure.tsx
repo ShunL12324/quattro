@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { errorText, type Message } from "../../lib/api";
+import { retryTurn } from "../../lib/failed";
 import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
@@ -168,7 +169,7 @@ export function Failure({
       leading: <Avatar form={forms[x.name]} seed={`${groupId}:${x.name}`} size="sm" />,
       onSelect: () => give(x.name),
     }));
-  const retry = () => orFail(getState().api?.memberAction(groupId, member, "retry"));
+  const retry = () => retryTurn(groupId, member);
   const log = () => actions.showMemberLog(member, run);
 
   const items: Action[] = [];
