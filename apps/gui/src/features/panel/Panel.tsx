@@ -27,7 +27,7 @@ export function Panel({ project, active, tasks }: { project: number; active: num
   // over a view that shares the panel: the divider from the one above it, and its name
   const above = (v: PanelView) => {
     const i = on.indexOf(v);
-    return i > 0 && <PanelSplit above={on[i - 1]} below={v} />;
+    return i > 0 && <PanelSplit above={on[i - 1]} below={v} tab={tab} />;
   };
   const name = (v: PanelView) =>
     on.length > 1 && <h3 className="panel-view-name">{t(`tabs.${v === "project" ? tab : v}`)}</h3>;

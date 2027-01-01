@@ -4,7 +4,7 @@ import { type TFunction } from "i18next";
 import { memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Avatar, Reshape } from "../../design";
+import { Avatar, Icon, Reshape } from "../../design";
 import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
@@ -116,7 +116,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
       {asked && (
         <button
           type="button"
-          className="member-retry"
+          className="btn primary mini member-act"
           {...tip(waiting?.card != null ? `#${waiting.card} ${waiting.what}` : t("row.openAsk"))}
           onClick={asked.answer}
         >
@@ -124,7 +124,8 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         </button>
       )}
       {m.status === "error" && (
-        <button type="button" className="member-retry" disabled={busy} onClick={() => void act("retry")}>
+        <button type="button" className="btn mini member-act" disabled={busy} onClick={() => void act("retry")}>
+          <Icon name="retry" size={14} />
           {t("common:action.retry")}
         </button>
       )}
@@ -350,11 +351,7 @@ function MemberStatusCopy({
   if (waiting) {
     return (
       <span className="member-why">
-        <span className="clip">
-          {waiting.until && Date.parse(waiting.until) > now
-            ? t("time.wakes", { time: rough((Date.parse(waiting.until) - now) / 1000, true) })
-            : waitingText(waiting, true)}
-        </span>
+        <span className="clip">{waitingText(waiting, true, now)}</span>
       </span>
     );
   }

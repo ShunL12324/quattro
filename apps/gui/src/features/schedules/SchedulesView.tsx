@@ -309,19 +309,20 @@ function ScheduleRow({
               ·
             </span>
             <span className="sched-thread clip">{threadLabel}</span>
-            <span className="sched-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="sched-cadence clip">{cadence}</span>
           </span>
         </span>
 
-        <span
-          className={`sched-next${next?.overdue ? " is-overdue" : ""}`}
-          {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
-        >
-          <span className="sched-field-label">{t("schedules.field.next")}</span>
-          <span className="sched-next-value clip">{next?.text ?? "—"}</span>
+        <span className="sched-when">
+          <span
+            className={`sched-next${next?.overdue ? " is-overdue" : ""}`}
+            {...(s.due_at ? tip(fullTime(s.due_at)) : {})}
+          >
+            <span className="sched-field-label">{t("schedules.field.next")}</span>
+            <span className="sched-next-value clip">{next?.text ?? "—"}</span>
+          </span>
+          <span className="sched-cadence clip" {...tip(cadence, { clipped: true })}>
+            {cadence}
+          </span>
         </span>
 
         <span

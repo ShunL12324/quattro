@@ -258,10 +258,10 @@
     }
   },
   "office": {
-    "working_one": "{{count}} at work",
-    "working_other": "{{count}} at work",
     "stuck_one": "{{count}} failed",
     "stuck_other": "{{count}} failed",
+    "blocked_one": "{{count}} blocked",
+    "blocked_other": "{{count}} blocked",
     "allFree": "Everybody is free",
     "resting_one": "{{count}} free",
     "resting_other": "{{count}} free",
@@ -300,6 +300,7 @@
   "flatPlan": {
     "label": "Task map",
     "emptyTitle": "Nothing planned yet",
+    "closedTitle": "This thread is closed",
     "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.",
     "emptySub": "Add a task or write in chat to get started.",
     "restingOwner": "{{name}} is resting",
@@ -324,6 +325,7 @@
     "status": {
       "ask": "Waiting for you",
       "bad": "Blocked",
+      "failed": "Failed",
       "question": "Question",
       "run": "Working",
       "idle": "In progress",

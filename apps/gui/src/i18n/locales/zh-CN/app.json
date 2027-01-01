@@ -253,8 +253,8 @@
     }
   },
   "office": {
-    "working_other": "{{count}} 人在工作",
     "stuck_other": "{{count}} 人失败",
+    "blocked_other": "{{count}} 人受阻",
     "allFree": "大家都空闲",
     "resting_other": "{{count}} 人空闲",
     "asks": "等你",
@@ -284,6 +284,7 @@
   "flatPlan": {
     "label": "任务图",
     "emptyTitle": "还没有计划",
+    "closedTitle": "这个 thread 已关闭",
     "emptyOwnerSub": "告诉 {{name}} 你要做什么，任务会出现在这里。",
     "emptySub": "新建任务或在聊天中说明需求即可开始。",
     "restingOwner": "{{name}} 休息中",
@@ -307,6 +308,7 @@
     "status": {
       "ask": "等你",
       "bad": "受阻",
+      "failed": "失败",
       "question": "有问题要问",
       "run": "在做",
       "idle": "进行中",

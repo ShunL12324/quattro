@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { initI18n } from "../../i18n";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import { AliveRow } from "./AliveRow";
@@ -15,6 +16,7 @@ import { toneOf } from "./tone";
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
@@ -117,6 +119,7 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
+  initReactI18next: { type: "3rdParty", init() {} },
 }));
 
 vi.mock("../../design", () => ({
@@ -138,6 +141,7 @@ vi.mock("../../lib/store", () => {
     createCard: (...args: unknown[]) => createCardSpy(...args),
     updateCard: (...args: unknown[]) => updateCardSpy(...args),
     messages: (...args: unknown[]) => messagesSpy(...args),
+    memberAction: (...args: unknown[]) => memberActionSpy(...args),
   };
   const store = {
     api,
@@ -190,6 +194,7 @@ beforeEach(() => {
   createCardSpy.mockReset().mockResolvedValue({ ...CARDS[0], id: 99, parent: null });
   updateCardSpy.mockReset().mockResolvedValue(CARDS[0]);
   messagesSpy.mockReset().mockResolvedValue([]);
+  memberActionSpy.mockReset().mockResolvedValue(undefined);
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
@@ -413,6 +418,42 @@ describe("Silver D6 tasks", () => {
     expect(editor(open(CARDS[0]))).toBeNull();
   });
 
+  it("shows a plain timer as Back in 2 h in Tasks, and only a condition wake-up as Waits for a condition", async () => {
+    await initI18n("en");
+    const mira = MEMBERS.find((m) => m.name === "mira")!;
+    const prev = mira.waiting;
+    onTestFinished(() => {
+      mira.waiting = prev;
+    });
+    const until = new Date(Date.now() + 2 * 3600_000 + 60_000).toISOString();
+    mira.waiting = {
+      kind: "wakeup",
+      what: "check build",
+      since: new Date().toISOString(),
+      until,
+      wakeup: 1,
+      card: null,
+      pid: null,
+    };
+    const timerRow = render(<AliveRow card={CARDS[3]} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    expect(timerRow.querySelector(".task-now")?.textContent).toContain("Back in 2 h");
+    act(() => root!.unmount());
+
+    mira.waiting = { ...mira.waiting, until: null };
+    const condRow = render(<AliveRow card={CARDS[3]} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    expect(condRow.querySelector(".task-now")?.textContent).toContain("Waits for a condition");
+  });
+
+  it("offers Retry in the list only on the task that failed", () => {
+    const row = (failed: boolean) =>
+      render(<AliveRow card={CARDS[3]} failed={failed} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    const el = row(true);
+    act(() => el.querySelector<HTMLButtonElement>(".task-answer")!.click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    act(() => root!.unmount());
+    expect(row(false).querySelector(".task-answer")).toBeNull();
+  });
+
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
     const externalInput = document.createElement("input");
     document.body.append(externalInput);
@@ -494,7 +535,7 @@ describe("Silver D6 tasks", () => {
     expect(page.querySelector(".task-why")?.textContent).toBe("Nobody needs it");
   });
 
-  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders description before subtasks", async () => {
+  it("explains why a task stands still (boss ask, open problem, failed turn, named prerequisites) and orders subtasks before the description", async () => {
     const askMsg = {
       id: 501,
       group_id: 1,
@@ -521,10 +562,10 @@ describe("Silver D6 tasks", () => {
     expect(holds[1]?.textContent).toContain("Gateway timed out");
     // A state is said once: only the card whose state the title line does not say names it
     expect(holds.map((h) => h.querySelector(".task-hold-label")?.textContent)).toEqual([undefined, "open.problem"]);
-    // Description precedes subtasks in DOM order
+    // How far it is (its subtasks) comes before the long description
     const summary = page.querySelector(".task-summary")!;
     const subtasksSec = page.querySelector(".subtask-sec")!;
-    expect(summary.compareDocumentPosition(subtasksSec) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(subtasksSec.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Clicking Answer closes the task page to jump to chat
     act(() => holds[0].querySelector<HTMLButtonElement>("button")!.click());
@@ -534,7 +575,7 @@ describe("Silver D6 tasks", () => {
     act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
     expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
 
-    // Failed turn on a blocked task shows error + Open log, and names unmet prerequisites once (not duplicated in CardLinks)
+    // A failed turn shows its error, Retry and Open log on the task it was at, marked as blocked or not, and names unmet prerequisites once (not duplicated in CardLinks)
     STORE_STATE.asks = { 1: [] };
     STORE_STATE.messages = {
       1: [
@@ -553,12 +594,17 @@ describe("Silver D6 tasks", () => {
       ],
     };
     if (root) act(() => root!.unmount());
+    const { status, activity } = MEMBERS[2];
+    onTestFinished(() => void Object.assign(MEMBERS[2], { status, activity }));
+    Object.assign(MEMBERS[2], { status: "error", activity: "429 quota exceeded" });
+    onTestFinished(() => void (CARDS[1].flags = ["blocked"]));
+    CARDS[1].flags = [];
     render(<TaskDetail card={CARDS[1]} />);
     page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.blocked");
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
     const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
     expect(failedHold.textContent).toContain("429 quota exceeded");
-    // The line above the title says "blocked" already: the card starts with who and when
+    // The line above the title says "failed" already: the card starts with who and when
     expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
@@ -567,6 +613,14 @@ describe("Silver D6 tasks", () => {
     // Clicking Open log calls showMemberLog with (member, run, group_id)
     act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
+    act(() => failedHold.querySelectorAll<HTMLButtonElement>("button")[1].click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    // the member's other task did not fail
+    act(() => root!.unmount());
+    render(<TaskDetail card={CARDS[3]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.doing");
+    expect(page.querySelector(".task-hold.bad")).toBeNull();
 
     // toneOf agrees with TaskDetail for open problems and questions
     expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");

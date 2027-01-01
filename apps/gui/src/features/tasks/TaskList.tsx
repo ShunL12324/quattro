@@ -14,9 +14,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "../../design";
 import { animate, reduced, roll } from "../../design/motion";
 import { type Card } from "../../lib/api";
 import { finishedRows, leafCards, stageCards } from "../../lib/cards";
+import { failedTasks } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
 import { actions, finishedCards, projectCards, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -44,13 +46,14 @@ interface Asking {
 }
 
 export function TaskList({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "app"]);
   const all = useStore((s) => s.cards);
   const groups = useStore((s) => s.groups);
   const everyAsk = useStore((s) => s.asks);
   const members = useTeam(groupId);
   const forms = useForms(members);
-  const isThread = useMemo(() => groups.find((g) => g.id === groupId)?.project != null, [groups, groupId]);
+  const group = groups.find((g) => g.id === groupId);
+  const isThread = group?.project != null;
   const cards = useMemo(() => projectCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const finished = useMemo(() => finishedCards({ groups, cards: all }, groupId), [groups, all, groupId]);
   const dropped = useMemo(() => stageCards(cards, "dropped"), [cards]);
@@ -63,17 +66,15 @@ export function TaskList({ groupId }: { groupId: number }) {
   );
   useThreads(groupId, names);
 
-  // whose last turn broke off, and with what (in one string: this changes with no other step of anybody's)
+  // the tasks whose last turn failed, and with what (in one string: this changes with no other step of anybody's)
   const failed = useStore((s) =>
     JSON.stringify(
       [groupId, ...names.keys()].flatMap((id) =>
-        (s.members[id] ?? [])
-          .filter((m) => m.status === "error")
-          .map((m) => [`${id}:${m.name}`, line(runError(m.activity))] as const),
+        failedTasks(s, id).map((f) => [f.card, line(runError(f.error))] as const),
       ),
     ),
   );
-  const errors = useMemo(() => new Map(JSON.parse(failed) as [string, string][]), [failed]);
+  const errors = useMemo(() => new Map(JSON.parse(failed) as [number, string][]), [failed]);
   const { asked, stuck, parts } = useMemo(() => {
     const asks = Object.fromEntries([groupId, ...names.keys()].map((id) => [id, everyAsk[id] ?? []]));
     return arrange(groupId, cards, asks, new Set(errors.keys()));
@@ -120,30 +121,27 @@ export function TaskList({ groupId }: { groupId: number }) {
           ))}
         </Section>
       )}
-      {([false, true] as const).map((broke) => {
-        const held = stuck.filter((s) => s.broke === broke);
+      {([false, true] as const).map((failed) => {
+        const held = stuck.filter((s) => s.failed === failed);
         if (!held.length) return null;
         return (
           <Section
-            key={String(broke)}
-            name={broke ? "failed" : "stuck"}
-            title={t(broke ? "common:flag.failed" : "common:flag.blocked")}
+            key={String(failed)}
+            name={failed ? "failed" : "stuck"}
+            title={t(failed ? "common:flag.failed" : "common:flag.blocked")}
           >
-            {held.map(({ card }) => {
-              const error = errors.get(`${card.group_id}:${card.assignee}`) ?? "";
-              const reason = (!broke && line(card.open?.text ?? "")) || error;
-              return (
-                <AliveRow
-                  key={card.id}
-                  card={card}
-                  why={reason}
-                  where={names.get(card.group_id)}
-                  soles={soles}
-                  members={members}
-                  forms={forms}
-                />
-              );
-            })}
+            {held.map(({ card }) => (
+              <AliveRow
+                key={card.id}
+                card={card}
+                why={failed ? errors.get(card.id) : line(card.open?.text ?? "")}
+                failed={failed}
+                where={names.get(card.group_id)}
+                soles={soles}
+                members={members}
+                forms={forms}
+              />
+            ))}
           </Section>
         );
       })}
@@ -164,7 +162,7 @@ export function TaskList({ groupId }: { groupId: number }) {
         </Section>
       ))}
       {quiet && ((!isThread && finished.length > 0) || (!finished.length && !dropped.length)) && (
-        <PaneState text={t(finished.length ? "allDone" : "note")} />
+        <PaneState text={group?.closed_at ? t("app:flatPlan.closedTitle") : t(finished.length ? "allDone" : "note")} />
       )}
       {(rows.length > 0 || dropped.length > 0) && (
         <div className="task-rest">
@@ -237,6 +235,7 @@ function Section({
   return (
     <section className="task-section" data-section={name}>
       <h3 className="task-section-title">
+        {name === "thread" && <Icon name="chat" size={14} />}
         <span className="clip">{title}</span>
         {count !== undefined && <Count value={count} className="board-count" />}
       </h3>

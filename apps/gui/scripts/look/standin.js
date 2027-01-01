@@ -72,6 +72,9 @@
     seat(11, "Chen", "agy", "Languages"),
     seat(12, "Tao", "agy", "Docs"),
   ];
+  // (the others keep the engine's default)
+  const SET = { Lin: ["large", "high"], Mei: ["small", "high"], Xiaoyu: ["large", "low"] };
+  for (const m of TEAM) if (SET[m.name]) [m.model, m.effort] = SET[m.name];
   // (a small team, or a large one with more threads: `--members 3`, `--members 40`)
   const size = window.lookMembers ?? TEAM.length;
   // (these three are part of what is told below)
@@ -670,7 +673,8 @@ index 81c0f4a..5d11e90 100644
         last_at: ago(last),
         last_line: { who, text: text || "I look at it again tomorrow." },
         waiting: state === "asks" ? 1 : 0,
-        at_work: state === "working" ? [who] : [],
+        // (the rows of the thread that is open are the team as it stands above)
+        at_work: id === OPEN ? busy : state === "working" ? [who] : [],
         failed: more.failed ? [who] : [],
       });
       const { failed: _, ...rest } = more;

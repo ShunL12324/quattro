@@ -1,7 +1,7 @@
 // The open work as the list shows it (TaskList.tsx): what waits for the boss, what is stuck, then what is worked on and
 // what comes next, the chat's own first and each thread's after it. Every task stands in one place only.
 import { type Card, type Message } from "../../lib/api";
-import { cardIndex, type CardStanding, cardStanding, leafCards, stageOf, subtasks } from "../../lib/cards";
+import { cardIndex, type CardStanding, cardStanding, stageOf, subtasks } from "../../lib/cards";
 
 /** Something the boss is asked. Without `ask` its words are not known, only the task that waits. */
 export interface Asked {
@@ -11,8 +11,8 @@ export interface Asked {
 }
 interface Stuck {
   card: Card;
-  /** The turn of whoever is at it broke off, and that is all that is wrong with the task. */
-  broke: boolean;
+  /** Its last turn failed; else somebody marked it as blocked. */
+  failed: boolean;
 }
 export interface Entry {
   card: Card;
@@ -45,13 +45,13 @@ function askOf(card: Card, asks: Message[], loose: Message[], rivals: Card[]): M
   return own.length === 1 && rivals.filter((c) => c.assignee === card.assignee).length === 1 ? own[0] : undefined;
 }
 
-/** `cards`: of the chat `home` and, where it is the Main thread, of its open threads. `broken`: the members whose
- *  last turn broke off (`<thread>:<name>`). */
+/** `cards`: of the chat `home` and, where it is the Main thread, of its open threads. `failed`: the
+ *  tasks whose last turn failed (lib/failed.ts). */
 export function arrange(
   home: number,
   cards: Card[],
   asks: Record<number, Message[]>,
-  broken: ReadonlySet<string>,
+  failed: ReadonlySet<number>,
 ): Arranged {
   const index = cardIndex(cards);
   const how = new Map<Card, CardStanding>();
@@ -62,16 +62,6 @@ export function arrange(
     if ((said === "boss" || said === "stuck") && subtasks(c, cards).some((k) => how.get(k) === said))
       how.set(c, c.status === "todo" ? "todo" : "doing");
   }
-
-  // a broken turn holds up the one task its member was at: of several in progress, the latest
-  const broke = new Map<string, Card>();
-  for (const c of leafCards(cards)) {
-    const who = `${c.group_id}:${c.assignee}`;
-    if (c.status !== "doing" || !broken.has(who) || how.get(c) === "handed") continue;
-    const was = broke.get(who);
-    if (!was || c.updated_at > was.updated_at) broke.set(who, c);
-  }
-  const brokeAt = new Set(broke.values());
 
   const threads = [...new Set([home, ...cards.map((c) => c.group_id), ...Object.keys(asks).map(Number)])];
   const asked = threads.flatMap((thread): Asked[] => {
@@ -90,11 +80,11 @@ export function arrange(
     return [...open.map((ask) => ({ thread, ask, card: byAsk.get(ask.id) })), ...wordless];
   });
 
-  const isStuck = (c: Card) => how.get(c) === "stuck" || (brokeAt.has(c) && how.get(c) !== "boss");
+  const isStuck = (c: Card) => how.get(c) === "stuck" || failed.has(c.id);
   const stuck = cards
     .filter(isStuck)
     .sort((a, b) => b.id - a.id)
-    .map((card) => ({ card, broke: how.get(card) !== "stuck" }));
+    .map((card) => ({ card, failed: failed.has(card.id) }));
 
   const above = (c: Card) => how.get(c) === "boss" || isStuck(c);
   const isOpen = (c: Card) => c.status !== "done" && !above(c);

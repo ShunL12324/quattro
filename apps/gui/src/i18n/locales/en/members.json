@@ -142,6 +142,10 @@
     "modelsFrom": "From {{engine}}",
     "reload": "Reload",
     "default": "Default",
+    "byDefault": "{{value}} (default)",
+    "defaultModel": "Default model",
+    "defaultEffort": "Reasoning effort: default",
+    "effortIs": "Reasoning effort: {{level}}",
     "noEffort": "This model has no reasoning effort options",
     "effortFieldHelp": "Higher is more careful, and slower; if unsure, keep the default"
   },

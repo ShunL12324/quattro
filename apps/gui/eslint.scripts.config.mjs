@@ -45,7 +45,7 @@ const BROWSER_EVAL_SCRIPTS = [
 ];
 
 // Classic browser IIFEs injected directly into a page (`addScriptTag` / `addInitScript`).
-const BROWSER_IIFE_SCRIPTS = ["**/layout/checks.js", "**/look/standin.js"];
+const BROWSER_IIFE_SCRIPTS = ["**/layout/checks.js", "**/layout/lines.js", "**/look/standin.js"];
 
 export const scriptConfigs = [
   {

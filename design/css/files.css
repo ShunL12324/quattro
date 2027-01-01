@@ -171,7 +171,8 @@
 .tree-row > .svgbox:first-child {
   color: var(--text-4);
 }
-.tree-row > .svgbox:first-child svg {
+.tree-row > .svgbox:first-child > svg {
+  translate: calc(-1 * var(--xs)) 0;
   transition: rotate var(--step) var(--ease);
 }
 .tree-row[aria-expanded="true"] > .svgbox:first-child svg {
@@ -196,7 +197,7 @@
   inset-block: 0;
   left: calc(
     var(--row-pad) + var(--depth, 0) * var(--tree-indent) +
-      (var(--md) - var(--stroke)) / 2
+      (var(--md) - var(--stroke)) / 2 - var(--xs)
   );
   width: var(--stroke);
   background: var(--line-guide);

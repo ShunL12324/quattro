@@ -86,6 +86,8 @@ beforeAll(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("QAvatars", { pulsePhase: () => 0 });
   vi.stubGlobal("QIcons", { icon: () => "" });
+  // (happy-dom has no popovers)
+  Object.assign(HTMLElement.prototype, { showPopover: () => {}, hidePopover: () => {} });
   await initI18n("en");
 });
 
@@ -159,6 +161,25 @@ it("shows one view, its tab chosen, and nothing of the others", () => {
   store.state.panelViews = { members: true, tasks: false, project: false };
   renderPanel(4);
   expect(showing(el)).toEqual(["members"]);
+});
+
+it("offers beside a view only the others, by the names of their tabs", () => {
+  const offered = () => {
+    const el = renderPanel(4);
+    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
+    act(() => document.querySelector<HTMLElement>('[data-action-id="together"]')!.click());
+    const items = ["tasks", "members", "project"].flatMap((v) => {
+      const item = document.querySelector<HTMLElement>(`[role^=menuitem][data-action-id="${v}"]`);
+      return item ? [item.textContent] : [];
+    });
+    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
+    return items;
+  };
+  expect(offered()).toEqual(["Members", "Files"]);
+  store.state.panelViews = { members: false, tasks: false, project: true };
+  expect(offered()).toEqual(["Tasks", "Members"]);
+  store.state.panelViews = together;
+  expect(offered()).toEqual(["Tasks", "Members", "Files"]);
 });
 
 it("shows several under each other, each with its name and a divider between them", () => {
@@ -262,6 +283,21 @@ it("says over the list what the thread is for and how much of it is done", () =>
   expect(el.querySelector('[data-testid="new-task-dialog"]')).toBeNull();
 });
 
+it("hides the List/Map switch and progress bar in an empty Main thread, keeping New task", () => {
+  store.state.groups = shop.read.groups.filter((g) => g.id === shop.project);
+  store.state.cards = { [shop.project]: [] };
+  const el = renderPanel(shop.project);
+  expect(el.querySelector(".tasks-head .seg")).toBeNull();
+  expect(el.querySelector(".tasks-bar")).toBeNull();
+  expect(newTask(el)).toBeTruthy();
+
+  const card = { ...shop.read.cards[4][0], group_id: shop.project, children: [], parent: null, dropped: null } as Card;
+  store.state.cards = { [shop.project]: [card] };
+  renderPanel(shop.project);
+  expect(el.querySelector(".tasks-head .seg")).toBeTruthy();
+  expect(el.querySelector(".tasks-bar")).toBeNull();
+});
+
 it("has no New task in a closed thread, and keeps its finished tasks", () => {
   store.state.groups = shop.read.groups.map((g) => (g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z" } : g));
   const el = renderPanel(4);
@@ -269,6 +305,16 @@ it("has no New task in a closed thread, and keeps its finished tasks", () => {
   act(() => el.querySelector<HTMLButtonElement>(".task-tab .quiet-line")!.click());
   const done = (shop.read.cards[4] ?? []).filter((c) => c.status === "done" && !c.dropped).length;
   expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe(String(done));
+});
+
+it("says over the list of a closed thread how it ended, and no longer how to begin", () => {
+  inThread([]);
+  store.state.groups = shop.read.groups.map((g) =>
+    g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z", result: "Live since Monday" } : g,
+  );
+  const el = renderPanel(4);
+  expect(el.querySelector(".tasks-goal")?.textContent).toBe("Live since Monday");
+  expect(el.querySelector(".task-tab")?.textContent).toBe("This thread is closed");
 });
 
 it("has the work in progress open in the list, and the add member window from the members", () => {

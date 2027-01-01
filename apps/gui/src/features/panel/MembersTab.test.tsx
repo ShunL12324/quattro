@@ -23,10 +23,14 @@ vi.mock("../../lib/store", async (load) => ({
   actions: { loadOffice: store.loadOffice, loadProjectCards: store.loadProjectCards },
 }));
 
+const iconCalls = vi.hoisted(() =>
+  vi.fn((name: string, opts?: { size?: number }) => `<svg data-icon="${name}" data-size="${opts?.size ?? ""}" />`),
+);
+
 beforeAll(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("QAvatars", { pulsePhase: () => 0 });
-  vi.stubGlobal("QIcons", { icon: () => "" });
+  vi.stubGlobal("QIcons", { icon: iconCalls });
   await initI18n("en");
 });
 
@@ -60,16 +64,46 @@ it("says of somebody with a blocked task that it is blocked and why, not what a 
     expect(listed(4, sam(over as object))[0]).toEqual(["sam", "stuck", why]);
 });
 
+it("counts who works as the thread list does, also somebody who asks the boss elsewhere, and the blocked", () => {
+  const groups = shop.read.groups.map((g) => ({
+    ...g,
+    at_work: g.id === 4 ? ["sam", "lead"] : g.id === 5 ? ["lead"] : [],
+  }));
+  const counts = (active: number) => {
+    store.state = { ...sam({}), groups, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<MembersTab project={shop.project} active={active} />));
+    const said = [...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent);
+    act(() => root.unmount());
+    host.remove();
+    return said;
+  };
+  expect(counts(shop.project).slice(0, 2)).toEqual(["2 working", "1 blocked"]);
+  expect(counts(5)[0]).toBe("1 working");
+});
+
 it("reads the tasks of the project itself: nothing else may have shown them yet", () => {
   store.loadProjectCards.mockClear();
   listed(shop.project);
   expect(store.loadProjectCards).toHaveBeenCalledWith(shop.project);
 });
 
-it("says why a turn broke off", () => {
+it("says why a turn broke off and shows the retry icon on Retry", () => {
   const broke = { status: "error", waiting: null, activity: "The connection was lost" };
   expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
   expect(listed(4, sam({ ...broke, activity: "" }))[0]).toEqual(["sam", "stuck", "Failed"]);
+
+  iconCalls.mockClear();
+  store.state = { ...sam(broke), connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
+  const retryBtn = host.querySelector<HTMLButtonElement>('.member[data-who="sam"] .member-act');
+  expect(retryBtn?.textContent).toBe("Retry");
+  expect(retryBtn?.querySelector('svg[data-icon="retry"][data-size="14"]')).toBeTruthy();
+  act(() => root.unmount());
+  host.remove();
 });
 
 it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {
