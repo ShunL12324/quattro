@@ -390,6 +390,15 @@ export const SCREENS = [
     },
   },
   {
+    name: "knowledge picked",
+    async go(w) {
+      await choose(w, "library");
+      await w.click(w.page.locator(".library-actions:visible button").last());
+      await w.click(at(w, ".menu-item", /Organize|整理/));
+      await w.click(at(w, ".candidate"));
+    },
+  },
+  {
     name: "document open",
     async go(w) {
       await choose(w, "library");
@@ -476,6 +485,15 @@ export const SCREENS = [
       await w.click(at(w, ".decision-foot .btn"));
       await w.run(1);
       await tell(w, "Xiaoyu", "Thank you, then the refund page says that nothing is taken off.");
+    },
+  },
+  {
+    name: "chat decision answered pointed",
+    async go(w) {
+      await w.click(at(w, ".choice"));
+      await w.click(at(w, ".decision-foot .btn"));
+      await w.run(1);
+      await w.point(at(w, ".decision.answered > summary"));
     },
   },
   {

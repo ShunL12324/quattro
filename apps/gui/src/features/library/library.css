@@ -207,6 +207,15 @@
   flex: none;
 }
 
+/* beside a plain Move the red word is enough: the same plate, no red line */
+.btn.batch-remove:not(:disabled) {
+  box-shadow: var(--depth-control);
+}
+
+.btn.batch-remove:not(:disabled, :hover, :active) {
+  background: var(--surface-control);
+}
+
 .batch-count {
   flex: none;
   padding-right: var(--u2);

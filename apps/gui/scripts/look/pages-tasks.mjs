@@ -216,7 +216,10 @@ export const TASK_SCREENS = [
   },
   { name: "tasks page text", go: open("Search answers before") },
   { name: "tasks page no text", go: open("A drawing for the empty cart") },
-  { name: "tasks page needs you", go: open("Refunds from the order page") },
+  {
+    name: "tasks page needs you",
+    go: open("Refunds from the order page", (w) => w.point(at(w, ".detail-page .state-word"))),
+  },
   { name: "tasks page blocked", go: open("Send order mails again") },
   {
     name: "tasks page problem",

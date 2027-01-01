@@ -238,13 +238,14 @@
   opacity: 1;
 }
 
-/* nobody can write here: the field says why, and it is the only place that does */
+/* nobody can write here: the field says why, and it is the only place that does. Quieter than
+ * typed text, so that it does not read as a draft, and darker than a hint: it has to be read. */
 .composer textarea:disabled {
   opacity: 1;
 }
 
 .composer textarea:disabled::placeholder {
-  color: var(--dim);
+  color: color-mix(in srgb, var(--placeholder) 70%, var(--muted));
 }
 
 .composer-mirror {

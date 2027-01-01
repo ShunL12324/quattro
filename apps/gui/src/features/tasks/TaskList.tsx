@@ -275,6 +275,7 @@ const AskRow = memo(function AskRow({
   onAnswer: (thread: number, ask: number, at: Asking["at"]) => void;
 }) {
   const { t } = useTranslation("tasks");
+  const selected = useStore((s) => card !== undefined && s.taskDetail === card.id);
   const who = ask?.sender ?? card?.assignee ?? null;
   const said = ask ? questionOf(ask) : card?.open?.kind === "finished" ? "" : line(card?.open?.text ?? "");
   const text = said || card?.title || "";
@@ -291,6 +292,7 @@ const AskRow = memo(function AskRow({
           type="button"
           className="task-body"
           data-flat-ask={card ? undefined : ""}
+          aria-current={selected ? "page" : undefined}
           onClick={(e) => (card ? actions.openCard(card.id) : answer(e.currentTarget))}
           {...tip([text, under].filter(Boolean).join("\n"))}
         >
