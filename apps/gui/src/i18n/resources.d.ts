@@ -340,6 +340,7 @@ export interface Resources {
       "status": {
         "ask": "Waiting for you";
         "bad": "Blocked";
+        "failed": "Failed";
         "question": "Question";
         "run": "Working";
         "idle": "In progress";
@@ -1405,6 +1406,8 @@ export interface Resources {
       "map": "Map";
     };
     "done": "{{done}} of {{total}} done";
+    "open_one": "{{count}} open task";
+    "open_other": "{{count}} open tasks";
     "threads_one": "{{count}} open thread";
     "threads_other": "{{count}} open threads";
   };
@@ -1731,6 +1734,9 @@ export interface Resources {
     "allDone": "All done";
     "back": "Tasks";
     "unassigned": "Unassigned";
+    "nobody": "Nobody yet";
+    "stepTime_one": "Time on this step. It turns orange after {{count}} minute.";
+    "stepTime_other": "Time on this step. It turns orange after {{count}} minutes.";
     "leftTitle": "{{name}} has left the project";
     "facts": {
       "created": "Created";

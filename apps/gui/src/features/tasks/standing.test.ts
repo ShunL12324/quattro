@@ -58,10 +58,22 @@ test.each(cases)(
     expect(cardStanding(card)).toBe(how);
     expect(toneOf(card)).toBe(ring);
     expect(taskPresentation(card, [], []).tone).toBe(page);
-    // (whatever its member does)
-    for (const status of ["idle", "working", "error"]) expect(onMap(card, status)).toBe(map);
+    // (whatever its member does, unless its turn failed)
+    for (const status of ["idle", "working"]) expect(onMap(card, status)).toBe(map);
   },
 );
+
+test("a failed turn is red on the map and on the task's page, with or without a mark on the task", () => {
+  const failed = { card: 1, member: "nina", error: "429" };
+  for (const over of [{}, blocked, open("question")]) {
+    const card = make(over);
+    expect(onMap(card, "error")).toBe("bad");
+    expect(taskPresentation(card, [], [], failed)).toMatchObject({ tone: "bad", flag: "failed" });
+  }
+  // (waiting for the boss, handed in)
+  expect(onMap(make(needs), "error")).toBe("ask");
+  expect(onMap(make(open("finished")), "error")).toBe("handed");
+});
 
 test("a dropped task is closed, whatever is still open in it", () => {
   expect(cardStanding(make({ status: "done", dropped: "Not needed", ...needs }))).toBe("dropped");

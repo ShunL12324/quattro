@@ -323,6 +323,7 @@
     "status": {
       "ask": "Waiting for you",
       "bad": "Blocked",
+      "failed": "Failed",
       "question": "Question",
       "run": "Working",
       "idle": "In progress",

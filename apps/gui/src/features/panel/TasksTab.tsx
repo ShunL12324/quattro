@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import type { ThreadWork } from "../../lib/api";
 import { leafCards } from "../../lib/cards";
-import { actions, EMPTY, type TaskView, useStore } from "../../lib/store";
-import { takesWork } from "../../lib/threads";
+import { actions, EMPTY, projectCards, type TaskView, useStore } from "../../lib/store";
+import { takesWork, threadTitle } from "../../lib/threads";
 import { Seg } from "../../ui/Seg";
 import { tip } from "../../ui/tooltip";
 import { SpaceView } from "../space/SpaceView";
@@ -18,6 +18,13 @@ const goalOf = (work: ThreadWork | null | undefined) => {
   const text = work?.outcome?.trim() || work?.goal.trim() || "";
   return text.split("\n", 1)[0].replace(/^#+\s*/, "");
 };
+
+/** The words alone, to tell whether two lines say the same. */
+const bare = (text: string) =>
+  text
+    .replace(/[`*.。\s]+/g, " ")
+    .trim()
+    .toLowerCase();
 
 /** `list`: the open thread's tasks (App keeps those of the last threads). */
 export function TasksTab({ project, active, list }: { project: number; active: number; list: ReactNode }) {
@@ -52,8 +59,20 @@ function TasksHead({
   const cards = useStore((s) => s.cards[active] ?? EMPTY);
   const inThread = active !== project;
   // (the map says it itself, where its branches lead)
-  const goal = inThread && view === "list" ? goalOf(groups.find((g) => g.id === active)?.work) : "";
+  const group = groups.find((g) => g.id === active);
+  const aim = inThread && view === "list" ? goalOf(group?.work) : "";
+  // (over the chat stands the title: the same words again say nothing)
+  const goal = group && bare(aim) === bare(threadTitle(group)) ? "" : aim;
   const threads = groups.filter((g) => g.project === project && !g.closed_at && !g.draft).length;
+  const every = useStore((s) => s.cards);
+  const open = useMemo(
+    () =>
+      inThread
+        ? 0
+        : leafCards(projectCards({ groups, cards: every }, active)).filter((c) => c.status !== "done").length,
+    [inThread, groups, every, active],
+  );
+  const sum = view === "map" ? threads > 0 && t("threads", { count: threads }) : open > 0 && t("open", { count: open });
   // the same tasks as on the map: a parent that only groups its subtasks is none
   const { done, total } = useMemo(() => {
     const leaves = leafCards(cards);
@@ -69,9 +88,7 @@ function TasksHead({
         </p>
       )}
       <div className="tasks-sum">
-        <span className="tasks-count">
-          {inThread ? total > 0 && t("done", { done, total }) : threads > 0 && t("threads", { count: threads })}
-        </span>
+        <span className="tasks-count">{inThread ? total > 0 && t("done", { done, total }) : sum}</span>
         {takesWork(groups, active) && (
           <button
             type="button"

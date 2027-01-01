@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card } from "../../lib/api";
-import { askPrompt, fullTime, nameAndTitle, namedWhen, plain, shownName } from "../../lib/format";
+import { retryTurn } from "../../lib/failed";
+import { askPrompt, fullTime, nameAndTitle, namedWhen, plain, runError, shownName } from "../../lib/format";
 import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
@@ -179,23 +180,29 @@ function TaskHolds({
         <HoldCard
           tone="bad"
           icon="warning"
-          lead={failedTurn.error}
-          fallback={t("common:flag.blocked")}
-          label={t("common:flag.blocked")}
+          lead={runError(failedTurn.error)}
+          fallback={t("common:flag.failed")}
+          label={t("common:flag.failed")}
           state={state}
           sender={otherSender(failedTurn.member)}
           at={failedTurn.at}
           selectableClass="failure-text"
           action={
-            failedTurn.member && failedTurn.run !== undefined ? (
-              <button
-                type="button"
-                className="btn mini"
-                onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
-              >
-                {t("openLog")}
+            <>
+              {failedTurn.run !== undefined && (
+                <button
+                  type="button"
+                  className="btn ghost mini"
+                  onClick={() => actions.showMemberLog(failedTurn.member, failedTurn.run, card.group_id)}
+                >
+                  {t("openLog")}
+                </button>
+              )}
+              <button type="button" className="btn mini" onClick={() => retryTurn(card.group_id, failedTurn.member)}>
+                <Icon name="retry" size={14} />
+                {t("common:action.retry")}
               </button>
-            ) : undefined
+            </>
           }
         />
       )}
@@ -239,7 +246,7 @@ function HoldCard({
   label: string;
   state: string;
   sender: string | null;
-  at: string;
+  at?: string;
   action?: ReactNode;
   selectableClass?: "text" | "failure-text";
 }) {
@@ -259,10 +266,12 @@ function HoldCard({
         {showLabel && <span className="task-hold-label">{label}</span>}
         <span className="task-hold-meta">
           {sender && `${sender} · `}
-          {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip */}
-          <time className="task-time" tabIndex={0} dateTime={at} {...tip(fullTime(at))}>
-            {namedWhen(at)}
-          </time>
+          {at && (
+            // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- keyboard focus opens the full timestamp tooltip
+            <time className="task-time" tabIndex={0} dateTime={at} {...tip(fullTime(at))}>
+              {namedWhen(at)}
+            </time>
+          )}
         </span>
       </div>
     </div>

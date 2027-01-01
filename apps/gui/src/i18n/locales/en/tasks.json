@@ -4,6 +4,9 @@
   "allDone": "All done",
   "back": "Tasks",
   "unassigned": "Unassigned",
+  "nobody": "Nobody yet",
+  "stepTime_one": "Time on this step. It turns orange after {{count}} minute.",
+  "stepTime_other": "Time on this step. It turns orange after {{count}} minutes.",
   "leftTitle": "{{name}} has left the project",
   "facts": {
     "created": "Created",
