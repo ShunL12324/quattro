@@ -395,9 +395,11 @@ export function ThreadHeading({
     const place = () => {
       if (!button.current) return;
       const r = button.current.getBoundingClientRect();
-      el.style.top = `${r.bottom + 6}px`;
+      // (below the heading's second line too, not across it)
+      const bottom = Math.max(r.bottom, button.current.closest(".heading-words")?.getBoundingClientRect().bottom ?? 0);
+      el.style.top = `${bottom + 6}px`;
       el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))}px`;
-      el.style.maxHeight = `${Math.max(120, window.innerHeight - r.bottom - 16)}px`;
+      el.style.maxHeight = `${Math.max(120, window.innerHeight - bottom - 16)}px`;
     };
     place();
     el.focus({ preventScroll: true });

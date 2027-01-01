@@ -892,6 +892,12 @@
   letter-spacing: normal;
 }
 
+/* (no message comes under a head of two lines, so its quiet words need not stand out as over glass) */
+.heading-words:has(.heading-line-two) .heading-owner,
+.heading-line-two {
+  color: var(--heading-meta);
+}
+
 /* (the title gives way first: it stands in the list too) */
 .heading-owner {
   flex: 0 1 auto;
