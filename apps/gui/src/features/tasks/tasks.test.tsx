@@ -165,6 +165,7 @@ vi.mock("../../lib/store", () => {
     liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
+    findCard: (s: typeof store, id: number | null) => s.cards[1].find((c) => c.id === id),
     actions: {
       open: (id: number) => openGroupSpy(id),
       openCard: (...args: unknown[]) => openCardSpy(...args),
