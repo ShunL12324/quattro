@@ -20,7 +20,7 @@ function onMap(card: Card, status: string) {
       { ...group, id: 1, threads: true },
       { ...group, id: 2, project: 1, title: "Thread", work: { state: "working", goal: "Goal" } },
     ],
-    members: { 1: [], 2: [{ name: "nina", status, waiting: null }] },
+    members: { 1: [], 2: [{ name: "nina", activity: "", status, waiting: null }] },
     cards: { 2: [card] },
     ...{ liveRuns: {}, asks: {}, seen: {} },
   } as unknown as Read;

@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useLastRun } from "../features/runs/format";
+import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
+import { lostConnection } from "../lib/failed";
 import { fullTime, plain, runError, shortWhen, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
 import { actions, getState, useStore } from "../lib/store";
@@ -85,7 +87,10 @@ function previewText(
   const last = g.last_line;
   if (!last) return undefined;
   if (count || last.who === lead) return plain(last.text);
-  return t("threads.line", { who: last.who === "boss" ? t("threads.you") : last.who, text: plain(last.text) });
+  return t("threads.line", {
+    who: last.who === "boss" ? t("threads.you") : shownName(last.who),
+    text: plain(last.text),
+  });
 }
 
 function rowKeyDown(
@@ -271,6 +276,7 @@ export function ThreadRow({
   const failed = failedOf(g) ?? "";
   const retrying = !g.closed_at && !g.draft ? retryingOf(g) : undefined;
   const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
+  const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
   const waitsOn = useStore((s) =>
     state === "waits"
       ? work!.waiting_on
@@ -289,7 +295,13 @@ export function ThreadRow({
     toBoss,
     blocked,
     retrying,
-    why: failureSummary(standing, run?.error ?? undefined, failed, work?.owner, t),
+    why: failureSummary(
+      standing,
+      lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined),
+      failed,
+      work?.owner,
+      t,
+    ),
     waitsOn,
     preview: previewText(g, count, question, lead, t),
     t,

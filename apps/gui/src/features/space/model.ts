@@ -3,7 +3,7 @@
 // missing its text is "". Where it all stands is layout.ts, how it looks space.ts.
 import type { Action, Card, Group, Member, Message, Run, Waiting } from "../../lib/api";
 import { type CardStanding, cardStanding } from "../../lib/cards";
-import { failedTasks } from "../../lib/failed";
+import { failedTasks, failureWords } from "../../lib/failed";
 import { plain, triesAgainText } from "../../lib/format";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
@@ -244,6 +244,12 @@ function questionText(d: ZoneData, people: Zone["people"], c: Card) {
     : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidByMember(d, who);
 }
 
+/** Why a member's turn broke off. */
+function brokeOff(d: ZoneData, name: string) {
+  const m = d.members.find((x) => x.name === name);
+  return m ? line(failureWords(d.s, d.g.id, m)) : "";
+}
+
 function makePerson(
   m: Member,
   d: ZoneData,
@@ -344,7 +350,7 @@ const STATES: Record<CardStanding, Job["state"]> = {
 
 function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job[] {
   const parts = new Map(d.cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
-  const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const error = (name: string) => brokeOff(d, name);
   const says = (c: Card, state: Job["state"], failed: boolean) => {
     if (state === "ask") return questionText(d, people, c);
     const why = state === "bad" || state === "question" ? line(c.open?.text ?? "") : "";
@@ -483,7 +489,7 @@ function zoneHeld(
   // (several questions of one person at a task that names none of them stand there as one: all are counted)
   if (askedNow) return { ...askedNow, more: Math.max(asked.length, askCount(d, people)) - 1 };
 
-  const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const error = (name: string) => brokeOff(d, name);
   const failed = failedOf(d.g) ?? "";
   const broken = people
     .filter((p) => p.one.does === "stuck" && broke.has(p.one.name))
@@ -660,7 +666,7 @@ export function stuckReader(threads: number[]) {
       for (const { one, at } of people)
         if (one.does === "stuck") {
           const m = members[g.id].find((x) => x.name === one.name)!;
-          const own = m.status === "error" ? line(m.activity) : steps.find((x) => x.id === at)?.says;
+          const own = m.status === "error" ? line(failureWords(of, g.id, m)) : steps.find((x) => x.id === at)?.says;
           stuck[personKey(g.id, one.name)] = own ?? "";
         }
     }
@@ -686,11 +692,11 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
   // (whoever rests at their own task waits for nothing there, nor does anybody wait for the task they are at)
   const rests = (w: Waiting, one: One, at: number | null) =>
     w.kind === "card" && ((one.does === "free" && at !== null) || w.card === at);
-  let of: Read["members"] | undefined;
+  let of: Pick<Read, "members" | "messages"> | undefined;
   let last: { text: string; now: Record<string, Now> } | undefined;
-  return (s: Pick<Read, "members">): Record<string, Now> => {
-    if (last && of === s.members) return last.now;
-    of = s.members;
+  return (s: Pick<Read, "members" | "messages">): Record<string, Now> => {
+    if (last && of?.members === s.members && of.messages === s.messages) return last.now;
+    of = { members: s.members, messages: s.messages };
     const now: Record<string, Now> = {};
     for (const { thread, name, one, at } of where) {
       const m = s.members[thread]?.find((x) => x.name === name);
@@ -701,7 +707,7 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
         : m.status === "error"
           ? m.retry
             ? triesAgainText(m.retry.at)
-            : line(m.activity) || failed
+            : line(failureWords(s, thread, m)) || failed
           : m.status === "idle" && m.waiting && !rests(m.waiting, one, at)
             ? // (numbers of tasks say nothing in a picture)
               waitingText({ ...m.waiting, card: null }, m.waiting.kind === "card")

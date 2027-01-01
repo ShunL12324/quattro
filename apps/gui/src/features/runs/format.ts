@@ -185,6 +185,10 @@ export function useLiveRun(groupId: number, m: Member, detailed: boolean) {
   return { run, recent };
 }
 
+/** Newest turns read to find one that succeeded after a failure: more than all automatic tries together. */
+const SINCE_FAILED = 20;
+const TRY_BEGINS_MS = 1000;
+
 /** A member's latest turn while its card is open and it is not working: the context it left and when
  *  it ended (for "已空闲 18 分钟"). undefined until read; null when it has none. */
 export function useLastRun(groupId: number, m: Pick<Member, "name" | "status">, on: boolean) {
@@ -203,6 +207,44 @@ export function useLastRun(groupId: number, m: Pick<Member, "name" | "status">, 
     };
   }, [api, groupId, m.name, on, key]);
   return last && last.key === key ? last.run : undefined;
+}
+
+/** Whether a turn of the member has succeeded since its turn `run` failed: undefined while nothing tells yet. */
+export function useRecovered(
+  groupId: number,
+  name: string,
+  status: Member["status"] | undefined,
+  run: number | undefined,
+  on: boolean,
+): boolean | undefined {
+  const api = useStore((s) => s.api)!;
+  const key = `${groupId}:${name}:${run}`;
+  const [read, setRead] = useState<{ key: string; status: string; yes: boolean } | null>(null);
+  const known = read?.key === key ? read : undefined;
+  // (what has succeeded once stays so, and is not asked again)
+  const asks = on && !known?.yes;
+  // (between the wait for an automatic try and that try a member is idle for a moment: that is not its end)
+  const pause = known?.status === "error" && status === "idle" ? TRY_BEGINS_MS : 0;
+  const runSeq = useStore((s) => (asks ? s.runSeq : 0));
+  useEffect(() => {
+    if (!asks || status === undefined || run === undefined) return;
+    let live = true;
+    const tell = (yes: boolean) => live && setRead({ key, status, yes });
+    const ask = () =>
+      void api.runs(groupId, name, undefined, SINCE_FAILED).then(
+        (runs) => tell(runs.some((r) => r.id > run && r.status === "ok")),
+        () => tell(false),
+      );
+    const timer = pause ? window.setTimeout(ask, pause) : undefined;
+    if (!pause) ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, groupId, name, status, run, asks, key, pause, runSeq]);
+  if (!known || known.yes) return known?.yes;
+  // (a turn that just ended may be the one that succeeded; one that just began has not)
+  return known.status === status || status === "working" ? false : undefined;
 }
 
 /** "等待：cargo build", "等 #196：<title>", "等负责人审核 #105", "待你决定 #111" (no number without a card). */

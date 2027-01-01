@@ -16,9 +16,10 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import { animate, reduced, roll } from "../../design/motion";
+import i18n from "../../i18n";
 import { type Card } from "../../lib/api";
 import { finishedRows, leafCards, stageCards } from "../../lib/cards";
-import { failedTasks } from "../../lib/failed";
+import { type FailedTask, failedTasks, isConnectionLost } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
 import { actions, finishedCards, projectCards, useStore, useTeam } from "../../lib/store";
 import { threadTitle } from "../../lib/threads";
@@ -46,6 +47,9 @@ interface Asking {
   at: { x: number; y: number };
 }
 
+/** Why a turn broke off, in one line. */
+const whyOf = (f: FailedTask) => (isConnectionLost(f) ? i18n.t("chat:notice.connectionLost") : line(runError(f.error)));
+
 export function TaskList({ groupId }: { groupId: number }) {
   const { t } = useTranslation(["tasks", "common", "app"]);
   const all = useStore((s) => s.cards);
@@ -71,7 +75,7 @@ export function TaskList({ groupId }: { groupId: number }) {
   const failed = useStore((s) =>
     JSON.stringify(
       [groupId, ...names.keys()].flatMap((id) =>
-        failedTasks(s, id).map((f) => [f.card, line(runError(f.error)), f.retry?.at ?? null] as const),
+        failedTasks(s, id).map((f) => [f.card, whyOf(f), f.retry?.at ?? null] as const),
       ),
     ),
   );

@@ -9,7 +9,7 @@ import { Avatar, Icon } from "../../design";
 import { edgeOf, figureFor } from "../../design/figures";
 import { type Card, errorText, type Member, type Run, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
-import { failedTasks, isRetrying, retryingCard, retryTurn } from "../../lib/failed";
+import { failedTasks, isRetrying, lostConnection, retryingCard, retryTurn } from "../../lib/failed";
 import { runError, shownName, triesAgainText } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -61,11 +61,12 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
 
   const latestRun = runState.runs[0];
   // what went wrong stands once: in the head, and then not in that run's row
+  const lost = useStore((s) => m?.status === "error" && lostConnection(s, groupId, m.name));
   const failureText = m && !asked && !retrying && !m.retry ? failureOf(m, groupId, latestRun) : null;
 
   const runList = (
     <MemberRunList
-      toldRun={failureText ? latestRun.id : null}
+      toldRun={failureText && !lost ? latestRun.id : null}
       runs={runState.runs}
       runsRead={runState.runsRead}
       runsError={runState.runsError}
@@ -131,7 +132,7 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
           form={forms[m.name]}
           retrying={retrying}
           askedText={asked?.text}
-          failureText={failureText}
+          failureText={failureText && lost ? t("chat:notice.connectionLost") : failureText}
           thread={elsewhere ? thread : null}
         />
       }
