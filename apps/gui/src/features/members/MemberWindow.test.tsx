@@ -23,6 +23,12 @@ const { api, actions, state } = vi.hoisted(() => {
     runs: vi.fn(() => Promise.resolve([run(72, "ok"), run(71, "failed")])),
     runLogTail: vi.fn(() => Promise.resolve({ text: "the log\n", before: 0, end: 8 })),
     memberAction: vi.fn(() => Promise.resolve()),
+    models: vi.fn(() =>
+      Promise.resolve([
+        { id: "large", label: "Large", default: true, efforts: ["low", "medium", "high"], default_effort: "medium" },
+        { id: "small", label: "Small", default: false, efforts: [], default_effort: null },
+      ]),
+    ),
   };
   const actions = { fail: vi.fn(), closeMember: vi.fn(), runShown: vi.fn(), openCard: vi.fn() };
   const state: Record<string, unknown> = {};
@@ -69,6 +75,61 @@ afterEach(() => {
 });
 
 const show = () => act(async () => root.render(<MemberWindow groupId={2} name="rex" />));
+
+it("says under the name who the member is: title, engine, model and reasoning effort", async () => {
+  const facts = async (set: object) => {
+    state.members = { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "idle", ...set }] };
+    await show();
+    return [...document.querySelectorAll(".profile-facts > span")].map((f) => f.textContent);
+  };
+  expect(await facts({ model: "large", effort: "high" })).toEqual([
+    "Mail",
+    "Claude Code",
+    "Large",
+    "Reasoning effort: High",
+  ]);
+  // what is left to the default says so
+  expect(await facts({ model: null, effort: null })).toEqual([
+    "Mail",
+    "Claude Code",
+    "Large (default)",
+    "Reasoning effort: Medium (default)",
+  ]);
+  // a model without efforts has none to tell; one the list does not know is told by its id
+  expect(await facts({ title: "", model: "small", effort: null })).toEqual(["Claude Code", "Small"]);
+  expect(await facts({ model: "own-1", effort: null })).toEqual(["Mail", "Claude Code", "own-1"]);
+});
+
+it("names the task of the current turn with it, and not again among the tasks", async () => {
+  state.members = { 2: [{ name: "rex", engine: "claude", status: "working", activity: "" }] };
+  const task = { group_id: 2, assignee: "rex", flags: [], labels: [], children: [] };
+  state.cards = {
+    2: [
+      { ...task, id: 5, title: "Checkout form", status: "doing" },
+      { ...task, id: 6, title: "Refund fee", status: "todo" },
+    ],
+  };
+  await show();
+  const [turn, tasks] = document.querySelectorAll(".profile section");
+  expect(turn.textContent).toContain("Checkout form");
+  expect(tasks.textContent).toContain("Refund fee");
+  expect(tasks.textContent).not.toContain("Checkout form");
+});
+
+it("says Failed on the task whose turn failed, and Blocked only where somebody marked it", async () => {
+  const task = { group_id: 2, assignee: "rex", labels: [], children: [], flags: ["blocked"] };
+  state.cards = {
+    2: [
+      { ...task, id: 5, title: "Order mails", status: "doing" },
+      { ...task, id: 6, title: "Refund fee", status: "todo" },
+    ],
+  };
+  await show();
+  expect([...document.querySelectorAll(".task-link")].map((row) => row.textContent)).toEqual([
+    "Order mailsFailed",
+    "Refund feeBlocked",
+  ]);
+});
 
 it("shows the question a member waits with on its own line, with source thread separate when elsewhere, and answers it", async () => {
   const waits = (card: number | null, what: string) =>
@@ -148,7 +209,7 @@ it("shows the current failure in the header only when the latest loaded turn mat
   expect(document.querySelector(".profile-detail")).toBeNull();
 });
 
-it("puts Stop and the newest step before earlier steps, changed files, and usage figures while working", async () => {
+it("puts Stop and the newest step first while working; earlier steps, changed files and usage figures unfold", async () => {
   state.members = { 2: [{ name: "rex", title: "Mail", engine: "claude", status: "working", activity: "" }] };
   state.liveRuns = {
     "2:rex": {
@@ -171,6 +232,8 @@ it("puts Stop and the newest step before earlier steps, changed files, and usage
     },
   };
   await show();
+  expect(document.querySelector(".usage-figures")).toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>(".profile-fold")!.click());
   const stopBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Stop turn")!;
   const nowEl = document.querySelector(".usage-now")!;
   const earlierHead = document.querySelector(".usage-steps")!;

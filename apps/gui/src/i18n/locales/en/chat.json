@@ -172,6 +172,7 @@
       "modelUsage": "Model and usage",
       "unreported": "No usage reported yet",
       "priorSteps": "Earlier steps",
+      "details": "Earlier steps and usage",
       "changedCount_one": "{{count}} file changed",
       "changedCount_other": "{{count}} files changed",
       "lastContext": "Last turn's context",

@@ -1,12 +1,15 @@
 // A member's details in a window over whatever is shown, the same from everywhere a member is clicked:
-// who it is and its state, what it does now, its tasks, its runs with their logs, and its settings, folded.
+// who it is (title, engine, model, reasoning effort) and its state, what it does now, its tasks, its runs
+// with their logs, and its settings, folded.
 import { type TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
-import { errorText, type Member, type Waiting } from "../../lib/api";
+import { edgeOf, figureFor } from "../../design/figures";
+import { type Card, errorText, type Member, type Waiting } from "../../lib/api";
 import { stageOf } from "../../lib/cards";
+import { failedTasks } from "../../lib/failed";
 import { runError, shownName } from "../../lib/format";
 import { actions, EMPTY, liveKey, useStore } from "../../lib/store";
 import { several, threadTitle } from "../../lib/threads";
@@ -22,6 +25,7 @@ import { usePart } from "../tasks/usePart";
 import { useAsked } from "./asked";
 import { MemberConfigRows, SettingRow } from "./MemberConfig";
 import { MemberRunList } from "./MemberRunList";
+import { SetupLine } from "./setup";
 import { useMemberRuns } from "./useMemberRuns";
 
 const WIDTH = 640;
@@ -48,6 +52,9 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
   // (what is shown of it is another thread's than the open one)
   const elsewhere = useStore((s) => s.active !== groupId);
   const runState = useMemberRuns(groupId, name, m?.status);
+  const current = useStore((s) =>
+    m?.status === "working" ? taskOf(s.cards[groupId] ?? EMPTY, name, liveRun?.card_id) : undefined,
+  );
   const [setup, setSetup] = useState(false);
   const { busyAct, resetDone, act, dismiss } = useMemberActions(groupId, name);
 
@@ -136,12 +143,14 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
         <MemberWindowTools status={m.status} asked={asked} busy={busyAct !== null} onRetry={() => void act("retry")} />
       }
     >
-      {/* one column, in reading order: what it does now, its context, its tasks, its runs; what is set
-          once stays folded at the end (#card-1095) */}
+      {/* one column, from what matters now to the details: what it does, its tasks, its runs, its context;
+          changing the setup stays folded at the end (#card-1095, #card-1732) */}
       <div className="profile stack">
         {m.status === "working" && (
-          <CurrentRun groupId={groupId} m={m} busy={busyAct !== null} onStop={() => void act("stop")} />
+          <CurrentRun groupId={groupId} m={m} task={current} busy={busyAct !== null} onStop={() => void act("stop")} />
         )}
+        <MemberTasks groupId={groupId} name={m.name} omit={current?.id} />
+        {runList}
         {lastContext && (
           <div className="spread profile-context">
             <span>{t("chat:run.usage.context")}</span>
@@ -151,8 +160,6 @@ export function MemberWindow({ groupId, name }: { groupId: number; name: string 
             </span>
           </div>
         )}
-        <MemberTasks groupId={groupId} name={m.name} />
-        {runList}
         <MemberSetup
           groupId={groupId}
           m={m}
@@ -249,12 +256,11 @@ function MemberHeading({
   const detail = askedText || failureText || null;
   const isFailure = !askedText && !!failureText;
   return (
-    <div className="profile-intro">
+    <div className="profile-intro" style={{ "--edge": edgeOf(form || figureFor(m.name)) } as CSSProperties}>
       <Avatar form={form} seed={m.name} size="lg" />
       <div className="profile-who">
         <div className="profile-name-row">
           <h2 className="clip">{shownName(m.name)}</h2>
-          {m.title && <span className="profile-title clip">{m.title}</span>}
           {m.is_lead && (
             <span className="profile-lead-tag">
               <Icon name="crown" size={14} />
@@ -262,6 +268,7 @@ function MemberHeading({
             </span>
           )}
         </div>
+        <SetupLine m={m} />
         <span
           className="profile-state clip"
           {...tip(!detail && thread ? `${label} · ${thread}` : label, { clipped: true })}
@@ -294,7 +301,7 @@ function MemberWindowTools({
   const { t } = useTranslation(["members", "common"]);
   if (asked) {
     return (
-      <button type="button" className="btn mini" onClick={asked.answer}>
+      <button type="button" className="btn primary mini" onClick={asked.answer}>
         {t("row.answer")}
       </button>
     );
@@ -364,13 +371,23 @@ function MemberSetup({
   );
 }
 
-/** What the member has on its desk in this thread, and what it finished (newest first). */
-function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
+/** The task a turn is on: the one it was started for, else the only one its member has in progress. */
+function taskOf(cards: Card[], name: string, started?: number | null): Card | undefined {
+  const named = started != null && cards.find((c) => c.id === started);
+  if (named) return named;
+  const doing = cards.filter((c) => c.assignee === name && c.status === "doing" && !c.children?.length);
+  return doing.length === 1 ? doing[0] : undefined;
+}
+
+/** What the member has on its desk in this thread, and what it finished (newest first). `omit`: the task
+ *  already shown with the current turn. */
+function MemberTasks({ groupId, name, omit }: { groupId: number; name: string; omit?: number }) {
   const { t } = useTranslation(["members", "common"]);
   const cards = useStore((s) => s.cards[groupId] ?? EMPTY);
+  const failed = useStore((s) => failedTasks(s, groupId).find((f) => f.member === name)?.card);
   const [all, setAll] = useState(false);
   // (a task with subtasks is done through them)
-  const mine = cards.filter((c) => c.assignee === name && !c.children?.length);
+  const mine = cards.filter((c) => c.assignee === name && c.id !== omit && !c.children?.length);
   const open = mine
     .filter((c) => c.status !== "done")
     .sort((a, b) => Number(b.status === "doing") - Number(a.status === "doing"));
@@ -384,7 +401,7 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
           <h2>{t("page.tasks")}</h2>
           <div className="task-links">
             {openShown.map((c) => (
-              <CardLink key={c.id} id={c.id} card={c} />
+              <CardLink key={c.id} id={c.id} card={c} failed={c.id === failed} />
             ))}
           </div>
           {openMore}
@@ -412,9 +429,21 @@ function MemberTasks({ groupId, name }: { groupId: number; name: string }) {
   );
 }
 
-/** The turn the member is on: current action and stop first, then earlier steps, changed files,
- *  and usage figures (its log is the first of the recent runs). */
-function CurrentRun({ groupId, m, busy, onStop }: { groupId: number; m: Member; busy: boolean; onStop: () => void }) {
+/** The turn the member is on: its task and the present step; earlier steps, changed files and usage figures
+ *  are folded under them (its log is the first of the recent runs). */
+function CurrentRun({
+  groupId,
+  m,
+  task,
+  busy,
+  onStop,
+}: {
+  groupId: number;
+  m: Member;
+  task?: Card;
+  busy: boolean;
+  onStop: () => void;
+}) {
   const { t } = useTranslation("members");
   const { run, recent } = useLiveRun(groupId, m, true);
   const fallback = currentAction(m);
@@ -427,6 +456,11 @@ function CurrentRun({ groupId, m, busy, onStop }: { groupId: number; m: Member; 
           {t("live.stop")}
         </button>
       </div>
+      {task && (
+        <div className="task-links">
+          <CardLink id={task.id} card={task} />
+        </div>
+      )}
       {run ? <Usage run={run} recent={recent} fallbackAction={fallback} /> : <ActionLine action={fallback} />}
     </section>
   );

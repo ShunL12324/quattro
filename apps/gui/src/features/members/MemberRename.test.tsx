@@ -37,6 +37,7 @@ const { api, actions, state } = vi.hoisted(() => {
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null, EngineMark: () => null }));
 vi.mock("../../design/motion", () => ({ reduced: () => true }));
 vi.mock("./setup", () => ({
+  SetupLine: () => null,
   EnginePicker: () => null,
   ModelPicker: () => null,
   EffortPicker: () => null,
