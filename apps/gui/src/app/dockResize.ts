@@ -5,7 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 
 const DOCK_KEY = "quattro.dockWidth";
 export const DOCK_MIN = 252;
-export const DOCK_MAX = 600;
+export const DOCK_MAX = 1000; // (--dock-max in window.css)
 
 export function loadDockWidth(): number | null {
   const raw = Number(localStorage.getItem(DOCK_KEY));

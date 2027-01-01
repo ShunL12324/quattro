@@ -1357,6 +1357,11 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   background: var(--surface-press);
 }
 
+/* What is read in an open task keeps a readable line in a panel pulled wide. */
+.task-view > :is(.task-facts, .task-summary, .task-holds) {
+  max-width: 716px;
+}
+
 /* Task facts: result (finished), outcome, and checkpoints. */
 .task-facts {
   display: flex;
