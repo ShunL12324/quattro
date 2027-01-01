@@ -7,7 +7,7 @@ import { joinPage } from "./history";
 import { keepBodies, readMembers, whole } from "./merge";
 import { panelFor } from "./panel";
 import { groupChanges } from "./selectors";
-import { CACHED_VIEWS, failReading, SEEN_KEY, set, state } from "./state";
+import { CACHED_VIEWS, failReading, saveClosings, SEEN_KEY, set, state } from "./state";
 import { bumpAskVersion, cardsRead, currentAskVersion, readingCards, withChanges } from "./tasks";
 
 /** Whether the conversation is the one on the screen. */
@@ -18,10 +18,16 @@ export function lookedAt(groupId: number) {
   if (state.attention[groupId] && atWindow()) set((s) => ({ attention: { ...s.attention, [groupId]: 0 } }));
 }
 
+export function closingRead(groupId: number, at: string) {
+  const { closings } = state;
+  if (closings.read[groupId] !== at) saveClosings({ ...closings, read: { ...closings.read, [groupId]: at } });
+}
+
 export function markSeen(groupId: number) {
   lookedAt(groupId);
   if (state.unread[groupId]) set((s) => ({ unread: { ...s.unread, [groupId]: 0 } }));
   const g = state.groups.find((x) => x.id === groupId);
+  if (g?.closed_at) closingRead(groupId, g.closed_at);
   const last = Math.max(g?.last_message_id ?? 0, ...(state.messages[groupId] ?? []).map((m) => m.id));
   if (!last || state.seen[groupId] === last) return;
   const seen = { ...state.seen, [groupId]: last };

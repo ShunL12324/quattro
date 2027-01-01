@@ -42,6 +42,7 @@ function deferred<T>() {
 async function start() {
   vi.resetModules();
   localStorage.removeItem("quattro.seen");
+  localStorage.removeItem("quattro.closings");
   const { actions, getState } = await import("./store");
   let emit!: (event: DaemonEvent) => void;
   let connect!: (online: boolean) => void;
@@ -755,4 +756,82 @@ it("reads a closed thread's tasks once, also when a change to one of them came f
   expect(getState().cards[3].map((c) => c.id)).toEqual([5, 6]);
   await actions.loadClosedCards(1);
   expect(cards).toHaveBeenCalledOnce();
+});
+
+it("keeps a new result in its place while the boss is in its thread, and knows who closed one", async () => {
+  const { actions, getState, api, emit } = await start();
+  const { arrange } = await import("./threads");
+  const { lastReadOf } = await import("./store");
+  const at = (hour: number) => `2026-12-31T${hour}:00:00Z`;
+  const thread = (id: number, more: Partial<Group> = {}) =>
+    emit({ kind: "group", group: { ...group(id), project: 1, last_message_id: 40, ...more } });
+  const places = () => {
+    const s = getState();
+    const threads = s.groups.filter((g) => g.project === 1);
+    return Object.fromEntries(arrange(threads, lastReadOf(s), s.stay).map((r) => [r.id, r.part]));
+  };
+  const reached = { text: "Live", message: 40, by: "lee", at: at(10) };
+  const work = {
+    state: "idle",
+    owner: "lee",
+    holders: [],
+    waiting_on: [],
+    after: [],
+    reached,
+  } as unknown as Group["work"];
+  Object.assign(api, { closeThread: vi.fn(async () => undefined) });
+  const read = api.conversation.getMockImplementation()!;
+  api.conversation.mockImplementation(async (id) => ({
+    ...(await read(id)),
+    group: getState().groups.find((g) => g.id === id)!,
+  }));
+
+  thread(3, { work });
+  thread(4, { closed_at: at(11), result: "Live" });
+  expect(places()).toEqual({ 3: "result", 4: "result" });
+  await actions.select(3);
+  await vi.waitFor(() => expect(getState().seen[3]).toBe(40));
+  expect(places()).toEqual({ 3: "result", 4: "result" });
+  // closed by its owner meanwhile: read already, and it still does not move
+  thread(3, { work, closed_at: at(12), result: "Live" });
+  expect(places()[3]).toBe("result");
+  await actions.select(4);
+  expect(places()).toEqual({ 3: "closed", 4: "result" });
+  await actions.select(1);
+  expect(places()).toEqual({ 3: "closed", 4: "closed" });
+  // over a restart too
+  expect(JSON.parse(localStorage.getItem("quattro.closings")!)).toEqual({
+    since: { 0: "" },
+    read: { 3: at(12), 4: at(11) },
+  });
+
+  // one the boss closes is no news to them, and goes at once, also from the open thread
+  for (const open of [1, 5]) {
+    thread(5, { closed_at: null });
+    await actions.select(open);
+    await actions.closeThread(5);
+    thread(5, { closed_at: at(13 + open), result: "Done" });
+    expect(places()[5]).toBe("closed");
+  }
+  emit({ kind: "group_removed", group_id: 5 });
+  expect(getState().closings.read).toEqual({ 3: at(12), 4: at(11) });
+});
+
+it("shows as new what came out in the open thread while the window was away", async () => {
+  const { actions, getState, emit } = await start();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  emit({ kind: "group", group: { ...group(3), project: 1 } });
+  await actions.select(3);
+  expect(getState().stay?.part).toBe("quiet");
+  hidden.mockReturnValue(true);
+  emit({
+    kind: "group",
+    group: { ...group(3), project: 1, closed_at: "2026-12-31T10:00:00Z", result: "Live" },
+  });
+  expect(getState().closings.read).toEqual({});
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(getState().stay?.part).toBe("result");
+  expect(getState().closings.read[3]).toBe("2026-12-31T10:00:00Z");
+  hidden.mockRestore();
 });

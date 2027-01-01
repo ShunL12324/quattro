@@ -2,6 +2,10 @@
 // project's first group, which is its `main` thread; only the folder, the library and the settings are shared.
 import i18n from "../i18n";
 import { draftKey, type Group, type ThreadState } from "./api";
+import { plain } from "./format";
+import { type LastRead, newResultOf, type Seen } from "./newResult";
+
+export type { Seen };
 
 /** The project a group belongs to: itself, or for a thread its main group. */
 export const projectOf = (g: Group) => g.project ?? g.id;
@@ -65,8 +69,6 @@ export function retryingOf(g: Group): { name: string; at: string } | undefined {
  *  owner. `quiet`: nobody goes on, or the boss has not read the last word to them yet, so it waits for the boss.
  *  `blocked`: a task there is stuck and nobody is at work on it. */
 export type Standing = ThreadState | "failed" | "quiet" | "blocked";
-/** The last message the boss has seen in each group (the store's `seen`). */
-export type Seen = Record<number, number>;
 const hasUnreadWord = (g: Group, seen: Seen) => (g.work?.to_boss?.message ?? 0) > (seen[g.id] ?? 0);
 export function standingOf(g: Group, seen: Seen): Standing {
   const state = stateOf(g);
@@ -124,6 +126,10 @@ export const goalLine = (g: Group) => {
   return wordsOf(line) === wordsOf(threadTitle(g)) ? "" : line;
 };
 
+/** The last words in a chat. An answer by option is written "A: its words" there; the letter says nothing outside. */
+export const lastWords = ({ who, text }: NonNullable<Group["last_line"]>) =>
+  plain(who === "boss" ? text.replace(/^[A-Z]: /, "") : text);
+
 /** How a group is called where nothing else says which project it is in: `app`, or `app · its title`. */
 export const chatName = (groups: Group[], g: Group) => {
   const main = find(groups, projectOf(g));
@@ -152,20 +158,52 @@ export const draftThread = (project: Group, title: string, origin: Group["origin
   stopped: [],
 });
 
-/** The parts of the list, from the top: what waits for the boss, the other open threads, the closed ones. */
-export const PARTS = ["needs", "open", "closed"] as const;
-type Part = (typeof PARTS)[number];
+/** The parts of the list, from the top: what waits for the boss, what came out since they last read, where somebody
+ *  works, the other open threads, the closed ones. */
+export const PARTS = ["needs", "result", "moving", "quiet", "closed"] as const;
+export type Part = (typeof PARTS)[number];
 export interface Placed {
   id: number;
   part: Part;
 }
 
 /** Whether nothing goes on in a thread before the boss does something: it asks, its last word to them is not
- *  read, or it failed and nobody is at work. One that is stuck, stopped or waits for another thread is not theirs. */
+ *  read, or it failed and nobody is at work. One that is stuck, stopped or waits for another thread is not theirs,
+ *  nor is a result: that is only to be read. */
 function needsBoss(g: Group, seen: Seen) {
   if (g.draft) return false;
   const standing = standingOf(g, seen);
-  return standing === "asks" || !!toBossOf(g, seen) || (standing === "failed" && stateOf(g) !== "working");
+  const word = toBossOf(g, seen);
+  return (
+    standing === "asks" ||
+    (!!word && word.message > (g.work?.reached?.message ?? 0)) ||
+    (standing === "failed" && stateOf(g) !== "working")
+  );
+}
+
+/** The part a thread belongs to. */
+export function partOf(g: Group, read: LastRead): Part {
+  if (!g.closed_at && needsBoss(g, read.seen)) return "needs";
+  if (newResultOf(g, read)) return "result";
+  if (g.closed_at) return "closed";
+  // (one that tries again by itself goes on too, and so does one the boss is about to begin)
+  return g.draft || g.at_work?.length || stateOf(g) === "working" || retryingOf(g) ? "moving" : "quiet";
+}
+
+/** The open chat since the boss came to it: the last message they had seen by then, and its part of the list. */
+export interface Stay {
+  id: number;
+  seen: number;
+  part?: Part;
+}
+
+/** The part of the open thread stays while the boss is there: what they read, and what comes out meanwhile, moves
+ *  nothing. Only work that begins there and what needs the boss do. */
+export function stays(stay: Stay, g: Group | undefined, read: LastRead): Stay {
+  if (!g || g.project === undefined) return stay;
+  const now = partOf(g, read);
+  const moves = !stay.part || now === "needs" || now === "moving" || (stay.part === "closed" && !g.closed_at);
+  return moves && now !== stay.part ? { ...stay, part: now } : stay;
 }
 
 /** The latest message (or the latest closed) first, a new thread not begun before all. */
@@ -174,12 +212,12 @@ export function latestFirst(threads: Group[]) {
   return [...threads].sort((a, b) => Number(!!b.draft) - Number(!!a.draft) || at(b) - at(a) || b.id - a.id);
 }
 
-/** The threads in the list's order. `reading`: the open thread, when it stood in "needs" as the boss opened it.
- *  Its last word counts as unread until they go to another thread, so it does not move away as they read. */
-export function arrange(threads: Group[], seen: Seen, reading?: number): Placed[] {
-  const partOf = (g: Group): Part =>
-    g.closed_at ? "closed" : needsBoss(g, g.id === reading ? {} : seen) ? "needs" : "open";
-  const placed = latestFirst(threads).map((g) => ({ id: g.id, part: partOf(g) }));
+/** The threads in the list's order. `stay`: the open one, which keeps its part. */
+export function arrange(threads: Group[], read: LastRead, stay?: Stay | null): Placed[] {
+  const placed = latestFirst(threads).map((g) => ({
+    id: g.id,
+    part: (g.id === stay?.id && stay.part) || partOf(g, read),
+  }));
   return PARTS.flatMap((part) => placed.filter((r) => r.part === part));
 }
 

@@ -1,9 +1,10 @@
 import type { Api, Group } from "../api";
 import { countsAsUnread } from "../model/messages";
+import { firstListed } from "../newResult";
 import { groupReads, loadGroup, prepareGroup, select } from "./conversations";
 import { reconcileGroups } from "./merge";
 import { refreshSchedules } from "./schedules";
-import { CACHED_VIEWS, set, state } from "./state";
+import { CACHED_VIEWS, saveClosings, set, state } from "./state";
 
 /** Unread counts at most this far back (the rail shows 99+ beyond it). */
 export const UNREAD_CAP = 100;
@@ -68,6 +69,8 @@ export async function reload() {
   const remaining = (counts: Record<number, number>) =>
     Object.fromEntries(Object.entries(counts).filter(([id]) => present.has(Number(id))));
   const firstLoad = !state.groupsLoaded;
+  const listedHosts = hosts.filter((_, i) => remote[i]).map((h) => h.id);
+  saveClosings(firstListed(state.closings, read, [0, ...listedHosts]));
   const current = state.active;
   const active = groups.some((g) => g.id === current) ? current : (groups[0]?.id ?? null);
   set({
