@@ -612,8 +612,12 @@
 .profile .runlog-title.mono {
   font: var(--code);
 }
+/* the hover plate grows outwards so "Output" stays on the step's text edge */
 .profile .runlog-body details summary {
-  margin-top: var(--u2);
+  width: fit-content;
+  max-width: calc(100% + 2 * var(--u3));
+  margin: calc(var(--u2) - var(--u1)) calc(-1 * var(--u3)) calc(-1 * var(--u1));
+  padding: var(--u1) var(--u3);
   font: var(--meta);
   color: var(--dim);
   cursor: pointer;
