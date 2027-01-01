@@ -234,7 +234,7 @@
 }
 
 .decision-reply::placeholder {
-  color: var(--dim);
+  color: var(--placeholder);
 }
 
 .decision-foot .btn {
