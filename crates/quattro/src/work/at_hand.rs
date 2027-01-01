@@ -67,6 +67,16 @@ pub fn begin(db: &Store, by: &str, card: Card) -> Result<Card> {
     db.update_card(card.group_id, card.id, &doing)
 }
 
+/// The boss has answered: of `cards`, whose questions changed with it, those with none left open do
+/// not need the boss any more (a flag somebody set by hand).
+pub fn answered(db: &Store, cards: &mut [Card]) -> Result<()> {
+    for card in cards.iter_mut().filter(|c| c.asks.is_none() && c.flags.iter().any(|f| f == "needs")) {
+        let flags = card.flags.iter().filter(|f| *f != "needs").cloned().collect();
+        *card = db.update_card(card.group_id, card.id, &CardPatch { flags: Some(flags), ..Default::default() })?;
+    }
+    Ok(())
+}
+
 /// `quattro tick`: the card named, else the one `by` has at hand. A turn works on what it ticks, and
 /// a card of their own with something true in it has begun.
 pub fn tick(db: &Store, group: i64, by: &str, card: Option<i64>, tick: &Tick) -> Result<Card> {
