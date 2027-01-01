@@ -257,10 +257,10 @@
     }
   },
   "office": {
-    "working_one": "{{count}} at work",
-    "working_other": "{{count}} at work",
     "stuck_one": "{{count}} failed",
     "stuck_other": "{{count}} failed",
+    "blocked_one": "{{count}} blocked",
+    "blocked_other": "{{count}} blocked",
     "allFree": "Everybody is free",
     "resting_one": "{{count}} free",
     "resting_other": "{{count}} free",

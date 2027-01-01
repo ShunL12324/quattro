@@ -60,6 +60,25 @@ it("says of somebody with a blocked task that it is blocked and why, not what a 
     expect(listed(4, sam(over as object))[0]).toEqual(["sam", "stuck", why]);
 });
 
+it("counts who works as the thread list does, also somebody who asks the boss elsewhere, and the blocked", () => {
+  const groups = shop.read.groups.map((g) => ({
+    ...g,
+    at_work: g.id === 4 ? ["sam", "lead"] : g.id === 5 ? ["lead"] : [],
+  }));
+  const counts = (active: number) => {
+    store.state = { ...sam({}), groups, connected: true, api: { runs: async () => [] }, quota: {}, member: null };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<MembersTab project={shop.project} active={active} />));
+    const said = [...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent);
+    act(() => root.unmount());
+    host.remove();
+    return said;
+  };
+  expect(counts(shop.project).slice(0, 2)).toEqual(["2 working", "1 blocked"]);
+  expect(counts(5)[0]).toBe("1 working");
+});
+
 it("reads the tasks of the project itself: nothing else may have shown them yet", () => {
   store.loadProjectCards.mockClear();
   listed(shop.project);
