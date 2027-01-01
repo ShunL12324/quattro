@@ -520,6 +520,23 @@ export const SCREENS = [
     },
   },
   {
+    name: "chat decision answered below",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await w.run(0.4);
+      await w.page.locator(".decision-reply").last().fill("North for letters, Quick above 2 kg.");
+      await w.click(w.page.locator(".decision-foot .btn").last());
+      await w.run(1);
+    },
+  },
+  {
+    name: "member asks and works on",
+    async go(w) {
+      await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
+      await choose(w, "members");
+    },
+  },
+  {
     name: "decisions two",
     async go(w) {
       await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));

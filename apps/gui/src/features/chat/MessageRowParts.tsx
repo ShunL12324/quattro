@@ -304,7 +304,7 @@ export function MemberMessageRow({
   rowRef,
   waiting,
   choice,
-  reply,
+  answeredBelow,
   between,
   showsRun,
   findCurrent,
@@ -324,7 +324,7 @@ export function MemberMessageRow({
   rowRef: RefObject<RowEl | null>;
   waiting: boolean;
   choice?: string;
-  reply?: string;
+  answeredBelow?: boolean;
   between: boolean;
   showsRun: boolean;
   findCurrent: boolean;
@@ -372,7 +372,14 @@ export function MemberMessageRow({
         </div>
         {quote}
         {m.kind === "ask" ? (
-          <Decision m={m} groupId={groupId} waiting={waiting} choice={choice} reply={reply} names={names} />
+          <Decision
+            m={m}
+            groupId={groupId}
+            waiting={waiting}
+            choice={choice}
+            answeredBelow={answeredBelow}
+            names={names}
+          />
         ) : (
           m.text &&
           (between ? (

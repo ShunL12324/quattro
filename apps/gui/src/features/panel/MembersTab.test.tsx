@@ -88,6 +88,34 @@ it("counts who works as the thread list does, also somebody who asks the boss el
   expect(counts(5)[0]).toBe("1 working");
 });
 
+it("marks who has asked the boss and works on, and still says what they do", () => {
+  const ask = {
+    id: 900,
+    group_id: 4,
+    sender: "sam",
+    kind: "ask",
+    text: "Flat fee?",
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  const read = sam({ status: "working", waiting: null });
+  const row = (asks: object[]) => {
+    store.state = {
+      ...{ ...read, cards: {}, asks: { ...read.asks, 4: asks } },
+      ...{ connected: true, api: { runs: async () => [] }, quota: {}, member: null },
+    };
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    act(() => root.render(<MembersTab project={shop.project} active={4} />));
+    const el = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
+    const said = [el.dataset.need, el.querySelector(".member-act")?.textContent, !!el.querySelector(".member-doing")];
+    act(() => root.unmount());
+    host.remove();
+    return said;
+  };
+  expect(row([ask])).toEqual(["ask", "Answer", true]);
+  expect(row([])).toEqual([undefined, undefined, true]);
+});
+
 it("reads the tasks of the project itself: nothing else may have shown them yet", () => {
   store.loadProjectCards.mockClear();
   listed(shop.project);

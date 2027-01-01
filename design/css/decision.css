@@ -408,8 +408,13 @@
   font-weight: var(--weight-medium);
 }
 
-.decision.answered[open]:has(.answer-given) :is(.decision-done-sep, .decision-done-a) {
+.decision.answered[open]:is(:has(.answer-given), [data-below]) :is(.decision-done-sep, .decision-done-a) {
   display: none;
+}
+
+/* (a few words that say where the answer is: the question gives way) */
+.decision.answered[data-below] .decision-done-a {
+  flex: none;
 }
 
 /* everything below stands on the question's left edge */

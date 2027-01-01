@@ -15,6 +15,7 @@ import {
   resolveDisplayedHitId,
   resolveMoreHitsIndex,
 } from "./chatFind";
+import { buildShownMessages } from "./chatViewData";
 
 const msg = (id: number, sender: string, text: string, kind: Message["kind"] = "chat"): Message => ({
   id,
@@ -95,6 +96,21 @@ describe("filterSearchHits", () => {
     expect(foldedAskId(foldedAnswer, known)).toBe(40);
     expect(foldedAskId(customAnswer, known)).toBeNull();
     expect(foldedAskId(attachedAnswer, known)).toBeNull();
+    // the letter and the label written on a phone: the label is all that is left of it
+    expect(foldedAskId({ ...foldedAnswer, text: "Wait for review" }, known)).toBe(40);
+
+    // what the chat shows of them: the label stands on the decision; a note and a file keep their bubble
+    const { shown, choices } = buildShownMessages(
+      [decision, foldedAnswer, customAnswer, attachedAnswer],
+      known,
+      new Set(),
+    );
+    expect(shown.map((m) => [m.id, m.text])).toEqual([
+      [40, decision.text],
+      [43, "Wait for review, plus extra context"],
+      [44, ""],
+    ]);
+    expect(choices.get(40)).toBe("B");
 
     // Decision + folded answer collapse to 1 hit (keeping the decision row id 40 in stream order).
     const collapsed = filterSearchHits([decision, between, foldedAnswer], "Wait for review", "");
