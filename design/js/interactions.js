@@ -166,7 +166,8 @@
   addEventListener("resize", () => all(".team-list .open").forEach(fitMember));
   function feedback(app, text, host) {
     if (!app) return;
-    const row = host || $(".chrome", app);
+    const row = host || $(".chrome", app) || $(".heading-in", app);
+    if (!row) return;
     $(".inline-status", row)?.remove();
     const note = document.createElement("span");
     note.className = "inline-status clip";
@@ -745,7 +746,7 @@
         }
         break;
       default:
-        if (app) feedback(app, "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
+        if (app) feedback(app, Q.prefs.locale === "en" ? "Preview only" : "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
     }
   });
   Object.assign(Q, { show, feedback, failure, select, fitMember, updateTip, focusMessage });

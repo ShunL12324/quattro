@@ -150,11 +150,11 @@
       [text("Copy error", "复制错误信息"), "copy", "copy", "C"],
     ], true);
     const who = `<span>Dawei · ${text("Mail", "邮件")}</span>`;
-    const context = active ? `<button class="example-task line" ${tip("#49 " + task)}>
+    const context = active ? `<button class="example-task line" data-act="exampleTask" ${tip("#49 " + task)}>
       <span class="clip">${task}</span>${i("chevron-right", 14)}</button>` : `<span class="clip">${threads[2].title}</span>`;
     const details = `<div class="example-record" hidden>
       ${actionable ? "" : `<p>${expired}</p><div class="example-owner">${who}${context}</div>`}
-      <div class="line"><span class="fill">${duration}</span><button class="btn mini">${log}</button>${actionable ? "" : menu}</div>
+      <div class="line"><span class="fill">${duration}</span><button class="btn mini" data-act="exampleLog">${log}</button>${actionable ? "" : menu}</div>
     </div>`;
     if (!actionable) return `<article class="failure-report example-status rp-talk">
       <button class="rp-foldline" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
