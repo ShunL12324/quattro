@@ -315,6 +315,28 @@ export const SCREENS = [
     },
   },
   {
+    name: "search tasks everywhere",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await w.click(at(w, ".search-trigger"));
+      await w.page.locator(".palette-search input").fill("cart");
+      await w.run(1);
+    },
+  },
+  {
+    name: "search task opened",
+    async go(w) {
+      await at(w, HEADQUARTERS).click();
+      await w.run(0.6);
+      await w.click(at(w, ".search-trigger"));
+      await w.page.locator(".palette-search input").fill("both languages");
+      await w.run(1);
+      await w.click(at(w, ".palette-entry", "#83"));
+      await w.run(1);
+    },
+  },
+  {
     name: "member page",
     async go(w) {
       await openMember(w, "Mei");

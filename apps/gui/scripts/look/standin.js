@@ -770,6 +770,9 @@ index 81c0f4a..5d11e90 100644
     { ...card(82, "Dutch texts for the help pages", "todo", "Chen", 80), group_id: 4 },
     { ...card(83, "The cart in both languages", "done", "Chen", 90), group_id: 4 },
   ];
+  // ... and of a closed one
+  const closedSteps = [{ ...card(71, "Both prices in the cart on a small phone", "done", "Mei", 60), group_id: 20 }];
+  const tasksOf = (gid) => ({ [OPEN]: cards, 4: steps, 20: closedSteps })[gid] ?? [];
 
   const event = (kind, more) => send({ kind, group_id: OPEN, ...more });
   /** A member of the open thread begins a step, and a turn if it was at rest. */
@@ -1088,7 +1091,7 @@ index 81c0f4a..5d11e90 100644
       return {
         group: groups.find((g) => g.id === gid),
         members,
-        cards: here ? cards : gid === 4 ? steps : [],
+        cards: tasksOf(gid),
         messages: words,
         asks: here ? asks() : [],
       };
@@ -1191,7 +1194,7 @@ index 81c0f4a..5d11e90 100644
       send({ kind: "wakeups_changed", group_id: gid });
       return {};
     }
-    if (/^\/cards(\?|$)/.test(rest)) return gid === OPEN ? cards : gid === 4 ? steps : [];
+    if (/^\/cards(\?|$)/.test(rest)) return tasksOf(gid);
     const cid = rest.match(/^\/cards\/(\d+)$/);
     if (cid) return cards.find((c) => c.id === Number(cid[1]));
     return rest.startsWith("/members/") ? members.find((x) => x.name === rest.split("/")[2]) : [];
