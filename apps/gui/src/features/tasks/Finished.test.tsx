@@ -14,11 +14,12 @@ const { state, openCard } = vi.hoisted(() => ({
 vi.mock("../../design", () => ({ Icon: () => <svg />, Avatar: () => <span /> }));
 vi.mock("../../lib/store", async (load) => {
   const actual = await load<typeof StoreModule>();
+  const nothing = () => Promise.resolve();
   return {
     ...actual,
     useStore: (select: (s: unknown) => unknown) => select(state),
     useTeam: () => [],
-    actions: { ...actual.actions, openCard, loadClosedCards: () => Promise.resolve() },
+    actions: { ...actual.actions, openCard, loadClosedCards: nothing, loadOffice: nothing, loadProjectCards: nothing },
   };
 });
 
@@ -41,8 +42,8 @@ const render = (groupId: number, cards: Card[]) => {
     cards: { 1: [], 4: cards },
     members: {},
     panelViews: { members: true, tasks: true, project: true },
-    stagesOpen: { doing: false, todo: false },
-    stageShown: { doing: 50, todo: 50 },
+    asks: {},
+    liveRuns: {},
     openCard: null,
     active: groupId,
   });

@@ -27,6 +27,7 @@
   },
   "flag": {
     "blocked": "Blocked",
+    "failed": "Failed",
     "needs": "Waiting for you"
   },
   "effort": {

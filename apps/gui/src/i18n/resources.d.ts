@@ -815,6 +815,7 @@ export interface Resources {
     };
     "flag": {
       "blocked": "Blocked";
+      "failed": "Failed";
       "needs": "Waiting for you";
     };
     "effort": {
@@ -1760,6 +1761,7 @@ export interface Resources {
     "waitsOn": "waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
+    "saidOpen": "{{what}}: {{text}}";
     "answer": "Answer";
     "openInChat": "View in chat";
     "openLog": "Open log";
@@ -1799,7 +1801,6 @@ export interface Resources {
     };
     "more_other": "Show {{count}} more";
     "more_one": "Show {{count}} more";
-    "boardProgress": "Overall · {{done}} of {{total}} done";
     "record": "Task record";
     "recordUsage": "Task record & usage";
     "open": {

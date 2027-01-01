@@ -638,29 +638,24 @@ it("shows one view of the panel at a time, several from its menu, and keeps both
 it("falls back cleanly when persisted localStorage values are null, arrays, or wrong types", async () => {
   vi.resetModules();
   localStorage.setItem("quattro.seen", "null");
-  localStorage.setItem("quattro.stagesOpen", '"bad"');
   localStorage.setItem("quattro.panel", '["members"]');
   localStorage.setItem("quattro.taskViews", "3");
   const { getState } = await import("./store");
   expect(getState().seen).toEqual({});
-  expect(getState().stagesOpen).toEqual({ todo: false, doing: false });
   expect(getState().panelViews).toEqual({ members: false, tasks: true, project: false });
   expect(getState().taskViews).toEqual({ main: "map", thread: "list" });
 
   vi.resetModules();
   localStorage.setItem("quattro.seen", '{"1":42,"bad":"nope","2":null}');
-  localStorage.setItem("quattro.stagesOpen", '{"todo":true,"doing":"yes"}');
   localStorage.setItem("quattro.panel", '{"members":false,"tasks":false,"project":false,"tab":"nowhere"}');
   localStorage.setItem("quattro.taskViews", '{"main":"list","thread":"tree"}');
   const reloaded = await import("./store");
   expect(reloaded.getState().seen).toEqual({ 1: 42 });
-  expect(reloaded.getState().stagesOpen).toEqual({ todo: true, doing: false });
   expect(reloaded.getState().panelViews).toEqual({ members: false, tasks: true, project: false });
   expect(reloaded.getState().panelTab).toBe("changes");
   expect(reloaded.getState().taskViews).toEqual({ main: "list", thread: "list" });
 
   localStorage.removeItem("quattro.seen");
-  localStorage.removeItem("quattro.stagesOpen");
   localStorage.removeItem("quattro.panel");
   localStorage.removeItem("quattro.taskViews");
 });

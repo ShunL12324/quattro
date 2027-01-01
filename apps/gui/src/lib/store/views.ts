@@ -1,4 +1,3 @@
-import { stageCards } from "../cards";
 import {
   PANEL_TAB_SPECS,
   type PanelPlace,
@@ -7,15 +6,12 @@ import {
   type SettingsSection,
 } from "../model/navigation";
 import { refreshChanges } from "./changes";
-import { findCard, projectCards } from "./selectors";
+import { findCard } from "./selectors";
 import {
-  type OpenStage,
   PANEL_KEY,
   PANEL_VIEWS,
   type PanelView,
   set,
-  STAGE_PAGE,
-  STAGES_KEY,
   type State,
   state,
   TASK_VIEWS_KEY,
@@ -88,34 +84,13 @@ export function openCard(id: number) {
 export function closeTask() {
   const card = findCard(state, state.taskDetail);
   if (!card) return set({ taskDetail: null });
-  // a subtask is shown inside its parent, in the parent's stage
-  const top = findCard(state, card.parent ?? null) ?? card;
-  const { status } = top;
-  // (the finished ones have a window of their own)
-  if (status === "done") return set({ taskDetail: null });
-  const page = STAGE_PAGE[status];
-  const cards = projectCards(state, state.active!);
-  const upTo = Math.ceil((stageCards(cards, status).findIndex((c) => c.id === top.id) + 1) / page) * page;
-  setStageOpen(status, true);
-  set((s) => ({
-    taskDetail: null,
-    openCard: top.id,
-    stageShown: { ...s.stageShown, [status]: Math.max(upTo, s.stageShown[status]) },
-  }));
+  // a finished subtask is not in the list, its parent is (the finished tasks have a window of their own)
+  const left = card.status === "done" ? findCard(state, card.parent ?? null) : card;
+  if (!left || left.status === "done") return set({ taskDetail: null });
+  set({ taskDetail: null, openCard: left.id });
   setTimeout(() => {
-    if (state.openCard === top.id) set({ openCard: null });
+    if (state.openCard === left.id) set({ openCard: null });
   }, 1800);
-}
-
-export function setStageOpen(status: OpenStage, open: boolean) {
-  if (state.stagesOpen[status] === open) return;
-  const stagesOpen = { ...state.stagesOpen, [status]: open };
-  localStorage.setItem(STAGES_KEY, JSON.stringify(stagesOpen));
-  set({ stagesOpen });
-}
-
-export function showMoreCards(status: OpenStage) {
-  set((s) => ({ stageShown: { ...s.stageShown, [status]: s.stageShown[status] + STAGE_PAGE[status] } }));
 }
 
 export function openSettings() {

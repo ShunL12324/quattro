@@ -19,7 +19,7 @@
     is_lead: name === "Lin",
     session_id: null,
     status,
-    activity: "",
+    activity: status === "error" ? "Sign-in for Antigravity has expired" : "",
     action,
     waiting,
     cursor: 0,

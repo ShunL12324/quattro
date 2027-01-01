@@ -556,7 +556,7 @@ function toldOf({ status, outcome, checkpoints, result }: Card): Pick<Job, "outc
 /** Without the marks of a chat message, and whom it is written to. */
 const words = (l: string) => plain(l).replace(/^\s*(@[\w-]+[\s,:，：]*)+/, "");
 /** The first line somebody wrote. */
-const line = (text: string) => text.split(/\r?\n/).map(words).find(Boolean) ?? "";
+export const line = (text: string) => text.split(/\r?\n/).map(words).find(Boolean) ?? "";
 /** A thread's outcome as the daemon reads it out of the goal, else the goal's first line without that label. */
 const aimOf = (work: Group["work"]) =>
   line(work?.outcome ?? "") || line((work?.goal ?? "").replace(/^[\s*]*outcome[ \t*]*:[ \t*]*/i, ""));
@@ -567,7 +567,7 @@ const asked = (text: string) =>
     .flatMap((l) => words(l).match(/.+?(?:[.!?](?=\s|$)|[。！？]|$)/g) ?? [])
     .find((x) => /[?？]\s*$/.test(x))
     ?.trim() ?? line(text);
-const questionOf = (m: Message) => asked(m.ask?.prompt ?? m.text);
+export const questionOf = (m: Message) => asked(m.ask?.prompt ?? m.text);
 
 /** What is not to be done any more goes out of the plan: what waited for it waits for what it waited for. */
 function without<T extends { id: number; after?: number[] }>(steps: T[], gone: (s: T) => boolean): T[] {

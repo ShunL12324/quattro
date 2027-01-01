@@ -784,7 +784,7 @@ export const SCENARIOS = [
         await snap(starts.slice(-1));
         const here = await checks(page, [
           ...all(".panel-col"),
-          ["rowHeights", ".task-body, .document, .file, .board-stage-title", ROW_SCALE],
+          ["rowHeights", ".task-body, .document, .file", [...ROW_SCALE, 48]],
           ["iconCentre", ".task-body, .document, .file"],
         ]);
         out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
@@ -876,11 +876,7 @@ export const SCENARIOS = [
       await esc();
 
       await tab(page, "任务");
-      if (!(await page.locator(".task-card:visible .task-body").count())) {
-        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
-        await wait(200);
-      }
-      await page.locator(".task-card:visible .task-body").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await wait();
       await menu("the task's menu");
       await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
@@ -943,15 +939,16 @@ export const SCENARIOS = [
             id: 5000 + i,
             title: `很多任务 ${i}`,
             body: "",
-            status: "todo",
+            // (the newest one is begun and has forty subtasks)
+            status: i === 999 ? "doing" : "todo",
             flags: [],
             assignee: null,
             parent: null,
-            // (the newest one has forty subtasks)
             children: i === 999 ? Array.from({ length: 40 }, (_, k) => 7000 + k) : [],
           }));
           const subs = made[999].children.map((id) => ({
             ...made[0],
+            status: "todo",
             id,
             title: `子任务 ${id}`,
             parent: 5999,
@@ -964,22 +961,18 @@ export const SCENARIOS = [
         await other.goto(page.url());
         await other.locator(".stream:visible > .vrow").first().waitFor();
         await tab(other, "任务");
-        const todo = other.locator('.board-stage[data-stage="todo"]:visible');
-        const todoToggle = todo.locator('.board-stage-title[aria-expanded="false"]');
-        if (await todoToggle.count()) {
-          await todoToggle.click();
-          await other.waitForTimeout(200);
-        }
+        const todo = other.locator('.task-section[data-section="todo"]:visible');
         const rows = todo.locator(".task-card");
         await rows.first().waitFor();
-        if ((await rows.count()) !== 50) fail(`${await rows.count()} rows drawn at first, not 50`);
-        if (+(await todo.locator(".board-count").textContent()) < 1000) fail("the stage does not count all of them");
-        const lines = rows.first().locator(".child-task-row");
+        if ((await rows.count()) !== 5) fail(`${await rows.count()} rows drawn at first, not 5`);
+        if (+(await todo.locator(".board-count").textContent()) < 999) fail("the section does not count all of them");
+        const parent = other.locator("#task-5999");
+        const lines = parent.locator(".task-card.child");
         if ((await lines.count()) !== 20) fail(`${await lines.count()} of 40 subtasks drawn at first, not 20`);
-        await rows.first().locator(".task-more").click();
+        await parent.locator(".task-more").click();
         if ((await lines.count()) !== 40) fail(`${await lines.count()} of 40 subtasks after "show more"`);
         await todo.locator(".board-stage-list > .task-more").click();
-        if ((await rows.count()) !== 100) fail(`${await rows.count()} rows after "show more", not 100`);
+        if ((await rows.count()) !== 55) fail(`${await rows.count()} rows after "show more", not 55`);
 
         const last = rows.last().locator(".task-body");
         // (a menu closes when what is under it scrolls)
@@ -1035,11 +1028,7 @@ export const SCENARIOS = [
     name: "task detail",
     run: async ({ page, snap }) => {
       await tab(page, "任务");
-      if (!(await page.locator(".task-card:visible").count())) {
-        await page.locator('.board-stage .board-stage-title[aria-expanded="false"]:visible').first().click();
-        await page.waitForTimeout(200);
-      }
-      await page.locator(".task-card:visible").first().click();
+      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
       await page.waitForTimeout(600);
       const out = await snap(await checks(page, [...all('.detail-page[data-page="detail"]'), ...all(".panel-col")]));
       await page.keyboard.press("Escape");

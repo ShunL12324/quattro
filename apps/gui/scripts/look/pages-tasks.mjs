@@ -122,6 +122,9 @@ export const TASK_SCREENS = [
     async go(w) {
       await panel(w);
       await w.click(at(w, ".hq-card"));
+      await w.run(0.5);
+      await panel(w);
+      await w.run(0.4);
     },
   },
   {
@@ -140,10 +143,10 @@ export const TASK_SCREENS = [
     },
   },
   {
-    name: "tasks board stage folded",
+    name: "tasks board answer",
     async go(w) {
       await panel(w);
-      await w.click(at(w, ".board-stage-title"));
+      await w.click(at(w, ".task-answer"));
     },
   },
   {
@@ -450,17 +453,12 @@ export const TASK_MOMENTS = [
     },
   },
   {
-    name: "tasks board fold and subtasks",
+    name: "tasks page subtasks fold",
     seconds: 6,
     async before(w) {
       await panel(w);
     },
     async go(w) {
-      const stage = at(w, ".board-stage-title");
-      await w.click(stage);
-      await w.run(0.08);
-      await w.click(stage);
-      await w.run(0.4);
       await w.click(row(w, "Checkout on one page"));
       await w.run(0.6);
       const line = at(w, ".subtask-sec .quiet-line");

@@ -13,17 +13,12 @@ export async function chooseTab(w, id) {
   await w.click(entry(w, id).first());
 }
 
-/** The tasks as a list, with its stages unfolded. */
+/** The tasks as a list. */
 export async function taskList(w) {
   if (!(await w.page.locator(".tasks-tab:visible").count())) await chooseTab(w, "tasks");
   await w.run(0.3);
   await w.click(w.page.locator('.tasks-head:visible [data-v="list"]').first());
   await w.run(0.4);
-  const folded = w.page.locator('.board-stage-title[aria-expanded="false"]:visible');
-  for (let i = 0; i < 6 && (await folded.count()); i++) {
-    await w.click(folded.first());
-    await w.run(0.3);
-  }
 }
 
 /** One more view ("members", "tasks", "project") under what is shown. */

@@ -7,20 +7,19 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
-import type { OpenStage, PanelView } from "../../lib/store";
+import type { PanelView } from "../../lib/store";
 import { shop } from "../space/scenes";
 import { Tasks } from "../tasks/Tasks";
 import { Panel } from "./Panel";
 import { DEFAULT, LEAST, saved } from "./shares";
 
-const { choosePlaceSpy, setTaskViewSpy, setStageOpenSpy, store } = vi.hoisted(() => {
+const { choosePlaceSpy, setTaskViewSpy, store } = vi.hoisted(() => {
   const store = {
     state: {} as Record<string, unknown>,
   };
   return {
     choosePlaceSpy: vi.fn<(place: string) => void>(),
     setTaskViewSpy: vi.fn<(place: string, view: string) => void>(),
-    setStageOpenSpy: vi.fn<(stage: OpenStage, open: boolean) => void>(),
     store,
   };
 });
@@ -37,7 +36,6 @@ vi.mock("../../lib/store", async (load) => {
       choosePlace: (place: string) => choosePlaceSpy(place),
       setTaskView: (place: string, view: string) => setTaskViewSpy(place, view),
       loadOffice: async () => {},
-      setStageOpen: (stage: OpenStage, open: boolean) => setStageOpenSpy(stage, open),
       loadProjectCards: async () => {},
     },
   };
@@ -95,7 +93,6 @@ beforeEach(() => {
   localStorage.removeItem("quattro.panelHeights");
   choosePlaceSpy.mockReset();
   setTaskViewSpy.mockReset();
-  setStageOpenSpy.mockReset();
   store.state = {
     ...shop.read,
     connected: true,
@@ -107,8 +104,6 @@ beforeEach(() => {
     panelTab: "files",
     changes: {},
     changesSeq: 0,
-    stagesOpen: { doing: false, todo: false },
-    stageShown: { doing: 50, todo: 50 },
     openCard: null,
   };
 });
@@ -276,10 +271,9 @@ it("has no New task in a closed thread, and keeps its finished tasks", () => {
   expect(el.querySelector('[data-testid="finished-dialog"]')?.getAttribute("data-count")).toBe(String(done));
 });
 
-it("opens a stage of the list, and the add member window from the members", () => {
+it("has the work in progress open in the list, and the add member window from the members", () => {
   const el = renderPanel(4);
-  act(() => el.querySelector<HTMLButtonElement>('.board-stage[data-stage="doing"] .board-stage-title')!.click());
-  expect(setStageOpenSpy).toHaveBeenCalledWith("doing", true);
+  expect(el.querySelector('.task-section[data-section="doing"] .task-card')).toBeTruthy();
   store.state.panelViews = { members: true, tasks: false, project: false };
   renderPanel(4);
   act(() => el.querySelector<HTMLButtonElement>(".members-head .btn")!.click());
