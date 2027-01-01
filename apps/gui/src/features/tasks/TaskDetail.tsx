@@ -18,6 +18,9 @@ import { useKept } from "../../ui/kept";
 import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
 import { DetailPage } from "../panel/DetailPage";
+import { currentAction } from "../runs/format";
+import { ActionLine } from "../runs/RunParts";
+import { solesOf, useAtTask } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { taskPresentation } from "./presentation";
@@ -144,13 +147,30 @@ interface TaskMetaLineProps {
   done: boolean;
   tone: string;
   state: string;
+  /** In progress, and nothing holds it up. */
+  runs: boolean;
+  sole: boolean;
 }
 
-function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state }: TaskMetaLineProps) {
-  const { t } = useTranslation("tasks");
+/** What the member does at the task right now, as in the list and on the map. It reads the one member itself, so that a
+ *  step of theirs draws nothing but this line. */
+function TaskNow({ card, sole }: { card: Card; sole: boolean }) {
+  const { m, here } = useAtTask(card, sole);
+  return (
+    here && (
+      <p className="task-step">
+        <ActionLine action={currentAction(m)} live />
+      </p>
+    )
+  );
+}
+
+function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state, runs, sole }: TaskMetaLineProps) {
+  const { t } = useTranslation(["tasks", "app"]);
+  const { here } = useAtTask(card, sole);
   return (
     <div className="task-meta-line">
-      <span className={`state-word ${tone}`}>{state}</span>
+      <span className={`state-word ${tone}`}>{runs && here ? t("app:flatPlan.status.run") : state}</span>
       <span className="task-id">#{card.id}</span>
       {parentCard && (
         <>
@@ -375,6 +395,8 @@ export function TaskDetail({ card }: { card: Card }) {
     onToggleDone: () => void move(done ? "doing" : "done"),
   });
 
+  const runs = !flag && !openKind && stageOf(card) === "doing";
+  const sole = useMemo(() => solesOf(cards).has(card.id), [cards, card.id]);
   const state = flag ? t(`common:flag.${flag}`) : openKind ? t(`open.${openKind}`) : t(`common:stage.${stageOf(card)}`);
 
   return (
@@ -399,10 +421,13 @@ export function TaskDetail({ card }: { card: Card }) {
           done={done}
           tone={tone}
           state={state}
+          runs={runs}
+          sole={sole}
         />
       }
     >
       <div className="task-view" data-task={card.id}>
+        {runs && !edit && <TaskNow card={card} sole={sole} />}
         {edit && (
           <TaskEditor
             key={`${card.group_id}:${card.id}`}

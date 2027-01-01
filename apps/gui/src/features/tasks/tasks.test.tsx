@@ -634,6 +634,35 @@ describe("Silver D6 tasks", () => {
     expect(toneOf({ ...CARDS[0], open: { kind: "question", by: "iris", at: "", message: 2, text: "x" } })).toBe("warn");
   });
 
+  it("says on the page of a task what its member does at it now, and nothing while they are elsewhere", () => {
+    const iris = MEMBERS[1];
+    const card: Card = { ...CARDS[0], id: 20, children: [] };
+    const other: Card = { ...card, id: 21 };
+    onTestFinished(() => {
+      delete iris.action;
+      CARDS.splice(4);
+    });
+    iris.action = { kind: "edit", target: "src/paypal.ts" };
+    CARDS.push(card);
+    const words = () => {
+      const page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+      return [page.querySelector(".state-word")?.textContent, page.querySelector(".task-step")?.textContent];
+    };
+    render(<TaskDetail card={card} />);
+    expect(words()).toEqual(["app:flatPlan.status.run", "run.now.edit paypal.ts"]);
+
+    // what holds it up comes first
+    act(() => root!.unmount());
+    render(<TaskDetail card={{ ...card, flags: ["blocked"] }} />);
+    expect(words()).toEqual(["common:flag.blocked", undefined]);
+
+    // with two tasks in progress nobody can say which one it is
+    act(() => root!.unmount());
+    CARDS.push(other);
+    render(<TaskDetail card={{ ...card }} />);
+    expect(words()).toEqual(["common:stage.doing", undefined]);
+  });
+
   it("shows what was handed in once, under Result, and what else is open beside it", () => {
     const at = "2026-12-15T10:12:00Z";
     const result = { text: "The page takes gift cards", message: 700, by: "iris", at };

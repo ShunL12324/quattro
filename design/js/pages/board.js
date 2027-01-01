@@ -329,6 +329,7 @@
         <button class="task-owner-line" data-act="profile" data-name="${owner}">
           ${av(owner, 24)}${Q.shownName(owner)} · ${Q.team[owner][1]}</button>
       </div>
+      ${stage === 1 && !flag ? `<p class="task-step"><span class="action">正在编辑 paypal.ts</span></p>` : ""}
       ${reason || waits ? `<div class="task-holds">${reason}${waits ? `<div class="task-waits">${waits}</div>` : ""}</div>` : ""}
       ${
         children
