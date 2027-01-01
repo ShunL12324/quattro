@@ -348,8 +348,9 @@
   display: none;
 }
 
-.decision.answered > summary:hover {
-  background: var(--surface-hover);
+/* the card is the plate already: under the pointer only the arrow gets darker */
+.decision.answered > summary:is(:hover, :active) {
+  background: none;
   color: var(--ink);
 }
 
