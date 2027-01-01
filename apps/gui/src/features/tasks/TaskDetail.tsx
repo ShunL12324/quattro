@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar } from "../../design";
-import { type Card, type CardStatus, errorText } from "../../lib/api";
+import { type Card, type CardStatus, errorText, type Message } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
 import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
@@ -18,6 +18,9 @@ import { useKept } from "../../ui/kept";
 import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
 import { DetailPage } from "../panel/DetailPage";
+import { currentAction } from "../runs/format";
+import { ActionLine } from "../runs/RunParts";
+import { solesOf, useAtTask } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { taskPresentation } from "./presentation";
@@ -144,13 +147,30 @@ interface TaskMetaLineProps {
   done: boolean;
   tone: string;
   state: string;
+  /** In progress, and nothing holds it up. */
+  runs: boolean;
+  sole: boolean;
 }
 
-function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state }: TaskMetaLineProps) {
-  const { t } = useTranslation("tasks");
+/** What the member does at the task right now, as in the list and on the map. It reads the one member itself, so that a
+ *  step of theirs draws nothing but this line. */
+function TaskNow({ card, sole }: { card: Card; sole: boolean }) {
+  const { m, here } = useAtTask(card, sole);
+  return (
+    here && (
+      <p className="task-step">
+        <ActionLine action={currentAction(m)} live />
+      </p>
+    )
+  );
+}
+
+function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state, runs, sole }: TaskMetaLineProps) {
+  const { t } = useTranslation(["tasks", "app"]);
+  const { here } = useAtTask(card, sole);
   return (
     <div className="task-meta-line">
-      <span className={`state-word ${tone}`}>{state}</span>
+      <span className={`state-word ${tone}`}>{runs && here ? t("app:flatPlan.status.run") : state}</span>
       <span className="task-id">#{card.id}</span>
       {parentCard && (
         <>
@@ -320,12 +340,54 @@ function useTaskFailures(card: Card) {
   return { failures, retrying, retryingKids };
 }
 
+function useTaskAsks(card: Card) {
+  const api = useStore((s) => s.api);
+  const storeAsks = useStore((s) => s.asks[card.group_id]);
+  const [fetchedAsks, setFetchedAsks] = useState<{ groupId: number; list: Message[] } | null>(null);
+  const needsAsks =
+    storeAsks === undefined && card.status !== "done" && (card.asks != null || card.flags.includes("needs"));
+  useEffect(() => {
+    if (!needsAsks || !api?.asks) return;
+    let alive = true;
+    void api
+      .asks(card.group_id)
+      .then((list) => {
+        if (alive) setFetchedAsks({ groupId: card.group_id, list });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [api, card.group_id, needsAsks]);
+  const asksLoaded = storeAsks !== undefined || fetchedAsks?.groupId === card.group_id;
+  const asks = storeAsks ?? (fetchedAsks?.groupId === card.group_id ? fetchedAsks.list : EMPTY);
+  return { asks, asksLoaded };
+}
+
+/** How the task stands, in a word, and whether it is in progress with nothing in its way. */
+function useStateWord(
+  card: Card,
+  {
+    retrying,
+    flag,
+    openKind,
+    tone,
+  }: { retrying: boolean } & Pick<ReturnType<typeof taskPresentation>, "flag" | "openKind" | "tone">,
+) {
+  const { t } = useTranslation(["tasks", "common", "chat"]);
+  const stage = stageOf(card);
+  if (retrying) return { runs: false, state: t("chat:notice.retrying"), stateTone: "doing" };
+  if (flag) return { runs: false, state: t(`common:flag.${flag}`), stateTone: tone };
+  if (openKind) return { runs: false, state: t(`open.${openKind}`), stateTone: tone };
+  return { runs: stage === "doing", state: t(`common:stage.${stage}`), stateTone: tone };
+}
+
 export function TaskDetail({ card }: { card: Card }) {
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
   const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
-  const asks = useStore((s) => s.asks[card.group_id] ?? EMPTY);
+  const { asks, asksLoaded } = useTaskAsks(card);
   const forms = useForms(members);
   const names = useMemo(() => new Set(Object.keys(forms)), [forms]);
   const busy = useMemo(
@@ -392,15 +454,8 @@ export function TaskDetail({ card }: { card: Card }) {
     onToggleDone: () => void move(done ? "doing" : "done"),
   });
 
-  const state =
-    retrying && !done
-      ? t("chat:notice.retrying")
-      : flag
-        ? t(`common:flag.${flag}`)
-        : openKind
-          ? t(`open.${openKind}`)
-          : t(`common:stage.${stageOf(card)}`);
-  const stateTone = retrying && !done ? "doing" : tone;
+  const sole = useMemo(() => solesOf(cards).has(card.id), [cards, card.id]);
+  const { runs, state, stateTone } = useStateWord(card, { retrying: retrying && !done, flag, openKind, tone });
 
   return (
     <DetailPage
@@ -424,10 +479,13 @@ export function TaskDetail({ card }: { card: Card }) {
           done={done}
           tone={stateTone}
           state={state}
+          runs={runs}
+          sole={sole}
         />
       }
     >
       <div className="task-view" data-task={card.id}>
+        {runs && !edit && <TaskNow card={card} sole={sole} />}
         {edit && (
           <TaskEditor
             key={`${card.group_id}:${card.id}`}
@@ -444,6 +502,9 @@ export function TaskDetail({ card }: { card: Card }) {
           card={card}
           cards={cards}
           members={members}
+          messages={messages}
+          asks={asks}
+          asksLoaded={asksLoaded}
           names={names}
           presentation={presentation}
           state={state}

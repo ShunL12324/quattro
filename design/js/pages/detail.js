@@ -266,7 +266,7 @@
     if (page === "bootFailed")
       return `<div class="blank stack" role="alert">${QLogo.mark({ size: 48 })}<h1>没能启动后台</h1>
         <p class="dim">请退出 Quattro 后重新打开。</p>
-        <details class="extra-info"><summary class="line">${i("chevron-right", 14)}错误详情</summary><div class="boot-reason line">${i("warning", 16)}<pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
+        <details class="extra-info"><summary class="line">${i("chevron-right", 14)}错误详情</summary><div class="boot-reason"><pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
       </div>`;
     return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>还没有项目</h1>
       ${btn("新建项目", "new", "plus", "primary")}</div>`;

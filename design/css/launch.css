@@ -96,38 +96,20 @@
 /* ------------------------------------------------------------------ boot failure */
 
 .boot-reason {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--u4);
-  width: min(100%, var(--launch-error-w));
-  margin-top: var(--u2);
-  padding: var(--u4) var(--u5);
-  border-radius: var(--r-code);
-  background: var(--surface-sunken);
-  box-shadow: var(--depth-sunken);
-  text-align: left;
-}
-
-.boot-reason .svgbox {
-  color: var(--bad);
-}
-
-.boot-reason svg {
-  flex: none;
-  color: var(--bad);
+  width: min(100%, var(--launch-max-w));
   margin-top: var(--u1);
+  padding: 0;
+  text-align: center;
 }
 
 .boot-reason pre {
-  flex: 1;
-  min-width: 0;
   margin: 0;
   padding: 0;
   max-height: 28vh;
   overflow: auto;
   background: transparent;
   border-radius: 0;
-  font: var(--code);
+  font: var(--meta);
   color: var(--dim);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
