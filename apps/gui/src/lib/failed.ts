@@ -1,4 +1,5 @@
 // The task a failed turn was at, by one rule for the task list, the maps and the chat's Retry.
+import i18n from "../i18n";
 import { type Card, type Member, type MemberRetry, type Message } from "./api";
 import { cardStanding, leafCards } from "./cards";
 import { noticeOf } from "./notice";
@@ -44,11 +45,30 @@ function lastFailure(messages: Message[], member: string) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const n = noticeOf(messages[i]);
     if (n?.code === "turn_failed" && n.params.member === member) {
-      return { card: n.params.card?.id, run: n.params.run, at: messages[i].created_at, tries: n.params.tries };
+      return {
+        card: n.params.card?.id,
+        run: n.params.run,
+        at: messages[i].created_at,
+        retry: n.params.retry,
+        tries: n.params.tries,
+      };
     }
   }
   return undefined;
 }
+
+/** Whether a failed turn is one that Quattro tries again by itself: a lost connection, which is then called so. */
+export const isConnectionLost = (f: { retry?: MemberRetry | null; tries?: number | null }) =>
+  !!f.retry || f.tries != null;
+
+/** The same of the last turn of `member`, as far as the thread's messages are read. */
+export function lostConnection(s: Pick<Of, "messages">, thread: number, member: string): boolean {
+  return isConnectionLost(lastFailure(s.messages?.[thread] ?? [], member) ?? {});
+}
+
+/** Why the last turn of `m` broke off, in words: a lost connection, else what the engine said. */
+export const failureWords = (s: Pick<Of, "messages">, thread: number, m: Member) =>
+  m.retry || lostConnection(s, thread, m.name) ? i18n.t("chat:notice.connectionLost") : m.activity;
 
 function failedCardFor(all: Card[], messages: Message[], m: Member) {
   const last = lastFailure(messages, m.name);

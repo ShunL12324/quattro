@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "../../design";
 import { reduced } from "../../design/motion";
 import { type Card, type Message } from "../../lib/api";
-import { retryTurn } from "../../lib/failed";
+import { isConnectionLost, retryTurn } from "../../lib/failed";
 import { fullTime, nameAndTitle, namedWhen, runError, shownName, triesAgainText } from "../../lib/format";
 import { actions, type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
@@ -194,6 +194,7 @@ function FailedTurnHold({
   const { t } = useTranslation(["tasks", "common", "chat"]);
   const failedError = runError(failedTurn.error);
   const retry = failedTurn.retry;
+  const lost = isConnectionLost(failedTurn);
   const failedTries =
     !retry && failedTurn.tries != null ? t("chat:notice.triedTimes", { count: failedTurn.tries }) : undefined;
 
@@ -201,8 +202,8 @@ function FailedTurnHold({
     <HoldCard
       tone={retry ? "" : "bad"}
       icon={retry ? "retry" : "error"}
-      lead={retry ? t("chat:notice.connectionLost") : failedError}
-      leadTip={retry && failedError ? failedError : undefined}
+      lead={lost ? t("chat:notice.connectionLost") : failedError}
+      leadTip={lost && failedError ? failedError : undefined}
       fallback={t("common:flag.failed")}
       label={retry ? triesAgainText(retry.at, retry) : t("common:flag.failed")}
       detail={failedTries}
@@ -221,7 +222,7 @@ function FailedTurnHold({
               {t("openLog")}
             </button>
           )}
-          {retry && failedError && (
+          {lost && failedError && (
             <button
               type="button"
               className="btn ghost mini"

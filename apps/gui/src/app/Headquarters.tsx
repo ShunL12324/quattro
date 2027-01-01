@@ -36,7 +36,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
       ? plain(question)
       : t("rail.decide")
     : failed.length
-      ? t("threads.line", { who: failed.join(t("common:listSeparator")), text: t("threads.failed") })
+      ? t("threads.line", { who: failed.map(shownName).join(t("common:listSeparator")), text: t("threads.failed") })
       : draft
         ? t("threads.line", { who: t("threads.draft"), text: draft })
         : working
