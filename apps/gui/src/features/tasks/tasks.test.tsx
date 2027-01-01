@@ -165,6 +165,7 @@ vi.mock("../../lib/store", () => {
     liveKey: (id: number, name: string) => `${id}:${name}`,
     useStore: (sel: (s: typeof store) => unknown) => sel(store),
     getState: () => store,
+    findCard: (s: typeof store, id: number | null) => s.cards[1].find((c) => c.id === id),
     actions: {
       open: (id: number) => openGroupSpy(id),
       openCard: (...args: unknown[]) => openCardSpy(...args),
@@ -283,6 +284,8 @@ describe("Silver D6 tasks", () => {
     );
 
     expect(el.querySelectorAll(".task-children .task-card.child .tree-joint svg.elbow")).toHaveLength(1);
+    // what a subtask waits for is said by name
+    expect(el.querySelector(".task-card.child .task-now")?.textContent).toContain("Earlier prerequisite");
 
     const rowBtn = el.querySelector<HTMLButtonElement>(".task-body")!;
     act(() => {
