@@ -221,7 +221,9 @@ function PaletteResults({
                     <Marked text={it.detail} term={term} />
                   </small>
                 )}
-                {it.showBadge !== false && <span className="badge">{it.badge}</span>}
+                {it.showBadge !== false && (
+                  <span className={it.badgeTone ? `badge ${it.badgeTone}` : "badge"}>{it.badge}</span>
+                )}
               </button>
             );
           })}
@@ -233,7 +235,7 @@ function PaletteResults({
 }
 
 export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => void }) {
-  const { t } = useTranslation(["app", "common"]);
+  const { t } = useTranslation(["app", "common", "tasks"]);
   const groups = useStore((s) => s.groups);
   const active = useStore((s) => s.active);
   const hasChanges = useStore((s) => !!groupChanges(s, s.active)?.roots.length);
