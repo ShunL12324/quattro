@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import { type Member } from "../../lib/api";
+import { isRetrying } from "../../lib/failed";
 import { focusComposer } from "../../lib/focus";
 import { nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { actions, getState, useStore, useTeam } from "../../lib/store";
@@ -28,6 +29,7 @@ export function MembersTab({ project, active }: { project: number; active: numbe
   const forms = useForms(useTeam(project));
   const groups = useStore((s) => s.groups);
   const members = useStore((s) => s.members);
+  const retrying = useStore((s) => s.retrying);
   const threads = useMemo(() => floorThreads(groups, project, null).map((g) => g.id), [groups, project]);
   // who sits in the threads that were not opened yet, and the tasks, which say who is blocked; after that the events
   // keep both up to date
@@ -46,15 +48,17 @@ export function MembersTab({ project, active }: { project: number; active: numbe
     const byName = new Map<string, Member>();
     for (const m of [...(members[project] ?? []), ...seats]) if (!byName.has(m.name)) byName.set(m.name, m);
     const team = [...byName.values()];
-    const isStuck = (m: Member) => personKey(m.group_id, m.name) in stuck;
-    if (!inThread) return { here: projectRows(team, seats, isStuck), elsewhere: { busy: [], rest: [] } };
-    const { others, ...rows } = threadRows(team, members[active] ?? [], isStuck, owner);
-    return { here: rows, elsewhere: projectRows(others, seats, isStuck) };
-  }, [members, project, active, threads, inThread, stuck, owner]);
+    const memberRetrying = (m: Member) => isRetrying({ members, retrying }, m.group_id, m.name);
+    const isStuck = (m: Member) => !memberRetrying(m) && personKey(m.group_id, m.name) in stuck;
+    if (!inThread) return { here: projectRows(team, seats, isStuck, memberRetrying), elsewhere: { busy: [], rest: [] } };
+    const { others, ...rows } = threadRows(team, members[active] ?? [], isStuck, owner, memberRetrying);
+    return { here: rows, elsewhere: projectRows(others, seats, isStuck, memberRetrying) };
+  }, [members, retrying, project, active, threads, inThread, stuck, owner]);
   const [adding, setAdding] = useState(false);
   const [resting, setResting] = useState(false);
   const [away, setAway] = useState(false);
 
+  const memberRetrying = (m: Member) => isRetrying({ members, retrying }, m.group_id, m.name);
   const busyRows = (list: Member[]) =>
     list.length > 0 && (
       <div className="team-busy">
@@ -64,7 +68,7 @@ export function MembersTab({ project, active }: { project: number; active: numbe
             groupId={m.group_id}
             m={m}
             form={forms[m.name]}
-            stuck={stuck[personKey(m.group_id, m.name)]}
+            stuck={memberRetrying(m) ? undefined : stuck[personKey(m.group_id, m.name)]}
             baseMenu={menuOf}
           />
         ))}
@@ -78,8 +82,10 @@ export function MembersTab({ project, active }: { project: number; active: numbe
         ))}
       </div>
     );
-  const failed = here.busy.filter((m) => m.status === "error").length;
-  const blocked = here.busy.filter((m) => m.status !== "error" && personKey(m.group_id, m.name) in stuck).length;
+  const failed = here.busy.filter((m) => m.status === "error" && !memberRetrying(m)).length;
+  const blocked = here.busy.filter(
+    (m) => m.status !== "error" && !memberRetrying(m) && personKey(m.group_id, m.name) in stuck,
+  ).length;
   const others = elsewhere.busy.length + elsewhere.rest.length;
   const othersWorking = elsewhere.busy.filter((m) => m.status === "working").length;
   return (

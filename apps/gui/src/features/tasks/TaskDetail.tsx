@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "../../design";
 import { type Card, type CardStatus, errorText } from "../../lib/api";
 import { stageOf, subtasks } from "../../lib/cards";
+import { type FailedTask, failedTasks, retryingCard } from "../../lib/failed";
 import { focusComposer, goTo } from "../../lib/focus";
 import { nameAndTitle, shownName } from "../../lib/format";
 import { actions, EMPTY, type Teammate, useStore, useTeam } from "../../lib/store";
@@ -175,7 +176,7 @@ function TaskMetaLine({ card, parentCard, owner, forms, busy, done, tone, state 
         </button>
       ) : (
         <span className="task-owner-line">
-          <span className="none">{t("unassigned")}</span>
+          <span className="none">{t("nobody")}</span>
         </span>
       )}
     </div>
@@ -188,9 +189,11 @@ interface TaskSubtasksSectionProps {
   members: Teammate[];
   forms: Record<string, string>;
   busy: Set<string>;
+  failures: FailedTask[];
+  retrying: Set<number>;
 }
 
-function TaskSubtasksSection({ kids, cards, members, forms, busy }: TaskSubtasksSectionProps) {
+function TaskSubtasksSection({ kids, cards, members, forms, busy, failures, retrying }: TaskSubtasksSectionProps) {
   const { t } = useTranslation(["tasks", "common"]);
   const kidsOpen = useMemo(() => kids.filter((k) => k.status !== "done"), [kids]);
   const kidsDone = useMemo(() => kids.filter((k) => stageOf(k) === "done"), [kids]);
@@ -201,7 +204,18 @@ function TaskSubtasksSection({ kids, cards, members, forms, busy }: TaskSubtasks
   const [doneOpen, setDoneOpen] = useState(false);
   const [droppedOpen, setDroppedOpen] = useState(false);
 
-  const kidRow = (k: Card) => <TaskRow key={k.id} card={k} cards={cards} members={members} forms={forms} busy={busy} />;
+  const kidRow = (k: Card) => (
+    <TaskRow
+      key={k.id}
+      card={k}
+      cards={cards}
+      members={members}
+      forms={forms}
+      busy={busy}
+      failed={failures.some((f) => f.card === k.id)}
+      retrying={retrying.has(k.id)}
+    />
+  );
 
   return (
     <section className="subtask-sec">
@@ -290,7 +304,7 @@ function useTaskDetailActions(card: Card) {
 }
 
 export function TaskDetail({ card }: { card: Card }) {
-  const { t } = useTranslation(["tasks", "common"]);
+  const { t } = useTranslation(["tasks", "common", "chat"]);
   const cards = useStore((s) => s.cards[card.group_id] ?? EMPTY);
   const members = useTeam(card.group_id);
   const messages = useStore((s) => s.messages[card.group_id] ?? EMPTY);
@@ -325,7 +339,29 @@ export function TaskDetail({ card }: { card: Card }) {
   const { bodyMissing, bodyErr, retryBody } = useCardBodyLoader(card);
   const { moving, copiedId, move, handOver, cite, copyId } = useTaskDetailActions(card);
 
-  const presentation = useMemo(() => taskPresentation(card, messages, asks), [card, messages, asks]);
+  // (as text: a new object each time would draw the page again)
+  const failed = useStore((s) => JSON.stringify(failedTasks(s, card.group_id)));
+  const failures = useMemo(() => JSON.parse(failed) as FailedTask[], [failed]);
+  const retrying = useStore((s) => !!card.assignee && retryingCard(s, card.group_id, card.assignee) === card.id);
+  const retryingKidsText = useStore((s) =>
+    JSON.stringify(
+      (s.members[card.group_id] ?? EMPTY).flatMap((m) => {
+        const id = retryingCard(s, card.group_id, m.name);
+        return id != null ? [id] : [];
+      }),
+    ),
+  );
+  const retryingKids = useMemo(() => new Set(JSON.parse(retryingKidsText) as number[]), [retryingKidsText]);
+  const presentation = useMemo(
+    () =>
+      taskPresentation(
+        card,
+        messages,
+        asks,
+        failures.find((f) => f.card === card.id),
+      ),
+    [card, messages, asks, failures],
+  );
   const { done, dropped, waiting, shownOutcome, shownCheckpoints, hasFacts, hasHolds, flag, openKind, tone } =
     presentation;
   const displayBody = useMemo(
@@ -351,7 +387,15 @@ export function TaskDetail({ card }: { card: Card }) {
     onToggleDone: () => void move(done ? "doing" : "done"),
   });
 
-  const state = flag ? t(`common:flag.${flag}`) : openKind ? t(`open.${openKind}`) : t(`common:stage.${stageOf(card)}`);
+  const state =
+    retrying && !done
+      ? t("chat:notice.retrying")
+      : flag
+        ? t(`common:flag.${flag}`)
+        : openKind
+          ? t(`open.${openKind}`)
+          : t(`common:stage.${stageOf(card)}`);
+  const stateTone = retrying && !done ? "doing" : tone;
 
   return (
     <DetailPage
@@ -373,7 +417,7 @@ export function TaskDetail({ card }: { card: Card }) {
           forms={forms}
           busy={busy}
           done={done}
-          tone={tone}
+          tone={stateTone}
           state={state}
         />
       }
@@ -408,7 +452,15 @@ export function TaskDetail({ card }: { card: Card }) {
         />
 
         {kids.length > 0 && (
-          <TaskSubtasksSection kids={kids} cards={cards} members={members} forms={forms} busy={busy} />
+          <TaskSubtasksSection
+            kids={kids}
+            cards={cards}
+            members={members}
+            forms={forms}
+            busy={busy}
+            failures={failures}
+            retrying={retryingKids}
+          />
         )}
 
         <CardLinks card={card} cards={cards} omitWaiting={waiting} busy={busy} />

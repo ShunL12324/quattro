@@ -7,7 +7,11 @@ let retrySeq = 0;
 
 /** Asks the daemon to retry a failed or stopped member, keeping the retrying state until the new
  *  turn starts or ends (also while the turn stays queued). */
-export async function retryMember(groupId: number, name: string, opts?: { messageId?: number; runId?: number }) {
+export async function retryMember(
+  groupId: number,
+  name: string,
+  opts?: { messageId?: number; runId?: number; cardId?: number },
+) {
   const { api } = state;
   if (!api) return;
   const key = liveKey(groupId, name);
@@ -15,7 +19,7 @@ export async function retryMember(groupId: number, name: string, opts?: { messag
   set((s) => ({
     retrying: {
       ...s.retrying,
-      [key]: { messageId: opts?.messageId, runId: opts?.runId, accepted: false, token },
+      [key]: { messageId: opts?.messageId, runId: opts?.runId, cardId: opts?.cardId, accepted: false, token },
     },
   }));
   try {

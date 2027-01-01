@@ -3,6 +3,7 @@
 // missing its text is "". Where it all stands is layout.ts, how it looks space.ts.
 import type { Action, Card, Group, Member, Message, Run, Waiting } from "../../lib/api";
 import { type CardStanding, cardStanding } from "../../lib/cards";
+import { failedTasks } from "../../lib/failed";
 import { plain } from "../../lib/format";
 import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
@@ -19,7 +20,7 @@ export interface Job {
   state: "" | "done" | "run" | "handed" | "question" | "bad" | "ask";
   /** It is in progress, but nobody is at it now. */
   idle?: boolean;
-  /** What the member at it does, whatever the state of the task: they work, or their turn broke off. */
+  /** What the member at it does: they work, or their turn broke off (then the task failed, and its state is "bad"). */
   member?: "works" | "broke";
   /** Why it or the member at it is stuck, or what it asks, in one line. */
   says: string;
@@ -113,6 +114,8 @@ export interface Read {
   /** The open questions to the boss, as far as they are read (`actions.loadAsks`). */
   asks: Record<number, Message[]>;
   seen: Seen;
+  /** They tell which task a failed turn was at. */
+  messages?: Record<number, Message[]>;
 }
 
 const isHanded = (c: Card) => c.open?.kind === "finished";
@@ -184,6 +187,8 @@ interface ZoneData {
   leaves: Card[];
   standing: Standing;
   told: { who: string; text: string } | null | undefined;
+  /** The task of each member whose last turn failed there. */
+  failed: Map<string, number>;
 }
 
 const personAt = (people: Zone["people"], c: Card, does: One["does"]) =>
@@ -304,7 +309,8 @@ function memberEntry(m: Member, d: ZoneData): Zone["people"][number] | null {
   const ask = d.asks.find((a) => a.sender === m.name);
   if (ask || now === "ask") return askingMemberEntry(m, d, own, ask);
   if (now === "work") return workingMemberEntry(m, d, own);
-  if (now === "stuck") return makePerson(m, d, "stuck", own[0]?.id, m.last_turn_at);
+  if (now === "stuck")
+    return makePerson(m, d, "stuck", openLeafId(d, d.failed.get(m.name)) ?? own[0]?.id, m.last_turn_at);
   if (d.told?.who === m.name) return makePerson(m, d, "ask", own.find(isAsking)?.id);
   if (m.waiting?.kind === "review")
     return makePerson(m, d, "wait", openLeafId(d, m.waiting.card) ?? own[0]?.id, m.waiting.since);
@@ -332,9 +338,14 @@ const STATES: Record<CardStanding, Job["state"]> = {
   ...{ question: "question", handed: "handed", doing: "run", todo: "" },
 };
 
-function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, known: Set<number>): Job[] {
+function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job[] {
   const parts = new Map(d.cards.filter((c) => c.children?.length).map((c) => [c.id, c]));
   const error = (name: string) => line(d.members.find((m) => m.name === name)?.activity ?? "");
+  const says = (c: Card, state: Job["state"], failed: boolean) => {
+    if (state === "ask") return questionText(d, people, c);
+    const why = state === "bad" || state === "question" ? line(c.open?.text ?? "") : "";
+    return (failed && error(c.assignee!)) || why;
+  };
   const asker = (c: Card) => d.asks.find((a) => a.id === c.asks)?.sender ?? personAt(people, c, "ask")?.name;
   const comes = (c: Card): number[] => {
     const parent = parts.get(c.parent ?? NaN);
@@ -347,18 +358,14 @@ function zoneSteps(d: ZoneData, people: Zone["people"], broke: Set<string>, know
     .filter((c) => !d.home || c.status === "doing")
     .sort((a, b) => a.id - b.id)
     .map((c): Job => {
-      const failed = people.find((p) => p.at === c.id && broke.has(p.one.name))?.one;
+      const failed = !!c.assignee && d.failed.get(c.assignee) === c.id;
       const works = !!personAt(people, c, "work");
-      const state = STATES[cardStanding(c)];
+      const state = failed ? "bad" : STATES[cardStanding(c)];
       const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
-      const says =
-        state === "ask"
-          ? questionText(d, people, c)
-          : (failed && error(failed.name)) || (state === "bad" || state === "question" ? line(c.open?.text ?? "") : "");
       const part = parts.get(c.parent ?? NaN)?.title;
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
-        ...{ state, says, after: comes(c) },
+        ...{ state, says: says(c, state, failed), after: comes(c) },
         ...(state === "ask" && { askId: askId ?? null }),
         ...(state === "run" && !works && { idle: true }),
         ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),
@@ -526,10 +533,11 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     leaves: cards.filter((c) => !c.children?.length),
     standing,
     told: standing === "quiet" ? g.work?.to_boss : undefined,
+    failed: new Map(failedTasks(s, g.id).map((f) => [f.member, f.card])),
   };
   const { people, broke } = zonePeople(d);
   const known = new Set(d.leaves.map((c) => c.id));
-  const steps = zoneSteps(d, people, broke, known);
+  const steps = zoneSteps(d, people, known);
   const over = standing === "done";
   const asked = over ? [] : askedOf(d, people, known);
   const held = over ? null : zoneHeld(d, people, broke, known, asked);
@@ -612,14 +620,18 @@ function linksOf(threads: Group[], zones: Zone[], main: Group | undefined): Link
 }
 
 const PARTS = ["groups", "members", "cards", "liveRuns", "asks", "seen"] as const;
+/** Of all that is said only this counts here, so that a message alone draws nothing again. */
+const failedIn = (s: Read) => JSON.stringify(Object.keys(s.members).map((id) => failedTasks(s, Number(id))));
+const sameRead = (a: Read, b: Read) =>
+  PARTS.every((k) => a[k] === b[k]) && (a.messages === b.messages || failedIn(a) === failedIn(b));
 
 /** Reads the space from the store: the same object while nothing in it changes. */
 export function modelReader(project: number, forms: Record<string, string>) {
   let last: { of: Read; here: number | null; text: string; model: Model } | undefined;
   return (s: Read, here: number | null = null): Model => {
-    if (last?.here === here && PARTS.every((k) => last!.of[k] === s[k])) return last.model;
-    const { groups, members, cards, liveRuns, asks, seen } = s;
-    const of = { groups, members, cards, liveRuns, asks, seen };
+    if (last?.here === here && sameRead(last.of, s)) return last.model;
+    const { groups, members, cards, liveRuns, asks, seen, messages } = s;
+    const of = { groups, members, cards, liveRuns, asks, seen, messages };
     const model = modelOf(of, project, forms, here);
     const text = JSON.stringify(model);
     last = { of, here, text, model: last?.text === text ? last.model : model };
@@ -633,9 +645,9 @@ export function stuckReader(threads: number[]) {
   let of: Read | undefined;
   let last: Record<string, string> = {};
   return (s: Read): Record<string, string> => {
-    if (of && PARTS.every((k) => of![k] === s[k])) return last;
-    const { groups, members, cards, liveRuns, asks, seen } = s;
-    of = { groups, members, cards, liveRuns, asks, seen };
+    if (of && sameRead(of, s)) return last;
+    const { groups, members, cards, liveRuns, asks, seen, messages } = s;
+    of = { groups, members, cards, liveRuns, asks, seen, messages };
     const stuck: Record<string, string> = {};
     for (const g of groups.filter((g) => threads.includes(g.id))) {
       const { people, steps } = zoneOf(g, of, {});

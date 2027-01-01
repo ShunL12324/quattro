@@ -4,6 +4,8 @@
   "allDone": "全部完成",
   "back": "任务",
   "unassigned": "未分派",
+  "nobody": "还没有人",
+  "stepTime_other": "这一步已用的时间，超过 {{count}} 分钟变成橙色。",
   "leftTitle": "{{name}} 已离开项目",
   "facts": {
     "created": "创建",

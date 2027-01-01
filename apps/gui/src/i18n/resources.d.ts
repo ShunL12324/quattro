@@ -341,6 +341,7 @@ export interface Resources {
       "status": {
         "ask": "Waiting for you";
         "bad": "Blocked";
+        "failed": "Failed";
         "question": "Question";
         "run": "Working";
         "idle": "In progress";
@@ -707,6 +708,7 @@ export interface Resources {
         "modelUsage": "Model and usage";
         "unreported": "No usage reported yet";
         "priorSteps": "Earlier steps";
+        "details": "Earlier steps and usage";
         "changedCount_one": "{{count}} file changed";
         "changedCount_other": "{{count}} files changed";
         "lastContext": "Last turn's context";
@@ -1166,6 +1168,10 @@ export interface Resources {
       "modelsFrom": "From {{engine}}";
       "reload": "Reload";
       "default": "Default";
+      "byDefault": "{{value}} (default)";
+      "defaultModel": "Default model";
+      "defaultEffort": "Reasoning effort: default";
+      "effortIs": "Reasoning effort: {{level}}";
       "noEffort": "This model has no reasoning effort options";
       "effortFieldHelp": "Higher is more careful, and slower; if unsure, keep the default";
     };
@@ -1402,6 +1408,8 @@ export interface Resources {
       "map": "Map";
     };
     "done": "{{done}} of {{total}} done";
+    "open_one": "{{count}} open task";
+    "open_other": "{{count}} open tasks";
     "threads_one": "{{count}} open thread";
     "threads_other": "{{count}} open threads";
   };
@@ -1728,6 +1736,9 @@ export interface Resources {
     "allDone": "All done";
     "back": "Tasks";
     "unassigned": "Unassigned";
+    "nobody": "Nobody yet";
+    "stepTime_one": "Time on this step. It turns orange after {{count}} minute.";
+    "stepTime_other": "Time on this step. It turns orange after {{count}} minutes.";
     "leftTitle": "{{name}} has left the project";
     "facts": {
       "created": "Created";
@@ -1757,7 +1768,7 @@ export interface Resources {
     "copiedId": "Copied ID";
     "complete": "Mark done";
     "reopen": "Reopen";
-    "waitsOn": "waits for {{ids}}";
+    "waitsOn": "Waits for {{ids}}";
     "waitsOnTitle": "Blocked until {{ids}} finished";
     "waitsFor": "Waits for";
     "saidOpen": "{{what}}: {{text}}";

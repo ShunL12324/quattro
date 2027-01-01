@@ -14,13 +14,18 @@ const store = vi.hoisted(() => ({
   state: {},
   loadOffice: vi.fn(async () => {}),
   loadProjectCards: vi.fn(async () => {}),
+  retryMember: vi.fn(async () => {}),
 }));
 vi.mock("../../lib/store", async (load) => ({
   ...(await load<object>()),
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   getState: () => store.state,
   useTeam: () => [],
-  actions: { loadOffice: store.loadOffice, loadProjectCards: store.loadProjectCards },
+  actions: {
+    loadOffice: store.loadOffice,
+    loadProjectCards: store.loadProjectCards,
+    retryMember: store.retryMember,
+  },
 }));
 
 beforeAll(async () => {
@@ -89,6 +94,36 @@ it("says why a turn broke off", () => {
   const broke = { status: "error", waiting: null, activity: "The connection was lost" };
   expect(listed(4, sam(broke))[0]).toEqual(["sam", "stuck", "Failed: The connection was lost"]);
   expect(listed(4, sam({ ...broke, activity: "" }))[0]).toEqual(["sam", "stuck", "Failed"]);
+});
+
+it("shows Trying again without a second Retry while a member is retrying (also when queued idle)", () => {
+  store.retryMember.mockClear();
+  const broke = sam({ status: "error", waiting: null, activity: "The connection was lost" });
+  store.state = { ...broke, connected: true, api: { runs: async () => [] }, quota: {}, member: null, retrying: {} };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
+  const retryBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+  act(() => retryBtn.click());
+  expect(store.retryMember).toHaveBeenCalledWith(4, "sam", undefined);
+
+  // while retrying (even once status flips to idle while queued), Sam stays in the active list with Trying again
+  const queued = sam({ status: "idle", waiting: null, activity: "" });
+  store.state = {
+    ...queued,
+    connected: true,
+    api: { runs: async () => [] },
+    quota: {},
+    member: null,
+    retrying: { "4:sam": { accepted: true, token: 1 } },
+  };
+  act(() => root.render(<MembersTab project={shop.project} active={4} />));
+  const samRow = host.querySelector<HTMLElement>('.member[data-who="sam"]')!;
+  expect(samRow.querySelector(".member-why")?.textContent).toBe("Trying again");
+  expect([...samRow.querySelectorAll("button")].find((b) => b.textContent === "Retry")).toBeUndefined();
+  expect([...host.querySelectorAll(".team-counts > span")].map((x) => x.textContent)).not.toContain("1 failed");
+  act(() => root.unmount());
+  host.remove();
 });
 
 it("has the blocked right after who asks the boss, in the whole project too, and never at rest", () => {

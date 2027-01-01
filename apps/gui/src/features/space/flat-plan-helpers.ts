@@ -14,6 +14,10 @@ export function jobKind(job: Job, byId: ReadonlyMap<number, Job>): JobKind {
   return hasOpenDep ? "wait" : "ready";
 }
 
+/** The word for it: what is in progress with nobody at it, and what stands still because a turn failed, say so. */
+export const statusKey = (job: Job, kind: JobKind) =>
+  kind === "run" && job.idle ? "idle" : kind === "bad" && job.member === "broke" ? "failed" : kind;
+
 /** Titles of unfinished prerequisites that this task currently waits on. */
 export function waitingNames(job: Job, byId: ReadonlyMap<number, Job>): string[] {
   const out: string[] = [];

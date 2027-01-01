@@ -1,0 +1,89 @@
+// The task a failed turn was at, by one rule for the task list, the maps and the chat's Retry.
+import { type Card, type Member, type Message } from "./api";
+import { cardStanding, leafCards } from "./cards";
+import { noticeOf } from "./notice";
+import { actions, liveKey } from "./store";
+import type { RetryingMember } from "./store/state";
+
+export interface FailedTask {
+  card: number;
+  member: string;
+  /** What went wrong, as the engine said it. */
+  error: string;
+  /** The run and when it broke off, where the chat tells. */
+  run?: number;
+  at?: string;
+}
+
+interface Of {
+  members: Record<number, Member[]>;
+  cards: Record<number, Card[]>;
+  /** As far as they are read: none of a thread nobody has opened. */
+  messages?: Record<number, Message[]>;
+  /** Members whose failed turn was just retried (still queued or starting). */
+  retrying?: Record<string, RetryingMember>;
+}
+
+/** True while a member's failed turn in `thread` is being retried (also while queued). */
+export function isRetrying(
+  s: { members: Record<number, Member[]>; retrying?: Record<string, RetryingMember> },
+  thread: number,
+  member: string,
+): boolean {
+  if (!s.retrying?.[liveKey(thread, member)]) return false;
+  const m = s.members[thread]?.find((x) => x.name === member);
+  return m?.status !== "working";
+}
+
+/** What the chat says of the last failed turn of `member`: undefined when nothing read so far tells. */
+function lastFailure(messages: Message[], member: string) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const n = noticeOf(messages[i]);
+    if (n?.code === "turn_failed" && n.params.member === member) {
+      return { card: n.params.card?.id, run: n.params.run, at: messages[i].created_at };
+    }
+  }
+  return undefined;
+}
+
+function failedCardFor(all: Card[], messages: Message[], m: Member) {
+  const last = lastFailure(messages, m.name);
+  const mine = all.filter((c) => c.assignee === m.name);
+  const going = leafCards(mine).filter((c) => c.status === "doing" && cardStanding(c) !== "handed");
+  const card = last ? mine.find((c) => c.id === last.card) : going.length === 1 ? going[0] : undefined;
+  if (!card || card.open?.kind === "problem") return undefined;
+  if (["done", "dropped", "boss", "handed"].includes(cardStanding(card))) return undefined;
+  return { card, last };
+}
+
+/** The task whose failed turn `member` is currently retrying in `thread`, if any. */
+export function retryingCard(s: Of, thread: number, member: string): number | undefined {
+  if (!isRetrying(s, thread, member)) return undefined;
+  const entry = s.retrying?.[liveKey(thread, member)];
+  const all = s.cards[thread] ?? [];
+  if (entry?.cardId != null) {
+    const explicit = all.find((c) => c.id === entry.cardId);
+    if (explicit && !["done", "dropped", "boss", "handed"].includes(cardStanding(explicit))) return explicit.id;
+  }
+  const m = (s.members[thread] ?? []).find((x) => x.name === member);
+  return m ? failedCardFor(all, s.messages?.[thread] ?? [], m)?.card.id : undefined;
+}
+
+/** The tasks of a thread whose last turn failed. One that waits for the boss, is handed in or has a reported problem
+ *  says that instead. Where nothing tells which of several tasks the turn was at, none is named. */
+export function failedTasks({ members, cards, messages, retrying }: Of, thread: number): FailedTask[] {
+  const all = cards[thread] ?? [];
+  return (members[thread] ?? []).flatMap((m) => {
+    if (m.status !== "error" || isRetrying({ members, retrying }, thread, m.name)) return [];
+    const found = failedCardFor(all, messages?.[thread] ?? [], m);
+    if (!found) return [];
+    return [{ card: found.card.id, member: m.name, error: m.activity, run: found.last?.run, at: found.last?.at }];
+  });
+}
+
+/** Runs a member's failed turn again, keeping the shared "Trying again" state until the new turn starts or ends. */
+export const retryTurn = (
+  thread: number,
+  member: string,
+  opts?: { messageId?: number; runId?: number; cardId?: number },
+) => actions.retryMember(thread, member, opts);

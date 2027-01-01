@@ -221,8 +221,7 @@
   align-items: center;
 }
 .sheet-dialog .av.big {
-  width: 84px;
-  height: 84px;
+  --s: 84px;
 }
 
 /* Confirmation dialog & danger badge (「银雕」) */

@@ -124,6 +124,8 @@ export interface RetryingMember {
   messageId?: number;
   /** The failed run's id (if known), so an event for that old run does not clear retrying. */
   runId?: number;
+  /** The failed task's id (if known), for task lists and pages when messages are not loaded. */
+  cardId?: number;
   /** True once the daemon accepted the retry request. */
   accepted: boolean;
   /** Monotonic id for this retry attempt so stale responses never overwrite newer events. */

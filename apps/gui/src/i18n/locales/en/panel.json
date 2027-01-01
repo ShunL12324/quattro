@@ -39,6 +39,8 @@
     "map": "Map"
   },
   "done": "{{done}} of {{total}} done",
+  "open_one": "{{count}} open task",
+  "open_other": "{{count}} open tasks",
   "threads_one": "{{count}} open thread",
   "threads_other": "{{count}} open threads"
 }

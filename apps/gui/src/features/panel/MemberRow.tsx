@@ -8,6 +8,7 @@ import { Avatar, Reshape } from "../../design";
 import { avatars } from "../../design/helpers";
 import i18n from "../../i18n";
 import { type Action as RunAction, engineFacts, errorText, type Member, type Run, type Waiting } from "../../lib/api";
+import { isRetrying, retryTurn } from "../../lib/failed";
 import { besideName, nameAndTitle, roleLabel, shownName } from "../../lib/format";
 import { LONG, rough } from "../../lib/span";
 import { actions, useStore } from "../../lib/store";
@@ -39,9 +40,10 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
   const { t } = useTranslation(["members", "common", "chat"]);
   const api = useStore((s) => s.api)!;
   const working = m.status === "working";
+  const retrying = useStore((s) => isRetrying(s, groupId, m.name));
   // (a blocked task comes before what they wait for: that may be for another task of theirs)
-  const waiting = stuck === undefined ? waitingOf(m) : null;
-  const held = stuck === undefined ? "" : heldText(m, stuck);
+  const waiting = !retrying && stuck === undefined ? waitingOf(m) : null;
+  const held = retrying || stuck === undefined ? "" : heldText(m, stuck);
   const { peek, peeking, show, hide, showImmediate } = useHoverPeek(working);
   // the earlier steps are read only while the peek is open
   const { run, recent } = useLiveRun(groupId, m, peek);
@@ -53,10 +55,10 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
   // its window is open: the row stays marked meanwhile
   const profiled = useStore((s) => s.member?.name === m.name);
 
-  const act = async (a: "stop" | "retry") => {
+  const stop = async () => {
     setBusy(true);
     try {
-      await api.memberAction(groupId, m.name, a);
+      await api.memberAction(groupId, m.name, "stop");
     } catch (e) {
       actions.fail(errorText(e));
     } finally {
@@ -66,15 +68,15 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
   const open = () => actions.openMember(m.name, groupId);
   // 待你决定: the card it waits on, or the question it asked
   const asked = useAsked(groupId, m, open);
-  const contextItems = rowMenuItems(baseMenu(t, m.name, groupId), working, busy, t, () => void act("stop"));
+  const contextItems = rowMenuItems(baseMenu(t, m.name, groupId), working, busy, t, () => void stop());
 
   const now = useNow(live || !!waiting, 60_000);
   const since = live ? workedText(run.started_at, now) : waiting ? waitedText(waiting, now) : "";
-  const hint = buildRowHint({ m, since, askedText: asked?.text, waiting, held, t });
-  const state = rowState(m, working, waiting, held);
+  const hint = buildRowHint({ m, since, retrying, askedText: asked?.text, waiting, held, t });
+  const state = rowState(m, working, retrying, waiting, held);
   // Counts arrive in the peek only. Replaying the whole row when they arrive
   // would put a copy of the previous action over the new step's own reveal.
-  const shape = `${state} ${waiting?.kind ?? (held && "stuck")}`;
+  const shape = `${state} ${retrying ? "retrying" : (waiting?.kind ?? (held && "stuck"))}`;
   // its engine has used up its allowance: no new turns until it resets
   const limited = useEngineLimited(m.engine);
 
@@ -100,6 +102,7 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
         m={m}
         form={form}
         working={working}
+        retrying={retrying}
         limited={limited}
         liveRun={live ? run : undefined}
         asked={asked}
@@ -123,8 +126,13 @@ export const MemberRow = memo(function MemberRow({ groupId, m, form, stuck, base
           {t("row.answer")}
         </button>
       )}
-      {m.status === "error" && (
-        <button type="button" className="btn mini member-act" disabled={busy} onClick={() => void act("retry")}>
+      {m.status === "error" && !retrying && (
+        <button
+          type="button"
+          className="btn mini member-act"
+          disabled={busy}
+          onClick={() => void retryTurn(groupId, m.name)}
+        >
           {t("common:action.retry")}
         </button>
       )}
@@ -185,6 +193,7 @@ function MemberSummaryButton({
   m,
   form,
   working,
+  retrying,
   limited,
   liveRun,
   asked,
@@ -203,6 +212,7 @@ function MemberSummaryButton({
   m: Member;
   form?: string;
   working: boolean;
+  retrying: boolean;
   limited: boolean;
   liveRun?: Run;
   asked: { text: string } | null;
@@ -257,7 +267,15 @@ function MemberSummaryButton({
             </span>
           )}
           {role && <small className="member-role clip">{role}</small>}
-          <MemberStatusCopy m={m} working={working} asked={asked} waiting={waiting} held={held} now={now} />
+          <MemberStatusCopy
+            m={m}
+            working={working}
+            retrying={retrying}
+            asked={asked}
+            waiting={waiting}
+            held={held}
+            now={now}
+          />
           <MemberStamp m={m} working={working} liveRun={liveRun} waiting={waiting} now={now} />
         </span>
       </span>
@@ -287,16 +305,17 @@ function rowMenuItems(
   ];
 }
 
-function rowState(m: Member, working: boolean, waiting: Waiting | null, held: string): string {
+function rowState(m: Member, working: boolean, retrying: boolean, waiting: Waiting | null, held: string): string {
   // (somebody with a blocked task does not look like one at rest)
   if (working) return "working";
-  if (waiting || (held && m.status === "idle")) return "waiting";
+  if (retrying || waiting || (held && m.status === "idle")) return "waiting";
   return m.status;
 }
 
 function buildRowHint({
   m,
   since,
+  retrying,
   askedText,
   waiting,
   held,
@@ -304,13 +323,15 @@ function buildRowHint({
 }: {
   m: Member;
   since: string;
+  retrying: boolean;
   askedText?: string;
   waiting: Waiting | null;
   held: string;
   t: TFunction<["members", "common", "chat"]>;
 }): string {
   let detail = "";
-  if (askedText !== undefined) detail = askedText;
+  if (retrying) detail = t("chat:notice.retrying");
+  else if (askedText !== undefined) detail = askedText;
   else if (waiting) detail = waiting.until ? waiting.what : waitingText(waiting);
   else if (held) detail = held;
   else if (m.status === "stopped") detail = t("list.stopped");
@@ -320,6 +341,7 @@ function buildRowHint({
 function MemberStatusCopy({
   m,
   working,
+  retrying,
   asked,
   waiting,
   held,
@@ -327,16 +349,24 @@ function MemberStatusCopy({
 }: {
   m: Member;
   working: boolean;
+  retrying: boolean;
   asked: { text: string } | null;
   waiting: Waiting | null;
   held: string;
   now: number;
 }) {
-  const { t } = useTranslation("members");
+  const { t } = useTranslation(["members", "chat"]);
   if (working) {
     return (
       <span className="member-doing">
         <ActionLine action={currentAction(m)} live />
+      </span>
+    );
+  }
+  if (retrying) {
+    return (
+      <span className="member-why retrying">
+        <span className="clip">{t("chat:notice.retrying")}</span>
       </span>
     );
   }

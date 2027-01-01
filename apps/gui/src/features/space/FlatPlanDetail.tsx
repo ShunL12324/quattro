@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
-import { checkpointCount, figureForName, jobKind, stepHeading, waitingNames } from "./flat-plan-helpers";
+import { checkpointCount, figureForName, jobKind, statusKey, stepHeading, waitingNames } from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "./model";
 
 interface FlatPlanDetailProps {
@@ -104,7 +104,7 @@ export function FlatPlanDetail({
   const progress = checkpointCount(job);
   const owner = job.who ? shownName(job.who) : "";
   const figure = job.who ? figureForName(zone, job.who, job.id) : "";
-  const status = kind === "run" && job.idle ? t("flatPlan.status.idle") : t(`flatPlan.status.${kind}`);
+  const status = t(`flatPlan.status.${statusKey(job, kind)}`);
   const canAnswer = kind === "ask" && job.askId !== null;
   const showNow = Boolean(now?.words) && now?.words !== job.says;
 

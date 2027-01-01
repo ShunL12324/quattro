@@ -18,6 +18,8 @@ vi.mock("../../design", () => ({
 
 vi.mock("../../design/motion", () => ({
   arrive: arriveMock,
+  ms: () => 0,
+  reduced: () => true,
   reveal: vi.fn(),
   roll: vi.fn(),
 }));
@@ -59,7 +61,7 @@ function action(n: number): Action {
 }
 
 describe("Usage", () => {
-  it("shows the newest step once before earlier steps, changed files and usage figures, and animates only newly arrived steps", () => {
+  it("shows the newest step once and, unfolded, the earlier steps, changed files and usage figures, and animates only newly arrived steps", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     host = document.createElement("div");
     document.body.append(host);
@@ -74,7 +76,10 @@ describe("Usage", () => {
     };
     act(() => root!.render(<Usage run={runWithExtras} recent={initial} />));
 
-    const beforeSteps = [...host.querySelectorAll(".usage > .usage-line:not(.usage-files)")];
+    expect(host.querySelectorAll(".usage-line")).toHaveLength(1);
+    act(() => host!.querySelector<HTMLButtonElement>(".profile-fold")!.click());
+
+    const beforeSteps = [...host.querySelectorAll(":is(.usage, .usage-details) > .usage-line:not(.usage-files)")];
     expect(beforeSteps).toHaveLength(5);
     expect(beforeSteps[0].classList.contains("usage-now")).toBe(true);
     expect(beforeSteps[0].querySelector(".seq")?.textContent).toBe("5");
@@ -91,7 +96,7 @@ describe("Usage", () => {
     const shifted = [2, 3, 4, 5, 6].map(action);
     act(() => root!.render(<Usage run={{ ...runWithExtras, steps: 6 }} recent={shifted} />));
 
-    const afterSteps = [...host.querySelectorAll(".usage > .usage-line:not(.usage-files)")];
+    const afterSteps = [...host.querySelectorAll(":is(.usage, .usage-details) > .usage-line:not(.usage-files)")];
     expect(afterSteps).toHaveLength(5);
     expect(afterSteps[0].querySelector(".seq")?.textContent).toBe("6");
     expect(afterSteps.slice(1).map((r) => r.querySelector(".seq")?.textContent)).toEqual(["2", "3", "4", "5"]);

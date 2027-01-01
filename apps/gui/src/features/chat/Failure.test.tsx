@@ -104,7 +104,7 @@ it("shows Retry as the primary button when eligible and keeps Open log, Give and
   show(failed);
   expect(primaryButton().textContent).toBe("Retry");
   await click("Retry");
-  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", { messageId: 9, runId: 71 });
+  expect(actions.retryMember).toHaveBeenCalledWith(2, "rex", { messageId: 9, runId: 71, cardId: 12 });
 
   await openMore();
   expect(menuItems().map((x) => x.textContent?.replace(/C$/, ""))).toEqual([
@@ -224,6 +224,13 @@ it("shows Trying again while a retry is queued and restores the failed duration 
   show(failed);
   expect(host.querySelector(".failure-state")?.textContent).toBe("Failed after 12m 05s");
   expect(host.querySelector(".failure-state")?.classList.contains("retrying")).toBe(false);
+
+  // retrying triggered from another surface (no messageId) shows Trying again on the latest failure card only
+  state.members = { 2: [{ name: "rex", title: "Performance", status: "error" }] };
+  state.retrying = { "2:rex": { cardId: 12, accepted: true, token: 4 } };
+  show(failed);
+  expect(host.querySelector(".failure-state")?.textContent).toBe("Trying again");
+  expect(primaryButton().textContent).toBe("Open log");
 
   // once the member starts working, the card returns to its historical failure duration
   state.members = { 2: [{ name: "rex", title: "Performance", status: "working" }] };

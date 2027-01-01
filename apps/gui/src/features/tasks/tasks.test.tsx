@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
@@ -15,6 +15,7 @@ import { toneOf } from "./tone";
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const messagesSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const memberActionSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const openCardSpy = vi.fn<(...args: unknown[]) => void>();
 const closeTaskSpy = vi.fn<(...args: unknown[]) => void>();
 const loadCardBodySpy = vi.fn<(...args: unknown[]) => Promise<void>>();
@@ -111,7 +112,8 @@ const { MEMBERS, CARDS, STORE_STATE } = vi.hoisted(() => {
     taskDetail: number | null;
     messages: Record<number, Message[]>;
     asks: Record<number, Message[]>;
-  } = { active: 1, taskDetail: 10, messages: { 1: [] }, asks: { 1: [] } };
+    retrying: Record<string, { messageId?: number; runId?: number; cardId?: number; accepted: boolean; token: number }>;
+  } = { active: 1, taskDetail: 10, messages: { 1: [] }, asks: { 1: [] }, retrying: {} };
   return { MEMBERS, CARDS, STORE_STATE };
 });
 
@@ -138,6 +140,7 @@ vi.mock("../../lib/store", () => {
     createCard: (...args: unknown[]) => createCardSpy(...args),
     updateCard: (...args: unknown[]) => updateCardSpy(...args),
     messages: (...args: unknown[]) => messagesSpy(...args),
+    memberAction: (...args: unknown[]) => memberActionSpy(...args),
   };
   const store = {
     api,
@@ -152,6 +155,9 @@ vi.mock("../../lib/store", () => {
     },
     get asks() {
       return STORE_STATE.asks;
+    },
+    get retrying() {
+      return STORE_STATE.retrying;
     },
     openCard: null,
     liveRuns: {},
@@ -174,6 +180,7 @@ vi.mock("../../lib/store", () => {
       loadThrough: (...args: unknown[]) => loadThroughSpy(...args),
       openMember: (...args: unknown[]) => openMemberSpy(...args),
       showMemberLog: (...args: unknown[]) => showMemberLogSpy(...args),
+      retryMember: (groupId: number, name: string) => memberActionSpy(groupId, name, "retry"),
       fail: vi.fn(),
       draft: (...args: unknown[]) => {
         draftSpy(...args);
@@ -190,6 +197,7 @@ beforeEach(() => {
   createCardSpy.mockReset().mockResolvedValue({ ...CARDS[0], id: 99, parent: null });
   updateCardSpy.mockReset().mockResolvedValue(CARDS[0]);
   messagesSpy.mockReset().mockResolvedValue([]);
+  memberActionSpy.mockReset().mockResolvedValue(undefined);
   openCardSpy.mockReset();
   closeTaskSpy.mockReset();
   loadCardBodySpy.mockReset().mockResolvedValue(undefined);
@@ -205,6 +213,7 @@ beforeEach(() => {
   STORE_STATE.taskDetail = 10;
   STORE_STATE.messages = { 1: [] };
   STORE_STATE.asks = { 1: [] };
+  STORE_STATE.retrying = {};
 
   const proto = HTMLElement.prototype as HTMLElement & {
     showPopover: () => void;
@@ -413,6 +422,24 @@ describe("Silver D6 tasks", () => {
     expect(editor(open(CARDS[0]))).toBeNull();
   });
 
+  it("offers Retry in the list only on the task that failed, and shows Trying again while retrying", () => {
+    const row = (failed: boolean) =>
+      render(<AliveRow card={CARDS[3]} failed={failed} members={MEMBERS} forms={{}} soles={new Set([9])} />);
+    const el = row(true);
+    act(() => el.querySelector<HTMLButtonElement>(".task-answer")!.click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+
+    STORE_STATE.retrying = { "1:mira": { cardId: CARDS[3].id, accepted: true, token: 1 } };
+    act(() => root!.unmount());
+    const retryingRow = row(true);
+    expect(retryingRow.querySelector(".task-answer")).toBeNull();
+    expect(retryingRow.querySelector(".task-retrying")?.textContent).toBe("chat:notice.retrying");
+
+    STORE_STATE.retrying = {};
+    act(() => root!.unmount());
+    expect(row(false).querySelector(".task-answer")).toBeNull();
+  });
+
   it("keeps context menu open across rerenders, does not steal focus on blur, and acts on right-clicked subtask", async () => {
     const externalInput = document.createElement("input");
     document.body.append(externalInput);
@@ -534,7 +561,7 @@ describe("Silver D6 tasks", () => {
     act(() => page.querySelector<HTMLButtonElement>(".task-owner-line")!.click());
     expect(openMemberSpy).toHaveBeenCalledWith("iris", 1);
 
-    // Failed turn on a blocked task shows error + Open log, and names unmet prerequisites once (not duplicated in CardLinks)
+    // A failed turn shows its error, Retry and Open log on the task it was at, marked as blocked or not, and names unmet prerequisites once (not duplicated in CardLinks)
     STORE_STATE.asks = { 1: [] };
     STORE_STATE.messages = {
       1: [
@@ -553,12 +580,17 @@ describe("Silver D6 tasks", () => {
       ],
     };
     if (root) act(() => root!.unmount());
+    const { status, activity } = MEMBERS[2];
+    onTestFinished(() => void Object.assign(MEMBERS[2], { status, activity }));
+    Object.assign(MEMBERS[2], { status: "error", activity: "429 quota exceeded" });
+    onTestFinished(() => void (CARDS[1].flags = ["blocked"]));
+    CARDS[1].flags = [];
     render(<TaskDetail card={CARDS[1]} />);
     page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
-    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.blocked");
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:flag.failed");
     const failedHold = page.querySelector<HTMLElement>(".task-hold.bad")!;
     expect(failedHold.textContent).toContain("429 quota exceeded");
-    // The line above the title says "blocked" already: the card starts with who and when
+    // The line above the title says "failed" already: the card starts with who and when
     expect(failedHold.querySelector(".task-hold-label")).toBeNull();
     expect(page.querySelector(".waiting-chip")?.textContent).toContain("Earlier prerequisite");
     // Parent and unmet waiting_on are not repeated in CardLinks
@@ -567,6 +599,22 @@ describe("Silver D6 tasks", () => {
     // Clicking Open log calls showMemberLog with (member, run, group_id)
     act(() => failedHold.querySelector<HTMLButtonElement>("button")!.click());
     expect(showMemberLogSpy).toHaveBeenCalledWith("mira", 77, 1);
+    act(() => failedHold.querySelectorAll<HTMLButtonElement>("button")[1].click());
+    expect(memberActionSpy).toHaveBeenCalledWith(1, "mira", "retry");
+    // while retrying, the task page says Trying again and hides the red failure hold
+    STORE_STATE.retrying = { "1:mira": { cardId: CARDS[1].id, accepted: true, token: 1 } };
+    act(() => root!.unmount());
+    render(<TaskDetail card={CARDS[1]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("chat:notice.retrying");
+    expect(page.querySelector(".task-hold.bad")).toBeNull();
+    STORE_STATE.retrying = {};
+    // the member's other task did not fail
+    act(() => root!.unmount());
+    render(<TaskDetail card={CARDS[3]} />);
+    page = document.querySelector<HTMLElement>(".detail-page:not(.leaving)")!;
+    expect(page.querySelector(".state-word")?.textContent).toBe("common:stage.doing");
+    expect(page.querySelector(".task-hold.bad")).toBeNull();
 
     // toneOf agrees with TaskDetail for open problems and questions
     expect(toneOf({ ...CARDS[0], open: { kind: "problem", by: "iris", at: "", message: 1, text: "x" } })).toBe("bad");
