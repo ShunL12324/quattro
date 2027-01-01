@@ -779,9 +779,10 @@
   min-width: 0;
   min-height: var(--line-label);
 }
+/* (the name keeps its place: a long job beside it gives way first) */
 .member-line > b.clip {
   flex: none;
-  max-width: 40%;
+  max-width: 50%;
 }
 .team-list .member .member-role {
   display: block;
@@ -876,6 +877,28 @@
 /* (who asked and works on has both) */
 .member[data-status="live"]:has(> .member-act) > .member-summary {
   padding-right: var(--u4);
+}
+/* With the link beside them, name, job and present work do not all fit in a narrow panel: the job gives way whole. */
+.member:has(> .member-act) .member-copy {
+  container: member-copy / inline-size;
+}
+@container member-copy (max-width: 90px) {
+  .team-list .member .member-role {
+    display: none;
+  }
+  .member-line > b.clip {
+    max-width: 100%;
+  }
+}
+@container member-copy (max-width: 300px) {
+  .team-list .member[data-status="live"] .member-role {
+    display: none;
+  }
+}
+/* (with nothing else to say, the job has the room) */
+.team-list .member:has(> .member-act) .member-role:last-child {
+  flex: 0 1 auto;
+  max-width: none;
 }
 /* a working row's peek: beside the row, over the chat */
 .member-peek {
