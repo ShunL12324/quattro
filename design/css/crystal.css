@@ -292,6 +292,7 @@
 }
 
 .cm-goal-name {
+  flex: none;
   display: -webkit-box;
   max-width: 100%;
   margin: 0;

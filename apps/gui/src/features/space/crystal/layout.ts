@@ -133,6 +133,8 @@ interface Words {
 }
 
 const SIDE = 12;
+/** The small portrait of the lead. */
+const LEAD = 24;
 /** A portrait and the gap after it. */
 const FACE = 50;
 /** The portrait where there is little room, and its gap. */
@@ -249,7 +251,9 @@ function wordsOf({ input, grid, spots, ground, narrow, loose, tower, across }: W
     [FLOOR, FLOOR + tower.high],
     [tower.z - TOWER.depth / 2, tower.z + TOWER.depth / 2],
   );
-  const goalHeight = lines.percent + lines.name * 2 + lines.second * 2;
+  // (the lead stands below it once all is done)
+  const rests = input.done >= input.total ? LEAD : 0;
+  const goalHeight = lines.percent + lines.name * 2 + lines.second + rests;
   const goal: Box = narrow
     ? {
         x: body.x + body.width + 16,
@@ -267,8 +271,44 @@ function towerOf(input: CrystalInput, narrow: boolean) {
   const total = Math.max(1, input.total);
   const plates = Math.min(narrow ? MOST_PLATES.narrow : MOST_PLATES.wide, total);
   // (the last plate is there only when all of it is done)
-  const done = input.done >= total ? plates : Math.min(plates - 1, Math.round((input.done / total) * plates));
+  const share = Math.max(input.done ? 1 : 0, Math.round((input.done / total) * plates));
+  const done = input.done >= total ? plates : Math.min(plates - 1, share);
   return { plates, done, high: TOWER.base + plates * TOWER.plate };
+}
+
+/** A line from one platform down to the next stops where the front of the platform has words. */
+function withGaps(
+  routes: readonly Route[],
+  { tiers }: Ground,
+  places: readonly TierPlace[],
+  project: Project,
+  ui: number,
+) {
+  const taken = places.map(({ name, done, total, hiddenDone, hiddenTodo, label }): Flat[] => {
+    const more = lengthOf("12 more finished", ui) * (Number(hiddenDone > 0) + Number(hiddenTodo > 0));
+    const end = label.x + label.width;
+    if (!name) return more ? [[label.x, label.x + more]] : [];
+    return [
+      [label.x, Math.min(end, label.x + lengthOf(`${name} ${done}/${total}`, ui) + 10)],
+      ...(more ? [[end - more, end] satisfies Flat] : []),
+    ];
+  });
+  const behind = (a: Point, b: Point) => {
+    const [back, front] = a[2] < b[2] ? [a, b] : [b, a];
+    const i = tiers.findIndex((tier) => Math.abs(tier.z1 - back[2]) < 1e-6);
+    if (i < 0 || front[2] <= back[2]) return false;
+    const [x0, x1] = [project(...back)[0], project(...front)[0]].sort((p, q) => p - q);
+    return taken[i].some(([from, to]) => x1 > from - 4 && x0 < to + 4);
+  };
+  return routes.flatMap((route) => {
+    const parts: Point[][] = [[route.points[0]]];
+    for (const [i, point] of route.points.slice(1).entries())
+      if (behind(route.points[i], point)) parts.push([point]);
+      else lastOf(parts).push(point);
+    return parts
+      .filter((points) => points.length > 1)
+      .map((points, i) => ({ ...route, id: i ? `${route.id}-${i}` : route.id, points }));
+  });
 }
 
 const quarter = (value: number) => Math.round(value * 4) / 4;
@@ -419,6 +459,7 @@ function arrange(input: CrystalInput, loose: Loose): CrystalLayout {
     seen = look();
   }
   const { camera, places, box } = seen;
+  scene.routes = withGaps(scene.routes, ground, places.tiers, camera.project, uiSize);
   const size = { width: Math.ceil(box.width + 2 * SIDE), height: Math.ceil(box.height + 2 * SIDE) };
   const move = (b: Box): Box => ({ ...b, x: b.x + size.width / 2, y: b.y + size.height / 2 });
   const hiddenDone = grid.left.filter((job) => job.state === "done").length;

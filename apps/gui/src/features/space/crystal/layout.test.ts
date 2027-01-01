@@ -81,6 +81,16 @@ describe.each(Object.entries(plans))("crystal map of %s", (_, steps) => {
   });
 });
 
+it("stops a line where a platform has its name", () => {
+  const steps = plan(24).map((one) => ({ ...one, part: one.id % 2 ? "Address and delivery on one page" : "Help" }));
+  for (const width of [340, 384]) {
+    const { scene } = crystalLayout(input(steps, width));
+    const cut = scene.routes.filter(({ id }) => scene.routes.some((other) => id.startsWith(`${other.id}-`)));
+    expect(cut.length).toBeGreaterThan(0);
+    for (const { points } of scene.routes) expect(points.length).toBeGreaterThan(1);
+  }
+});
+
 it("draws what waits and what is at work before anything else", () => {
   const steps = plan(85).map((one) => (one.id === 80 ? { ...one, state: "ask" as const } : one));
   for (const width of [340, 1400]) {
