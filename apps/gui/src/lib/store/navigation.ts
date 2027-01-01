@@ -5,6 +5,7 @@ import { draftOf, NO_DRAFT, updateDraft } from "./composer";
 import { select } from "./conversations";
 import { applyEvent } from "./events";
 import { lineOf, upsert } from "./merge";
+import { moveFold } from "./panel";
 import { type Draft, set, state } from "./state";
 
 /** The thread each project was left on: opening the project goes back to it. */
@@ -66,5 +67,6 @@ export async function beginThread(draft: Group, text: string, attachments: strin
     members: { ...members, [group.id]: members[group.id] ?? team },
     messages: { ...s.messages, [group.id]: upsert(s.messages[group.id], message) },
   }));
+  moveFold(draft.id, group.id);
   if (here) await open(group.id);
 }

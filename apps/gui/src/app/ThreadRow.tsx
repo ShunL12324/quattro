@@ -5,13 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useLastRun } from "../features/runs/format";
+import { questionOf } from "../features/space/model";
 import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
 import { lostConnection } from "../lib/failed";
 import { fullTime, plain, runError, shortWhen, shownName, triesAgainText } from "../lib/format";
 import { prepares } from "../lib/prepare";
-import { actions, getState, useStore } from "../lib/store";
-import { failedOf, retryingOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
+import { actions, getState, lastReadOf, useStore } from "../lib/store";
+import { failedOf, lastWords, type Part, retryingOf, standingOf, stateOf, threadTitle, toBossOf } from "../lib/threads";
 import { anchorFromElement, isContextMenuKey } from "../ui/contextMenu";
 import { Since } from "../ui/Since";
 import { tip } from "../ui/tooltip";
@@ -27,6 +28,8 @@ interface RowIndicator {
 
 interface ThreadDisplayInput {
   g: Group;
+  /** What came of it, where the list shows it as news. */
+  result: string | undefined;
   draft: string;
   count: number;
   work: Group["work"] | undefined;
@@ -53,9 +56,22 @@ function rowIndicator(opts: ThreadDisplayInput): RowIndicator {
   return { state: "idle" };
 }
 
+/** Retry time of a member, named where it is not the owner. */
+function retryLine(
+  retrying: NonNullable<ThreadDisplayInput["retrying"]>,
+  owner: string | undefined,
+  t: TFunction<["app", "common"]>,
+) {
+  const text = triesAgainText(retrying.at);
+  return owner && retrying.name !== owner ? t("threads.line", { who: shownName(retrying.name), text }) : text;
+}
+
 function threadLine(opts: ThreadDisplayInput): string {
-  const { g, draft, count, work, state, standing, toBoss, blocked, retrying, why, waitsOn, preview, t } = opts;
-  if (draft) return t("threads.line", { who: t("threads.draft"), text: draft });
+  const { g, result, draft, count, work, state, standing, toBoss, blocked, retrying, why, waitsOn, preview, t } = opts;
+  // what the row stands where it does for comes before what the boss began to write there
+  if (result) return plain(result);
+  if (draft && !["ask", "mention", "failed"].includes(rowIndicator(opts).state))
+    return t("threads.line", { who: t("threads.draft"), text: draft });
   if (g.closed_at) return g.result || t("threads.closed");
   if (g.draft) return t("threads.notBegun");
   if (toBoss) {
@@ -66,12 +82,7 @@ function threadLine(opts: ThreadDisplayInput): string {
   if (blocked) return plain(work!.blocked!);
   if (standing === "failed" || standing === "stopped" || state === "stopped") return why || t("threads.stoppedLine");
   if (waitsOn) return t("threads.waitsOn", { threads: waitsOn });
-  if (!count && standing !== "working" && retrying) {
-    const text = triesAgainText(retrying.at);
-    return work?.owner && retrying.name !== work.owner
-      ? t("threads.line", { who: shownName(retrying.name), text })
-      : text;
-  }
+  if (!count && standing !== "working" && retrying) return retryLine(retrying, work?.owner, t);
   const note = count ? undefined : work?.note;
   return (note && plain(note.text)) || preview || "";
 }
@@ -86,10 +97,10 @@ function previewText(
   if (count && question) return plain(question);
   const last = g.last_line;
   if (!last) return undefined;
-  if (count || last.who === lead) return plain(last.text);
+  if (count || last.who === lead) return lastWords(last);
   return t("threads.line", {
     who: last.who === "boss" ? t("threads.you") : shownName(last.who),
-    text: plain(last.text),
+    text: lastWords(last),
   });
 }
 
@@ -112,6 +123,7 @@ function rowKeyDown(
 
 function ThreadRowTop({
   g,
+  ended,
   indicator,
   at,
   work,
@@ -119,6 +131,7 @@ function ThreadRowTop({
   stateWord,
 }: {
   g: Group;
+  ended: boolean;
   indicator: RowIndicator;
   at: string | undefined;
   work: Group["work"] | undefined;
@@ -135,7 +148,7 @@ function ThreadRowTop({
         : "";
   return (
     <span className="thread-top thread-subject">
-      {g.closed_at && (
+      {ended && (
         <span className="thread-done-mark" aria-hidden="true">
           <Icon name="check" size={14} />
         </span>
@@ -196,6 +209,7 @@ function ThreadRowBottom({
 }
 
 function threadRowClass(
+  part: Part,
   here: boolean,
   unread: number,
   standing: ReturnType<typeof standingOf> | undefined,
@@ -204,8 +218,9 @@ function threadRowClass(
 ) {
   return [
     "nav-row group-row thread-row thread-entry",
+    (part === "needs" || part === "result") && "tells",
     here && "selected chosen",
-    unread && "unread",
+    (unread > 0 || (part === "result" && !here)) && "unread",
     standing === "idle" && !retrying && "at-rest",
     menuOpen && "menu-open",
   ]
@@ -231,12 +246,39 @@ function failureSummary(
   return error && failed !== owner ? t("threads.line", { who: shownName(failed), text: error }) : error;
 }
 
+/** The time the list is ordered by. */
+const lastAt = (g: Group) => g.closed_at ?? g.last_at ?? undefined;
+
+/** What the boss is asked there, the latest. */
+const useQuestion = (id: number, count: number) =>
+  useStore((s) => {
+    const asks = count ? s.asks[id] : undefined;
+    const last = asks?.[asks.length - 1];
+    return last && questionOf(last);
+  });
+
+/** Why it failed, in the words of the run that did. */
+function useWhy(
+  g: Group,
+  standing: ReturnType<typeof standingOf> | undefined,
+  t: TFunction<["app", "common"]>,
+): string {
+  const failed = failedOf(g) ?? "";
+  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
+  const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
+  const error = lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined);
+  return failureSummary(standing, error, failed, g.work?.owner, t);
+}
+
+const resultOf = (g: Group) => g.result ?? g.work?.reached?.text;
+
 function activeWork(g: Group) {
   return g.closed_at || g.draft ? undefined : g.work;
 }
 
 export function ThreadRow({
   g,
+  part,
   here,
   tabStop,
   menuOpen,
@@ -246,6 +288,8 @@ export function ThreadRow({
   onRename,
 }: {
   g: Group;
+  /** where it stands in the list */
+  part: Part;
   here: boolean;
   /** the list's one Tab stop */
   tabStop: boolean;
@@ -262,21 +306,17 @@ export function ThreadRow({
   // Keep the source of a split in the preview tooltip.
   const from = useStore((s) => s.groups.find((x) => x.id === g.origin?.thread));
   const count = g.closed_at ? 0 : (g.waiting ?? 0);
-  const question = useStore((s) => {
-    const asks = count ? s.asks[g.id] : undefined;
-    return asks?.[asks.length - 1]?.text;
-  });
-  const seen = useStore((s) => s.seen);
+  const question = useQuestion(g.id, count);
+  // in the open thread, as the boss found it: its row says so until they leave
+  const { seen } = useStore(lastReadOf);
   // where it stands, in its owner's words
   const work = activeWork(g);
   const state = work && stateOf(g);
-  const toBoss = toBossOf(g, seen);
+  const toBoss = part === "result" ? undefined : toBossOf(g, seen);
   const standing = work ? standingOf(g, seen) : undefined;
   const blocked = standing === "blocked" ? t("common:flag.blocked") : undefined;
-  const failed = failedOf(g) ?? "";
+  const why = useWhy(g, standing, t);
   const retrying = !g.closed_at && !g.draft ? retryingOf(g) : undefined;
-  const run = useLastRun(g.id, { name: failed, status: "error" }, standing === "failed");
-  const lost = useStore((s) => standing === "failed" && lostConnection(s, g.id, failed));
   const waitsOn = useStore((s) =>
     state === "waits"
       ? work!.waiting_on
@@ -287,6 +327,7 @@ export function ThreadRow({
   );
   const input: ThreadDisplayInput = {
     g,
+    result: part === "result" ? resultOf(g) : undefined,
     draft,
     count,
     work,
@@ -295,13 +336,7 @@ export function ThreadRow({
     toBoss,
     blocked,
     retrying,
-    why: failureSummary(
-      standing,
-      lost ? i18n.t("chat:notice.connectionLost") : (run?.error ?? undefined),
-      failed,
-      work?.owner,
-      t,
-    ),
+    why,
     waitsOn,
     preview: previewText(g, count, question, lead, t),
     t,
@@ -309,15 +344,18 @@ export function ThreadRow({
   const stateWord = blocked ?? (state && t(`threads.state.${toBoss ? "asks" : state}`));
   const splitTip = from?.project !== undefined ? t("threads.split", { thread: threadTitle(from) }) : undefined;
   const indicator = rowIndicator(input);
+  // open beside it, a closed one says over the chat when it closed, and under it how it ended
+  const nameOnly = here && !!g.closed_at;
 
   return (
     <button
       type="button"
       data-group={g.id}
       data-state={indicator.state}
-      data-draft={draft ? "" : undefined}
+      data-name-only={nameOnly ? "" : undefined}
+      data-draft={draft && !g.closed_at ? "" : undefined}
       tabIndex={tabStop ? 0 : -1}
-      className={threadRowClass(here, unread, standing, !!retrying, menuOpen)}
+      className={threadRowClass(part, here, unread, standing, !!retrying, menuOpen)}
       aria-current={here ? "page" : undefined}
       {...prepares(() => g.id)}
       onClick={onOpen}
@@ -329,13 +367,14 @@ export function ThreadRow({
     >
       <ThreadRowTop
         g={g}
+        ended={!!g.closed_at || part === "result"}
         indicator={indicator}
-        at={g.closed_at ?? g.last_at ?? undefined}
+        at={nameOnly ? undefined : lastAt(g)}
         work={work}
         state={state}
         stateWord={stateWord}
       />
-      <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />
+      {!nameOnly && <ThreadRowBottom line={threadLine(input)} splitTip={splitTip} count={count} unread={unread} />}
     </button>
   );
 }

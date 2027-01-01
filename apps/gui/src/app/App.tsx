@@ -29,7 +29,7 @@ import { registerPageCloser } from "../lib/focus";
 import { PANEL_LIES_OVER } from "../lib/model/navigation";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, getState, useStore } from "../lib/store";
+import { actions, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -110,14 +110,7 @@ function useResponsiveChrome(threaded: boolean, appRef: RefObject<HTMLDivElement
     setNarrowExpanded(false);
   }
   const tight = useMediaQuery(PANEL_LIES_OVER) && threaded;
-  const foldedPanel = useRef(false);
-  useEffect(() => {
-    // it comes back with the room, unless it was closed by hand
-    if (tight ? getState().panelOpen : foldedPanel.current && !getState().panelOpen) {
-      foldedPanel.current = tight;
-      actions.togglePanel();
-    } else if (!tight) foldedPanel.current = false;
-  }, [tight]);
+  useEffect(() => actions.layPanelOver(tight), [tight]);
   const railAsked = narrow ? !narrowExpanded : manualCompact;
   const rail = useRailMotion(railAsked, () => appRef.current);
 
@@ -249,7 +242,8 @@ function AppOverlays({
     const list = s.members[s.member.group];
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
-  // a file's, a diff's, a document's detail and the project overview are pages, from their tab. A member's is a window over whatever is shown
+  // a file, a diff, a document and the project overview are pages, from their tab. A member's is a window over whatever
+  // is shown
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (

@@ -148,15 +148,31 @@ it("shows one view, its tab chosen, and nothing of the others", () => {
   expect(showing(el)).toEqual(["tasks"]);
   expect(el.querySelector(".panel-split, .panel-view-name")).toBeNull();
   const tabs = () => [...el.querySelectorAll<HTMLElement>(".panel-tabs [role=tab]")];
-  expect(tabs().map((b) => b.dataset.v)).toEqual(["tasks", "members", "files", "library"]);
-  expect(tabs().map((b) => b.textContent)).toEqual(["Tasks", "Members", "Files", "Knowledge"]);
+  expect(tabs().map((b) => b.dataset.v)).toEqual(["tasks", "files"]);
+  expect(tabs().map((b) => b.textContent)).toEqual(["Tasks", "Files"]);
   expect(el.querySelector(".panel-tabs [aria-selected=true]")?.getAttribute("data-v")).toBe("tasks");
 
   act(() => tabs()[1].click());
-  expect(choosePlaceSpy).toHaveBeenCalledWith("members");
+  expect(choosePlaceSpy).toHaveBeenCalledWith("files");
   store.state.panelViews = { members: true, tasks: false, project: false };
   renderPanel(4);
   expect(showing(el)).toEqual(["members"]);
+});
+
+it("has over the project's members or documents their name and a way back, and no tabs", () => {
+  store.state.panelViews = { members: true, tasks: false, project: false };
+  const el = renderPanel(4);
+  const head = () => el.querySelector(".panel-tabs-row")!;
+  expect(head().querySelector("[role=tab]")).toBeNull();
+  expect(head().querySelector("h2")?.textContent).toBe("Members");
+  expect(head().querySelector(".btn")?.textContent).toBe("Back");
+  store.state.panelViews = { members: false, tasks: false, project: true };
+  store.state.panelTab = "library";
+  renderPanel(4);
+  expect(head().querySelector("h2")?.textContent).toBe("Knowledge");
+  store.state.panelViews = { members: false, tasks: true, project: true };
+  renderPanel(4);
+  expect(head().querySelector("h2")).toBeNull();
 });
 
 it("offers beside a view only the others, by the names of their tabs", () => {
@@ -164,14 +180,14 @@ it("offers beside a view only the others, by the names of their tabs", () => {
     const el = renderPanel(4);
     act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
     act(() => document.querySelector<HTMLElement>('[data-action-id="together"]')!.click());
-    const items = ["tasks", "members", "project"].flatMap((v) => {
+    const items = ["tasks", "members", "files", "library"].flatMap((v) => {
       const item = document.querySelector<HTMLElement>(`[role^=menuitem][data-action-id="${v}"]`);
       return item ? [item.textContent] : [];
     });
     act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
     return items;
   };
-  expect(offered()).toEqual(["Members", "Files"]);
+  expect(offered()).toEqual(["Members", "Files", "Knowledge"]);
   store.state.panelViews = { members: false, tasks: false, project: true };
   expect(offered()).toEqual(["Tasks", "Members"]);
   store.state.panelViews = together;
@@ -235,8 +251,6 @@ it("has the map only while it is chosen, for the main thread and for threads apa
   store.state.taskViews = { main: "map", thread: "map" };
   renderPanel(4);
   expect(map()).toBeTruthy();
-  // (the map says it at its end)
-  expect(el.querySelector(".tasks-goal")).toBeNull();
 
   store.state.taskViews = { main: "map", thread: "list" };
   renderPanel(shop.project);
@@ -250,7 +264,7 @@ it("has the map only while it is chosen, for the main thread and for threads apa
   expect(showing(el)).toEqual(["members"]);
 });
 
-it("says over the list what the thread is for and how much of it is done", () => {
+it("says over the list how much of the thread is done, and leaves its goal to the heading", () => {
   const card = { ...shop.read.cards[4][0], children: [], parent: null, dropped: null, status: "done" } as Card;
   // subtasks count, not their parent, and none dropped: as on the map
   inThread([
@@ -264,7 +278,7 @@ it("says over the list what the thread is for and how much of it is done", () =>
     g.id === 4 && g.work ? { ...g, work: { ...g.work, outcome: "Everybody can pay on one page." } } : g,
   );
   const el = renderPanel(4);
-  expect(el.querySelector(".tasks-goal")?.textContent).toBe("Everybody can pay on one page.");
+  expect(el.textContent).not.toContain("Everybody can pay on one page.");
   expect(count(el)).toBe("1 of 3 done");
   expect(el.querySelector<HTMLElement>(".tasks-bar i")?.style.width).toMatch(/^33\.3/);
 
@@ -317,13 +331,13 @@ it("has no New task in a closed thread, and keeps its finished tasks", () => {
   expect(el.querySelector('[data-testid="finished-tasks"]')?.getAttribute("data-count")).toBe(String(done));
 });
 
-it("says over the list of a closed thread how it ended, and no longer how to begin", () => {
+it("says of a closed thread without tasks only that it is closed: how it ended stands under the chat", () => {
   inThread([]);
   store.state.groups = shop.read.groups.map((g) =>
     g.id === 4 ? { ...g, closed_at: "2026-12-28T00:00:00Z", result: "Live since Monday" } : g,
   );
   const el = renderPanel(4);
-  expect(el.querySelector(".tasks-goal")?.textContent).toBe("Live since Monday");
+  expect(el.textContent).not.toContain("Live since Monday");
   expect(el.querySelector(".task-tab")?.textContent).toBe("This thread is closed");
 });
 

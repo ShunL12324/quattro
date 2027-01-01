@@ -27,7 +27,7 @@ vi.mock("./store", () => ({
     openCard: (id: number, from?: number | null) => openCardSpy(id, from),
     loadThrough: vi.fn(async () => {}),
     fail: vi.fn(),
-    togglePanel: vi.fn(),
+    foldPanel: vi.fn(),
   },
 }));
 

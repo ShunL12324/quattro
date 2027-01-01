@@ -23,6 +23,14 @@
   margin-left: auto;
 }
 
+/* one of the project's places has the panel: the way back stands where the tabs were */
+.panel-place-name {
+  margin: 0 0 0 var(--u4);
+  color: var(--ink);
+  font: var(--label);
+  font-weight: var(--weight-medium);
+}
+
 .panel-tabs-measure {
   position: absolute;
   inset: 0 auto auto 0;
@@ -68,17 +76,6 @@
   gap: var(--u4);
   padding: var(--u4) var(--lg);
   container-type: inline-size;
-}
-
-.tasks-goal {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font: var(--item);
-  font-weight: var(--strong);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .tasks-sum,

@@ -63,10 +63,15 @@
       preview: text("The cart is done. Help pages come next.", "购物车已经翻译好，接下来是帮助页面。"),
       time: text("4 hr", "4 小时"),
     },
+    {
+      title: text("Prices with tax", "含税价格"),
+      preview: text("Both prices show in the cart.", "购物车里两种价格都会显示。"),
+      result: true, time: "09:09",
+    },
   ];
 
-  function row(n, active, answer) {
-    const { title, preview, state, time } = n === 1 && answer
+  function row(n, active, answer, tells) {
+    const { title, preview, state, time, result } = n === 1 && answer
       ? { ...threads[n], state: "working", preview: answer }
       : threads[n];
     const current = n === active ? 'aria-current="page"' : "";
@@ -74,15 +79,15 @@
     const indicator = label
       ? `<span class="thread-indicator${icon ? "" : " work-dot"}" role="img" aria-label="${label}" ${tip(label)}>${i(icon, 14)}</span>`
       : "";
-    return `<button class="nav-row thread-entry" data-thread="${n}" data-state="${state || "idle"}" ${current}>
-      <span class="thread-subject"><span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
+    return `<button class="nav-row thread-entry${tells ? " tells" : ""}${result ? " unread" : ""}" data-thread="${n}" data-state="${state || "idle"}" ${current}>
+      <span class="thread-subject">${result ? i("check", 14) : ""}<span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
       <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${esc(preview)}</span></span>
     </button>`;
   }
 
   function threadList(active, answer) {
-    const group = (label, ids) => `<section class="thread-example-group">
-      <h3>${label}<small>${ids.length}</small></h3>${ids.map((n) => row(n, active, answer)).join("")}</section>`;
+    const group = (label, ids, tells) => `<section class="thread-example-group">
+      <h3>${label}</h3>${ids.map((n) => row(n, active, answer, tells)).join("")}</section>`;
     return `<nav class="thread-example-list" aria-label="${project}">
       <div class="line thread-example-project"><span class="clip fill">${project}</span>
         <button class="tool mini" aria-label="${text("New thread", "新的 thread")}">${i("plus")}</button>
@@ -91,8 +96,10 @@
         ${i("grid", 18)}<span class="stack">${main}<small>${threads[0].preview}</small></span>
       </button>
       <div class="thread-example-scroll">
-        ${group(text("Need you", "需要你"), answer ? [2, 3] : [1, 2, 3])}
-        ${group(text("Open", "未关闭"), answer ? [1, 4, 5, 6, 7] : [4, 5, 6, 7])}
+        ${group(text("Need you", "需要你"), answer ? [2, 3] : [1, 2, 3], true)}
+        ${group(text("New result", "新结果"), [8], true)}
+        ${group(text("In progress", "进行中"), answer ? [1, 4, 5] : [4, 5])}
+        ${group(text("Quiet", "安静"), [6, 7])}
         <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", 14)}</button>
       </div>
     </nav>`;

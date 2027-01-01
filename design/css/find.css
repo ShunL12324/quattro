@@ -36,10 +36,11 @@
    it, 20 ms a key press.
    Find replaces the path and tools for one session. The ledge, panel
    toggle, message viewport and draft all keep their original positions. */
-.heading-in.finding > :not(h2, .chat-find) {
+.heading-in.finding > :not(h2, .heading-words, .chat-find),
+.heading-in.finding :is(.heading-owner, .heading-line-two) {
   display: none;
 }
-.heading-in.finding h2 {
+.heading-in.finding > :is(h2, .heading-words) {
   max-width: 24%;
 }
 .chat-find {

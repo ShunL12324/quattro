@@ -14,6 +14,7 @@ import { isMac } from "../lib/platform";
 import { actions, EMPTY, getState, useStore } from "../lib/store";
 import { mainOf } from "../lib/threads";
 import { tip } from "../ui/tooltip";
+import { HeadingLine, HeadingOwner } from "./HeadingWords";
 import { HostLabel } from "./Rail";
 import { ChatMenu, ThreadHeading } from "./Threads";
 
@@ -90,11 +91,17 @@ export function GroupHeader() {
     // the header row is the window's title bar here: it drags the window (its buttons still click)
     <header className="group-head" data-tauri-drag-region="deep">
       <div className={`heading-in${findOpen ? " finding" : ""}`} ref={inner}>
-        <ThreadHeading
-          group={group}
-          renaming={renaming === group.id}
-          onRenaming={(on) => setRenaming(on ? group.id : null)}
-        />
+        <div className="heading-words">
+          <div className="heading-line">
+            <ThreadHeading
+              group={group}
+              renaming={renaming === group.id}
+              onRenaming={(on) => setRenaming(on ? group.id : null)}
+            />
+            <HeadingOwner group={group} />
+          </div>
+          <HeadingLine group={group} />
+        </div>
         {host && (
           <button
             type="button"

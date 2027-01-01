@@ -11,6 +11,12 @@
   color: var(--ink);
 }
 
+/* the open thread, closed: what else there is to say stands over the chat and under it */
+.thread-entry[data-name-only] {
+  height: var(--hit);
+  min-height: var(--hit);
+}
+
 .thread-entry :is(.thread-subject, .thread-preview) {
   display: flex;
   align-items: center;
@@ -55,6 +61,42 @@
 
 .thread-entry:is(:hover, [aria-current="page"], .unread, [data-state="ask"], [data-state="mention"], [data-state="failed"], [data-state="blocked"]) .thread-preview {
   color: var(--muted);
+}
+
+/* A row that stands where it does for what it says (it needs the boss, or has a new result): all of it can be read. */
+.thread-entry.tells {
+  height: auto;
+  padding-block: var(--u3);
+}
+
+.thread-entry.tells :is(.thread-subject, .thread-preview) {
+  align-items: baseline;
+  width: 100%;
+}
+
+/* the marks stand in the middle of the title's first line */
+.thread-entry.tells .thread-subject > :is(svg, .thread-done-mark, .thread-indicator) {
+  align-self: start;
+  height: 1lh;
+  font: inherit;
+}
+
+.thread-entry.tells .clip {
+  display: -webkit-box;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.thread-entry.tells .thread-title {
+  text-wrap: balance;
+}
+
+.thread-entry.tells.unread .thread-preview {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
 }
 
 .thread-entry[aria-current="page"] {

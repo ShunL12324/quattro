@@ -2,6 +2,7 @@ import {
   type Card,
   type DaemonEvent,
   errorText,
+  type Group,
   groupRef,
   inTauri,
   type Member,
@@ -15,10 +16,10 @@ import { alertsBoss, countsAsUnread, updatesLastLine } from "../model/messages";
 import { noticeOf } from "../notice";
 import { initialPrefs, shouldNotifyMessage } from "../prefs";
 import { renamed } from "../rename";
-import { chatName, mainOf } from "../threads";
+import { chatName, mainOf, partOf } from "../threads";
 import { inProject, refreshChanges } from "./changes";
 import { lastSent } from "./composer";
-import { loadGroup, lookedAt, markSeen, reading, select } from "./conversations";
+import { closingRead, loadGroup, lookedAt, markSeen, reading, select } from "./conversations";
 import { olderInFlight, rememberTails, unjoined } from "./history";
 import {
   arrived,
@@ -33,9 +34,10 @@ import {
   withRetrying,
   withRun,
 } from "./merge";
+import { moveFold, panelFor } from "./panel";
 import { reload, UNREAD_CAP } from "./projects";
 import { refreshSchedules } from "./schedules";
-import { fail, failReading, forgetFailedRead, type RetryingMember, SEEN_KEY, set, state } from "./state";
+import { fail, failReading, forgetFailedRead, type RetryingMember, saveClosings, SEEN_KEY, set, state } from "./state";
 import { cardChanged, refreshAsks } from "./tasks";
 
 function withoutRetrying(retrying: Record<string, RetryingMember>, key: string): Record<string, RetryingMember> {
@@ -44,10 +46,35 @@ function withoutRetrying(retrying: Record<string, RetryingMember>, key: string):
   return rest;
 }
 
+/** Threads the boss closes in this window, until the daemon says so. */
+const closedHere = new Set<number>();
+export async function closeThread(id: number, force = false) {
+  closedHere.add(id);
+  try {
+    await state.api?.closeThread(id, true, force);
+  } catch (err) {
+    closedHere.delete(id);
+    throw err;
+  }
+}
+
+/** A closing that is no news: the boss closed it here, or has read the result it closes with. */
+function knownClosing(g: Group, prev: Group | undefined) {
+  const { id, closed_at } = g;
+  if (!closed_at || closed_at === prev?.closed_at) return;
+  const told = prev?.work?.reached;
+  const known = told && told.text === g.result && told.message <= (state.seen[id] ?? 0);
+  if (known || closedHere.has(id)) closingRead(id, closed_at);
+  if (closedHere.delete(id) && state.stay?.id === id) set({ stay: { ...state.stay, part: "closed" } });
+}
+
 function applyGroup(e: Extract<DaemonEvent, { kind: "group" }>) {
   const hadNone = state.active === null;
   const prev = state.groups.find((g) => g.id === e.group.id);
+  const { id, closed_at } = e.group;
+  knownClosing(e.group, prev);
   set((s) => ({ groups: upsert(s.groups, whole(e.group)) }));
+  if (closed_at && reading(id) && !document.hidden) markSeen(id);
   if (hadNone) void select(e.group.id);
   if (inProject(e.group.id) && prev?.cwd !== e.group.cwd) void refreshChanges(e.group.id);
   if (
@@ -73,6 +100,10 @@ function applyGroupRemoved(groupId: number) {
   lastSent.delete(groupId);
   pruneDecisionDrafts(groupId, []);
   forgetFailedRead(groupId);
+  if (groupId in state.closings.read) {
+    const { [groupId]: _closing, ...read } = state.closings.read;
+    saveClosings({ ...state.closings, read });
+  }
   const wasActive = state.active === groupId;
   const next = wasActive ? nextActiveAfterRemoval(groupId) : state.active;
   set((s) => {
@@ -117,7 +148,9 @@ function applyGroupRemoved(groupId: number) {
       schedules: s.schedules.filter((w) => w.group_id !== groupId && w.project_id !== groupId),
     };
   });
+  moveFold(groupId, null);
   if (wasActive && next !== null) {
+    panelFor(next);
     void loadGroup(next).catch((err) => {
       if (state.active === next) failReading(next, errorText(err));
     });
@@ -360,7 +393,13 @@ whenBack(() => {
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.active !== null) {
-    if (reading(state.active)) markSeen(state.active);
+    if (reading(state.active)) {
+      // what came out in the open thread while the window was away is new to the boss, too
+      const g = state.groups.find((x) => x.id === state.active);
+      if (state.stay && g?.project !== undefined && partOf(g, state) === "result")
+        set({ stay: { ...state.stay, part: "result" } });
+      markSeen(state.active);
+    }
     void refreshChanges(state.active);
   }
 });

@@ -29,11 +29,11 @@ function foldPanel() {
   if (!getState().panelOpen || !document.querySelector(".desktop.threaded")) return;
   if (!matchMedia(PANEL_LIES_OVER).matches) return;
   folded = true;
-  actions.togglePanel();
+  actions.foldPanel(true);
 }
 
 function unfoldPanel() {
-  if (folded && !getState().panelOpen) actions.togglePanel();
+  if (folded) actions.foldPanel(false);
   folded = false;
 }
 

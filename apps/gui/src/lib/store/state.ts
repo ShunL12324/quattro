@@ -17,7 +17,9 @@ import type {
   UsageSettings,
 } from "../api";
 import { PANEL_TABS, type PanelTab, type SettingsSection } from "../model/navigation";
+import type { Closings, LastRead } from "../newResult";
 import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
+import { type Stay, stays } from "../threads";
 import { EMPTY, type Teammate } from "./selectors";
 
 export const CACHED_VIEWS = 4;
@@ -57,6 +59,12 @@ export interface State {
   /** The run whose log opens with the member's window (from a failure notice). */
   runToOpen: number | "latest" | null;
   panelOpen: boolean;
+  /** The window is too narrow for the panel beside the conversation: open, it lies over it. */
+  panelOver: boolean;
+  /** Threads in which the boss folded the panel (true) or opened it (false), persisted. */
+  panelFolds: Record<number, boolean>;
+  /** What the panel showed before one of the project's places took it, and whether it was open. */
+  wayBack: { panelViews: Record<PanelView, boolean>; panelTab: PanelTab; panelOpen: boolean } | null;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
   /** The app settings dialog is open. */
@@ -79,6 +87,10 @@ export interface State {
   sending: Record<number, Message[]>;
   /** Last message id the boss has seen, per group (persisted). */
   seen: Record<number, number>;
+  /** The closings the boss has read (persisted), and which were there before. */
+  closings: Closings;
+  /** The open chat, as it was when the boss came to it. */
+  stay: Stay | null;
   /** Messages from others since `seen`, per group (the rail's count; 100 means 99+). */
   unread: Record<number, number>;
   /** Messages the notification level lets through that came while the boss was elsewhere (the
@@ -190,13 +202,21 @@ export const PANEL_VIEWS = ["tasks", "members", "project"] as const;
 export type PanelView = (typeof PANEL_VIEWS)[number];
 /** (under "quattro.panelViews" an older version kept which of its three were on: not taken over) */
 export const PANEL_KEY = "quattro.panel";
+/** Threads in which the boss folded the panel (true) or opened it (false). */
+export const PANEL_FOLDS_KEY = "quattro.panelFolds";
+const loadFolds = (): State["panelFolds"] =>
+  Object.fromEntries(
+    Object.entries(parseObject(localStorage.getItem(PANEL_FOLDS_KEY))).filter(
+      (e): e is [string, boolean] => typeof e[1] === "boolean",
+    ),
+  );
 const loadPanel = (): Pick<State, "panelViews" | "panelTab"> => {
   const raw = parseObject(localStorage.getItem(PANEL_KEY));
   const kept = { tasks: raw.tasks === true, members: raw.members === true, project: raw.project === true };
-  return {
-    panelViews: PANEL_VIEWS.some((v) => kept[v]) ? kept : { tasks: true, members: false, project: false },
-    panelTab: PANEL_TABS.find((tab) => tab === raw.tab) ?? "changes",
-  };
+  const panelTab = PANEL_TABS.find((tab) => tab === raw.tab) ?? "changes";
+  // (an older version kept the members or the documents alone; the panel begins with the thread's own)
+  const thread = kept.tasks || (kept.members ? kept.project : kept.project && panelTab !== "library");
+  return { panelViews: thread ? kept : { tasks: true, members: false, project: false }, panelTab };
 };
 
 /** How the tasks are shown: chosen for the overview and for the threads, each by itself. */
@@ -216,6 +236,17 @@ const loadSeen = (): Record<number, number> => {
   }
   return seen;
 };
+
+const CLOSINGS_KEY = "quattro.closings";
+const loadClosings = (): Closings => {
+  const { since = {}, read = {} } = parseObject(localStorage.getItem(CLOSINGS_KEY)) as Partial<Closings>;
+  return { since, read };
+};
+export function saveClosings(closings: Closings) {
+  if (closings === state.closings) return;
+  localStorage.setItem(CLOSINGS_KEY, JSON.stringify(closings));
+  set({ closings });
+}
 
 const loadDrafts = (): Record<number, Draft> => {
   const saved = loadSavedChatDrafts();
@@ -241,6 +272,9 @@ export let state: State = {
   changesSeq: 0,
   runToOpen: null,
   panelOpen: true,
+  panelOver: false,
+  panelFolds: loadFolds(),
+  wayBack: null,
   creating: false,
   appSettings: null,
   members: {},
@@ -253,6 +287,8 @@ export let state: State = {
   drafts: loadDrafts(),
   sending: {},
   seen: loadSeen(),
+  closings: loadClosings(),
+  stay: null,
   unread: {},
   attention: {},
   runSeq: 0,
@@ -277,8 +313,17 @@ const listeners = new Set<() => void>();
 let waits = false;
 
 export function set(patch: Partial<State> | ((s: State) => Partial<State>)) {
+  const was = state;
   const before = state.members;
   state = { ...state, ...(typeof patch === "function" ? patch(state) : patch) };
+  const { active, groups } = state;
+  if (active !== was.active) state.stay = active === null ? null : { id: active, seen: state.seen[active] ?? 0 };
+  if (state.stay && (active !== was.active || groups !== was.groups))
+    state.stay = stays(
+      state.stay,
+      groups.find((g) => g.id === active),
+      state,
+    );
   // A draft has no daemon ID or events of its own. Mirror every project roster update,
   // including office snapshots, with everyone at rest in the unstarted thread.
   if (state.members !== before) {
@@ -308,6 +353,20 @@ export function together(change: () => void) {
 }
 
 export const getState = () => state;
+
+type Reading = Pick<State, "seen" | "closings" | "stay">;
+let lastRead: { of: Reading; is: LastRead } | null = null;
+/** What the boss has read, in the open chat as it was when they came to it: what is new there stays so until they
+ *  leave. */
+export function lastReadOf(s: Reading): LastRead {
+  const { seen, closings, stay } = s;
+  if (lastRead?.of.seen !== seen || lastRead.of.closings !== closings || lastRead.of.stay !== stay)
+    lastRead = {
+      of: { seen, closings, stay },
+      is: { seen: stay ? { ...seen, [stay.id]: stay.seen } : seen, closings },
+    };
+  return lastRead.is;
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);

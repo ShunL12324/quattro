@@ -55,7 +55,9 @@ function show(el: HTMLElement, delay = 0) {
     if (menu && !el.closest(".action-pop")) return hide();
     // a tip that only repeats a label: shown while the label is cut off or hidden (a narrow rail)
     const label = el.hasAttribute("data-tip-clipped") ? (el.querySelector<HTMLElement>(".clip") ?? el) : null;
-    if (label?.getClientRects().length && label.scrollWidth <= label.clientWidth) return hide();
+    // (a line's letters may reach past its box by a little; a whole line more is cut off)
+    const cut = label && (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight + 8);
+    if (label?.getClientRects().length && !cut) return hide();
     const text = el.getAttribute("aria-description");
     if (!text) return hide();
     tip.textContent = text;

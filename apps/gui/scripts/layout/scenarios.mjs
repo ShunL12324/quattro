@@ -12,7 +12,7 @@ import { atRest } from "./still.mjs";
 const all = (root) => [
   ["overflow", root],
   ["overlap", root],
-  ["padded", `${root} :is(.btn, .tool, button)`],
+  ["padded", `${root} :is(.btn, .tool, button:not(.chat-link))`],
 ];
 // the row heights of design/css/tokens.css: --regular, --panel-row, --row, --row-tall (a row with a
 // summary and a byline, the library's documents)
@@ -65,13 +65,30 @@ async function confirmPadding(page, found) {
 
 /** A tab of the side panel is chosen. */
 const view = async (page, name) => {
-  // (in a small window the panel may be folded away)
+  if (name === "members" || name === "library") return projectPlace(page, name);
+  const back = page.locator(".panel-tabs-row:visible:has(.panel-place-name) > .btn");
+  if (await back.count()) {
+    await back.click();
+    await page.waitForTimeout(350);
+  }
+  // (in a small window the panel may be folded away, also by the way back)
   const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
   if (await folded.count()) {
     await folded.click();
     await page.waitForTimeout(400);
   }
   await place(page, name);
+};
+
+/** The project's members or documents, from its head; in a slim window that is behind the title. */
+const projectPlace = async (page, id) => {
+  const button = page.locator(`.project-places:visible [data-place="${id}"]`);
+  if (!(await button.count())) {
+    await page.locator(".conversation-title:visible > button").click();
+    await page.waitForTimeout(300);
+  }
+  if ((await button.first().getAttribute("aria-pressed")) !== "true") await button.first().click();
+  await page.waitForTimeout(350);
 };
 
 /** A tab of the side panel by its id, from "…" when it does not fit. */
@@ -785,7 +802,12 @@ export const SCENARIOS = [
         await snap(starts.slice(-1));
         const here = await checks(page, [
           ...all(".panel-col"),
-          ["rowHeights", ".task-body, .document, .file", [...ROW_SCALE, 48]],
+          // (where a link stands under the name, a click anywhere in the line unfolds it)
+          [
+            "rowHeights",
+            ".task-line.linked, .task-line:not(.linked) > .task-body, .document, .file",
+            [...ROW_SCALE, 48],
+          ],
           ["iconCentre", ".task-body, .document, .file"],
         ]);
         out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
@@ -1017,6 +1039,8 @@ export const SCENARIOS = [
               if (el.scrollTop || el.scrollLeft) at.push([el.className, Math.round(el.scrollTop), el.scrollLeft]);
             return JSON.stringify(at);
           });
+        // (one cut by the end of the list would move up as it unfolds)
+        await other.evaluate(() => document.querySelector("#task-5500").scrollIntoView({ block: "center" }));
         const left = await place();
         if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a task: ${left}`);
         // (a click by the mouse's way scrolls the row first)

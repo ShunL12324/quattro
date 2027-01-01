@@ -19,9 +19,8 @@ interface Unfinished {
 
 /** Marks a thread as done, after asking when something in it is not. */
 async function closeThread(g: Group, t: TFunction<["app", "common"]>) {
-  const api = getState().api;
   try {
-    await api?.closeThread(g.id, true);
+    await actions.closeThread(g.id);
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== "thread_unfinished") throw e;
     const { asks = [], cards = [], at_work = [] } = e.params as Unfinished;
@@ -41,7 +40,7 @@ async function closeThread(g: Group, t: TFunction<["app", "common"]>) {
       )),
       action: t("threads.unfinished.close"),
     });
-    if (sure) await api?.closeThread(g.id, true, true);
+    if (sure) await actions.closeThread(g.id, true);
   }
 }
 

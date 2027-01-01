@@ -3,16 +3,26 @@ import { readChanges } from "./store/changes";
 import { reply, send, updateDraft, upload } from "./store/composer";
 import { goOn, loadUsageSettings, remoteHost, start, switchNow } from "./store/connection";
 import { prepareGroup, select } from "./store/conversations";
+import { closeThread } from "./store/events";
 import { loadOlder, loadThrough } from "./store/history";
 import { closeMember, liveRun, loadOffice, openMember, retryMember, runShown, showMemberLog } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
+import {
+  choosePlace,
+  closePlace,
+  foldPanel,
+  layPanelOver,
+  openPlace,
+  showTab,
+  togglePanel,
+  toggleView,
+} from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";
 import { loadAsks, loadCardBody, loadClosedCards, loadProjectCards } from "./store/tasks";
 import {
   appSettings,
-  choosePlace,
   libraryOpened,
   newGroup,
   openCard,
@@ -20,17 +30,13 @@ import {
   openSettings,
   setTaskView,
   showChanges,
-  showTab,
-  showView,
   toggleCard,
-  togglePanel,
-  toggleView,
   viewChatMedia,
   viewImages,
 } from "./store/views";
-
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
+export { placeAlone } from "./store/panel";
 export {
   EMPTY,
   findCard,
@@ -47,6 +53,7 @@ export {
   type Draft,
   getState,
   InTaskContext,
+  lastReadOf,
   PANEL_VIEWS,
   type PanelView,
   type State,
@@ -69,6 +76,7 @@ export const actions = {
   fork,
   send,
   beginThread,
+  closeThread,
   openMember,
   closeMember,
   retryMember,
@@ -81,8 +89,9 @@ export const actions = {
   showChanges,
   toggleView,
   choosePlace,
+  openPlace,
+  closePlace,
   setTaskView,
-  showView,
   openCard,
   loadCardBody,
   openSettings,
@@ -93,6 +102,8 @@ export const actions = {
   runShown,
   toggleCard,
   togglePanel,
+  foldPanel,
+  layPanelOver,
   reply,
   draft: updateDraft,
   upload,

@@ -7,18 +7,6 @@
   color: var(--muted);
 }
 
-.desktop.compact .rail-schedules .counter {
-  position: absolute;
-  top: var(--u3);
-  right: var(--u3);
-  min-width: 6px;
-  width: 6px;
-  height: 6px;
-  padding: 0;
-  font-size: 0;
-  box-shadow: var(--cut-window);
-}
-
 .rail .rail-schedules.selected,
 .rail .rail-schedules.selected:hover {
   background: transparent;
