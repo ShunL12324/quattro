@@ -1,0 +1,271 @@
+/* Loaded solely into the static study. Use the current app's type, space and surfaces. */
+.ol-project {
+  display: flex;
+  gap: var(--u3);
+  margin: calc(-1 * var(--u2)) var(--u3) var(--u3);
+}
+.ol-project .btn {
+  font: var(--label);
+  padding-inline: var(--nav-pad);
+}
+.ol-needs .thread-entry {
+  height: auto;
+  padding-block: var(--u3);
+}
+.ol-needs .thread-entry :is(.thread-title, .thread-preview > .clip) {
+  white-space: normal;
+  text-align: left;
+}
+.ol-needs .thread-subject {
+  align-items: baseline;
+}
+.ol-needs .thread-entry .thread-title {
+  text-wrap: balance;
+}
+.thread-entry.unread .thread-preview {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+.ol-owner,
+.ol-goal,
+.ol-line,
+.ol-description small {
+  color: var(--muted);
+  font: var(--meta);
+  letter-spacing: normal;
+}
+.ol-owner {
+  margin-left: var(--u5);
+}
+.ol-goal {
+  display: block;
+  margin-top: var(--u1);
+}
+.ol-needs .thread-preview,
+.ol-needs .thread-subject {
+  width: 100%;
+}
+.ol-jump {
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  border: none;
+  color: var(--ink);
+  font: var(--meta);
+  font-weight: var(--weight-medium);
+  padding: 0;
+}
+.ol-jump::after {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: var(--u3);
+  content: "";
+  transform: rotate(45deg);
+  border-right: 1px solid;
+  border-top: 1px solid;
+}
+[data-task="48"] .ol-jump {
+  color: var(--warn);
+}
+[data-task="49"] .ol-jump {
+  color: var(--bad);
+}
+.ol-expanded {
+  background: var(--surface-active-row);
+  box-shadow: var(--depth-active-row);
+  border-radius: var(--r-row);
+  margin-block: var(--u1);
+  padding: var(--u3) var(--row-pad);
+}
+.ol-main {
+  display: flex;
+  align-items: center;
+  gap: var(--u4);
+}
+.ol-description {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  flex: 1;
+  font: var(--label);
+  background: none;
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+}
+.ol-description b,
+.ol-end b {
+  font-weight: var(--weight-medium);
+}
+.ol-face {
+  display: inline-flex;
+  width: 24px;
+  align-items: center;
+}
+.ol-face .av {
+  width: 24px;
+  height: 24px;
+}
+.ol-details {
+  margin: var(--u3) var(--u2) 0 32px;
+  color: var(--ink);
+  font: var(--label);
+  white-space: normal;
+}
+.ol-details p,
+.ol-brief .md-block {
+  margin: var(--u3) 0;
+}
+.ol-details .task-history {
+  margin-top: var(--u2);
+}
+.ol-details .task-history .quiet-line {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ol-details .subtask-sec {
+  margin-block: var(--u4);
+}
+.ol-details .subtask-sec .task-body {
+  height: auto;
+  min-height: 34px;
+  padding-block: var(--u2);
+}
+.ol-details .subtask-sec .task-title {
+  white-space: normal;
+  text-align: left;
+}
+.ol-details :is(.subtask-sec, .task-history) {
+  margin-inline: calc(-1 * var(--row-pad));
+}
+.ol-dependency {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ol-details .ol-dependency .task-waits-on {
+  max-width: 100%;
+  white-space: normal;
+}
+.ol-details .ol-dependency .task-waits-on .clip {
+  white-space: normal;
+}
+.ol-details .subtask-sec .task-owner:empty {
+  display: none;
+}
+.ol-details .quiet-line > .clip {
+  color: inherit;
+}
+.ol-expanded .ol-main {
+  gap: 8px;
+}
+.ol-details .md {
+  font: var(--label);
+}
+.ol-details .ol-brief {
+  margin-top: var(--u4);
+}
+.ol-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.ol-end .closed-thread-do {
+  display: flex;
+  align-items: center;
+}
+/* Keep the chat's first pixels clear of the two-line thread heading. */
+.ol-goal {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chat-pane:has(.ol-goal) .history {
+  mask-image: linear-gradient(
+    transparent var(--under-head),
+    black calc(var(--under-head) + var(--lg)),
+    black calc(100% - var(--lg)),
+    transparent
+  );
+}
+:is(.ol-result, [data-section="asked"]) .task-line.two .task-body {
+  height: auto;
+  min-height: var(--row-l);
+  padding-block: var(--u2);
+}
+:is(.ol-result, [data-section="asked"]) .task-copy > :is(.task-title, small) {
+  white-space: normal;
+  text-align: left;
+}
+.ol-result .task-now {
+  display: block;
+}
+.ol-result .thread-new {
+  margin-inline-end: var(--row-pad);
+}
+[data-section="asked"] .ol-jump {
+  display: inline;
+}
+.ol-jump::after {
+  vertical-align: 1px;
+}
+.task-copy .ol-source {
+  color: var(--dim);
+}
+.task-copy:has(.ol-source) .task-now {
+  color: var(--ink);
+}
+.task-copy:has(.ol-source) .ol-jump {
+  display: inline-block;
+  max-width: 100%;
+}
+.ol-project [aria-pressed="true"] {
+  background: var(--surface-active-row);
+  color: var(--ink);
+  box-shadow: var(--depth-active-row);
+}
+.ol-tool-title {
+  margin: 0 0 0 var(--u4);
+  color: var(--ink);
+  font: var(--label);
+  font-weight: var(--weight-medium);
+}
+.ol-member-link {
+  flex: none;
+  min-height: var(--panel-row);
+  padding-inline: var(--row-pad);
+  color: var(--warn);
+}
+.member[data-status="error"] .ol-member-link {
+  color: var(--bad);
+}
+.member:has(.ol-member-link) .member-role {
+  max-width: none;
+  flex: 1;
+  text-align: left;
+}
+/* Use the dialog's surface, the same source line and one action per item. */
+.ol-repair-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u4);
+}
+.ol-repair-body h3 {
+  font: var(--body);
+  font-weight: var(--weight-medium);
+  color: var(--bad);
+  margin: 0;
+}
+.ol-repair-body p {
+  font: var(--label);
+  color: var(--muted);
+  margin: var(--u2) 0 0;
+}
+.ol-repair-body .btn {
+  flex: none;
+}
