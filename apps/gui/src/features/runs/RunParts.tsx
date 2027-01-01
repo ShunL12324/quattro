@@ -2,7 +2,7 @@
 // team.js: metrics(), activity(), usage()): counters whose digits roll, the action line (replaced in
 // place when it changes), and the unfolded usage. Data: ./format.
 
-import { type CSSProperties, type RefObject, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -10,6 +10,7 @@ import { arrive, reveal, roll } from "../../design/motion";
 import { type Action, type Run } from "../../lib/api";
 import { fileNames } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
+import { Unfold } from "../../ui/Unfold";
 import { amount, brief, contextShown, exact, recentSteps, tokenSum, useDuration, useRunSeconds } from "./format";
 
 /** The icon of each kind of step. */
@@ -135,7 +136,7 @@ export function ActionLine({ action, live = false }: { action: Action | null; li
 
 const PARTS = ["input", "cache_read", "cache_write", "output"] as const;
 
-/** The live turn, action first: newest reported step once, earlier steps, changed files, then usage figures. */
+/** The live turn: the newest reported step; behind one line the earlier steps, changed files and usage figures. */
 export function Usage({
   run,
   recent,
@@ -146,8 +147,7 @@ export function Usage({
   fallbackAction?: Action | null;
 }) {
   const { t } = useTranslation("chat");
-  const tokens = run.tokens;
-  const ctx = run.context;
+  const [open, setOpen] = useState(false);
   const steps = recentSteps(run.steps, recent);
   const latest = steps.length > 0 ? steps[steps.length - 1] : null;
   const earlier = steps.length > 1 ? steps.slice(0, -1) : [];
@@ -166,6 +166,36 @@ export function Usage({
           <ActionLine action={fallbackAction} />
         </div>
       ) : null}
+      <button type="button" className="profile-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("run.usage.details")}
+        <span className="fill" />
+        <Icon name="chevron-down" size={14} />
+      </button>
+      <Unfold open={open}>
+        <UsageDetails run={run} earlier={earlier} seen={seen} />
+      </Unfold>
+    </div>
+  );
+}
+
+function UsageDetails({
+  run,
+  earlier,
+  seen,
+}: {
+  run: Run;
+  earlier: ReturnType<typeof recentSteps>;
+  seen: RefObject<Set<number>>;
+}) {
+  const { t } = useTranslation("chat");
+  const tokens = run.tokens;
+  const ctx = run.context;
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.dataset.shown = "1";
+  }, []);
+  return (
+    <div ref={ref} className="usage-details">
       {earlier.length > 0 && (
         <>
           <b className="usage-steps">{t("run.usage.priorSteps")}</b>

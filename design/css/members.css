@@ -185,9 +185,18 @@
   font: var(--meta);
   color: var(--muted);
 }
-.profile-title {
-  font: var(--body);
+/* title · engine · model · reasoning effort; one that has no room goes to the next line whole */
+.profile-facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  font: var(--label);
+  color: var(--body-ink);
+}
+.profile-facts > span:not(:last-child)::after {
+  margin: 0 var(--u2);
   color: var(--dim);
+  content: "·";
 }
 .profile-state {
   font: var(--meta);
@@ -220,27 +229,35 @@
   background: none;
 }
 /* what is set once: one line until it is opened */
-.profile-setup-head {
+/* the plate reaches past the text on both sides, as a run's does: what stands on it stays in line with the rest */
+:is(.profile-setup-head, .profile-fold) {
   display: flex;
   align-items: center;
   gap: var(--u3);
-  width: 100%;
+  width: calc(100% + 2 * var(--u3));
   min-height: var(--hit);
+  margin-inline: calc(-1 * var(--u3));
+  padding-inline: var(--u3);
+  border-radius: var(--r-row);
   color: var(--ink);
   text-align: left;
 }
-.profile-setup-head > .fill {
+.profile-fold {
+  font: var(--meta);
+  color: var(--dim);
+}
+:is(.profile-setup-head, .profile-fold) > .fill {
   flex: 1;
 }
 .profile-setup-head small {
   font: var(--meta);
   color: var(--dim);
 }
-.profile-setup-head svg {
+:is(.profile-setup-head, .profile-fold) svg {
   color: var(--dim);
   transition: rotate var(--step) var(--ease);
 }
-.profile-setup-head[aria-expanded="true"] > .fill ~ .svgbox svg {
+:is(.profile-setup-head, .profile-fold)[aria-expanded="true"] > .fill ~ .svgbox svg {
   rotate: 180deg;
 }
 .profile-setup {
@@ -396,9 +413,11 @@
   font-weight: var(--strong);
   color: var(--ink);
 }
-/* earlier steps stand right below the current action; figures follow with a clear break */
-.profile .usage-steps {
-  margin-top: var(--u3);
+.profile .usage-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--u3);
+  padding-top: var(--u2);
 }
 .profile .usage-files {
   margin-top: var(--u2);
