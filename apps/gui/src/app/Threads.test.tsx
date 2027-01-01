@@ -1,20 +1,31 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
+import i18n, { initI18n } from "../i18n";
 import type { Group } from "../lib/api";
-import { ThreadList } from "./Threads";
+import { ChatMenu, ThreadHeading, ThreadList } from "./Threads";
 
 const store = vi.hoisted((): { state: Record<string, unknown> } => ({ state: {} }));
+const findOpen = vi.hoisted(() => vi.fn());
+const slimMatch = vi.hoisted((): { value: boolean } => ({ value: false }));
+
 vi.mock("../lib/store", () => ({
   useStore: (select: (s: unknown) => unknown) => select(store.state),
   useTeam: () => [],
   getState: () => store.state,
-  actions: {},
+  actions: { open: vi.fn(), fork: vi.fn(), newThread: vi.fn() },
 }));
-vi.mock("../design", () => ({ Icon: () => null }));
+vi.mock("../design", () => ({
+  Icon: ({ name }: { name: string }) => <span data-icon={name} />,
+}));
 vi.mock("../features/runs/format", () => ({ useLastRun: () => undefined }));
+vi.mock("../features/chat/chatFind", () => ({ chatFind: { open: findOpen } }));
+vi.mock("../ui/useMediaQuery", () => ({
+  NO_THREAD_COLUMN: "(max-width: 840px)",
+  useMediaQuery: () => slimMatch.value,
+}));
 
 const project = { id: 1, name: "app", threads: true } as Group;
 const thread = (id: number, over: Partial<Group> = {}) =>
@@ -22,14 +33,34 @@ const thread = (id: number, over: Partial<Group> = {}) =>
 
 let root: Root;
 let host: HTMLElement;
-beforeEach(() => {
+beforeAll(async () => {
+  await initI18n("en");
+});
+beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  findOpen.mockReset();
+  slimMatch.value = false;
+  await i18n.changeLanguage("en");
+  const openPopovers = new WeakSet<Element>();
+  const proto = HTMLElement.prototype as HTMLElement & { showPopover: () => void; hidePopover: () => void };
+  proto.showPopover = function () {
+    openPopovers.add(this);
+  };
+  proto.hidePopover = function () {
+    openPopovers.delete(this);
+  };
+  const origMatches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, sel: string) {
+    if (sel === ":popover-open") return openPopovers.has(this);
+    return origMatches.call(this, sel);
+  });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -85,4 +116,103 @@ it("moves an answered thread at once, but not from under the pointer", () => {
   expect(show([answered, thread(3)], { active: 2 })).toBe("2 | 3 | 0");
   pointer("pointerout");
   expect(show([answered, thread(3)], { active: 2 })).toBe(" | 3 2 | 0");
+});
+
+it("puts distinct state marks beside the time on line one and full preview on line two", () => {
+  const tAsk = has(2, { ...work, state: "asks" }, { waiting: 2 });
+  const tMention = has(3, said);
+  const tFailed = has(4, { ...work, state: "stopped" }, { failed: ["kai"] });
+  const tBlocked = has(5, { ...work, state: "idle", blocked: "Waiting for carrier data" });
+  const tWorking = has(6, { ...work, state: "working" });
+  const tIdle = thread(7, { last_line: { who: "kai", text: "Finished cart" } });
+  show([tAsk, tMention, tFailed, tBlocked, tWorking, tIdle], {
+    asks: { 2: [{ id: 10, text: "Who pays the refund fee?" }] },
+    unread: { 7: 3 },
+    drafts: { 6: { text: "Draft reply" } },
+  });
+
+  const row = (id: number) => host.querySelector<HTMLElement>(`.thread-row[data-group="${id}"]`)!;
+  expect(row(2).dataset.state).toBe("ask");
+  expect(row(2).querySelector('.thread-subject .thread-indicator [data-icon="beacon"]')).not.toBeNull();
+  expect(row(2).querySelector(".thread-preview")?.textContent).toContain("Who pays the refund fee?");
+  expect(row(2).querySelector(".thread-preview .thread-call")?.textContent).toBe("2");
+
+  expect(row(3).dataset.state).toBe("mention");
+  expect(row(3).querySelector('.thread-subject .thread-indicator [data-icon="at"]')).not.toBeNull();
+  expect(row(3).querySelector(".thread-preview")?.textContent).toContain("Done");
+
+  expect(row(4).dataset.state).toBe("failed");
+  expect(row(4).querySelector('.thread-subject .thread-indicator [data-icon="error"]')).not.toBeNull();
+
+  expect(row(5).dataset.state).toBe("blocked");
+  expect(row(5).querySelector('.thread-subject .thread-indicator [data-icon="stage-blocked"]')).not.toBeNull();
+  expect(row(5).querySelector(".thread-preview")?.textContent).toContain("Waiting for carrier data");
+
+  expect(row(6).dataset.state).toBe("working");
+  expect(row(6).hasAttribute("data-draft")).toBe(true);
+  expect(row(6).querySelector(".thread-subject .thread-indicator.work-dot")).not.toBeNull();
+  expect(row(6).querySelector(".thread-preview")?.textContent).toContain("Draft reply");
+
+  expect(row(7).dataset.state).toBe("idle");
+  expect(row(7).classList.contains("unread")).toBe(true);
+  expect(row(7).querySelector(".thread-subject .thread-indicator")).toBeNull();
+  expect(row(7).querySelector(".thread-preview .thread-new")?.textContent).toBe("3");
+});
+
+it("keeps closed check mark, inline rename preview and thread menu wording", () => {
+  const closed = thread(2, { closed_at: "2026-12-27T10:00:00Z", result: "Shipped" });
+  const open = thread(3, { last_line: { who: "kai", text: "Checking logs" } });
+  show([closed, open], { active: 2 });
+
+  const closedRow = host.querySelector<HTMLElement>('.thread-row[data-group="2"]')!;
+  expect(closedRow.querySelector(".thread-done-mark")).not.toBeNull();
+
+  const openRow = host.querySelector<HTMLElement>('.thread-row[data-group="3"]')!;
+  act(() => {
+    openRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  });
+  const menuText = host.querySelector(".action-pop")?.textContent ?? "";
+  expect(menuText).toContain("Start a thread from this chat");
+  expect(menuText).toContain("Rename");
+  expect(menuText).toContain("Close thread");
+
+  act(() => {
+    openRow.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+  });
+  expect(host.querySelector(".thread-list .rename input")).not.toBeNull();
+  expect(host.querySelector(".thread-list .rename .thread-preview")?.textContent).toContain("Checking logs");
+});
+
+it("renders one title in wide mode without a Main breadcrumb, and a popover button at 840px", () => {
+  const open = thread(2, { title: "Checkout on one page" });
+  store.state = { groups: [project, open], active: 2, unread: {}, drafts: {}, asks: {}, seen: {} };
+  act(() => root.render(<ThreadHeading group={open} />));
+  expect(host.querySelector(".hq-back")).toBeNull();
+  expect(host.querySelector("h2.conversation-title")?.textContent).toBe("Checkout on one page");
+  expect(host.querySelector("h2.conversation-title button")).toBeNull();
+
+  slimMatch.value = true;
+  act(() => root.render(<ThreadHeading group={open} />));
+  const btn = host.querySelector<HTMLButtonElement>("h2.conversation-title.thread-heading > button");
+  expect(btn).not.toBeNull();
+  expect(btn?.getAttribute("popovertarget")).toBe("thread-pop");
+  expect(btn?.getAttribute("aria-label")).toBe("app · Checkout on one page");
+});
+
+it("shows a direct search button when search is the only chat action, and a menu when more exist", () => {
+  const open = thread(2, { title: "Checkout on one page" });
+  store.state = { groups: [project, open], active: 1, unread: {}, drafts: {}, asks: {}, seen: {} };
+
+  act(() => root.render(<ChatMenu group={project} onRename={() => {}} />));
+  const direct = host.querySelector<HTMLButtonElement>(".head-more > button")!;
+  expect(direct.getAttribute("aria-haspopup")).toBeNull();
+  expect(direct.getAttribute("aria-label")).toBe("Search in this chat");
+  expect(direct.querySelector('[data-icon="search"]')).not.toBeNull();
+  act(() => direct.click());
+  expect(findOpen).toHaveBeenCalledWith(1);
+
+  act(() => root.render(<ChatMenu group={open} onRename={() => {}} />));
+  const more = host.querySelector<HTMLButtonElement>(".head-more > button")!;
+  expect(more.getAttribute("aria-haspopup")).toBe("menu");
+  expect(more.getAttribute("aria-label")).toBe("More");
 });

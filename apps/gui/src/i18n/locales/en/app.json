@@ -29,6 +29,7 @@
     "decisions": "Waiting for you · {{count}}",
     "decisionList": "Questions waiting for you",
     "find": "Search in this chat",
+    "findKeys": "Search in this chat ({{keys}})",
     "more": "More",
     "openFolder": "Open working folder",
     "folderActions": "Working folder actions",
@@ -89,7 +90,7 @@
     }
   },
   "palette": {
-    "placeholder": "Search projects, threads, members, tasks, messages and knowledge",
+    "placeholder": "Search Quattro",
     "noMatch": "No matches",
     "currentGroup": "Current project",
     "settings": "Settings",
@@ -104,7 +105,7 @@
     "categories": {
       "label": "Search categories",
       "all": "All",
-      "groups": "Projects",
+      "groups": "Go to",
       "members": "Members",
       "tasks": "Tasks",
       "messages": "Messages",
@@ -207,7 +208,7 @@
     "draft": "Draft",
     "split": "Split off “{{thread}}”",
     "splitAt": "Split off “{{thread}}”; open the message it started from",
-    "fork": "Split off a copy",
+    "fork": "Start a thread from this chat",
     "atWork": "{{names}} at work",
     "new": "New thread",
     "begin": "New thread",

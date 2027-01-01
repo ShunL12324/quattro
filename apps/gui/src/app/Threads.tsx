@@ -230,7 +230,7 @@ export function ThreadPane({ project }: { project: number }) {
 }
 
 /** The one button for what else can be done with the open chat (a right-click on its title has the most of
- *  it too). */
+ *  it too). When search is the only item, open it directly from the magnifier instead of a one-item menu. */
 export function ChatMenu({ group, onRename }: { group: Group; onRename: () => void }) {
   const { t } = useTranslation("app");
   const [first, ...rest] = useThreadActions(group, onRename);
@@ -245,6 +245,23 @@ export function ChatMenu({ group, onRename }: { group: Group; onRename: () => vo
     ...folderActions(group, t).filter((a) => a.id === "open-folder"),
     ...(first ? [{ ...first, separatorBefore: true }, ...rest] : []),
   ];
+  if (items.length === 1) {
+    const keys = isMac ? "⌘ + F" : "Ctrl + F";
+    return (
+      <span className="head-more">
+        <button
+          type="button"
+          className="ib"
+          aria-label={t("header.find")}
+          aria-keyshortcuts={isMac ? "Meta+F" : "Control+F"}
+          {...tip(t("header.findKeys", { keys }))}
+          onClick={() => chatFind.open(group.id)}
+        >
+          <Icon name="search" size={18} />
+        </button>
+      </span>
+    );
+  }
   return (
     <span className="head-more">
       <Actions bar label={t("header.more")} items={items} />
@@ -289,6 +306,7 @@ function ThreadPopover({
       }}
       onToggle={(e) => onToggle(e.newState === "open")}
       onKeyDown={(e) => {
+        if (e.defaultPrevented) return;
         if (e.key === "Escape") {
           e.preventDefault();
           onPick();
@@ -370,22 +388,15 @@ export function ThreadHeading({
   const items = useThreadActions(group, () => onRenaming?.(true));
   const main = group.project === undefined;
   const said = page ?? threadTitle(group);
-  const back = !main && !page;
   const pick = () => pop.current?.hidePopover();
   const headItems = main ? folderActions(group, t) : items;
   return (
     <>
-      {back && (
-        <button type="button" className="hq-back" onClick={() => void actions.open(project)}>
-          {t("threads.frontDesk")}
-          <Icon name="chevron-right" size={14} />
-        </button>
-      )}
       {renaming ? (
         <RenameThread g={group} className="header-rename" onDone={() => onRenaming?.(false)} />
       ) : (
         <h2
-          className={slim ? "thread-heading" : "clip"}
+          className={slim ? "conversation-title thread-heading" : "conversation-title clip"}
           {...(slim ? {} : tip(said, { clipped: true }))}
           onContextMenu={(e) => {
             if (page || !headItems.length) return;
