@@ -53,7 +53,7 @@
 .plot input {
   opacity: 0;
   cursor: ew-resize;
-  z-index: 2;
+  z-index: var(--z-sticky);
   touch-action: pan-y;
 }
 .plot:focus-within {
@@ -64,13 +64,13 @@
 .plot .marker {
   position: absolute;
   top: var(--y);
-  left: clamp(5px, var(--x), 100% - 5px);
+  left: clamp(calc(var(--u5) / 2), var(--x), calc(100% - var(--u5) / 2));
   translate: -50% -50%;
   background: var(--ink);
   box-shadow: 0 0 0 3px var(--surface-raised);
   border-radius: 100%;
-  width: 10px;
-  height: 10px;
+  width: var(--u5);
+  height: var(--u5);
   transition:
     top var(--fade),
     left var(--fade);
