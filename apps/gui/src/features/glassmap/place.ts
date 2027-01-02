@@ -13,12 +13,13 @@ export interface Spot {
 }
 export type Spots = ReadonlyMap<NodeId, Spot>;
 export type Point = readonly [x: number, y: number];
+/** From the first point to the last one, drawn towards the two between them. */
+export type Curve = readonly [Point, Point, Point, Point];
 export interface Line {
   key: string;
   past: boolean;
   seen: number;
-  /** Where it begins, where it goes straight through between two cards, and where it ends. */
-  through: Point[];
+  pieces: Curve[];
 }
 export interface Columns {
   count: number;
@@ -29,6 +30,11 @@ export interface Columns {
 }
 
 const MARGIN = 18;
+/** In one column lines go down beside the cards: they get a little room there. */
+const ALONE_MARGIN = 23;
+/** How far a line keeps from the edge of the panel and from cards it goes past, and with a single column. */
+const EDGE = 7;
+const ALONE_EDGE = 14;
 const GAP = 12;
 const CARD = { narrowest: 168, widest: 260, alone: 420 };
 /** A folded line: how high its words stand, and the half of its height that lines keep away from. */
@@ -45,12 +51,15 @@ const SPACE = {
   toFold: 42,
   foldGoal: 53,
 };
-const FILES = { above: 20, height: 32, below: 24 };
+export const FILES = { above: 20, height: 32, below: 24 };
 
 export function columnsOf(width: number): Columns {
   const room = width - 2 * MARGIN;
   const count = Math.max(1, Math.min(3, Math.floor((room + GAP) / (CARD.narrowest + GAP))));
-  const card = Math.min(count > 1 ? CARD.widest : CARD.alone, Math.floor((room - (count - 1) * GAP) / count));
+  const card =
+    count > 1
+      ? Math.min(CARD.widest, Math.floor((room - (count - 1) * GAP) / count))
+      : Math.min(CARD.alone, width - 2 * ALONE_MARGIN);
   return { count, card, pitch: card + GAP, goal: Math.min(420, room) };
 }
 
@@ -75,10 +84,10 @@ function apart(wished: readonly number[], pitch: number, low: number, high: numb
   return wished.map((_, i) => Math.min(high - (last - i) * pitch, Math.max(low + i * pitch, (left[i] + right[i]) / 2)));
 }
 
-/** A row's cards below those that lead to them. */
+/** What has not begun stands below what leads to it; the other rows are even. */
 function across(row: Row, plan: Plan, spots: Spots, columns: Columns, width: number): [NodeId, number][] {
   const even = row.ids.map((_, i) => width / 2 + (i - (row.ids.length - 1) / 2) * columns.pitch);
-  if (row.kind === "open") return row.ids.map((id, i) => [id, even[i]]);
+  if (row.kind !== "later") return row.ids.map((id, i) => [id, even[i]]);
   const wished = row.ids.map((id, i): [NodeId, number] => {
     const over = plan.links.filter((l) => l.to === id && l.from !== "done").map((l) => spots.get(l.from)?.x);
     const known = over.filter((x) => x !== undefined);
@@ -150,23 +159,85 @@ function spread(ids: readonly NodeId[], spots: Spots, own: Spot, id: NodeId): Ma
 }
 
 /** The free place in a row that is nearest to `x`. */
-function gapAt(row: readonly Spot[], x: number, width: number): number {
-  const edge = 7;
+function gapAt(row: readonly Spot[], x: number, width: number, edge: number): number {
   const cards = [...row].sort((a, b) => a.x - b.x);
   let best = x;
   let far = Infinity;
-  let from = edge;
-  for (const card of [...cards, { x: width, w: 2 * edge } as Spot]) {
-    const until = card.x - card.w / 2 - edge;
+  let from = EDGE;
+  for (const card of [...cards, { x: width, w: 0 } as Spot]) {
+    const until = card.x - card.w / 2 - (card.w ? edge : EDGE);
     // (two cards side by side leave one place: its middle)
     const near = until < from ? (until + from) / 2 : Math.min(until, Math.max(from, x));
-    if (until - from > -2 * edge && Math.abs(near - x) < far) {
+    if (until - from > -2 * EDGE && Math.abs(near - x) < far) {
       far = Math.abs(near - x);
       best = near;
     }
     from = card.x + card.w / 2 + edge;
   }
   return best;
+}
+
+/** One curve that leaves and arrives upright. */
+const swing = (a: Point, b: Point): Curve => {
+  const pull = Math.max(4, (b[1] - a[1]) * 0.6);
+  return [a, [a[0], a[1] + pull], [b[0], b[1] - pull], b];
+};
+/** Through these points without a corner, upright only at both ends. */
+function flowing(points: readonly Point[]): Curve[] {
+  const slope = points.map((p, i) => {
+    const a = points[i - 1];
+    const b = points[i + 1];
+    // (at a turning point it is upright)
+    if (!a || !b || (p[0] - a[0]) * (b[0] - p[0]) <= 0) return 0;
+    return (b[0] - a[0]) / (b[1] - a[1]);
+  });
+  return points.slice(1).map((b, i) => {
+    const a = points[i];
+    const pull = (b[1] - a[1]) * 0.42;
+    return [a, [a[0] + slope[i] * pull, a[1] + pull], [b[0] - slope[i + 1] * pull, b[1] - pull], b];
+  });
+}
+
+const SAMPLES = 24;
+export function pointOn([a, b, c, d]: Curve, t: number): Point {
+  const [ka, kb, kc, kd] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+  return [ka * a[0] + kb * b[0] + kc * c[0] + kd * d[0], ka * a[1] + kb * b[1] + kc * c[1] + kd * d[1]];
+}
+const isFree = (pieces: readonly Curve[], cards: readonly Spot[], edge: number): boolean =>
+  pieces.every((piece) =>
+    Array.from({ length: SAMPLES + 1 }, (_, i) => pointOn(piece, i / SAMPLES)).every(([x, y]) =>
+      cards.every((c) => Math.abs(x - c.x) > c.w / 2 + edge || y < c.y - edge || y > c.y + c.h + edge),
+    ),
+  );
+
+/** From one card to another past those between them: one long curve if it can be, and bent only as much as it has to. */
+function wayOf(start: Point, end: Point, rows: readonly (readonly Spot[])[], width: number): Curve[] {
+  const cards = rows.flat();
+  const edge = cards.length && cards.every((c) => c.x === width / 2) ? ALONE_EDGE : EDGE;
+  const whole = [swing(start, end)];
+  if (isFree(whole, cards, edge)) return whole;
+  const tight: Point[] = [start];
+  const loose: Point[] = [start];
+  for (const row of rows) {
+    const top = Math.min(...row.map((s) => s.y));
+    const bottom = Math.max(...row.map((s) => s.y + s.h));
+    const at = tight[tight.length - 1];
+    if (top <= start[1]) {
+      // (its own row: some card beside it is longer)
+      if (bottom > start[1] + 8) tight.push([start[0], bottom + 4]);
+      continue;
+    }
+    if (bottom >= end[1]) continue;
+    const middle = (top + bottom) / 2;
+    const wished = start[0] + ((end[0] - start[0]) * (middle - start[1])) / Math.max(1, end[1] - start[1]);
+    // (straight on as long as nothing is in the way)
+    const x = gapAt(row, at[0], width, edge) === at[0] ? at[0] : gapAt(row, wished, width, edge);
+    tight.push([x, top - 4], [x, bottom + 4]);
+    loose.push([gapAt(row, wished, width, edge), middle]);
+  }
+  const flow = flowing([...loose, end]);
+  if (loose.length > 1 && isFree(flow, cards, edge - 2)) return flow;
+  return [...tight, end].slice(1).map((b, i) => swing(tight[i], b));
 }
 
 export function linesOf(plan: Plan, spots: Spots, width: number): Line[] {
@@ -184,37 +255,22 @@ export function linesOf(plan: Plan, spots: Spots, width: number): Line[] {
     const b = spots.get(to)!;
     const start: Point = [a.x + shift(out, from, to), a.y + a.h];
     const end: Point = [b.x + shift(into, to, from), b.y];
-    const through: Point[] = [start];
-    for (let r = rowOf.get(from)! + 1; r < rowOf.get(to)!; r++) {
-      const row = plan.rows[r].ids.map((id) => spots.get(id)!);
-      const top = Math.min(...row.map((s) => s.y));
-      const bottom = Math.max(...row.map((s) => s.y + s.h));
-      const middle = (top + bottom) / 2;
-      const wished = start[0] + ((end[0] - start[0]) * (middle - start[1])) / Math.max(1, end[1] - start[1]);
-      const at = through[through.length - 1][0];
-      // (straight on as long as nothing is in the way)
-      const x = gapAt(row, at, width) === at ? at : gapAt(row, wished, width);
-      through.push([x, top - 4], [x, bottom + 4]);
-    }
-    through.push(end);
-    return { key: `${from}>${to}`, past, seen: Math.min(a.seen, b.seen), through };
-  });
-}
-
-/** The four points of each piece of a line: it leaves and arrives upright. */
-export function curves({ through }: Line): [Point, Point, Point, Point][] {
-  return through.slice(1).map((b, i) => {
-    const a = through[i];
-    const pull = Math.max(4, (b[1] - a[1]) * 0.6);
-    return a[0] === b[0]
-      ? [a, [a[0], a[1] + (b[1] - a[1]) / 3], [a[0], a[1] + ((b[1] - a[1]) * 2) / 3], b]
-      : [a, [a[0], a[1] + pull], [b[0], b[1] - pull], b];
+    const rows = plan.rows
+      .slice(rowOf.get(from), rowOf.get(to)! + 1)
+      .map((row) => row.ids.filter((id) => id !== from && id !== to).map((id) => spots.get(id)!))
+      .filter((row) => row.length);
+    return {
+      key: `${from}>${to}`,
+      past,
+      seen: Math.min(a.seen, b.seen),
+      pieces: wayOf(start, end, rows, width),
+    };
   });
 }
 
 const near = (n: number) => Math.round(n * 10) / 10;
 export const pathOf = (line: Line): string =>
-  curves(line)
+  line.pieces
     .map(([a, b, c, d], i) => `${i ? "" : `M${near(a[0])} ${near(a[1])}`}C${[b, c, d].flat().map(near).join(" ")}`)
     .join("");
 

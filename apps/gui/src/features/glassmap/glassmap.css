@@ -69,7 +69,7 @@
 
 .gm-words {
   position: relative;
-  padding: 10px 12px;
+  padding: var(--row-pad) var(--md);
   user-select: text;
 }
 
@@ -104,7 +104,7 @@
 
 .is-done > .gm-words,
 .is-later > .gm-words {
-  padding: 13px 12px;
+  padding: calc(var(--row-pad) + var(--bevel)) var(--md);
 }
 
 .is-done .gm-title,
@@ -136,16 +136,15 @@
 
 /* ---- Steps: one groove beside each */
 .gm-steps {
-  margin: 8px -6px 0 13px;
+  margin: var(--sm) calc(-1 * var(--tight)) 0 calc(var(--row-pad) + var(--bevel));
   padding: 0;
   list-style: none;
 }
 
 .gm-steps li {
   position: relative;
-  padding: 1.5px 0;
+  padding: var(--hair) 0;
   font: var(--meta);
-  line-height: 17px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -174,8 +173,19 @@
   background: var(--dot-busy);
 }
 
+/* (what a card has no room for is a number, not a step) */
+.gm-steps .is-more {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.gm-steps .is-more::before {
+  content: none;
+}
+
 .gm-steps .is-now::before {
-  background: color-mix(in srgb, var(--dot-busy) 55%, transparent);
+  background: var(--dot-busy);
+  opacity: 0.55;
 }
 
 .is-waiting .gm-steps .is-now {
@@ -184,6 +194,7 @@
 
 .is-waiting .gm-steps .is-now::before {
   background: var(--dot-signal);
+  opacity: 1;
 }
 
 .is-failed .gm-steps .is-now,
@@ -194,13 +205,23 @@
 .is-failed .gm-steps .is-now::before,
 .is-stuck .gm-steps .is-now::before {
   background: var(--dot-bad);
+  opacity: 1;
+}
+
+/* (by day what is done is pale, and the step at hand is the strong one) */
+:root[data-theme="paper"] .is-running .gm-steps .is-now::before {
+  opacity: 1;
+}
+
+:root[data-theme="paper"] .gm-steps .is-done::before {
+  opacity: 0.45;
 }
 
 /* ---- People, and the button of a question */
 .gm-foot {
   position: relative;
   height: 46px;
-  margin: 0 -12px;
+  margin: 0 calc(-1 * var(--md));
 }
 
 .gm-people {
@@ -222,8 +243,9 @@
 }
 
 .gm-people .gm-more {
+  display: flex;
+  align-items: center;
   font: var(--meta);
-  line-height: 30px;
   color: var(--muted);
 }
 
@@ -232,7 +254,7 @@
   right: 11px;
   bottom: 2px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--md);
   border-radius: var(--r-button);
   background: var(--dot-signal);
   color: var(--on-signal);
@@ -249,16 +271,16 @@
 
 /* ---- The goal */
 .is-goal > .gm-words {
-  padding: 12px 12px 33px;
+  padding: var(--md) var(--md) var(--margin);
 }
 
 .is-goal.is-over > .gm-words {
-  padding-bottom: 12px;
+  padding-bottom: var(--md);
 }
 
 .is-goal .gm-title {
   width: auto;
-  padding-right: 64px;
+  padding-right: calc(2 * var(--margin));
   font: var(--title);
 }
 
@@ -280,7 +302,7 @@
   bottom: 14px;
   left: 11px;
   display: flex;
-  gap: 4px;
+  gap: var(--xs);
 }
 
 .gm-bar i {
@@ -295,7 +317,8 @@
 }
 
 .gm-bar .is-now {
-  background: color-mix(in srgb, var(--dot-strong) 45%, transparent);
+  background: var(--dot-strong);
+  opacity: 0.45;
 }
 
 /* ---- What is folded, and the files */
@@ -359,4 +382,32 @@
 
 .is-glass .gm-card {
   background: none;
+}
+
+/* The glass leans back: its upright edges are slanted, and every row of words follows them as a whole. */
+.is-glass :is(.gm-title, .gm-status, .gm-steps > li, .gm-foot) {
+  transform: translateX(round(calc(var(--at, 0px) * var(--lean-left, 0)), 1px));
+}
+
+.is-glass .gm-much {
+  transform: translateX(round(calc(var(--at, 0px) * var(--lean-right, 0)), 1px));
+}
+
+.is-glass .gm-answer {
+  transform: translateX(round(calc(var(--at, 0px) * (var(--lean-right, 0) - var(--lean-left, 0))), 1px));
+}
+
+.is-glass .gm-card:has(.gm-title:focus-visible) {
+  outline: none;
+}
+
+.is-glass .gm-card:has(.gm-title:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  transform: skewX(var(--lean));
+  pointer-events: none;
 }

@@ -19,6 +19,8 @@ import {
   Scene,
   type ShaderMaterial,
   type Texture,
+  type Vector2,
+  type Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -55,7 +57,10 @@ const SHADOW_REACH = 90;
 const PIECE = 10;
 const TOO_LONG = 450;
 /** A picture that is made in this time can follow cards that move. */
-const SWIFT = 22;
+const SWIFT = 16;
+const STILL_SWIFT = 26;
+/** From one picture of the people to the next, in ms: so long that they take no more than a part of the graphics card. */
+const PEOPLE = { least: 28, most: 70, times: 6.5 };
 const SETTLE = 160;
 const LIFT = 0.18;
 
@@ -85,6 +90,14 @@ const around = (a: Part | null, b: Part): Part => {
   const y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
+
+/** The work on one picture, piece by piece. */
+interface Took {
+  ms: number;
+  open: number;
+  fine: boolean;
+  share: number;
+}
 
 export class Stage {
   private renderer: WebGLRenderer;
@@ -126,7 +139,12 @@ export class Stage {
   private groundDirty = false;
   private fine = true;
   private changed = 0;
+  /** What a whole picture takes, a fine one and one of moving cards, and the people of one moment, in ms. */
   private cost = Infinity;
+  private moving: number | null = null;
+  private swift = false;
+  private peopleMs = 0;
+  private took: Took = { ms: 0, open: 0, fine: true, share: 1 };
   private seen: Seen = { top: 0, bottom: Infinity };
   private next = 0;
   private timer = 0;
@@ -152,7 +170,6 @@ export class Stage {
     this.meter = new Meter(context);
     this.table = new Mesh(new PlaneGeometry(1, 1), tableMaterial(this.shared));
     this.table.frustumCulled = false;
-    this.table.position.z = TABLE_Z;
     this.table.renderOrder = -5;
     this.below.add(this.table);
     this.high.position.z = 200;
@@ -165,7 +182,7 @@ export class Stage {
   async prepare() {
     const got = await fetch(roomUrl);
     const hdr = new HDRLoader().parse(await got.arrayBuffer());
-    const room = new DataTexture(hdr.data as Uint16Array<ArrayBuffer>, hdr.width, hdr.height, undefined, hdr.type);
+    const room = new DataTexture(hdr.data, hdr.width, hdr.height, undefined, hdr.type);
     room.mapping = EquirectangularReflectionMapping;
     room.minFilter = room.magFilter = LinearFilter;
     room.flipY = true;
@@ -249,12 +266,9 @@ export class Stage {
   private touched(part: Part | null, id: string): Part | null {
     const slab = this.slabs.get(id);
     if (!slab?.place) return part;
-    const { x, y, w, h, k } = slab.place;
-    const [, ey] = this.view.eye;
-    const cx = x / k + this.view.width / 2;
-    const cy = this.view.height / 2 - ((y - ey) / k + ey);
+    const { x, y, w, h } = slab.place.page;
     const r = SHADOW_REACH;
-    return around(part, { x: cx - w / 2 - r, y: cy - h / 2 - r, w: w + 2 * r, h: h + 2 * r });
+    return around(part, { x: x - r, y: y - r, w: w + 2 * r, h: h + 2 * r });
   }
 
   private mark(part: Part) {
@@ -280,17 +294,21 @@ export class Stage {
     renderer.setSize(Math.round(width * pixels), Math.round(height * pixels), false);
     Object.assign(this.canvas.style, { width: `${width}px`, height: `${height}px` });
     this.points = points;
+    const before = this.glass.width * this.glass.height;
     this.glass.setSize(Math.round(width * points), Math.round(height * points));
-    const fine = Math.min(1.5, points, Math.sqrt(MOST_PIXELS / ((width + 2 * ROUND) * (height + 2 * ROUND))));
-    const [w, h] = [width + 2 * ROUND, height + 2 * ROUND];
+    // (what was learned, for a picture of another size)
+    this.cost *= (this.glass.width * this.glass.height) / before;
+    const [x, y, w, h] = this.view.ground(ROUND);
+    const fine = Math.min(1.5, points, Math.sqrt(MOST_PIXELS / (w * h)));
     this.ground.setSize(Math.round(w * fine), Math.round(h * fine));
-    shared.area.value.set(-w / 2, -h / 2, w, h);
-    Object.assign(this.high, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 });
+    shared.area.value.set(x, y, w, h);
+    Object.assign(this.high, { left: x, right: x + w, top: y + h, bottom: y });
     this.high.updateProjectionMatrix();
+    this.table.position.set(x + w / 2, y + h / 2, TABLE_Z);
     this.table.scale.set(w, h, 1);
     shared.eye.value.set(...this.view.eye);
     shared.light.value.set(...this.view.light);
-    shared.px.value = 1 / (Math.hypot(...this.view.eye) * points);
+    shared.px.value = 1 / (this.view.far * points);
     shared.shine.value = look.shine;
     shared.table.value.set(...look.table);
     shared.pool.value.set(...look.pool);
@@ -316,7 +334,7 @@ export class Stage {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     // (the last piece is still being worked on: nothing is queued up behind it)
-    if (!this.meter.free()) {
+    if (!this.meter.free) {
       this.next = requestAnimationFrame(this.frame);
       return;
     }
@@ -338,7 +356,8 @@ export class Stage {
   private plan(now: number) {
     if (this.lifting) this.wake(true);
     else if (!this.fine) this.later(Math.max(16, SETTLE - (now - this.changed)), () => this.refine());
-    else if (!this.still && this.inSight().length) this.later(this.meter.slowPeople ? 62 : 28, () => undefined);
+    else if (!this.still && this.inSight().length)
+      this.later(Math.min(PEOPLE.most, Math.max(PEOPLE.least, this.peopleMs * PEOPLE.times)), () => undefined);
   }
 
   private later(ms: number, act: () => void) {
@@ -350,13 +369,9 @@ export class Stage {
     }, ms);
   }
 
-  /** After something has moved: once more, as fine as this computer can. */
+  /** After something has moved. */
   private refine() {
-    const { w, h } = { w: this.view.width, h: this.view.height };
-    if (performance.now() - this.changed < SETTLE - 20) return;
-    this.mark({ x: 0, y: 0, w, h });
-    this.groundDirty = false;
-    this.changed = 0;
+    if (performance.now() - this.changed >= SETTLE - 20) this.again();
   }
 
   private lifting = false;
@@ -378,7 +393,7 @@ export class Stage {
   }
 
   get quick(): boolean {
-    return this.cost < SWIFT;
+    return this.swift;
   }
 
   // ---- The glass
@@ -398,7 +413,7 @@ export class Stage {
     this.pieces = [];
     for (let y = part.y; y < part.y + part.h; y += high)
       this.pieces.push({ ...part, y, h: Math.min(high, part.y + part.h - y) });
-    this.meter.begin();
+    this.took = { ms: 0, open: this.pieces.length, fine: this.fine, share };
     if (!this.groundDirty) return;
     this.groundDirty = false;
     this.renderer.toneMapping = NoToneMapping;
@@ -415,33 +430,59 @@ export class Stage {
     glass.scissor.set(x0, y0, Math.ceil((part.x + part.w) * points) - x0, y1 - y0);
     glass.scissorTest = true;
     view.aim(this.camera, { x: 0, y: 0, w: view.width, h: view.height });
+    const { took } = this;
+    this.meter.begin();
     renderer.toneMapping = NoToneMapping;
     renderer.setRenderTarget(glass);
     renderer.render(this.below, this.camera);
     renderer.render(this.above, this.camera);
-    this.meter.mark();
+    this.meter.end((ms) => {
+      took.ms += ms;
+      if (!--took.open && !this.gone) this.judge(took);
+    });
   }
 
   private finish() {
     const { region } = this;
     this.region = null;
     this.copy(region!);
-    const share = (region!.w * region!.h) / (this.view.width * this.view.height);
-    const { fine } = this;
-    this.meter.end((ms) => {
-      if (fine && share > 0.5) this.judge(ms / share);
-      this.proven = true;
-      this.hooks?.ready(this.quick);
-    });
   }
 
-  private judge(ms: number) {
-    this.cost = ms;
-    if (ms < TOO_LONG || this.level === LEVELS.length - 1) return;
-    this.level++;
-    this.cost = ms / 2;
-    this.keys.clear();
-    if (this.scene) this.show(this.scene);
+  /** A picture is finished, and it is known what it took. */
+  private judge({ ms: all, share, fine }: Took) {
+    this.proven = true;
+    // (a small part tells little about the whole)
+    if (share > 0.5) this.learn(all / share, fine);
+    this.hooks?.ready(this.quick);
+  }
+
+  private learn(ms: number, fine: boolean) {
+    if (!fine) {
+      this.moving = this.moving === null ? ms : this.moving + (ms - this.moving) * 0.2;
+      this.swift = this.moving < STILL_SWIFT;
+      return;
+    }
+    const first = this.cost === Infinity;
+    this.cost = Math.min(this.cost, ms);
+    // (a guess, until cards have moved)
+    if (this.moving === null) this.swift = (this.cost * MOVING_RAYS[0]) / LEVELS[this.level].rays[0] < SWIFT;
+    // The first picture also took what the graphics card needs to wake up: only the second one tells the truth.
+    if (first) this.again();
+    else if (this.cost > TOO_LONG && this.level < LEVELS.length - 1) {
+      this.level++;
+      this.cost = Infinity;
+      this.moving = null;
+      this.keys.clear();
+      if (this.scene) this.show(this.scene);
+    }
+  }
+
+  /** The same picture once more, as fine as this computer can. */
+  private again() {
+    this.mark({ x: 0, y: 0, w: this.view.width, h: this.view.height });
+    this.groundDirty = false;
+    this.changed = 0;
+    this.wake(true);
   }
 
   /** A part of the finished glass onto the page. */
@@ -467,8 +508,8 @@ export class Stage {
     renderer.setRenderTarget(null);
     renderer.setViewport(x * k, canvas.height - (y + h) * k, w * k, h * k);
     toPage.uniforms.from.value = from;
-    toPage.uniforms.part.value.set(...part);
-    toPage.uniforms.apart.value.set(...apart);
+    (toPage.uniforms.part.value as Vector4).set(...part);
+    (toPage.uniforms.apart.value as Vector2).set(...apart);
     this.plateMesh.material = toPage;
     renderer.render(this.plate, this.camera);
   }
@@ -485,9 +526,12 @@ export class Stage {
   private people(now: number) {
     const parts = this.inSight();
     if (!parts.length) return;
+    this.meter.begin();
     this.crowd.move(now, this.still);
     for (const [id, part] of parts) this.tileOf(id, this.onPixels(part));
-    this.meter.people();
+    this.meter.end((ms) => {
+      this.peopleMs += (ms - this.peopleMs) * 0.1;
+    });
   }
 
   /** Where the picture of some people is laid down it has to fit the pixels below it. */
@@ -513,7 +557,7 @@ export class Stage {
     renderer.setRenderTarget(tile);
     renderer.clear();
     toTile.uniforms.from.value = this.glass.texture;
-    toTile.uniforms.part.value.set(
+    (toTile.uniforms.part.value as Vector4).set(
       part.x / view.width,
       1 - (part.y + part.h) / view.height,
       part.w / view.width,

@@ -115,6 +115,8 @@ export const glassUniforms = (shared: Shared) => ({
   /** Its own light, and a little more when somebody points at it. */
   body: { value: 1 },
   lift: { value: 0 },
+  /** How much brighter it is along its edge. */
+  rim: { value: 0 },
   /** The first hole, how many, and how far apart. */
   holes: { value: new Vector4(0, 0, 0, 1) },
   holeR: { value: HOLE.r },
@@ -136,7 +138,7 @@ uniform vec3 o3, eye, absorb, full, now;
 uniform vec2 s, bar, rays;
 uniform vec4 holes, groove, tone, area;
 uniform vec2 steps[${MOST_STEPS}];
-uniform float px, body, lift, seen, holeR;
+uniform float px, body, lift, rim, seen, holeR;
 uniform sampler2D bg;
 ${ROUNDED}
 ${LAMPS}
@@ -247,7 +249,7 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
   through = min(through, vec3(1.6)) * exp(-absorb * len);
   float fall = smoothstep(-520.0, 420.0, dot((p.xy + o3.xy) * light, vec2(-0.5, 0.86)));
   vec3 own = vec3(0.96, 0.985, 1.0) * (0.008 + 0.016 * fall + 0.006 * lift) * body;
-  vec3 col = through * (1.0 - F) + mirrored * F + own;
+  vec3 col = through * (1.0 - F) + mirrored * F + own + rim * smoothstep(-2.4, -0.8, rounded(p.xy, s, ${CORNER}));
   if (groove.x > 0.5) col = grooved(col, p.xy);
   return vec4(col, 1.0);
 }

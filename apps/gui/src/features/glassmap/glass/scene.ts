@@ -5,7 +5,7 @@ import type { Line, Spot, Spots } from "../place";
 import { stepRows } from "../steps";
 import type { Sizes } from "../useSizes";
 
-export type Tint = "clear" | "waiting" | "failed";
+export type Tint = "clear" | "later" | "waiting" | "failed";
 /** Upright beside the steps, or along the bottom of the goal. `full` pieces are lit, the next one glows. */
 export type Groove =
   | { upright: true; x: number; pieces: { at: number; half: number }[]; full: number }
@@ -32,7 +32,12 @@ export interface GlassScene {
   lines: Line[];
 }
 
-const TINTS: Partial<Record<TaskState, Tint>> = { waiting: "waiting", failed: "failed", stuck: "failed" };
+const TINTS: Partial<Record<TaskState, Tint>> = {
+  waiting: "waiting",
+  failed: "failed",
+  stuck: "failed",
+  later: "later",
+};
 
 interface Given extends Pick<GlassScene, "width" | "height" | "lines"> {
   spots: Spots;
@@ -66,8 +71,12 @@ function cardOf(
   spot: Spot,
   size: ReturnType<Sizes["get"]>,
 ): Pick<GlassCard, "tint" | "groove" | "people"> {
-  if (task.state === "done" || task.state === "later") return { tint: "clear", people: [] };
-  const rows = size?.rows ?? [];
+  const tint = TINTS[task.state] ?? "clear";
+  if (task.state === "done" || task.state === "later") return { tint, people: [] };
+  // (a number of steps that are not shown has no groove)
+  const steps = stepRows(task.steps);
+  const rows = (size?.rows ?? []).filter((_, i) => steps[i] && !steps[i].more);
+  const full = steps.filter((row) => row.state === "done" && !row.more).length;
   const places = holesIn(spot.w, task.state === "waiting");
   const people = task.people.slice(0, places).map((who: MapPerson, i) => ({
     id: `${task.id}:${who.id}`,
@@ -78,15 +87,8 @@ function cardOf(
   }));
   const pieces = rows.map(({ at, h }) => ({ at, half: (h - GROOVE.gap) / 2 }));
   return {
-    tint: TINTS[task.state] ?? "clear",
+    tint,
     people,
-    groove: pieces.length ? { upright: true, x: GROOVE.left, pieces, full: fullOf(task, pieces.length) } : undefined,
+    groove: pieces.length ? { upright: true, x: GROOVE.left, pieces, full } : undefined,
   };
-}
-
-/** How many of the grooves shown are of finished steps. */
-function fullOf(task: MapTask, shown: number): number {
-  return stepRows(task.steps)
-    .slice(0, shown)
-    .filter((row) => row.state === "done").length;
 }

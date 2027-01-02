@@ -63,18 +63,40 @@ function reduced(needs: Map<number, number[]>, order: readonly MapTask[]) {
   );
 }
 
-/** Each task in the first row that has room, below all it needs. */
+/** Each task in the first row that has room, below all it needs; who comes first in `tasks` is first to choose. */
 function inRows(tasks: readonly MapTask[], needs: Map<number, number[]>, columns: number): number[][] {
   const rows: number[][] = [];
   const at = new Map<number, number>();
-  for (const { id } of tasks) {
+  const here = new Set(tasks.map(({ id }) => id));
+  const put = (id: number) => {
+    if (at.has(id)) return;
+    for (const n of needs.get(id)!) if (here.has(n)) put(n);
     let row = 1 + Math.max(-1, ...needs.get(id)!.map((n) => at.get(n) ?? -1));
     while ((rows[row]?.length ?? 0) >= columns) row++;
     while (rows.length <= row) rows.push([]);
     rows[row].push(id);
     at.set(id, row);
-  }
+  };
+  for (const { id } of tasks) put(id);
   return rows;
+}
+
+/** Each finished task above those that it led to, as far as the order goes: fewer lines cross. */
+function above(rows: number[][], next: readonly number[], needs: ReadonlyMap<number, number[]>): number[][] {
+  let below = next;
+  return rows
+    .reverse()
+    .map((row) => {
+      const middle = (row.length - 1) / 2;
+      const want = new Map(
+        row.map((id, i) => {
+          const led = below.flatMap((b, at) => (needs.get(b)!.includes(id) ? [at - (below.length - 1) / 2] : []));
+          return [id, led.length ? led.reduce((a, b) => a + b, 0) / led.length : i - middle] as const;
+        }),
+      );
+      return (below = [...row].sort((a, b) => want.get(a)! - want.get(b)!));
+    })
+    .reverse();
 }
 
 const ofState = (kind: Row["kind"], rows: number[][]): Row[] => rows.map((ids) => ({ kind, ids }));
@@ -98,7 +120,7 @@ export function planOf(tasks: readonly MapTask[], goal: boolean, columns: number
 
   const rows: Row[] = [];
   if (done.length) rows.push({ kind: "fold", ids: ["done"] });
-  if (unfolded.done) rows.push(...ofState("done", inRows(done, needs, columns)));
+  if (unfolded.done) rows.push(...ofState("done", above(inRows(done, needs, columns), openRows[0] ?? [], needs)));
   rows.push(...ofState("open", openRows), ...ofState("later", shown));
   if (folds) rows.push({ kind: "fold", ids: ["later"] });
   if (goal) rows.push({ kind: "goal", ids: ["goal"] });
@@ -108,22 +130,37 @@ export function planOf(tasks: readonly MapTask[], goal: boolean, columns: number
 function linksOf(rows: readonly Row[], needs: Map<number, number[]>, doneShown: boolean): Plan["links"] {
   const links: PlanLink[] = [];
   const kindOf = new Map(rows.flatMap((row) => row.ids.map((id) => [id, row.kind] as const)));
+  const rowOf = new Map(rows.flatMap((row, i) => row.ids.map((id) => [id, i] as const)));
   const first = rows.find((row) => row.kind !== "done" && row.ids[0] !== "done");
   const leads = new Set<NodeId>();
   const link = (from: NodeId, to: NodeId) => {
     links.push({ from, to, past: kindOf.get(from) === "done" && kindOf.get(to) === "done" });
     leads.add(from);
   };
-  for (const { ids, kind } of rows)
+  for (const [row, { ids, kind }] of rows.entries())
     for (const id of ids) {
       if (typeof id !== "number") continue;
       for (const need of needs.get(id)!) {
-        const before = kindOf.get(need);
+        // (somebody began before what they need was finished: no line goes upwards)
+        const before = rowOf.get(need)! < row ? kindOf.get(need) : undefined;
         // (what was finished long ago leads only to what came next: the lines through the whole map tell nobody anything)
         if (before && (before !== "done" || kind === "done" || first?.ids.includes(id))) link(need, id);
       }
       if (!doneShown && kindOf.has("done") && first?.ids.includes(id)) link("done", id);
     }
+  links.push(...linksToEnd(rows, kindOf, leads, doneShown));
+  return links;
+}
+
+/** What leads to no other task leads to what is folded below, or to the goal. */
+function linksToEnd(
+  rows: readonly Row[],
+  kindOf: ReadonlyMap<NodeId, Row["kind"]>,
+  leads: ReadonlySet<NodeId>,
+  doneShown: boolean,
+): PlanLink[] {
+  const links: PlanLink[] = [];
+  const link = (from: NodeId, to: NodeId) => links.push({ from, to, past: false });
   const end = rows[rows.length - 1]?.ids[0];
   const ends = kindOf.has("later") ? "later" : end === "goal" ? "goal" : undefined;
   if (!ends) return links;

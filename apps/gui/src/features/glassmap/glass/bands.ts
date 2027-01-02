@@ -1,12 +1,13 @@
 // The lines between the cards, as flat bands along their curves: one that is seen, and below it its soft shadow.
-import { BufferGeometry, Float32BufferAttribute, type Scene, Mesh } from "three";
+import { BufferGeometry, type Color, Float32BufferAttribute, Mesh, type Scene } from "three";
 
-import { curves, type Line } from "../place";
+import { CARD_Z } from "../measures";
+import { type Line, pointOn } from "../place";
 import type { Look } from "./looks";
 import { lineMaterial, lineShade } from "./materials";
-import { CARD_Z, TABLE_Z, type View } from "./view";
+import { TABLE_Z, type View } from "./view";
 
-const PIECES = 18;
+const PIECES = 28;
 const WIDTH = 0.65;
 const SHADE = { width: 6, x: 6, y: -6 };
 
@@ -17,20 +18,14 @@ interface Point3 {
 }
 
 /** The points along a line. It leaves one card at its height, lies on the table on the way, and rises to the next. */
-function along(line: Line, view: View): Point3[] {
-  const pieces = curves(line);
+function along({ pieces }: Line, view: View): Point3[] {
   const points: Point3[] = [];
-  pieces.forEach(([a, b, c, d], i) => {
+  pieces.forEach((piece, i) => {
     for (let n = i ? 1 : 0; n <= PIECES; n++) {
       const t = n / PIECES;
-      const [ka, kb, kc, kd] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
-      const lift = (i ? 0 : ka) + (i < pieces.length - 1 ? 0 : kd);
+      const lift = (i ? 0 : (1 - t) ** 3) + (i < pieces.length - 1 ? 0 : t ** 3);
       const z = TABLE_Z + 2 + lift * (CARD_Z - TABLE_Z - 2);
-      const [x, y] = view.at(
-        ka * a[0] + kb * b[0] + kc * c[0] + kd * d[0],
-        ka * a[1] + kb * b[1] + kc * c[1] + kd * d[1],
-        z,
-      );
+      const [x, y] = view.at(...pointOn(piece, t), z);
       points.push({ x, y, z });
     }
   });
@@ -79,7 +74,7 @@ class GlassLine {
     const last = points.length - 1;
     const flat = points.map(({ x, y }) => ({ x: x + SHADE.x, y: y + SHADE.y, z: 0 }));
     band(this.shade.geometry, flat, SHADE.width, (i) => line.seen * Math.min(1, i / 3, (last - i) / 3));
-    this.seen.material.uniforms.color.value.set(line.past ? look.past : look.line);
+    (this.seen.material.uniforms.color.value as Color).set(line.past ? look.past : look.line);
     this.shade.material.uniforms.k.value = look.shade;
   }
 

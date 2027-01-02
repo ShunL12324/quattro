@@ -1,5 +1,5 @@
 // The one canvas of the app goes from thread to thread with whoever shows a map: a context and its shaders are dear.
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { usePrefs } from "../../../lib/prefs";
 import { openContext } from "./context";
@@ -41,7 +41,6 @@ export interface Glass {
   on: boolean;
   /** It can follow cards that move. */
   quick: boolean;
-  holder: RefObject<HTMLDivElement | null>;
   show(scene: GlassScene): void;
 }
 
@@ -56,9 +55,13 @@ function usePixelRatio(): number {
   return ratio;
 }
 
-/** `scroller`: what the map scrolls in. */
-export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolean, still: boolean): Glass {
-  const holder = useRef<HTMLDivElement>(null);
+/** `scroller`: what the map scrolls in; `holder`: where the picture goes. */
+export function useGlass(
+  scroller: RefObject<HTMLElement | null>,
+  holder: RefObject<HTMLElement | null>,
+  hidden: boolean,
+  still: boolean,
+): Glass {
   const [state, setState] = useState({ on: false, quick: false });
   const [here, setHere] = useState<Stage | null>(null);
   const waiting = useRef<GlassScene | null>(null);
@@ -103,7 +106,7 @@ export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolea
       mine.setAwake(false);
       mine.canvas.remove();
     };
-  }, []);
+  }, [holder]);
 
   useLayoutEffect(() => {
     if (!here) return;
@@ -134,15 +137,12 @@ export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolea
     };
   }, [here, hidden, scroller]);
 
-  return useMemo(
-    () => ({
-      ...state,
-      holder,
-      show(scene) {
-        waiting.current = scene;
-        here?.show(scene);
-      },
-    }),
-    [state, here],
+  const show = useCallback(
+    (scene: GlassScene) => {
+      waiting.current = scene;
+      here?.show(scene);
+    },
+    [here],
   );
+  return { ...state, show };
 }

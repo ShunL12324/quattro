@@ -10,6 +10,16 @@ export interface Size {
 }
 export type Sizes = ReadonlyMap<NodeId, Size>;
 
+/** What keeps to the slanted edges of its card when that leans back: each in one piece. */
+const LEANS = ".gm-title, .gm-status, .gm-steps > li, .gm-foot, .gm-much";
+
+/** Everything in a card learns how far it is below the card's middle (glassmap.css moves it by that). */
+function tellPlaces(el: HTMLElement) {
+  const middle = el.offsetHeight / 2;
+  for (const one of el.querySelectorAll<HTMLElement>(LEANS))
+    one.style.setProperty("--at", `${Math.round(one.offsetTop + one.offsetHeight / 2 - middle)}px`);
+}
+
 const read = (el: HTMLElement): Size => ({
   h: el.offsetHeight,
   rows: [...el.querySelectorAll<HTMLElement>(".gm-steps > li")].map((li) => ({
@@ -25,11 +35,12 @@ const same = (a: Size | undefined, b: Size) =>
 
 /** `words` goes to every card as its ref. */
 export function useSizes(): { sizes: Sizes; words: (el: HTMLDivElement | null) => (() => void) | undefined } {
-  const [sizes, setSizes] = useState<Sizes>(new Map());
+  const [sizes, setSizes] = useState<Sizes>(() => new Map());
   const els = useRef(new Set<HTMLElement>());
   const observer = useRef<ResizeObserver | null>(null);
   const measure = useCallback(() => {
     setSizes((old) => {
+      els.current.forEach(tellPlaces);
       const now = new Map([...els.current].map((el) => [nodeOf(el), read(el)] as const));
       return now.size === old.size && [...now].every(([id, size]) => same(old.get(id), size)) ? old : now;
     });

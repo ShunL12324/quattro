@@ -1,72 +1,65 @@
-// How long the graphics card works on something. The page itself is not told; a fence behind the work says when it is done.
+// How long the graphics card works on something. Its own clock tells it where there is one; else a fence behind the work
+// says when it is done, which is known later than it was.
 
 /** A glance at the fence every so many ms. */
 const GLANCE = 2;
-const SLOW_PEOPLE = 9;
+/** Without an answer after so many glances nobody waits for one. */
+const ENOUGH = 500;
+
+interface Clock {
+  TIME_ELAPSED_EXT: number;
+}
 
 export class Meter {
-  private since = 0;
+  private clock: Clock | null;
+  private query: WebGLQuery | null = null;
   private last: WebGLSync | null = null;
-  private total = 0;
-  private peopleMs = 0;
+  private since = 0;
 
-  constructor(private gl: WebGL2RenderingContext) {}
-
-  private fence(): WebGLSync | null {
-    const sync = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    this.gl.flush();
-    return sync;
-  }
-  private done(sync: WebGLSync): boolean {
-    if (this.gl.isContextLost()) return true;
-    return this.gl.clientWaitSync(sync, 0, 0) !== this.gl.TIMEOUT_EXPIRED;
-  }
-  private after(sync: WebGLSync | null, then: (ms: number) => void) {
-    const from = performance.now();
-    const look = () => {
-      if (sync && !this.done(sync)) {
-        setTimeout(look, GLANCE);
-        return;
-      }
-      this.gl.deleteSync(sync);
-      then(performance.now() - from);
-    };
-    setTimeout(look, 0);
+  constructor(private gl: WebGL2RenderingContext) {
+    this.clock = gl.getExtension("EXT_disjoint_timer_query_webgl2") as Clock | null;
   }
 
   /** Nothing is waiting in front of the graphics card. */
-  free(): boolean {
+  get free(): boolean {
     return !this.last;
   }
 
+  /** In front of a piece of work. */
   begin() {
-    this.total = 0;
+    const { gl, clock } = this;
     this.since = performance.now();
-  }
-  /** Behind each piece of a picture. */
-  mark() {
-    const sync = (this.last = this.fence());
-    this.after(sync, (ms) => {
-      this.total += ms;
-      if (this.last === sync) this.last = null;
-    });
-  }
-  /** Behind the last piece: what all of them took together, without the waiting in between. */
-  end(then: (ms: number) => void) {
-    const wall = this.since;
-    this.after(this.fence(), () => then(Math.min(this.total, performance.now() - wall)));
+    if (!clock) return;
+    this.query = gl.createQuery();
+    gl.beginQuery(clock.TIME_ELAPSED_EXT, this.query);
   }
 
-  people() {
-    if (this.last) return;
-    const sync = (this.last = this.fence());
-    this.after(sync, (ms) => {
-      if (this.last === sync) this.last = null;
-      this.peopleMs += (ms - this.peopleMs) * 0.1;
-    });
-  }
-  /** The moving people alone keep the graphics card busy: fewer pictures of them. */
-  get slowPeople(): boolean {
-    return this.peopleMs > SLOW_PEOPLE;
+  /** Behind it: `then` is told how many ms it took. */
+  end(then: (ms: number) => void) {
+    const { gl, clock, query, since } = this;
+    if (clock && query) gl.endQuery(clock.TIME_ELAPSED_EXT);
+    this.query = null;
+    const sync = (this.last = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+    gl.flush();
+    let done = false;
+    let wall = 0;
+    let glances = 0;
+    const look = () => {
+      const over = gl.isContextLost() || ++glances > ENOUGH;
+      if (!done && (over || !sync || gl.clientWaitSync(sync, 0, 0) !== gl.TIMEOUT_EXPIRED)) {
+        done = true;
+        wall = performance.now() - since;
+        gl.deleteSync(sync);
+        if (this.last === sync) this.last = null;
+      }
+      if (!done || (query && !over && !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) {
+        setTimeout(look, GLANCE);
+        return;
+      }
+      const own = query && !over ? (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6 : 0;
+      gl.deleteQuery(query);
+      then(own > 0 ? own : wall);
+    };
+    setTimeout(look, 0);
   }
 }
