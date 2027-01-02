@@ -293,17 +293,17 @@
   --control-pad: var(--u5);
   --chat-inset: var(--u8);
 
-  /* radii r1–r5, and the corner for each kind of part */
+  /* radii A+ (boss #4457): inline 4, rows, buttons and fields 8, menus and tips 10, cards and the composer 12, dialogs 14 */
   --r1: 4px;
-  --r2: 7px;
+  --r2: 8px;
   --r3: 10px;
-  --r4: 14px;
-  --r5: 18px;
+  --r4: 12px;
+  --r5: 14px;
   --r-inline: var(--r1);
   --r-row: var(--r2);
   --r-menu: var(--r3);
-  --r-card: var(--r3);
-  --r-modal: var(--r4);
+  --r-card: var(--r4);
+  --r-modal: var(--r5);
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: 999px;
@@ -703,9 +703,8 @@
   --media-thumb-face: var(--thumb-hi);
 
   /* Corners by kind (--r-inline, --r-row, --r-menu, --r-card, --r-modal, --r-menu-item and --radius-pill are
-     set with the scale). --r-composer waits for the corner choice (#card-2148). */
+     set with the scale). */
   --r-column: 0;
-  --r-composer: var(--r5);
   --r-avatar: 32%;
 }
 
@@ -823,6 +822,7 @@
   --r-bubble: var(--r-modal);
   --r-task-live: var(--r-card);
   --r-card-inner: var(--r-menu-item);
+  --r-composer: var(--r-card);
   --round: var(--radius-pill);
   --decision-radius: var(--r-modal);
   --regular: var(--hit);
