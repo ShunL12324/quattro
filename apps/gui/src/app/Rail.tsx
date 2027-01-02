@@ -295,7 +295,7 @@ function RailTopButtons({
         {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={onOpenPalette}
       >
-        <Icon name="search" size={16} />
+        <Icon name="search" size={18} />
         <span className="wide clip fill">{t("rail.search")}</span>
         <span className="wide search-keys">{`${MOD} K`}</span>
       </button>
