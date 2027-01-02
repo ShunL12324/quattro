@@ -198,8 +198,8 @@ export class Crowd {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.renderOrder = 2;
     }
-    own!.hole.set(x, y, HOLE.r);
-    own!.rim.value = z + THICK / 2 - 3;
+    own.hole.set(x, y, HOLE.r);
+    own.rim.value = z + THICK / 2 - 3;
   }
 
   /** One step of everybody, `now` in seconds. */

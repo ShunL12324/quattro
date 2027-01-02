@@ -1,5 +1,0 @@
-/* The 任务 tab layout glue: all visuals live in design/css/tasks.css (lib:adopt-via-primitives). */
-.task-tab {
-  grid-template-columns: minmax(0, 1fr);
-  padding-top: 0;
-}

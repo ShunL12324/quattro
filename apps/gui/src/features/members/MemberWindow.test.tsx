@@ -45,7 +45,8 @@ const { goTo, goToTask, jumpToMessage } = vi.hoisted(() => ({
   goToTask: vi.fn(() => Promise.resolve()),
   jumpToMessage: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("../../lib/focus", () => ({ goTo, goToTask, jumpToMessage }));
+vi.mock("../../lib/focus", () => ({ goTo, jumpToMessage }));
+vi.mock("../../lib/taskPlace", () => ({ goToTask }));
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
 vi.mock("../../lib/store", async (original) => ({
   ...(await original<object>()),

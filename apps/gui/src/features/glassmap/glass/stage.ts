@@ -165,7 +165,7 @@ export class Stage {
   async prepare() {
     const got = await fetch(roomUrl);
     const hdr = new HDRLoader().parse(await got.arrayBuffer());
-    const room = new DataTexture(hdr.data as Uint16Array<ArrayBuffer>, hdr.width, hdr.height, undefined, hdr.type);
+    const room = new DataTexture(hdr.data, hdr.width, hdr.height, undefined, hdr.type);
     room.mapping = EquirectangularReflectionMapping;
     room.minFilter = room.magFilter = LinearFilter;
     room.flipY = true;

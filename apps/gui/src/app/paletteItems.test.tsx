@@ -4,8 +4,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import type { Card, Group, Message } from "../lib/api";
-import { goTo } from "../lib/focus";
-import { actions } from "../lib/store";
+import { goToTask } from "../lib/taskPlace";
 import { buildPaletteSections } from "./paletteItems";
 
 vi.mock("../design", () => ({
@@ -14,10 +13,10 @@ vi.mock("../design", () => ({
   Icon: () => null,
 }));
 vi.mock("../lib/focus", () => ({ goTo: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("../lib/taskPlace", () => ({ goToTask: vi.fn(() => Promise.resolve()) }));
 vi.mock("../lib/store", () => ({
   EMPTY: [],
-  actions: { openCard: vi.fn(), open: vi.fn() },
-  getState: () => ({ active: 1 }),
+  actions: { open: vi.fn() },
   threadToOpen: (id: number) => id,
 }));
 
@@ -293,9 +292,7 @@ it("finds the tasks of every thread, names the thread and opens the task there",
 
   const [here, there] = tasksFor("vat", 1);
   here.run();
-  expect(goTo).not.toHaveBeenCalled();
-  expect(actions.openCard).toHaveBeenLastCalledWith(3);
+  expect(goToTask).toHaveBeenLastCalledWith(3, 1);
   there.run();
-  expect(goTo).toHaveBeenCalledExactlyOnceWith(10);
-  await vi.waitFor(() => expect(actions.openCard).toHaveBeenLastCalledWith(5));
+  expect(goToTask).toHaveBeenLastCalledWith(5, 10);
 });

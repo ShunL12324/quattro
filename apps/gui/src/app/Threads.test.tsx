@@ -171,12 +171,12 @@ it("puts distinct state marks beside the time on line one and full preview on li
 
   const row = (id: number) => host.querySelector<HTMLElement>(`.thread-row[data-group="${id}"]`)!;
   expect(row(2).dataset.state).toBe("ask");
-  expect(row(2).querySelector('.thread-subject .thread-indicator [data-icon="beacon"]')).not.toBeNull();
+  expect(row(2).querySelector(".thread-subject .thread-indicator")?.textContent).toBe("Waiting for you");
   expect(row(2).querySelector(".thread-preview")?.textContent).toContain("Who pays the refund fee?");
   expect(row(2).querySelector(".thread-preview .thread-call")?.textContent).toBe("2");
 
   expect(row(3).dataset.state).toBe("mention");
-  expect(row(3).querySelector('.thread-subject .thread-indicator [data-icon="at"]')).not.toBeNull();
+  expect(row(3).querySelector(".thread-subject .thread-indicator")?.textContent).toBe("Waiting for you");
   expect(row(3).querySelector(".thread-preview")?.textContent).toContain("Done");
 
   expect(row(4).dataset.state).toBe("failed");
@@ -188,7 +188,7 @@ it("puts distinct state marks beside the time on line one and full preview on li
 
   expect(row(6).dataset.state).toBe("working");
   expect(row(6).hasAttribute("data-draft")).toBe(true);
-  expect(row(6).querySelector(".thread-subject .thread-indicator.work-dot")).not.toBeNull();
+  expect(row(6).querySelector(".thread-subject .thread-indicator")?.textContent).toBe("1 at work");
   expect(row(6).querySelector(".thread-preview")?.textContent).toContain("Draft reply");
 
   expect(row(7).dataset.state).toBe("idle");

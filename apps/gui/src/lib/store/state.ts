@@ -27,9 +27,6 @@ export const CACHED_VIEWS = 4;
 // eslint-disable-next-line @eslint-react/naming-convention-context-name -- exported as ChatGroup across features; renaming touches folders outside this task
 export const ChatGroup = createContext<number | null>(null);
 
-/** The unfolded task whose row something stands in: a link to another task leads back to it. */
-export const InTaskContext = createContext<number | null>(null);
-
 export interface State {
   api: Api | null;
   error: string | null;
@@ -41,16 +38,8 @@ export interface State {
   member: { name: string; group: number } | null;
   /** What is open in a large window over the chat: the thread's changed files, or one of the project's places. */
   place: Place | null;
-  /** The tasks as a list or as the map (persisted). */
-  taskViews: Record<"main" | "thread", TaskView>;
-  /** The card just pointed at: scrolled to and briefly marked in the list. */
-  openCard: number | null;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
-  /** The card whose row is unfolded in the list. */
-  taskDetail: number | null;
-  /** The card a link in its row led from to the unfolded one. */
-  taskFrom: number | null;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
    *  it is still reading the others (the first time). `error`: why the last read failed; what was there stays. */
   changes: Record<number, { cwd: string; roots: ChangeRoot[]; hidden: number; partial: boolean; error?: unknown }>;
@@ -202,14 +191,6 @@ const loadFolds = (): State["panelFolds"] =>
     ),
   );
 
-/** How the tasks are shown: chosen for the overview and for the threads, each by itself. */
-export type TaskView = "list" | "map";
-export const TASK_VIEWS_KEY = "quattro.taskViews";
-const loadTaskViews = (): State["taskViews"] => {
-  const raw = parseObject(localStorage.getItem(TASK_VIEWS_KEY));
-  return { main: raw.main === "list" ? "list" : "map", thread: raw.thread === "map" ? "map" : "list" };
-};
-
 const loadSeen = (): Record<number, number> => {
   const raw = parseObject(localStorage.getItem(SEEN_KEY));
   const seen: Record<number, number> = {};
@@ -247,10 +228,6 @@ export let state: State = {
   active: null,
   member: null,
   place: null,
-  taskViews: loadTaskViews(),
-  openCard: null,
-  taskDetail: null,
-  taskFrom: null,
   changes: {},
   changesSeq: 0,
   runToOpen: null,

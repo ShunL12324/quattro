@@ -8,11 +8,11 @@ import {
   glassMaterial,
   type GlassUniforms,
   glassUniforms,
-  holeMaterial,
+  type holeMaterial,
   MOST_STEPS,
   SHADE_MORE,
-  type Shared,
   shadeMaterial,
+  type Shared,
 } from "./materials";
 import type { GlassCard } from "./scene";
 import { CARD_Z, THICK, type View } from "./view";

@@ -2,8 +2,6 @@ import { beforeAll, expect, test } from "vitest";
 
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
-import { actorActForJob } from "../space/actor-poses";
-import { firstTasks } from "../space/flat-plan-helpers";
 import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
 import { branches, many, quiet, type Scene, SCENES, shop, small } from "./scenes";
 
@@ -12,6 +10,11 @@ beforeAll(() => initI18n("en"));
 const model = ({ read, project, forms }: Scene) => modelOf(read, project, forms, null);
 const zone = (m: Model, id: number) => m.zones.find((z) => z.id === id)!;
 const job = (z: Zone, id: number) => z.steps.find((x) => x.id === id)!;
+/** How many questions wait for the boss: not every one has a place of its own (those of the Main thread have none). */
+const asksOf = ({ steps, held }: Zone) => {
+  const asks = steps.filter((x) => x.state === "ask").length;
+  return held?.is === "ask" ? Math.max(asks, held.more + 1) : asks;
+};
 const at = (z: Zone, name: string) => z.people.find((p) => p.one.name === name);
 
 test("in every scene numbers and tasks agree, and nobody stands at a finished one or one that is not there", () => {
@@ -248,7 +251,7 @@ test("a question to a colleague is said at its task, and does not wait for the b
   const z = thread([card(1, "nina", "doing", { open })], {});
   expect(job(z, 1)).toMatchObject({ state: "question", says: "Which photos?" });
   expect(z.held?.is).not.toBe("ask");
-  expect(firstTasks(z).asks).toBe(0);
+  expect(asksOf(z)).toBe(0);
 });
 
 test("a turn that broke off is seen at the member and at the task it was at", () => {
@@ -260,7 +263,6 @@ test("a turn that broke off is seen at the member and at the task it was at", ()
   const z = zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
   expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "stuck" } });
   expect(job(z, 1)).toMatchObject({ state: "bad", member: "broke", says: "429 quota exceeded" });
-  expect(actorActForJob(job(z, 1))).toBe("stuck");
   expect(z.held).toMatchObject({ is: "failed", who: "nina", says: "429 quota exceeded" });
 });
 
@@ -290,7 +292,7 @@ test("questions to the boss that name no task have places of their own, count an
   ]);
   expect(new Set(loose.map((s) => s.id)).size).toBe(2);
   expect(loose.map((s) => at(z, s.who)?.at)).toEqual(loose.map((s) => s.id));
-  expect(firstTasks(z).asks).toBe(3);
+  expect(asksOf(z)).toBe(3);
 });
 
 test("two questions of one member that name no task can both be answered", () => {
@@ -300,7 +302,7 @@ test("two questions of one member that name no task can both be answered", () =>
     ["Question 7?", 7],
     ["Question 8?", 8],
   ]);
-  expect(firstTasks(z).asks).toBe(2);
+  expect(asksOf(z)).toBe(2);
 });
 
 test("a question that names no task has its own place also when its member asks at a task", () => {
@@ -309,7 +311,7 @@ test("a question that names no task has its own place also when its member asks 
   expect(job(z, 1)).toMatchObject({ state: "ask", askId: 7 });
   expect(z.steps.filter((s) => s.id < 0).map((s) => [s.title, s.askId])).toEqual([["Question 8?", 8]]);
   expect(at(z, "nina")).toMatchObject({ at: 1 });
-  expect(firstTasks(z).asks).toBe(2);
+  expect(asksOf(z)).toBe(2);
 });
 
 test("a question on a task with parts has its own place, with its answer, and counts once", () => {
@@ -347,7 +349,7 @@ test("every question counts in the Main thread too, and where a task does not sa
     const members = ["lead", "nina"].map((name) => ({ name, status: "idle", waiting: null, kind: "agent" }));
     const cards = [card(1, assignee, "doing", { flags: ["needs"] })];
     const all = { ...read("omar"), groups, members: { [id]: members }, cards: { [id]: cards }, asks: { [id]: three } };
-    return firstTasks(zone(modelOf(all as unknown as Read, 1, {}, id), id)).asks;
+    return asksOf(zone(modelOf(all as unknown as Read, 1, {}, id), id));
   };
   // (three questions, and a task of somebody else that waits for the boss)
   expect([count(1, "nina"), count(2, "nina")]).toEqual([4, 4]);
@@ -362,7 +364,7 @@ test("a waiting task counts beside the questions of somebody else, also when who
   const count = (asks: object[], ...assignees: string[]) => {
     const cards = assignees.map((who, i) => card(i + 1, who, "doing", { flags: ["needs"] }));
     const all = { ...read("omar"), groups, members: { 1: members }, cards: { 1: cards }, asks: { 1: asks } };
-    return firstTasks(zone(modelOf(all as unknown as Read, 1, {}, 1), 1)).asks;
+    return asksOf(zone(modelOf(all as unknown as Read, 1, {}, 1), 1));
   };
   const three = [ask(7), ask(8), ask(9)];
   expect(count(three, "nina")).toBe(4);
@@ -393,10 +395,10 @@ test("a thread that only stands still asks nothing, and a word to the boss does"
     return zone(modelOf(all as unknown as Read, 1, {}, 2), 2);
   };
   expect(still()).toMatchObject({ standing: "quiet", held: null });
-  expect(firstTasks(still()).asks).toBe(0);
+  expect(asksOf(still())).toBe(0);
   const told = still({ message: 4, who: "lead", text: "Which key?" });
   expect(told.held).toMatchObject({ is: "ask", who: "lead", says: "Which key?" });
-  expect(firstTasks(told).asks).toBe(1);
+  expect(asksOf(told)).toBe(1);
 });
 
 test("a task with a stage of an older version is drawn as one at work", () => {

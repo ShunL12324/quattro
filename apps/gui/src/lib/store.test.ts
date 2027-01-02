@@ -607,32 +607,18 @@ it("applies the four message kinds consistently to unread counts, alerts, and la
   expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:03:00Z");
 });
 
-it("keeps the list or the map over a restart", async () => {
-  const { actions } = await start();
-  actions.setTaskView("thread", "map");
-  vi.resetModules();
-  const again = (await import("./store")).getState();
-  expect(again.taskViews).toEqual({ main: "map", thread: "map" });
-  localStorage.removeItem("quattro.taskViews");
-});
-
 it("falls back cleanly when persisted localStorage values are null, arrays, or wrong types", async () => {
   vi.resetModules();
   localStorage.setItem("quattro.seen", "null");
-  localStorage.setItem("quattro.taskViews", "3");
   const { getState } = await import("./store");
   expect(getState().seen).toEqual({});
-  expect(getState().taskViews).toEqual({ main: "map", thread: "list" });
 
   vi.resetModules();
   localStorage.setItem("quattro.seen", '{"1":42,"bad":"nope","2":null}');
-  localStorage.setItem("quattro.taskViews", '{"main":"list","thread":"tree"}');
   const reloaded = await import("./store");
   expect(reloaded.getState().seen).toEqual({ 1: 42 });
-  expect(reloaded.getState().taskViews).toEqual({ main: "list", thread: "list" });
 
   localStorage.removeItem("quattro.seen");
-  localStorage.removeItem("quattro.taskViews");
 });
 
 it("keeps retrying while queued and clears it once the new turn starts, ends, or fails", async () => {

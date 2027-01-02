@@ -299,6 +299,8 @@ export interface Resources {
         "find": "Find a closed thread";
         "none": "No closed thread matches.";
       };
+      "people_other": "{{count}} at work";
+      "people_one": "{{count}} at work";
     };
     "office": {
       "stuck_one": "{{count}} failed";
@@ -492,6 +494,15 @@ export interface Resources {
       "fileCount_other": "{{count}}";
       "isDone": "Finished";
       "isLater": "Not begun";
+      "does": "{{who}} {{what}}";
+      "atIt": "{{who}} is working on it";
+      "waits": "{{who}} is waiting";
+      "nobody": "Nobody is on it now";
+      "handed": "Finished, waiting for a check";
+      "failed": "It broke off";
+      "stuck": "It cannot go on";
+      "question": "A question for you";
+      "allDone": "Everything is finished";
     };
   };
   "changes": {

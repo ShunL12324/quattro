@@ -21,14 +21,13 @@ import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
 import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
-import { Tasks } from "../features/tasks/Tasks";
 import { Api, connect, errorText, groupRef, inTauri, type RemoteHost } from "../lib/api";
 import { showWaiting } from "../lib/attention";
 import { registerPageCloser } from "../lib/focus";
 import { PANEL_LIES_OVER } from "../lib/model/navigation";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, getState, useStore } from "../lib/store";
+import { actions, getState, hasTasks, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -53,7 +52,6 @@ import { useTrafficLightInset } from "./trafficLights";
 
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
-const CachedTasks = memo(Tasks);
 
 /** Closes the window of one of the project's places. Returns whether one was open. */
 function closePlace() {
@@ -339,12 +337,7 @@ function MainColumns(p: MainColumnsProps) {
       {p.showChat && (
         <>
           <div className="panel-col side-dock" inert={!p.panelOpen} data-tauri-drag-region>
-            <Panel
-              key={p.project}
-              project={p.project!}
-              active={p.active!}
-              tasks={<GroupViews groupId={p.active!} view={CachedTasks} />}
-            />
+            <Panel key={p.project} project={p.project!} active={p.active!} hidden={!p.panelOpen} />
           </div>
           {p.panelOpen && (
             // eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- WAI-ARIA window splitter (role="separator") supports pointer drag and arrow keys
@@ -372,7 +365,9 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
-  const panelOpen = useStore((s) => s.panelOpen);
+  // (only a thread with tasks has one)
+  const hasPanel = useStore((s) => hasTasks(s, s.active));
+  const panelOpen = useStore((s) => s.panelOpen) && hasPanel;
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
   const schedulesOpen = useStore((s) => s.schedulesOpen);
@@ -421,7 +416,7 @@ export default function App() {
       data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {showChat && <PanelToggle />}
+      {showChat && hasPanel && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext value={activeHostId}>
         <MainColumns

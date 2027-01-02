@@ -11,7 +11,7 @@ import i18n from "../../i18n";
 import { errorText, type Member, type Message } from "../../lib/api";
 import { isConnectionLost, retryTurn } from "../../lib/failed";
 import { repairTitle } from "../../lib/failed";
-import { chatMessageId, goToTask } from "../../lib/focus";
+import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
@@ -67,15 +67,9 @@ function FailureOwner({
       {card ? (
         <>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            className="failure-task"
-            {...tip(`#${card.id} ${card.title}`)}
-            onClick={() => void goToTask(card.id)}
-          >
-            <span className="clip">{card.title}</span>
-            <Icon name="chevron-right" size={14} />
-          </button>
+          <span className="clip" {...tip(`#${card.id} ${card.title}`, { clipped: true })}>
+            {card.title}
+          </span>
         </>
       ) : thread ? (
         <>

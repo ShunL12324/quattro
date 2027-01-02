@@ -276,7 +276,8 @@
       "title": "已关闭的 thread",
       "find": "查找已关闭的 thread",
       "none": "没有找到匹配的 thread。"
-    }
+    },
+    "people_other": "{{count}} 人在做"
   },
   "office": {
     "stuck_other": "{{count}} 人失败",
@@ -446,6 +447,15 @@
     "files": "改过的文件",
     "fileCount_other": "{{count}} 个",
     "isDone": "已做好",
-    "isLater": "还没开始"
+    "isLater": "还没开始",
+    "does": "{{who}} {{what}}",
+    "atIt": "{{who}} 在做",
+    "waits": "{{who}} 在等",
+    "nobody": "现在没人在做",
+    "handed": "做完了，等检查",
+    "failed": "做到一半中断了",
+    "stuck": "做不下去了",
+    "question": "有问题要问你",
+    "allDone": "全部做完了"
   }
 }

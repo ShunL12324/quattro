@@ -1,65 +1,18 @@
-// How a card hangs together with others, where it is unfolded: the cards it waits on (already finished or
-// not shown above) and the cards waiting on it; deleted cards show dimmed.
+// One task as a line that leads to it: its ring, its name and its flags.
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
 import type { Card } from "../../lib/api";
 import { cardStanding, stageOf } from "../../lib/cards";
-import { goToTask } from "../../lib/focus";
+import { goToTask } from "../../lib/taskPlace";
 import { tip } from "../../ui/tooltip";
 import { TaskFlags } from "./TaskFlags";
 import { TaskRing } from "./TaskRing";
 import { toneOf } from "./tone";
 
-const NO_OMIT: number[] = [];
-
-export function CardLinks({
-  card,
-  cards,
-  omitWaiting = NO_OMIT,
-  busy,
-}: {
-  card: Card;
-  cards: Card[];
-  /** Prerequisite IDs already shown above. */
-  omitWaiting?: number[];
-  /** Members working now (`<group>:<name>`). */
-  busy?: Set<string>;
-}) {
-  const { t } = useTranslation(["tasks", "common"]);
-  const omitted = new Set(omitWaiting);
-  const after = (card.after ?? []).filter((id) => !omitted.has(id));
-  const groups = [
-    ["after", after],
-    ["unblocks", card.unblocks ?? []],
-  ] as const;
-  if (groups.every(([, list]) => !list.length)) return null;
-  return (
-    <section className="task-history">
-      <h4>{t("links.title")}</h4>
-      <div className="task-links">
-        {groups.flatMap(([kind, list]) =>
-          list.map((id) => (
-            <CardLink
-              key={`${kind}:${id}`}
-              id={id}
-              from={card.id}
-              kind={t(`links.${kind}`)}
-              card={cards.find((c) => c.id === id)}
-              cards={cards}
-              busy={busy}
-            />
-          )),
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** One card as a line that opens it; `kind`: how it hangs together with the one it is shown at. */
 export function CardLink({
   id,
-  from,
   kind,
   card,
   cards,
@@ -69,8 +22,6 @@ export function CardLink({
   retrying,
 }: {
   id: number;
-  /** The unfolded task in whose row it stands. */
-  from?: number;
   kind?: string;
   card?: Card;
   cards?: Card[];
@@ -92,7 +43,7 @@ export function CardLink({
       className={`task-link ${done ? "done" : ""}`}
       disabled={!card}
       {...tip(card ? t("links.open") : undefined)}
-      onClick={() => void goToTask(id, from)}
+      onClick={() => void goToTask(id)}
     >
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&

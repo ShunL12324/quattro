@@ -12,7 +12,7 @@ import { Failure } from "./Failure";
 const { api, actions, state } = vi.hoisted(() => {
   const done = () => Promise.resolve();
   const api = { memberAction: vi.fn(done), updateCard: vi.fn(done), updateWork: vi.fn(done), runs: vi.fn() };
-  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn(), retryMember: vi.fn(done) };
+  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), retryMember: vi.fn(done) };
   const state: Record<string, unknown> = {
     api,
     groups: [],
@@ -114,10 +114,6 @@ it("shows a compact two-line card when Retry stands, moving duration and Open lo
   expect(host.textContent).not.toContain("Failed after 12m 05s");
   expect(host.textContent).not.toContain("Checkout");
 
-  const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
-  act(() => task.click());
-  expect(actions.openCard).toHaveBeenCalledWith(12, null);
-
   await toggleOpen();
   expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");
   await click("Open log");
@@ -162,7 +158,6 @@ it("shows thread title as plain text and gives on the thread when the member ans
     { id: 2, project: 1, title: "Checkout", work: { owner: "rex" } },
   ];
   await show({ ...failed, card: null });
-  expect(host.querySelector(".failure-task")).toBeNull();
   expect(host.querySelector(".failure-owner")?.textContent).toContain("Checkout");
   await openMore();
   await choose("Give to someone else");

@@ -86,14 +86,14 @@ function commitDiffOf(r: ChangeRoot, c: Commit, groupId: number, api: Api): Open
   };
 }
 
-function collectOpeners(roots: ChangeRoot[], groupId: number, api: Api): OpenDiff[] {
-  const openers: OpenDiff[] = [];
-  for (const r of roots) {
-    for (const f of filesOf(r)) openers.push(fileDiffOf(r, f, groupId, api));
-    if (r.ahead.length > 0) openers.push(aheadDiffOf(r, groupId, api));
-    for (const c of r.recent) openers.push(commitDiffOf(r, c, groupId, api));
-  }
-  return openers;
+const fileDiffs = (roots: ChangeRoot[], groupId: number, api: Api): OpenDiff[] =>
+  roots.flatMap((r) => filesOf(r).map((f) => fileDiffOf(r, f, groupId, api)));
+
+/** What there is to see of a place without a changed file. */
+function commitDiff(roots: ChangeRoot[], groupId: number, api: Api): OpenDiff | undefined {
+  const r = roots.find((x) => x.ahead.length > 0 || x.recent.length > 0);
+  if (!r) return undefined;
+  return r.ahead.length > 0 ? aheadDiffOf(r, groupId, api) : commitDiffOf(r, r.recent[0], groupId, api);
 }
 
 function rowMenuHandlers(getItems: () => Action[], onRowMenu: (menu: RowMenuState) => void) {
@@ -489,24 +489,26 @@ export function ChangesList({ groupId }: { groupId: number }) {
   const restOpen = restOpened[activeId] ?? ownRoots.length === 0;
   const hasRows = working.length > 0 || waiting.length > 0;
 
-  // every diff the list shows now, in its order, for ← → in the open one
-  const openers = useMemo(() => {
-    const roots = split ? [...ownRoots, ...(restOpen ? restRoots : [])] : [...working, ...(waitingOpen ? waiting : [])];
-    return collectOpeners(roots, projectId, api);
+  // the files the list shows now, in its order, for ← → in the open one. Those of the thread are counted apart from the
+  // others, so that the number is the one its panel says.
+  const { lists, first } = useMemo(() => {
+    const shown = split ? [ownRoots, restOpen ? restRoots : []] : [[...working, ...(waitingOpen ? waiting : [])]];
+    const lists = shown.map((roots) => fileDiffs(roots, projectId, api));
+    return { lists, first: lists.flat()[0] ?? commitDiff(shown.flat(), projectId, api) };
   }, [split, ownRoots, restRoots, restOpen, working, waiting, waitingOpen, projectId, api]);
   // it opens at the first change
-  const first = openers[0] as OpenDiff | undefined;
   useEffect(() => {
     if (!current && first) show(first);
   }, [current, first, show]);
   const stepOf = (o: OpenDiff): Step | undefined => {
-    const at = openers.findIndex((x) => x.key === o.key);
-    if (at < 0) return undefined;
+    const list = lists.find((l) => l.some((x) => x.key === o.key));
+    if (!list) return undefined;
+    const at = list.findIndex((x) => x.key === o.key);
     return {
       at: at + 1,
-      of: openers.length,
-      prev: at > 0 ? () => show(openers[at - 1]) : undefined,
-      next: at < openers.length - 1 ? () => show(openers[at + 1]) : undefined,
+      of: list.length,
+      prev: at > 0 ? () => show(list[at - 1]) : undefined,
+      next: at < list.length - 1 ? () => show(list[at + 1]) : undefined,
     };
   };
 

@@ -144,7 +144,6 @@ export const GoalCard = memo(function GoalCard({ goal, spot, width, words }: Goa
         {!result && (
           <div className="gm-bar" aria-hidden>
             {Array.from({ length: pieces }, (_, i) => (
-              // eslint-disable-next-line @eslint-react/no-array-index-key -- the pieces are alike, only their number tells
               <i key={i} className={i < full ? "is-done" : i === full ? "is-now" : ""} />
             ))}
           </div>

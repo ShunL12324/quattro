@@ -3,8 +3,8 @@ import { beforeEach, expect, it } from "vitest";
 
 import type { Card, Group } from "../api";
 import { closePlace, layPanelOver, moveFold, openPlace, panelFor, togglePanel } from "./panel";
+import { hasTasks } from "./selectors";
 import { PANEL_FOLDS_KEY, set, state } from "./state";
-import { openCard } from "./views";
 
 const thread = (id: number, over: Partial<Group> = {}) => ({ id, project: 1, name: `t${id}`, ...over }) as Group;
 const steps = (total: number, done = 0) => ({ work: { steps: { total, done } } }) as unknown as Partial<Group>;
@@ -36,13 +36,22 @@ beforeEach(() => {
   });
 });
 
-it("opens a closed thread, or one without tasks, with the panel folded, and every other with it open", () => {
-  expect([1, 2, 3, 4, 5].map(enter)).toEqual([true, true, false, false, true]);
-  // without the thread's count, its tasks say it
-  set({ cards: { 6: [] } });
-  expect(enter(6)).toBe(false);
-  set({ cards: { 6: [{ id: 9 } as Card] } });
-  expect(enter(6)).toBe(true);
+it("opens a closed thread with the panel folded, and every other with it open", () => {
+  // (in the Main thread and in one without tasks there is none to see)
+  expect([1, 2, 3, 4, 5].map(enter)).toEqual([true, true, true, false, true]);
+});
+
+it("has no panel in the Main thread nor in a thread without tasks, and the key does nothing there", () => {
+  const has = () => state.groups.map((g) => hasTasks(state, g.id));
+  expect(has()).toEqual([false, true, false, true, true, false]);
+  for (const id of [1, 3, 6]) {
+    enter(id);
+    togglePanel();
+  }
+  expect([state.panelOpen, state.panelFolds]).toEqual([true, {}]);
+  // (what is read of the tasks counts before the thread's number)
+  set({ cards: { 2: [], 6: [{ id: 9 } as Card] } });
+  expect([has()[1], has()[5]]).toEqual([false, true]);
 });
 
 it("keeps what the boss chose in a thread, also over a restart, and nothing the app did by itself", () => {
@@ -72,16 +81,8 @@ it("leaves the panel alone in a narrow window, where the boss's press is not a c
   expect(state.panelOpen).toBe(true);
 });
 
-it("opens the panel for a link to a task", () => {
-  expect(enter(4)).toBe(false);
-  set({ cards: { 4: [{ id: 9, group_id: 4 } as Card] } });
-  openCard(9);
-  expect(state.panelOpen).toBe(true);
-  expect(state.panelFolds).toEqual({});
-});
-
 it("has one large window at a time, which leaves the panel as it is", () => {
-  enter(3);
+  enter(4);
   set({ schedulesOpen: true });
   openPlace("members");
   expect([state.place, state.panelOpen, state.schedulesOpen]).toEqual(["members", false, false]);

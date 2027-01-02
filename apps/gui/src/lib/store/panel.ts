@@ -2,6 +2,7 @@
 // and the project's members, documents and settings.
 import { type Place } from "../model/navigation";
 import { refreshChanges } from "./changes";
+import { hasTasks } from "./selectors";
 import { PANEL_FOLDS_KEY, set, state } from "./state";
 
 /** Opens one of the large windows, in place of the one that is open. */
@@ -14,20 +15,9 @@ export function closePlace() {
   set({ place: null });
 }
 
-/** A link leads to the tasks. */
-export function showTasks() {
-  set({ panelOpen: true, schedulesOpen: false });
-}
-
-/** Whether a thread opens with the panel: as the boss left it there, else folded where it has nothing to show. */
-function opensWith(id: number): boolean {
-  const kept = state.panelFolds[id];
-  if (kept !== undefined) return !kept;
-  const g = state.groups.find((x) => x.id === id);
-  if (!g || g.project === undefined) return true;
-  if (g.closed_at || g.draft) return false;
-  return (g.work?.steps.total ?? state.cards[id]?.length) !== 0;
-}
+/** Whether a thread opens with the panel: as the boss left it there, else folded once it is closed. */
+const opensWith = (id: number): boolean =>
+  !(state.panelFolds[id] ?? !!state.groups.find((x) => x.id === id)?.closed_at);
 
 /** A thread opens. The panel is folded or not as it opens, and stays so while the boss is there; over the conversation
  *  (a narrow window) it stays as it is. */
@@ -52,6 +42,7 @@ function keepFolds(panelFolds: Record<number, boolean>) {
 
 /** The boss opens or folds the panel: it is so again when they come back to the thread. */
 export function togglePanel() {
+  if (!hasTasks(state, state.active)) return;
   const panelOpen = !state.panelOpen;
   set({ panelOpen });
   if (state.active !== null && !state.panelOver) keepFolds({ ...state.panelFolds, [state.active]: !panelOpen });

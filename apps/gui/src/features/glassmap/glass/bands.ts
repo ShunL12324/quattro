@@ -1,5 +1,5 @@
 // The lines between the cards, as flat bands along their curves: one that is seen, and below it its soft shadow.
-import { BufferGeometry, Float32BufferAttribute, type Scene, Mesh } from "three";
+import { BufferGeometry, Float32BufferAttribute, Mesh, type Scene } from "three";
 
 import { curves, type Line } from "../place";
 import type { Look } from "./looks";

@@ -8,7 +8,8 @@ import { cardStanding } from "../lib/cards";
 import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
 import { isSearchableMessage } from "../lib/model/messages";
-import { actions, EMPTY, getState, threadToOpen } from "../lib/store";
+import { actions, EMPTY, threadToOpen } from "../lib/store";
+import { goToTask } from "../lib/taskPlace";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { KindIcon } from "../ui/KindIcon";
 
@@ -289,16 +290,11 @@ function buildTaskItems(input: Pick<PaletteSectionInput, "active" | "term" | "gr
         detail: [c.assignee && shownName(c.assignee), title].filter(Boolean).join(" · ") || undefined,
         badge,
         badgeTone,
-        run: () => void openTask(chat, c.id),
+        run: () => void goToTask(c.id, chat),
       });
     }
   }
   return tasks;
-}
-
-/** Opens a task in the thread it is in. */
-async function openTask(chat: number, id: number) {
-  if (getState().active === chat || (await goTo(chat))) actions.openCard(id);
 }
 
 export function buildPaletteSections(input: PaletteSectionInput): PaletteSection[] {

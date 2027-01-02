@@ -61,6 +61,10 @@
   color: var(--warn);
 }
 
+.thread-entry[data-state="working"] .thread-indicator {
+  color: var(--info);
+}
+
 .thread-entry:is([data-state="failed"], [data-state="blocked"]) .thread-indicator {
   color: var(--bad);
 }
@@ -81,16 +85,9 @@
 }
 
 /* the marks stand in the middle of the title's first line */
-.thread-entry.tells .thread-subject > :is(svg, .thread-done-mark, .thread-indicator:not(.work-dot)) {
+.thread-entry.tells .thread-subject > :is(svg, .thread-done-mark, .thread-indicator:has(svg)) {
   align-self: start;
   height: 1lh;
-  font: inherit;
-}
-
-/* (a dot keeps its own height) */
-.thread-entry.tells .thread-subject > .work-dot {
-  align-self: start;
-  margin-top: calc((1lh - 6px) / 2);
   font: inherit;
 }
 
@@ -261,8 +258,7 @@
 
 .failure-cause,
 .failure-owner,
-.failure-record-foot,
-.failure-task {
+.failure-record-foot {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -350,32 +346,6 @@
 
 .failure-state.retrying {
   color: var(--working);
-}
-
-.failure-task {
-  flex: 0 1 auto;
-  gap: var(--u2);
-  padding: var(--u1) var(--u2);
-  margin-block: calc(-1 * var(--u1));
-  max-width: 100%;
-  border-radius: var(--r-row);
-  color: var(--muted);
-  font: var(--meta);
-}
-
-.failure-task > svg,
-.failure-task > .svgbox > svg {
-  flex: none;
-  color: var(--muted);
-}
-
-.failure-task:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-
-.failure-task:active {
-  background: var(--surface-press);
 }
 
 .failure-record {
