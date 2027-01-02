@@ -102,7 +102,9 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: var(--u4) var(--u4) 0;
+
+  /* (with the rows' own inset, on the title's edge) */
+  padding: var(--u4) var(--u4) 0 calc(var(--u8) - var(--panel-inset));
   border-right: var(--divider-column);
   background: var(--surface-side);
 }
@@ -158,6 +160,10 @@
 
 .reader-tools {
   flex: none;
+
+  /* as high as the name's first line, whose middle its buttons stand on */
+  height: 1lh;
+  font: var(--title);
   gap: var(--u2);
 }
 

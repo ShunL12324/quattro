@@ -903,6 +903,8 @@
 /* a working row's peek: beside the row, over the chat */
 .member-peek {
   position: fixed;
+  /* (the next row is reached through it) */
+  pointer-events: none;
   inset: auto;
   margin: 0;
   width: min(420px, 40vw);

@@ -63,7 +63,7 @@ function useDocuments(groupId: number, onRead: (docs: LibraryDoc[]) => void) {
 }
 
 export function LibraryTab({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["library", "common"]);
+  const { t } = useTranslation(["library", "common", "panel"]);
   const api = useStore((s) => s.api)!;
   const wanted = useStore((s) => s.libraryOpen);
   // (none asked for: the first one of the list)
@@ -165,7 +165,9 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (err) {
     return (
       <>
-        <PaneState text={t("readFailed")} error={err} onRetry={retry} />
+        <Pane label={t("panel:tabs.library")}>
+          <PaneState text={t("readFailed")} error={err} onRetry={retry} />
+        </Pane>
         {dialogs}
       </>
     );
@@ -173,7 +175,9 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (docs === null) {
     return (
       <>
-        <PaneState loading text={t("loading")} />
+        <Pane label={t("panel:tabs.library")}>
+          <PaneState loading text={t("loading")} />
+        </Pane>
         {dialogs}
       </>
     );

@@ -27,6 +27,9 @@ import { ChatLink } from "../work/ChatLink";
 
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;
+/** What is left free around a peek, and the width it needs to stand beside the list. */
+const PEEK_GAP = 8;
+const PEEK_MIN = 280;
 
 interface RowProps {
   groupId: number;
@@ -546,11 +549,19 @@ function MemberPeek({
       return;
     }
     if (!el.matches(":popover-open")) el.showPopover();
-    // left of the panel (over the chat), its middle on the row's
+    // left of the window, its middle on the row's; where that leaves too little room, under the row or over it
     const r = row.getBoundingClientRect();
-    const edge = row.closest(".side-dock")?.getBoundingClientRect().left ?? r.left;
-    el.style.left = `${Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, edge - el.offsetWidth - 8))}px`;
-    el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, r.top + r.height / 2 - el.offsetHeight / 2))}px`;
+    const room = r.left - 2 * PEEK_GAP;
+    const beside = room >= PEEK_MIN;
+    el.style.maxWidth = beside ? `${room}px` : "";
+    const below = r.bottom + PEEK_GAP + el.offsetHeight <= window.innerHeight;
+    const top = beside
+      ? r.top + r.height / 2 - el.offsetHeight / 2
+      : below
+        ? r.bottom
+        : Math.max(0, r.top - el.offsetHeight);
+    el.style.left = `${beside ? r.left - el.offsetWidth - PEEK_GAP : r.left}px`;
+    el.style.top = `${beside ? Math.max(PEEK_GAP, Math.min(window.innerHeight - el.offsetHeight - PEEK_GAP, top)) : top}px`;
   }, [open, anchor, current, recent, counts]);
   // the steps before the current one, newest first
   const earlier = recentSteps(steps, recent).slice(0, -1).slice(-3).reverse();
