@@ -10,20 +10,6 @@
   }
 }
 
-@keyframes q4 {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.35;
-  }
-
-  30% {
-    transform: translateY(-3px);
-    opacity: 1;
-  }
-}
-
 html {
   background: var(--surface-window);
 
@@ -77,11 +63,6 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
-}
-
-button.taskref {
-  border: 0;
-  text-align: start;
 }
 
 .t-danger {

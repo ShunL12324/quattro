@@ -152,8 +152,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    min-width: 16px;
-    height: 16px;
+    min-width: var(--u6);
+    height: var(--u6);
     padding: 0 var(--u2);
     border-radius: var(--radius-pill);
     background: var(--surface-current);
@@ -194,8 +194,8 @@
 
   .thread-list .rename input {
     flex: none;
-    height: 24px;
-    min-height: 24px;
+    height: var(--hit-s);
+    min-height: var(--hit-s);
     margin-inline: calc(-1 * var(--u3));
     padding: 0 var(--u3);
     border-radius: var(--r-row);
@@ -328,7 +328,7 @@
 
     position: fixed;
     inset: auto;
-    width: min(320px, 100vw - 16px);
+    width: min(320px, 100vw - var(--u6));
     margin: 0;
     padding: var(--u3);
     overflow: auto;

@@ -39,7 +39,7 @@
   --ledge: var(--row-l);
   --caption: 0px;
   --caption-gap: var(--u5);
-  --caption-key: var(--hit-l);
+  --caption-key: var(--u10);
   --caption-end: var(--u4);
   --caption-width: calc(3 * var(--caption-key) + var(--caption-end));
   --caption-reserve: calc(var(--caption-width) + 2 * var(--caption-gap) + var(--stroke));
@@ -107,10 +107,9 @@
 }
 
 /* Left rail in motion (App.tsx useRailMotion): the conversation stays in its wide grid column and
- * glides on GPU transforms over the rail (z-index 2 > 1), with no clip-path masks or per-frame layout. */
+ * glides on GPU transforms over the rail (z-index var(--z-sticky) over auto), with no clip-path masks or per-frame layout. */
 .desktop.rail-flying .rail {
   position: relative;
-  z-index: 1;
 }
 
 .desktop.rail-flying:not(.compact) .rail {
@@ -118,7 +117,7 @@
 }
 
 .desktop.rail-flying .columns > .main-card {
-  z-index: 2;
+  z-index: var(--z-sticky);
   will-change: transform;
 }
 
@@ -134,7 +133,7 @@
 
 .desktop > .titlebar {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-menu);
   inset: var(--top-inset) var(--frame-inset) auto 0;
   height: var(--ledge);
   padding: 0;
@@ -193,7 +192,7 @@
 .desktop .windows .ib {
   height: var(--u8);
   min-height: var(--u8);
-  width: var(--hit-l);
+  width: var(--u10);
   border-radius: 0;
   color: var(--muted);
 }
@@ -235,7 +234,7 @@
 /* Right-panel toggle positioned at the dock's left edge (40926a7 & #7387) */
 .desktop > .dock-toggle {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-menu);
   right: calc(var(--frame-inset) + var(--dock) + var(--u5));
   top: calc(var(--top-inset) + (var(--ledge) + var(--caption) - var(--hit)) / 2);
   width: var(--hit);
@@ -282,8 +281,8 @@
   background: transparent;
 }
 .update-dot {
-  width: 6px;
-  height: 6px;
+  width: var(--u3);
+  height: var(--u3);
   flex: none;
   border-radius: 50%;
   background: var(--dot-busy);
@@ -520,9 +519,8 @@
   padding-top: var(--u1);
 }
 
-.machine-empty {
+.machine-groups .pane-state {
   padding: var(--u2) var(--nav-pad);
-  color: var(--muted);
 }
 
 /* Group rows inside machine sections */
@@ -655,10 +653,10 @@
 .user-row {
   display: flex;
   align-items: center;
-  height: var(--hit-l);
-  min-height: var(--hit-l);
+  height: var(--hit);
+  min-height: var(--hit);
   margin-top: var(--u2);
-  padding: var(--u2) var(--u1) 0 var(--nav-pad);
+  padding: 0 var(--u1) 0 var(--nav-pad);
   gap: var(--u1);
   box-shadow: var(--edge-foot);
   color: var(--ink);
@@ -761,8 +759,8 @@
   position: absolute;
   top: var(--u2);
   right: var(--u2);
-  width: 6px;
-  height: 6px;
+  width: var(--u3);
+  height: var(--u3);
   border-radius: 50%;
   background: var(--dot-quiet);
   box-shadow: var(--cut-window);
@@ -776,9 +774,9 @@
   position: absolute;
   top: var(--u3);
   right: var(--u3);
-  min-width: 6px;
-  width: 6px;
-  height: 6px;
+  min-width: var(--u3);
+  width: var(--u3);
+  height: var(--u3);
   padding: 0;
   font-size: 0;
   box-shadow: var(--cut-window);
@@ -822,7 +820,7 @@
 }
 
 .columns > .chat-pane {
-  z-index: 2;
+  z-index: var(--z-sticky);
 }
 
 .main-body {
@@ -1036,7 +1034,7 @@
   grid-column: -2;
   grid-row: 1;
   position: relative;
-  z-index: 4;
+  z-index: var(--z-sticky);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1072,7 +1070,7 @@
   width: 10px;
   cursor: col-resize;
   touch-action: none;
-  z-index: 6;
+  z-index: var(--z-menu);
   outline: none;
 }
 

@@ -1,5 +1,5 @@
 /* Base controls, 「银雕」 primitive kit:
- * buttons (.btn), icon buttons (.tool / .ib), segmented controls (.seg / .segment),
+ * buttons (.btn), icon buttons (.tool / .ib), segmented controls (.seg),
  * switches (.toggle), checkboxes (.tick), text inputs (.input / .input-wrap),
  * selects (.select), menus & cascading submenus (.menu / .action-pop / .submenu),
  * badges/tags/pills, keycaps (.kbd), notices/toasts (.notice / .failure) and tooltips (.info-tip / .tooltip). */
@@ -64,7 +64,6 @@ summary:active {
 .tool,
 .ib,
 .seg button,
-.segment button,
 .pill,
 .tag,
 .badge {
@@ -316,8 +315,7 @@ summary:active {
 }
 
 /* ------------------------------------------------------------------ segmented control */
-.seg,
-.segment {
+.seg {
   position: relative;
   isolation: isolate;
   display: flex;
@@ -328,20 +326,17 @@ summary:active {
   background: transparent;
 }
 /* Group mutually exclusive values in one sunken track. Page tabs (.panel-tabs) stay on the pane. */
-.seg:not(.panel-tabs),
-.segment {
+.seg:not(.panel-tabs) {
   min-height: var(--hit);
   padding: var(--bevel);
   border-radius: var(--r-menu);
   box-shadow: var(--depth-track);
   background: var(--surface-track);
 }
-.seg:not(.panel-tabs) :is(button, .thumb),
-.segment button {
+.seg:not(.panel-tabs) :is(button, .thumb) {
   border-radius: var(--r-row);
 }
-.seg:not(.panel-tabs) :is(button[aria-pressed="true"]:not(:active), .thumb),
-.segment button[aria-pressed="true"]:not(:active) {
+.seg:not(.panel-tabs) :is(button[aria-pressed="true"]:not(:active), .thumb) {
   background: var(--surface-track-chosen);
   color: var(--ink);
   font-weight: var(--strong);
@@ -353,8 +348,7 @@ summary:active {
   background: transparent;
   box-shadow: none;
 }
-.seg button,
-.segment button {
+.seg button {
   height: calc(var(--hit) - 2 * var(--bevel));
   border-radius: var(--r-row);
   padding: var(--u1) var(--u4);
@@ -367,8 +361,7 @@ summary:active {
   color: var(--ink);
   background: var(--surface-selected);
 }
-.seg:not(.panel-tabs) button:not(:disabled, [aria-pressed="true"]):hover,
-.segment button:not(:disabled, [aria-pressed="true"]):hover {
+.seg:not(.panel-tabs) button:not(:disabled, [aria-pressed="true"]):hover {
   color: var(--ink);
   background: var(--surface-hover);
 }
@@ -402,8 +395,8 @@ summary:active {
 }
 .toggle::after {
   content: "";
-  width: 12px;
-  height: 12px;
+  width: var(--u5);
+  height: var(--u5);
   border-radius: 50%;
   margin-left: var(--u2);
   background: var(--surface-thumb);
@@ -532,15 +525,15 @@ select option {
   box-shadow: var(--edge-field-focus);
   outline: none;
 }
-:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled),
-:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled):hover,
-.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled),
-.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled):hover {
+:is(.input, select)[aria-invalid="true"]:not(:disabled),
+:is(.input, select)[aria-invalid="true"]:not(:disabled):hover,
+.input-wrap:is([data-state="error"], :has([aria-invalid="true"])):not(:disabled),
+.input-wrap:is([data-state="error"], :has([aria-invalid="true"])):not(:disabled):hover {
   box-shadow: var(--edge-field-error);
 }
 /* Error wins while focused: full-strength error edge plus soft error halo, no competing blue ring. */
-:is(.input, select):is([aria-invalid="true"], .invalid):not(:disabled):is(:focus, :focus-visible),
-.input-wrap:is([data-state="error"], .invalid, :has([aria-invalid="true"], .invalid)):not(:disabled):focus-within {
+:is(.input, select)[aria-invalid="true"]:not(:disabled):is(:focus, :focus-visible),
+.input-wrap:is([data-state="error"], :has([aria-invalid="true"])):not(:disabled):focus-within {
   box-shadow: var(--edge-field-error-focus);
   outline: none;
 }
@@ -563,7 +556,6 @@ summary .ic-chevron-right {
 
 /* Keep the full focus ring inside a dense or clipped target. */
 .seg button:focus-visible,
-.segment button:focus-visible,
 .menu-item:focus-visible,
 .picker button:focus-visible,
 .decision-list button:focus-visible,
@@ -668,7 +660,7 @@ summary .ic-chevron-right {
 }
 .menu-item {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-sticky);
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: var(--u4);
@@ -821,17 +813,6 @@ summary .ic-chevron-right {
   inset: 0 auto 0 100%;
   clip-path: polygon(100% var(--sub-origin, 16px), 0 0, 0 100%);
 }
-/* Static cascade helper for design handbook & inline previews. */
-.cascade {
-  position: relative;
-}
-.cascade > button {
-  width: 100%;
-}
-.cascade [aria-expanded="true"] {
-  background: var(--surface-hover);
-}
-
 /* Select: a field like the text inputs, with a chevron; its listbox floats in top layer */
 .select {
   min-width: 0;

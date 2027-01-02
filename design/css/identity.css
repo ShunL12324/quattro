@@ -195,10 +195,6 @@
   flex: none;
 }
 
-.typing .q4 {
-  flex: none;
-}
-
 /* 「银雕」 stacked portraits & compact light-theme portrait tray */
 .faces {
   display: inline-flex;

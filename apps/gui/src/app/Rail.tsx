@@ -17,6 +17,7 @@ import { actions, getState, threadToOpen, useStore } from "../lib/store";
 import { mainOf, projectOf, threadsOn } from "../lib/threads";
 import { installUpdate, useUpdate } from "../lib/updater";
 import { type Action, ContextMenu } from "../ui/Actions";
+import { PaneState } from "../ui/PaneState";
 import { tip } from "../ui/tooltip";
 import { Unfold } from "../ui/Unfold";
 import { Palette } from "./Palette";
@@ -548,7 +549,13 @@ function MachineSection({
       </div>
       <Unfold open={!collapsed} id={regionId}>
         <div className="machine-groups">
-          {children.length ? children : emptyText ? <small className="machine-empty wide">{emptyText}</small> : null}
+          {children.length ? (
+            children
+          ) : emptyText ? (
+            <div className="wide">
+              <PaneState text={emptyText} />
+            </div>
+          ) : null}
           {onAdd && addLabel && (
             <button
               type="button"
