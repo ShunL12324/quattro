@@ -54,7 +54,7 @@
 .gm-glass canvas {
   display: block;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease);
+  transition: opacity var(--step) var(--ease);
 }
 
 .gm-lines {
@@ -63,7 +63,7 @@
 
 .gm-lines path {
   fill: none;
-  stroke: var(--dim);
+  stroke: var(--muted);
   stroke-width: 1.5px;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
@@ -85,7 +85,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: var(--r-task-live);
+  border-radius: var(--r-card);
   cursor: pointer;
 }
 
@@ -117,7 +117,7 @@
 
 .gm-words {
   position: relative;
-  padding: var(--row-pad) var(--md);
+  padding: var(--u5);
 }
 
 .gm-title {
@@ -160,7 +160,7 @@
 
 .is-done .gm-words,
 .is-later .gm-words {
-  padding: calc(var(--row-pad) + var(--bevel)) var(--md);
+  padding: calc(var(--u5) + var(--bevel)) var(--u5);
 }
 
 .is-done .gm-title,
@@ -192,14 +192,14 @@
 
 /* ---- Steps: one groove beside each */
 .gm-steps {
-  margin: var(--sm) calc(-1 * var(--tight)) 0 calc(var(--row-pad) + var(--bevel));
+  margin: var(--u4) calc(-1 * var(--u3)) 0 calc(var(--u5) + var(--bevel));
   padding: 0;
   list-style: none;
 }
 
 .gm-steps li {
   position: relative;
-  padding: var(--hair) 0;
+  padding: var(--u1) 0;
   font: var(--meta);
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -276,7 +276,7 @@
 /* ---- What somebody works on right now breathes: a light over its piece of the groove, on glass and without it */
 .gm-at {
   position: relative;
-  margin-left: calc(var(--row-pad) + var(--bevel));
+  margin-left: calc(var(--u5) + var(--bevel));
 }
 
 .gm-breath {
@@ -322,14 +322,14 @@
 }
 
 .is-goal > .gm-none {
-  top: calc(100% + var(--margin));
+  top: calc(100% + var(--u9));
 }
 
 /* ---- People */
 .gm-foot {
   position: relative;
   height: 50px;
-  margin: 0 calc(-1 * var(--md));
+  margin: 0 calc(-1 * var(--u5));
 }
 
 .gm-people {
@@ -366,16 +366,16 @@
 
 /* ---- The goal */
 .is-goal .gm-words {
-  padding: var(--md) var(--md) var(--margin);
+  padding: var(--u5) var(--u5) var(--u9);
 }
 
 .is-goal.is-over .gm-words {
-  padding-bottom: var(--md);
+  padding-bottom: var(--u5);
 }
 
 .is-goal .gm-title {
   width: auto;
-  padding-right: calc(2 * var(--margin));
+  padding-right: calc(2 * var(--u9));
   font: var(--title);
 }
 
@@ -401,7 +401,7 @@
   bottom: 14px;
   left: 11px;
   display: flex;
-  gap: var(--xs);
+  gap: var(--u2);
 }
 
 .gm-bar i {
@@ -438,7 +438,7 @@
 }
 
 .gm-fold.is-open {
-  gap: var(--md);
+  gap: var(--u5);
 }
 
 /* ---- Who is out of sight: one line at the edge next to them */
@@ -446,9 +446,9 @@
   position: absolute;
   display: flex;
   align-items: center;
-  gap: var(--xs);
+  gap: var(--u2);
   height: 26px;
-  padding: 0 var(--sm);
+  padding: 0 var(--u4);
   border-radius: var(--radius-pill);
   background: var(--surface-menu);
   box-shadow: var(--depth-pill);
@@ -487,7 +487,7 @@
   align-items: center;
   gap: var(--u2);
   height: 32px;
-  padding: 0 var(--md);
+  padding: 0 var(--u5);
   translate: -50%;
   font: var(--label);
   color: var(--muted);

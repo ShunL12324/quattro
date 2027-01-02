@@ -30,7 +30,7 @@
 .composer {
   position: relative;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r-composer);
+  border-radius: var(--r-card);
   background: var(--surface-composer);
   box-shadow: var(--edge-composer);
   transition:
@@ -69,7 +69,7 @@
   margin: 0 var(--u3) var(--u4);
   padding: var(--u1) var(--u1) var(--u1) var(--u4);
   border-left: var(--divider-reply);
-  border-radius: 0 var(--r-chip) var(--r-chip) 0;
+  border-radius: 0 var(--r-row) var(--r-row) 0;
   font: var(--meta);
   color: var(--muted);
 }
@@ -86,7 +86,7 @@
 
 .reply-ctx .q {
   margin-left: var(--u3);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* Answering an open decision: the one place the reply bar is amber */
@@ -126,7 +126,7 @@
   min-width: 0;
   max-width: var(--composer-chip-max);
   padding: var(--u3) var(--u3) var(--u3) var(--u4);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-row);
   background: var(--surface-card);
   box-shadow: var(--edge-chip);
   font: var(--meta);
@@ -152,7 +152,7 @@
 
 .file-chip small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 
@@ -186,7 +186,7 @@
   height: var(--hit);
   padding: 0;
   border: 0;
-  border-radius: var(--r-picture);
+  border-radius: var(--r-inline);
   overflow: hidden;
   background: var(--surface-sunken);
   cursor: zoom-in;
@@ -283,7 +283,7 @@
 .composer .target {
   margin-right: var(--u4);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .composer[data-compose="error"] :is(.composer-target, .target) {
@@ -295,7 +295,7 @@
 }
 
 .composer .tool {
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 
 .composer .tool.send,
@@ -354,7 +354,7 @@
   flex: none;
   padding: var(--u2) var(--u4);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
 }
 
 .picker-list {
@@ -402,7 +402,7 @@
 
 .picker-item small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
 }
 
 .picker-item .picker-right {
@@ -439,7 +439,7 @@
 
 @media (forced-colors: active) {
   .composer[data-compose="error"]:has(textarea:focus-visible) {
-    outline: var(--hair) solid Highlight;
+    outline: var(--u1) solid Highlight;
     outline-offset: var(--focus-gap);
   }
 }

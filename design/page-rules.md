@@ -35,14 +35,14 @@
 
 ## Choose a [role](css/tokens.css)
 
-| Part                       | Use in either theme                                                                                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout                     | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                                         |
-| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files, diffs and wide documents can use the full width                  |
-| Member, settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                            |
-| Card or decision           | `--surface-card` with `--r-card`, or `--surface-decision` with `--decision-radius` and `--surface-answer` choices                           |
-| Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection                        |
-| Controls                   | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                                        |
+| Part                       | Use in either theme                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Layout                     | `--surface-window` for projects, `--surface-side` for threads and team, `--surface-column` for chat                             |
+| Detail in chat             | `--surface-column` with the chat’s `--measure` for the heading and body. Files, diffs and wide documents can use the full width |
+| Member, settings or dialog | Headings and gaps between sections. One `--surface-dialog` with `--depth-dialog` around a dialog                                |
+| Card or decision           | `--surface-card` with `--r-card`, or `--surface-decision` with `--r-modal` and `--surface-answer` choices                       |
+| Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection            |
+| Controls                   | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                            |
 
 Align headings and fields. Space related items by `--u2` (4 px), neighbours by `--u4` (8), groups by `--u6` (16).
 
@@ -110,11 +110,11 @@ Map gets the available height. Fit whole columns to the width where possible. Wh
 
 Match the space to the action. Show a fact once, even when the project rail is folded.
 
-| What the reader can do | Form | Examples |
-| --- | --- | --- |
-| Read, or inspect details | One quiet line on the message text edge. Use the same type size and height as a folded member update. | Offline with the last contact time, an automatic retry, a past failure, a reported block. |
-| Take one action | Two lines and the action, about 60 px high. Keep a necessary instruction visible even if it adds a line. | A current failure with Retry, an update with Switch now and whose work it interrupts. |
-| Make a choice | A decision card with the question, context, options, reply and one confirmation. | A request in chat, Decisions or a task. |
+| What the reader can do   | Form                                                                                                     | Examples                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Read, or inspect details | One quiet line on the message text edge. Use the same type size and height as a folded member update.    | Offline with the last contact time, an automatic retry, a past failure, a reported block. |
+| Take one action          | Two lines and the action, about 60 px high. Keep a necessary instruction visible even if it adds a line. | A current failure with Retry, an update with Switch now and whose work it interrupts.     |
+| Make a choice            | A decision card with the question, context, options, reply and one confirmation.                         | A request in chat, Decisions or a task.                                                   |
 
 Keep Go on in the paused project’s row. A message sent there can have one quiet reminder underneath. Keep Go on and Switch now reachable when space is tight. On a failed start show the warning once, the title first, then quieter error text and full details on demand.
 
@@ -155,17 +155,17 @@ Return to the source. Allow interruption. Press changes tone without shrinking. 
 
 Keep one entrance per menu. A list that stays mounted can leave by CSS. When a list disappears with its contents, call [leaveMenu](../apps/gui/src/ui/leaveMenu.ts) before removal.
 
-| Moment | Motion                                                              | Timing                                                            |
-| ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Tab    | Cover the full button, slide and resize under stationary labels     | `--step` (200 ms) · `--ease`                                      |
-| Menu   | Every list: `--u2` from the trigger and back                      | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
-| Detail | Fade over chat in place. On Back, fade the detail out              | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
-| Project | Slide the selection by one row in project order. Bring in the heading from that direction | Selection `--fade`, heading `--step` · `--ease` |
-| Answer | Settle to one line as the question and answer appear               | Height `--shift` · `--flow`, text `--step` · `--ease`           |
-| Chat   | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still  | `--step` · `--ease`                                               |
-| Work   | Reveal only the action. Pulse one dot beside the reserved time slot | `--step` · `--ease`, then a 2.4 s ease-in-out pulse               |
-| Thread | Move selection `--u2` from the left. Keep the header still          | `--fade` · `--ease`                                               |
-| Jump   | Raise the button `--u3` above the composer, lower it at the end     | `--fade` · `--ease`                                               |
-| Dialog | Page darkens, plate at once, its content rises `--u2`               | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
-| Fold   | Reverse from the current height on interruption. Turn the arrow      | `--shift` · `--flow`, arrow `--step` · `--ease`                   |
-| Tip    | Fade in its place                                                   | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
+| Moment  | Motion                                                                                    | Timing                                                            |
+| ------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Tab     | Cover the full button, slide and resize under stationary labels                           | `--step` (200 ms) · `--ease`                                      |
+| Menu    | Every list: `--u2` from the trigger and back                                              | In `--fade` (140 ms) · `--ease`, out `--touch` (80 ms) · `--exit` |
+| Detail  | Fade over chat in place. On Back, fade the detail out                                     | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
+| Project | Slide the selection by one row in project order. Bring in the heading from that direction | Selection `--fade`, heading `--step` · `--ease`                   |
+| Answer  | Settle to one line as the question and answer appear                                      | Height `--shift` · `--flow`, text `--step` · `--ease`             |
+| Chat    | Lift sent text `--u5`, new replies `--u2`. Keep earlier text still                        | `--step` · `--ease`                                               |
+| Work    | Reveal only the action. Pulse one dot beside the reserved time slot                       | `--step` · `--ease`, then a 2.4 s ease-in-out pulse               |
+| Thread  | Move selection `--u2` from the left. Keep the header still                                | `--fade` · `--ease`                                               |
+| Jump    | Raise the button `--u3` above the composer, lower it at the end                           | `--fade` · `--ease`                                               |
+| Dialog  | Page darkens, plate at once, its content rises `--u2`                                     | In `--fade` · `--ease`, out `--touch` · `--exit`                  |
+| Fold    | Reverse from the current height on interruption. Turn the arrow                           | `--shift` · `--flow`, arrow `--step` · `--ease`                   |
+| Tip     | Fade in its place                                                                         | In `--fade` · `--ease`, out `--touch` · `--exit`                  |

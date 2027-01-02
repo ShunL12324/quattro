@@ -37,12 +37,14 @@ dialog
     .menu,
     .picker
   ) {
-  /* so its quiet words need not stand out as over glass */
-  --dim: var(--text-4);
   background: var(--surface-over);
   box-shadow: var(--depth-menu-over);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* and its quiet words need not stand out as over glass: they take the dialog's tone */
+dialog :is(.action-pop, .select-pop, .menu, .picker) {
+  --off: inherit;
 }
 dialog .select-pop {
   -webkit-backdrop-filter: none;
@@ -100,12 +102,7 @@ dialog .select-pop {
   .jump-latest
 ) {
   --ink: var(--floating-ink);
-  --body-ink: var(--floating-ink);
-  --dim: var(--floating-meta);
   --muted: var(--floating-meta);
-  --text-1: var(--floating-ink);
-  --text-2: var(--floating-meta);
-  --text-3: var(--floating-meta);
   --off: var(--floating-meta);
   --bad: var(--floating-bad);
   --warn: var(--floating-warn);

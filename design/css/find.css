@@ -17,7 +17,7 @@
   padding-right: var(--u2);
 }
 .folder-actions > .tool {
-  color: var(--dim);
+  color: var(--muted);
 }
 .folder-actions > .tool[aria-expanded="true"] {
   color: var(--ink);
@@ -56,11 +56,11 @@
 .chat-find .input-wrap {
   flex: 1;
   margin-inline: var(--find-gutter);
-  padding-inline: var(--row-pad);
+  padding-inline: var(--u5);
   gap: var(--u4);
 }
 .chat-find .input-wrap > svg {
-  color: var(--dim);
+  color: var(--muted);
 }
 .find-count {
   display: inline-flex;

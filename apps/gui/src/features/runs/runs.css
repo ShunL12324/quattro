@@ -6,10 +6,10 @@
   flex: none;
   align-items: center;
   justify-content: end;
-  gap: var(--md);
+  gap: var(--u5);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-3);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -45,7 +45,7 @@
   display: flex;
   min-width: 0;
   font: var(--code);
-  color: var(--text-2);
+  color: var(--muted);
 }
 
 .action .command > span {
@@ -81,14 +81,14 @@
 /* the open member card's usage keeps the kit's quieter figures (design/css/tasks.css .member-body) */
 .usage b {
   font-weight: var(--weight-medium);
-  color: var(--text-1);
+  color: var(--ink);
 }
 
 .usage-head,
 .usage-line {
   display: flex;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--u4);
   min-width: 0;
 }
 
@@ -107,8 +107,8 @@
 }
 
 .parts b {
-  font-size: var(--text-sm);
-  line-height: var(--line-item);
+  font-size: var(--text-body);
+  line-height: var(--line-label);
 }
 
 .context-bar::before {
@@ -116,6 +116,6 @@
   display: block;
   width: var(--percent);
   height: var(--meter);
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
   background: var(--dot-info);
 }

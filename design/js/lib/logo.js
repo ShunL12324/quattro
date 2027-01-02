@@ -60,19 +60,19 @@ function construction(size = 300) {
     <path d="M32 2V62M2 32H62" stroke="var(--line-faint)" stroke-width=".25"/>
     <path d="M9 9L57 57" stroke="var(--signal-line)" stroke-width=".3" stroke-dasharray="1.2 .8"/>
     <path d="M32 32L39.88 4.10M32 32L30.05 3.07M32 32L4.75 41.92M32 32L3.07 30.05M32 32L59.37 37.82M32 32L37.82 59.37" stroke="var(--line)" stroke-width=".22" stroke-dasharray=".7 .9"/>
-    <circle cx="32" cy="32" r=".75" fill="var(--text-3)"/>`;
-  const labels = `<g font-family="var(--font-mono)" font-size="2.15" fill="var(--text-3)">
+    <circle cx="32" cy="32" r=".75" fill="var(--muted)"/>`;
+  const labels = `<g font-family="var(--font-mono)" font-size="2.15" fill="var(--muted)">
     <text x="35" y="2.2" text-anchor="middle">24° gap</text>
     <text x="-1.2" y="36.8" text-anchor="end">24°</text>
     <text x="56.5" y="47.2">66°</text>
-    <text x="56.5" y="50.2" fill="var(--text-4)">opening</text>
+    <text x="56.5" y="50.2" fill="var(--off)">opening</text>
     <text x="48" y="63.2" fill="var(--signal)">45° baton</text>
     <text x="25.5" y="29.8">r9</text>
     <text x="15.2" y="9.5">r20</text>
-    <path d="M18.8 10.6L21.6 14.2" stroke="var(--text-4)" stroke-width=".22"/>
+    <path d="M18.8 10.6L21.6 14.2" stroke="var(--off)" stroke-width=".22"/>
   </g>`;
   const strokes = MARK.arcs
-    .map(([d]) => `<path d="${d}" stroke="var(--text-1)" stroke-width="5.5" stroke-linecap="round" opacity=".92"/>`)
+    .map(([d]) => `<path d="${d}" stroke="var(--ink)" stroke-width="5.5" stroke-linecap="round" opacity=".92"/>`)
     .join("");
   return `<svg width="${size}" height="${size}" viewBox="-10 -6 84 76" fill="none">${guide}${strokes}<path d="${MARK.tail}" stroke="var(--signal-fill, var(--signal))" stroke-width="5.5" stroke-linecap="round"/>${labels}</svg>`;
 }

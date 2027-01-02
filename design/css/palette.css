@@ -53,7 +53,7 @@
 .palette-categories button {
   height: var(--hit-s);
   padding: 0 var(--u5);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   font: var(--label);
   color: var(--muted);
 }
@@ -82,7 +82,7 @@
 
 .palette-group h3 {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   margin: var(--u3) var(--u5) var(--u2);
 }
 
@@ -93,7 +93,7 @@
   gap: var(--u4);
   border-radius: var(--r-row);
   text-align: left;
-  color: var(--body-ink);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -119,7 +119,7 @@
   flex: 0 1 auto;
   max-width: 34%;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -133,7 +133,7 @@
   background: none;
   box-shadow: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .palette-entry .badge.good {
@@ -160,7 +160,7 @@
 
 .palette-results > [role="status"] {
   margin: auto;
-  color: var(--dim);
+  color: var(--muted);
   font: var(--body);
 }
 
@@ -179,7 +179,7 @@
   flex: none;
   border-top: var(--divider-bar);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   padding: var(--u4) var(--u7);
   gap: var(--u3);
 }
@@ -209,7 +209,7 @@
   padding: var(--u2) var(--u5) var(--u4);
   background: var(--photo-well);
   color: var(--photo-ink);
-  animation: appear var(--short) var(--ease);
+  animation: appear var(--fade) var(--ease);
 }
 
 .viewer-bar {
@@ -291,7 +291,7 @@
 .viewer-stage img {
   max-width: none;
   cursor: zoom-in;
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   opacity: 0;
   user-select: none;
   box-shadow: var(--depth-photo);
@@ -299,7 +299,7 @@
 
 .viewer-stage img.ready {
   opacity: 1;
-  transition: opacity var(--short) var(--ease);
+  transition: opacity var(--fade) var(--ease);
 }
 
 .viewer-edge {
@@ -330,7 +330,7 @@
   align-items: center;
   gap: var(--u2);
   padding: var(--u2);
-  border-radius: var(--r-viewer);
+  border-radius: var(--r-card);
   background: var(--photo-surface);
   box-shadow: var(--depth-photo-tool);
 }
@@ -339,7 +339,7 @@
   min-width: var(--viewer-zoom-w);
   height: var(--hit);
   padding: 0 var(--u3);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--photo-ink);

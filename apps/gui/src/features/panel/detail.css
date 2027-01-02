@@ -102,11 +102,11 @@
 }
 
 .page-body.scrolled {
-  --fade-top: var(--sm);
+  --fade-top: var(--u4);
 }
 
 .page-body.more {
-  --fade-bottom: var(--section);
+  --fade-bottom: var(--u8);
 }
 
 .pdetail {
@@ -129,7 +129,7 @@
   margin-top: calc(-1 * var(--u3));
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 

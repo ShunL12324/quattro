@@ -1,12 +1,11 @@
 /* What scrolls on its own (ui/Pane.tsx); an edge fades only while there is more beyond it. */
 .pane {
-  --row-pad: var(--panel-inset);
   --fade-top: 0px;
   --fade-bottom: 0px;
 
   flex: 1;
   min-height: 0;
-  padding-bottom: var(--xs);
+  padding-bottom: var(--u2);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -15,17 +14,17 @@
 }
 
 .pane.scrolled {
-  --fade-top: var(--sm);
+  --fade-top: var(--u4);
 }
 
 .pane.more {
-  --fade-bottom: var(--section);
+  --fade-bottom: var(--u8);
 }
 
 /* a value that cannot be changed here (a paired computer's folder): read-only, selectable to copy */
 .pset-static {
   user-select: text;
   font: var(--code);
-  color: var(--text-2);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }

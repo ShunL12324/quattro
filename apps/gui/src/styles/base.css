@@ -36,7 +36,7 @@ body {
   margin: 0;
   font: var(--item);
   font-variant-numeric: var(--numbers);
-  color: var(--text-1);
+  color: var(--ink);
   background: var(--surface-window);
   -webkit-font-smoothing: antialiased;
   transition:
@@ -56,11 +56,11 @@ body {
 }
 
 .t4 {
-  color: var(--text-4);
+  color: var(--off);
 }
 
 .small {
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
 }
 
 .i {

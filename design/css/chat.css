@@ -62,7 +62,7 @@
   flex: none;
   width: var(--avatar-chat);
   height: var(--avatar-chat);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-row);
   background: var(--surface-tint);
   color: var(--muted);
 }
@@ -83,7 +83,7 @@
   width: var(--u6);
   height: var(--u6);
   background: var(--surface-column);
-  color: var(--dim);
+  color: var(--muted);
   border-radius: 50%;
   box-shadow: var(--edge-badge);
 }
@@ -123,14 +123,14 @@
   letter-spacing: -0.01em;
 }
 .by .sender-role {
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
 }
 .by time,
 .message time:not(.metrics time) {
   flex: none;
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 .by time {
@@ -161,14 +161,14 @@
 .actions .tool.mini {
   width: var(--hit-s);
   height: var(--hit-s);
-  color: var(--dim);
+  color: var(--muted);
 }
 .actions .tool.mini:hover {
   color: var(--ink);
 }
 .actions .copied {
   padding-inline: var(--u2);
-  font: var(--micro);
+  font: var(--meta);
   color: var(--good);
   white-space: nowrap;
 }
@@ -182,7 +182,7 @@
 }
 .text {
   font: var(--chat);
-  color: var(--body-ink);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .text .ref {
@@ -243,7 +243,7 @@
   max-width: 100%;
   min-width: 0;
   background: var(--surface-own);
-  border-radius: var(--r-bubble) var(--r-bubble-tail) var(--r-bubble) var(--r-bubble);
+  border-radius: var(--r-modal) var(--r-row) var(--r-modal) var(--r-modal);
   color: var(--ink);
   padding: var(--u4) var(--u6);
   white-space: pre-wrap;
@@ -256,22 +256,22 @@
   display: flex;
   align-items: center;
   justify-content: end;
-  min-height: var(--line-micro);
+  min-height: var(--line-meta);
   margin-top: var(--u2);
-  font: var(--micro);
+  font: var(--meta);
   gap: var(--u3);
-  color: var(--dim);
+  color: var(--muted);
 }
 .read-mark {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--u2);
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
 }
 .read-mark .ic-seen {
-  color: var(--dim);
+  color: var(--muted);
 }
 .read-avs {
   display: inline-flex;
@@ -287,15 +287,15 @@
 [data-theme="light"] .read-avs .av {
   background: var(--surface-avatar);
   padding: var(--stroke);
-  border-radius: var(--r-avatar-compact);
+  border-radius: var(--r-inline);
   box-shadow: var(--edge-avatar);
 }
 /* where a message came from or went (来自微信, 已推送到微信): quiet metadata on the time's line,
  * in its type and colour, not a chip */
 .im-tag {
   flex: none;
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
   white-space: nowrap;
 }
 .relay-tag {
@@ -306,8 +306,8 @@
   min-height: var(--mark);
   padding: 0 var(--u3);
   border-radius: var(--r-inline);
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
   background: var(--surface-tint);
   white-space: nowrap;
 }
@@ -335,7 +335,7 @@
   gap: var(--u2) var(--u3);
   margin-top: var(--u3);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .own .relay-to {
   justify-content: flex-end;
@@ -393,7 +393,7 @@
   font: var(--meta);
   font-weight: var(--strong);
   white-space: nowrap;
-  color: var(--body-ink);
+  color: var(--ink);
   background: var(--surface-hover);
   box-shadow: var(--edge-chip);
   cursor: pointer;
@@ -404,7 +404,7 @@
 }
 .task-ref > :first-child {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 .task-ref:not(:disabled):hover {
@@ -453,7 +453,7 @@
 :is(.text, .md, .doc-text, .decision-body) pre {
   max-width: 100%;
   padding: var(--u5);
-  border-radius: var(--r-code-block);
+  border-radius: var(--r-card);
   background: var(--surface-sunken);
   box-shadow: var(--edge-code);
   overflow-x: auto;
@@ -476,7 +476,7 @@
   vertical-align: baseline;
   white-space: inherit;
   overflow-wrap: inherit;
-  color: var(--body-ink);
+  color: var(--ink);
 }
 /* Markdown tables: stay compact for small tables, wrap sensibly inside the column, and scroll
  * horizontally inside .md-table when wide. Inline code and chips avoid percentage max-widths
@@ -486,7 +486,7 @@
   max-width: 100%;
   overflow-x: auto;
   border: 0;
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   background: var(--surface-sunken);
   white-space: normal;
 }
@@ -559,12 +559,12 @@
   padding-block: var(--u1);
   text-align: center;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .event-line,
 .event-group {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   min-width: 0;
 }
 /* events from the app sit centred in the conversation, apart from the messages' text column */
@@ -602,7 +602,7 @@
   min-height: var(--hit-s);
   padding: var(--u2) var(--u3);
   white-space: nowrap;
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 .event-text :is(svg, .svgbox) {
   flex: none;
@@ -653,7 +653,7 @@
 .turn-failure-head time {
   margin-left: auto;
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
 }
@@ -671,7 +671,7 @@
   display: flex;
   gap: var(--u4);
   min-width: 0;
-  color: var(--dim);
+  color: var(--muted);
 }
 .turn-failure-where > * {
   min-width: 0;
@@ -709,7 +709,7 @@
   color: var(--ink);
 }
 .msg-file-open {
-  color: var(--dim);
+  color: var(--muted);
   flex: none;
 }
 .sheet {
@@ -741,7 +741,7 @@
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  border-radius: var(--r-card-inner);
+  border-radius: var(--r-menu-item);
   overflow: hidden;
   height: 108px;
   padding: var(--u3);
@@ -782,7 +782,7 @@
   display: block;
   max-width: 100%;
   max-height: 100%;
-  border-radius: var(--r-picture);
+  border-radius: var(--r-inline);
   object-fit: contain;
   pointer-events: none;
 }
@@ -803,7 +803,7 @@
 }
 .steps {
   margin-top: var(--u3);
-  color: var(--dim);
+  color: var(--muted);
   width: fit-content;
   max-width: 100%;
 }
@@ -820,7 +820,7 @@
   padding: var(--u2) 0;
   border-radius: var(--r-row);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .steps summary:is(:hover, :focus-visible),
 .steps[open] > summary {
@@ -876,7 +876,7 @@
 }
 .steps-meta {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 .steps-trace {
@@ -885,12 +885,12 @@
   gap: var(--u2);
   margin: var(--u2) 0;
   padding: var(--u3) var(--u4);
-  border-radius: var(--r-card-inner);
+  border-radius: var(--r-menu-item);
   background: var(--surface-sunken);
 }
 .steps-foot {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   padding-top: var(--u1);
 }
 .rhythm {
@@ -936,8 +936,8 @@
 .pin {
   color: var(--signal);
   background: var(--surface-signal);
-  padding: var(--tight) var(--md);
-  border-radius: var(--r-button);
+  padding: var(--u3) var(--u5);
+  border-radius: var(--r-row);
   text-align: left;
   flex: none;
   white-space: nowrap;
@@ -949,11 +949,11 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  width: min(344px, 100vw - var(--xl));
+  width: min(344px, 100vw - var(--u7));
   padding: var(--menu-pad);
   overflow: auto;
   background: var(--surface-menu);
-  color: var(--text-1);
+  color: var(--ink);
   border: none;
   border-radius: var(--r-menu);
   box-shadow: var(--depth-menu);
@@ -965,7 +965,7 @@
 .decision-list button {
   width: 100%;
   min-height: var(--row);
-  padding: var(--sm) var(--row-pad);
+  padding: var(--u4) var(--u5);
   text-align: left;
   border-radius: var(--r-menu-item);
 }

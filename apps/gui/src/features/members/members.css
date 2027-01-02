@@ -7,7 +7,7 @@
 }
 
 .profile .dim {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .profile .alert {
@@ -54,7 +54,7 @@
   min-height: calc(var(--hit) + var(--u4));
 
   /* the button's word ends where the rows end; its plate reaches further */
-  padding: 0 var(--u4) 0 var(--lg);
+  padding: 0 var(--u4) 0 var(--u6);
 }
 
 .members-head > .btn {
@@ -67,7 +67,7 @@
   flex: 1;
   flex-wrap: wrap;
   min-width: 0;
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   margin-left: calc(-1 * var(--u5));
@@ -93,15 +93,15 @@
 
 .team-part {
   margin: 0;
-  padding: var(--u4) var(--row-pad) var(--u2);
-  color: var(--dim);
+  padding: var(--u4) var(--panel-inset) var(--u2);
+  color: var(--muted);
   font: var(--meta);
 }
 
 .team-nobody {
   margin: 0;
-  padding: var(--u2) var(--row-pad) var(--u4);
-  color: var(--dim);
+  padding: var(--u2) var(--panel-inset) var(--u4);
+  color: var(--muted);
   font: var(--meta);
 }
 
@@ -111,7 +111,7 @@
 
 /* the retry of a failed member sits at the row's end */
 .member > .btn {
-  margin-right: var(--row-pad);
+  margin-right: var(--panel-inset);
 }
 
 /* the summary is a button: reset it; the kit paints the row (.member) on hover and press */

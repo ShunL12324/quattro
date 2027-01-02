@@ -34,7 +34,7 @@
 
 .thread-entry time,
 .thread-entry .thread-preview {
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
 }
@@ -202,7 +202,7 @@
   min-height: var(--hit-s);
   padding: var(--u1) var(--u4) var(--u1) 0;
   border-radius: var(--r-row);
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
   text-align: left;
   cursor: pointer;
@@ -228,7 +228,7 @@
   flex: none;
   margin-inline: calc((var(--avatar-chat) - var(--icon-row)) / 2)
     calc((var(--avatar-chat) - var(--icon-row)) / 2 + var(--column-gap) - var(--u4));
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .failure-line > b {
@@ -240,12 +240,12 @@
 .failure-summary {
   flex: 1;
   min-width: 0;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .failure-line > time {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 
@@ -310,7 +310,7 @@
   margin-left: auto;
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 
@@ -341,7 +341,7 @@
 
 .failure-state {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   white-space: nowrap;
 }
 

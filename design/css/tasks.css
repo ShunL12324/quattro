@@ -26,7 +26,7 @@
 }
 .team-list,
 .work-list {
-  padding: var(--panel-pad);
+  padding: var(--u5);
   container-type: inline-size;
   min-height: 0;
 }
@@ -50,37 +50,32 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
-  gap: var(--xs);
+  gap: var(--u2);
   padding-top: var(--u2);
-}
-.panel-content,
-.team-list {
-  /* One shared text edge. Hover targets bleed into the outer padding. */
-  --row-pad: var(--panel-inset);
 }
 .panel-content {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 0 var(--xs);
+  padding: 0 0 var(--u2);
   scrollbar-width: none;
   flex: 1;
 }
 .section-title {
-  min-height: var(--panel-head);
-  padding: 0 var(--row-pad);
-  color: var(--text-3);
-  gap: var(--sm);
+  min-height: var(--u10);
+  padding: 0 var(--panel-inset);
+  color: var(--muted);
+  gap: var(--u4);
 }
 .section-title h3 {
   margin: 0;
   font: var(--item);
-  color: var(--text-1);
+  color: var(--ink);
 }
 .section-caption {
   flex: 1;
   align-items: center;
-  gap: var(--sm);
+  gap: var(--u4);
 }
 .member .portrait .av {
   width: var(--member-size);
@@ -105,10 +100,10 @@
   padding: 0 var(--panel-inset);
   flex: 1;
   text-align: left;
-  height: var(--panel-row);
+  height: var(--hit);
   white-space: nowrap;
   font: var(--meta);
-  color: var(--text-3);
+  color: var(--muted);
 }
 .member-summary:focus-visible {
   outline-offset: var(--focus-inside);
@@ -125,15 +120,15 @@
 }
 .member-summary b.clip {
   font: var(--label);
-  color: var(--text-1);
+  color: var(--ink);
 }
 .member.open .member-summary b.clip {
-  color: var(--text-2);
+  color: var(--muted);
 }
 .member-summary .member-role {
   flex-shrink: 2;
   font: var(--meta);
-  color: var(--text-3);
+  color: var(--muted);
 }
 .member:not(.open) .member-role,
 .member.open .member-outcome {
@@ -141,12 +136,12 @@
 }
 .member-outcome {
   margin-left: auto;
-  margin-right: var(--sm);
+  margin-right: var(--u4);
 }
 /* Match the text edge of the mini stop button. Its hit area extends one inset further. */
 .progress-now > :last-child,
 .member-model .context-value {
-  margin-right: var(--sm);
+  margin-right: var(--u4);
   flex: none;
   text-align: right;
 }
@@ -154,13 +149,13 @@
 .run-counts {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--xs);
+  gap: var(--u2);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
 .progress-now .run-counts {
-  color: var(--text-2);
+  color: var(--muted);
 }
 .waiting-for:has(.ic-beacon) {
   color: var(--signal);
@@ -169,14 +164,14 @@
 .progress-now,
 .waiting-for {
   white-space: nowrap;
-  color: var(--text-3);
+  color: var(--muted);
   font: var(--meta);
 }
 .progress-now .action,
 .waiting-for {
-  gap: var(--sm);
+  gap: var(--u4);
   font: var(--item);
-  color: var(--text-1);
+  color: var(--ink);
 }
 .progress-now .action > svg,
 .waiting-for > svg,
@@ -189,21 +184,21 @@
   overflow-wrap: anywhere;
 }
 .waiting-for svg {
-  margin-top: var(--xs);
+  margin-top: var(--u2);
 }
 .metrics {
   display: flex;
   align-items: center;
   justify-content: end;
-  gap: var(--md);
+  gap: var(--u5);
   flex: none;
   font: var(--meta);
-  color: var(--text-3);
+  color: var(--muted);
   white-space: nowrap;
 }
 .metrics b {
   font-weight: 400;
-  color: var(--text-3);
+  color: var(--muted);
 }
 .metrics [data-steps] {
   display: inline-block;
@@ -219,15 +214,15 @@
   min-width: 60px;
 }
 .action {
-  gap: var(--tight);
-  color: var(--text-3);
+  gap: var(--u3);
+  color: var(--muted);
   white-space: nowrap;
   font: var(--meta);
 }
 .command {
   display: flex;
   min-width: 0;
-  color: var(--text-2);
+  color: var(--muted);
   font: var(--code);
 }
 .command > span {
@@ -262,12 +257,12 @@
 }
 .member-body {
   padding: 0 var(--panel-inset) var(--panel-inset);
-  gap: var(--tight);
+  gap: var(--u3);
 }
 .member-body .progress {
   font: var(--meta);
-  color: var(--text-3);
-  gap: var(--sm);
+  color: var(--muted);
+  gap: var(--u4);
   overflow-y: auto;
   /* An optional scrollbar must not move the end column on short screens. */
   scrollbar-width: none;
@@ -277,28 +272,28 @@
   flex: none;
 }
 .member-body .progress > :is(.changed, .recent) {
-  margin-inline: calc(var(--member-size) + var(--sm)) var(--sm);
+  margin-inline: calc(var(--member-size) + var(--u4)) var(--u4);
 }
 .member-body .changed {
   align-self: start;
-  color: var(--text-2);
+  color: var(--muted);
 }
 .recent .line {
-  gap: var(--sm);
+  gap: var(--u4);
 }
 .progress .recent {
-  gap: var(--xs);
+  gap: var(--u2);
 }
 .member-idle {
-  margin-inline: calc(var(--member-size) + var(--sm)) var(--sm);
+  margin-inline: calc(var(--member-size) + var(--u4)) var(--u4);
   font: var(--item);
-  color: var(--text-2);
+  color: var(--muted);
 }
 /* Keep the model, context and controls pinned below the scrollable history. */
 .member-model {
   border-top: var(--divider-block);
-  padding-top: var(--sm);
-  color: var(--text-2);
+  padding-top: var(--u4);
+  color: var(--muted);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
@@ -309,29 +304,29 @@
   overflow: hidden;
 }
 .member-model .context-value {
-  color: var(--text-3);
+  color: var(--muted);
 }
 .member-tools {
-  gap: var(--xs);
+  gap: var(--u2);
 }
 .member-tools .btn {
   font: var(--meta);
-  color: var(--text-2);
+  color: var(--muted);
 }
 /* The button keeps its own padding on both sides of its fill (lib button-padding). It shifts out
    instead, so its 14px icon centres under the portrait and its label starts under the name. */
 .member-tools .member-details {
-  margin-left: calc((var(--member-size) - 14px) / 2 - var(--sm));
-  gap: calc((var(--member-size) - 14px) / 2 + var(--sm));
+  margin-left: calc((var(--member-size) - 14px) / 2 - var(--u4));
+  gap: calc((var(--member-size) - 14px) / 2 + var(--u4));
 }
 .member-model:focus-visible,
 .member-tools > button:focus-visible {
   outline-offset: var(--focus-inside);
 }
 .usage {
-  gap: var(--sm);
-  padding-block: var(--xs);
-  color: var(--text-3);
+  gap: var(--u4);
+  padding-block: var(--u2);
+  color: var(--muted);
   font: var(--meta);
 }
 .usage .line > span:first-child:not(.fill) {
@@ -339,13 +334,13 @@
 }
 .usage .seq {
   min-width: 2ch;
-  color: var(--text-3);
+  color: var(--muted);
 }
 .parts {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: var(--xs);
+  gap: var(--u2);
 }
 .parts b {
   display: block;
@@ -354,14 +349,14 @@
 .context-bar {
   display: block;
   background: var(--surface-meter-strong);
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
 }
 .context-bar:before {
   content: "";
   display: block;
   width: var(--percent);
   height: 4px;
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
   background: var(--dot-past);
 }
 /* The panel's tabs stand on the pane, side by side, each as wide as its word. */
@@ -381,18 +376,18 @@
   transition-property: color;
 }
 .seg.panel-tabs button[aria-pressed="true"] {
-  color: var(--text-1);
+  color: var(--ink);
   font-weight: var(--weight-medium);
 }
 .seg.panel-tabs button[aria-pressed="false"]:hover:not(:disabled) {
-  color: var(--text-2);
+  color: var(--muted);
 }
 .panel-tab-label {
   position: relative;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: var(--regular);
+  line-height: var(--hit);
   text-align: center;
 }
 /* Reserve the wider weight even in English, where each tab fits its own text. */
@@ -414,18 +409,18 @@
   position: absolute;
   inset: auto var(--u4) 0;
   height: 2px;
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
   background: var(--dot-strong);
 }
 
 @container (max-width:318px) {
   .metrics {
-    gap: var(--sm);
+    gap: var(--u4);
   }
 }
 @container (max-width:276px) {
   .metrics {
-    gap: var(--xs);
+    gap: var(--u2);
   }
 }
 /* ------------------------------------------------------------------ task board & detail (Silver D6) */
@@ -456,12 +451,16 @@
   min-width: 0;
   min-height: var(--hit);
   margin: 0;
-  padding: 0 var(--row-pad);
+  padding: 0 var(--u5);
   border-radius: var(--r-row);
   font: var(--meta);
   font-weight: var(--weight-medium);
-  color: var(--dim);
+  color: var(--muted);
   text-align: left;
+}
+/* in the panel: on its one text edge, the hover bleeds into the padding around it */
+:is(.pane, .panel-content, .team-list) :is(.line-head, .quiet-line, .pane-state) {
+  padding-inline: var(--panel-inset);
 }
 .quiet-line:hover {
   background: var(--surface-hover);
@@ -476,7 +475,7 @@
 .board-count {
   font-weight: var(--weight-regular);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 .quiet-detail {
   flex: 0 1 auto;
@@ -484,7 +483,7 @@
   margin-left: auto;
   font-weight: var(--weight-regular);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 /* the arrow's ink ends on the edge, turned or not */
 .quiet-line > .svgbox:last-child > svg {
@@ -510,7 +509,7 @@
 /* under the subtasks it adds to */
 .task-card > .task-more {
   --list-inset: calc(
-    var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad)
+    var(--panel-inset) + var(--avatar-md) / 2 + var(--u3) + var(--panel-inset)
   );
 }
 
@@ -522,10 +521,10 @@
   gap: var(--u4);
   height: var(--hit);
   padding: 0 var(--u5);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   background: var(--surface-hover);
   box-shadow: var(--edge-field-quiet);
-  color: var(--dim);
+  color: var(--muted);
 }
 .finished-find:focus-within {
   box-shadow: var(--edge-field-focus);
@@ -542,7 +541,7 @@
 .finished-row :is(small, time) {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 /* as high as what is in it; ui/Finished.tsx holds that height while a search leaves fewer */
 .finished-list {
@@ -561,7 +560,7 @@
   min-height: inherit;
   margin: 0;
   font: var(--label);
-  color: var(--dim);
+  color: var(--muted);
 }
 /* Under the field in the list: its words stay in view whatever height the list keeps */
 .finished-row {
@@ -573,7 +572,7 @@
   padding: 0 var(--u5);
   border-radius: var(--r-row);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
   text-align: left;
 }
 .finished-row:is(:hover, :focus-visible) {
@@ -615,11 +614,11 @@
   gap: var(--u4);
   width: 100%;
   min-width: 0;
-  height: var(--panel-row);
-  padding: 0 var(--row-pad);
+  height: var(--hit);
+  padding: 0 var(--panel-inset);
   border-radius: var(--r-row);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
   text-align: left;
 }
 /* a dropped task: the reason under its title */
@@ -628,7 +627,7 @@
 }
 .task-body.two small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-body:hover,
 .task-body:focus-visible {
@@ -692,7 +691,7 @@
 }
 .task-flag {
   flex: none;
-  font: var(--micro);
+  font: var(--meta);
   white-space: nowrap;
 }
 .task-flag.bad {
@@ -708,7 +707,7 @@
   font-weight: var(--weight-regular);
 }
 .task-flag.dim {
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-waits-on {
   display: flex;
@@ -718,8 +717,8 @@
 }
 .task-count {
   flex: none;
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
@@ -756,7 +755,7 @@
   color: var(--good);
 }
 .task-ring.muted {
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-ring.warn {
   color: var(--warn);
@@ -774,9 +773,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0;
-  min-height: var(--panel-row);
+  min-height: var(--hit);
   padding: 0 var(--u2) 0 var(--u4);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   font: var(--label);
@@ -867,11 +866,11 @@
 }
 .task-hold-sep {
   margin-inline: var(--u2);
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-hold-quiet-meta {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
@@ -905,19 +904,19 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   display: flex;
   align-items: baseline;
   gap: var(--u3);
-  width: calc(100% + 2 * var(--row-pad));
+  width: calc(100% + 2 * var(--panel-inset));
   min-width: 0;
   min-height: var(--hit);
-  padding: calc((var(--hit) - var(--line-label)) / 2) var(--row-pad);
-  margin-inline: calc(-1 * var(--row-pad));
+  padding: calc((var(--hit) - var(--line-label)) / 2) var(--panel-inset);
+  margin-inline: calc(-1 * var(--panel-inset));
   border-radius: var(--r-row);
-  color: var(--body-ink);
+  color: var(--ink);
   font: var(--label);
   text-align: left;
 }
 .waiting-chip > :is(svg, .svgbox) {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
 }
 .waiting-chip svg {
   align-self: flex-start;
@@ -926,12 +925,12 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
 .waiting-label {
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .waiting-chip .task-id {
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 .waiting-chip:is(:hover, :focus-visible) {
@@ -959,7 +958,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   padding: var(--u2) var(--u4);
   border-radius: var(--r-row);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
   text-align: left;
 }
 .task-link:not(:disabled):hover,
@@ -975,22 +974,22 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   flex: none;
   min-width: var(--task-link-kind-w);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-link.done,
 .task-link:disabled {
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-link .task-id {
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 .task-msg time {
   flex: none;
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 .task-usage {
@@ -998,16 +997,16 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   flex-direction: column;
   gap: var(--u1);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
   font-variant-numeric: var(--numbers);
 }
 .task-usage small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-facts-line {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
 
@@ -1021,7 +1020,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
 .panel-content {
   --fade-top: 0px;
   --fade-bottom: 0px;
-  --edge-fade: calc(var(--section) + var(--xs));
+  --edge-fade: calc(var(--u8) + var(--u2));
   mask-image: linear-gradient(
     transparent,
     #000 var(--fade-top),
@@ -1033,5 +1032,5 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   --fade-top: var(--edge-fade);
 }
 .panel-content.more {
-  --fade-bottom: var(--section);
+  --fade-bottom: var(--u8);
 }

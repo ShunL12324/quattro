@@ -65,7 +65,7 @@
   display: flex;
   gap: var(--u3);
   align-items: center;
-  height: var(--panel-row);
+  height: var(--hit);
   margin: 0 0 var(--u1);
   padding-inline: var(--nav-pad);
   font: var(--meta);
@@ -191,7 +191,7 @@
 .example-cause time {
   margin-left: auto;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .example-owner,
 .example-record {

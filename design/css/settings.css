@@ -11,8 +11,8 @@
 }
 
 .row-setting {
-  min-height: var(--panel-head);
-  padding: var(--xs) 0;
+  min-height: var(--u10);
+  padding: var(--u2) 0;
   gap: var(--u5);
 }
 .row-setting.is-disabled {
@@ -35,20 +35,20 @@
   border-top: var(--divider-row);
 }
 .block {
-  --setting-gap: var(--sm);
+  --setting-gap: var(--u4);
   gap: var(--setting-gap);
 }
 .block > h3 {
-  color: var(--text-3);
+  color: var(--muted);
   font: var(--meta);
 }
 .block + .block {
   border-top: var(--divider-block);
-  padding-top: var(--lg);
+  padding-top: var(--u6);
 }
 .block .usage {
-  padding-block: var(--sm);
-  font: var(--control);
+  padding-block: var(--u4);
+  font: var(--label);
 }
 
 /* ------------------------------------------------------------------ App settings dialog */
@@ -168,7 +168,7 @@
 }
 
 .settings-content.scrolled {
-  --fade-top: var(--section);
+  --fade-top: var(--u8);
 }
 
 .settings-content.more {
@@ -212,7 +212,7 @@
   width: var(--settings-control-w);
   max-width: 100%;
   height: var(--hit);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   overflow: hidden;
@@ -288,7 +288,7 @@
   outline: none;
   background: transparent;
   color: var(--ink);
-  font: var(--control);
+  font: var(--label);
   font-weight: var(--weight-medium);
   font-variant-numeric: var(--numbers);
   text-align: right;
@@ -303,12 +303,12 @@
 
 .px-unit {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   user-select: none;
 }
 
 .px-reset {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .px-reset:hover {
@@ -489,7 +489,7 @@
   gap: var(--u5);
   width: 100%;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r-choice);
+  border-radius: var(--r-row);
   text-align: left;
   color: var(--ink);
   transition:
@@ -616,7 +616,7 @@
   margin: 0;
   padding: 0 0 0 calc(20px + var(--u5));
   overflow: auto;
-  font: var(--control);
+  font: var(--label);
   color: var(--muted);
 }
 
@@ -760,7 +760,7 @@
   gap: var(--u2);
   height: var(--compact);
   padding: 0 var(--u4);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
   font: var(--meta);
@@ -772,13 +772,13 @@
 }
 
 .aset-im-focus {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .aset-im-focus::before {
   content: "·";
   margin-right: var(--u2);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* ------------------------------------------------------------------ Paired computers / Remote */
@@ -988,7 +988,7 @@
 
 .about-hero small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .about-hero p {
@@ -1178,23 +1178,23 @@
   margin-top: var(--u2);
   font: var(--meta);
   font-weight: var(--weight-medium);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 .quota-group:first-child {
   margin-top: 0;
 }
 .quota-used {
-  color: var(--body-ink);
+  color: var(--ink);
   text-align: right;
   white-space: nowrap;
 }
 .quota-reset {
-  color: var(--dim);
+  color: var(--muted);
   text-align: right;
   white-space: nowrap;
 }
 .quota-facts {
-  color: var(--dim);
+  color: var(--muted);
 }
 /* why a script gave nothing: its own words, line by line */
 .quota-error {
@@ -1249,10 +1249,10 @@
   align-items: stretch;
   gap: var(--u2);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 .launch-field > span {
-  color: var(--body-ink);
+  color: var(--ink);
 }
 .launch-option {
   display: flex;
@@ -1279,7 +1279,7 @@
   margin-top: var(--u3);
   padding: var(--u4);
   overflow: auto;
-  border-radius: var(--r-code);
+  border-radius: var(--r-row);
   background: var(--surface-inner);
   user-select: text;
 }
@@ -1317,7 +1317,7 @@
   align-items: center;
   justify-content: space-between;
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 .launch-argv,
 .launch-env-preview {
@@ -1325,14 +1325,14 @@
   flex-wrap: wrap;
   gap: var(--u1) var(--u3);
   padding: var(--u4);
-  border-radius: var(--r-code);
+  border-radius: var(--r-row);
   background: var(--surface-inner);
   font: var(--code);
   overflow-wrap: anywhere;
   user-select: text;
 }
 .launch-word {
-  color: var(--body-ink);
+  color: var(--ink);
 }
 /* one variable a line; a long value (PATH) ends in … and shows whole in its tip */
 .launch-env-preview {
@@ -1349,7 +1349,7 @@
   text-overflow: ellipsis;
 }
 .launch-word.from-quattro {
-  color: var(--dim);
+  color: var(--muted);
 }
 .launch-word.from-quattro.required {
   text-decoration: underline dotted var(--off);
@@ -1364,7 +1364,7 @@
   font-style: italic;
 }
 .launch-word.from-shell {
-  color: var(--dim);
+  color: var(--muted);
   font-style: italic;
 }
 .launch-searched {
@@ -1385,7 +1385,7 @@
   margin-top: var(--u2);
   padding: var(--u3) var(--u4);
   overflow: auto;
-  border-radius: var(--r-code);
+  border-radius: var(--r-row);
   background: var(--surface-inner);
   font: var(--code);
   white-space: pre;
@@ -1397,7 +1397,7 @@
 .launch-facts,
 .launch-hint {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .launch-notes {
   display: flex;
@@ -1406,7 +1406,7 @@
   margin: 0;
   padding-left: var(--u5);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .launch-error,
 .launch-ok {

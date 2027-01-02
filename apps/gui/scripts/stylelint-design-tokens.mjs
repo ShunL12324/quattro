@@ -52,6 +52,8 @@ const setInCode = (files, into) => {
   for (const f of files) for (const m of read(f).matchAll(/["'`](--[\w-]+)["'`]/g)) into.add(m[1]);
 };
 setInCode(filesIn(src, /\.tsx?$/), known);
+// (what the app draws of design/js writes them in the markup)
+for (const f of filesIn(join(design, "js", "lib"), /\.js$/)) for (const name of definedIn(read(f))) known.add(name);
 // The handbook's own, for its sheets alone: its pages write them in the markup too.
 const knownInHandbook = new Set(designSheets.flatMap((s) => definedIn(s.text)));
 for (const f of filesIn(join(design, "js"), /\.js$/))
