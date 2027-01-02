@@ -39,7 +39,7 @@ function listen(el: HTMLElement, view: MapView): () => void {
     dragged = false;
     pan.press(e.clientX, e.clientY, e.timeStamp);
   });
-  on("pointermove", (e) => {
+  const move = (e: PointerEvent) => {
     if (e.pointerId !== pointer) {
       if (e.pointerType === "mouse" && !e.buttons) pointAt(e);
       return;
@@ -54,7 +54,8 @@ function listen(el: HTMLElement, view: MapView): () => void {
       view.take();
     }
     view.wake("all");
-  });
+  };
+  on("pointermove", move);
   on("pointerenter", (e) => view.mouse(e.pointerType === "mouse"));
   on("pointerleave", () => view.mouse(false));
   const letGo = (e: PointerEvent) => {
@@ -67,6 +68,13 @@ function listen(el: HTMLElement, view: MapView): () => void {
   on("pointerup", letGo);
   on("pointercancel", letGo);
   on("lostpointercapture", letGo);
+  // (a quick drag from the edge is outside before the map has hold of the pointer: it counts all the same)
+  const outside = (act: (e: PointerEvent) => void) => (e: PointerEvent) => {
+    if (e.pointerId === pointer && !el.contains(e.target as Node)) act(e);
+  };
+  window.addEventListener("pointermove", outside(move), { signal: off.signal });
+  window.addEventListener("pointerup", outside(letGo), { signal: off.signal });
+  window.addEventListener("pointercancel", outside(letGo), { signal: off.signal });
   // (the end of a drag is no click, whatever lies below it)
   on(
     "click",

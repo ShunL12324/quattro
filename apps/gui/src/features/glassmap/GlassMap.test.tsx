@@ -83,3 +83,18 @@ it("unfolds what is finished, and folds it again", () => {
   press(fold);
   expect(fold.getAttribute("aria-expanded")).toBe("false");
 });
+
+it("follows a drag that leaves the map at once, and lets go out there", () => {
+  shown();
+  const map = host.querySelector<HTMLElement>(".gm")!;
+  const pointer = (at: EventTarget, kind: string, clientX: number) =>
+    at.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 1, button: 0, clientX }));
+  vi.spyOn(map, "setPointerCapture").mockReturnValue();
+  for (let time = 0; time < 2; time++) {
+    pointer(map, "pointerdown", 30);
+    pointer(document.body, "pointermove", -10);
+    expect(map.classList).toContain("is-dragged");
+    pointer(document.body, "pointerup", -400);
+    expect(map.classList).not.toContain("is-dragged");
+  }
+});
