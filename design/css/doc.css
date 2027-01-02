@@ -1,11 +1,11 @@
 #guide {
   position: sticky;
   top: 0;
-  z-index: 14;
+  z-index: var(--z-toast); /* above every layer of the demos */
   display: flex;
   align-items: center;
   gap: var(--u8);
-  height: 56px;
+  height: var(--row-xl);
   padding: 0 var(--u7);
   background: var(--surface-panel);
   box-shadow: 0 1px 0 var(--edge);
@@ -48,11 +48,11 @@
   max-width: 132px;
 }
 .showcase {
-  height: calc(100dvh - 56px);
+  height: calc(100dvh - var(--row-xl));
   min-height: 600px;
 }
 .handbook {
-  height: calc(100dvh - 56px);
+  height: calc(100dvh - var(--row-xl));
   overflow: auto;
   scrollbar-gutter: stable both-edges;
   padding: calc(2 * var(--u9)) calc(2 * var(--u8)) calc(4 * var(--u9));
@@ -85,8 +85,8 @@
   color: var(--muted);
 }
 .intro h1 {
-  font-size: 40px;
-  line-height: 1.4;
+  /* the handbook's chapter title, twice the display size, so it grows with --ui-size */
+  font: var(--weight-semibold) calc(var(--text-display) * 2) / calc(var(--line-display) * 2) var(--font-sans);
   letter-spacing: -0.03em;
   margin: var(--u5) 0;
 }
@@ -94,7 +94,7 @@
 .spec-part > div:first-child > p {
   color: var(--muted);
   font: var(--label);
-  line-height: 1.85;
+  line-height: var(--line-reading);
   margin-top: var(--u5);
   max-width: 640px;
 }
@@ -168,7 +168,7 @@
 }
 
 .type-row {
-  min-height: 48px;
+  min-height: var(--row-l);
   gap: var(--u6);
   border-bottom: 1px solid var(--line-faint);
   margin-bottom: var(--u3);
@@ -193,7 +193,7 @@
   display: block;
   border-radius: var(--r-row);
   outline: 1px solid var(--line);
-  height: 48px;
+  height: var(--row-l);
   margin-bottom: var(--u3);
 }
 .measure {
@@ -206,13 +206,13 @@
 }
 .measure .space {
   width: var(--unit);
-  height: 30px;
+  height: var(--hit);
   background: var(--muted);
-  border-radius: 3px;
+  border-radius: var(--r-inline);
 }
 .measure .corner {
   width: 64px;
-  height: 50px;
+  height: var(--row-l);
   background: var(--surface-float);
   border-radius: var(--unit);
   outline: 1px solid var(--line);
@@ -388,7 +388,7 @@ th {
 }
 td:not(:first-child) {
   color: var(--muted);
-  line-height: 1.75;
+  line-height: var(--line-reading);
 }
 tr:last-child td {
   border: 0;
@@ -397,7 +397,7 @@ tr:last-child td {
 .explain {
   color: var(--muted);
   font: var(--label);
-  line-height: 1.75;
+  line-height: var(--line-reading);
 }
 @media (max-width: 1100px) {
   .guide-id b {
@@ -443,14 +443,14 @@ tr:last-child td {
 .ramp {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border-radius: 16px;
+  border-radius: var(--r-card);
   overflow: hidden;
   margin-top: var(--u5);
 }
 .ramp span {
   display: block;
   padding: calc(2 * var(--u8)) var(--u5) var(--u5);
-  line-height: 1.6;
+  line-height: var(--line-label);
 }
 .edge-demo,
 .elevation-demo {

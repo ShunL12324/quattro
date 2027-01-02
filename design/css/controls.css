@@ -433,7 +433,7 @@ summary:active {
   content: "";
   position: absolute;
   inset: auto var(--u4) 0;
-  height: var(--u1);
+  height: var(--indicator);
   border-radius: var(--r-inline);
   background: var(--dot-strong);
 }

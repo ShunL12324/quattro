@@ -84,16 +84,11 @@
   color: var(--ink);
 }
 
-.usage-head,
 .usage-line {
   display: flex;
   align-items: center;
   gap: var(--u4);
   min-width: 0;
-}
-
-.usage-head {
-  justify-content: space-between;
 }
 
 .usage-line > span:first-child:not(.usage-fill) {
