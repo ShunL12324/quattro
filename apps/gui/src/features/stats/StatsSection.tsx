@@ -419,9 +419,7 @@ export function StatsSection() {
         </PaneState>
       )}
 
-      {state.kind === "error" && (
-        <PaneState text={t("stats.errorTitle")} error={state.message} onRetry={retry} />
-      )}
+      {state.kind === "error" && <PaneState text={t("stats.errorTitle")} error={state.message} onRetry={retry} />}
 
       {state.kind === "ready" && <StatsBody data={state.data} />}
     </div>
