@@ -390,22 +390,22 @@ function LibraryEmpty({
 }) {
   const { t } = useTranslation("library");
   return (
-    <div className="library-empty stack">
-      <Icon name="library" size="large" />
-      <h3>{t("emptyTitle")}</h3>
-      <div className="line wrap">
-        <button type="button" className="btn mini" onClick={onCreate}>
-          <Icon name="plus" size="inline" />
-          {t("newShort")}
-        </button>
-        <button type="button" className="btn mini ghost" onClick={onPickFile}>
-          <Icon name="attach" size="inline" />
-          {t("addFile")}
-        </button>
-      </div>
+    <>
+      <PaneState text={t("emptyTitle")}>
+        <div className="line wrap">
+          <button type="button" className="btn mini" onClick={onCreate}>
+            <Icon name="plus" size="inline" />
+            {t("newShort")}
+          </button>
+          <button type="button" className="btn mini ghost" onClick={onPickFile}>
+            <Icon name="attach" size="inline" />
+            {t("addFile")}
+          </button>
+        </div>
+      </PaneState>
       {picker}
       {dialogs}
-    </div>
+    </>
   );
 }
 

@@ -21,7 +21,7 @@
   user-select: text;
 }
 
-.pane-state > .btn {
+.pane-state > :is(.btn, .line) {
   margin-top: var(--u4);
 }
 

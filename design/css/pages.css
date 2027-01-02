@@ -119,7 +119,7 @@
   flex: none;
 }
 .modal-title {
-  min-height: var(--hit-l);
+  min-height: var(--hit);
   gap: var(--u5);
 }
 .modal-title-lead {
@@ -221,13 +221,12 @@
   align-items: center;
 }
 .sheet-dialog .av.big {
-  --s: 84px;
+  --s: var(--avatar-2xl);
 }
 
 /* Confirmation dialog (「银雕」) */
 /* a confirmation's title is its question: it wraps rather than cut off its end (a long name in it) */
 .sheet-dialog[data-dialog="confirm"] > .modal-title {
-  min-height: var(--hit);
   align-items: flex-start;
 }
 .sheet-dialog[data-dialog="confirm"] > .modal-title h2 {

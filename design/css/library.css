@@ -96,7 +96,7 @@
   display: flex;
   align-items: center;
   gap: var(--u2);
-  min-height: var(--compact);
+  min-height: var(--hit);
   min-width: 0;
   padding-inline: var(--u4);
   border-radius: var(--r-row);
@@ -140,7 +140,7 @@
   display: flex;
   align-items: center;
   gap: var(--u4);
-  min-height: var(--compact);
+  min-height: var(--hit);
   font: var(--label);
   font-variant-numeric: var(--numbers);
   color: var(--ink);
@@ -151,20 +151,6 @@
 .doc-version small {
   font: var(--meta);
   color: var(--muted);
-}
-.library-empty {
-  padding: var(--u9) var(--panel-inset);
-  align-items: center;
-  gap: var(--u2);
-  text-align: center;
-}
-.library-empty > svg {
-  color: var(--muted);
-  margin-bottom: var(--u4);
-}
-.library-empty .line {
-  margin-top: var(--u5);
-  justify-content: center;
 }
 .doc-reader {
   padding-top: 0;

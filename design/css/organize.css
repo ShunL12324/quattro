@@ -42,7 +42,7 @@
 .batch-undo {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: var(--z-sticky);
   background: var(--surface-control-flat);
   color: var(--ink);
   padding: 0 var(--u4) 0 var(--u5);

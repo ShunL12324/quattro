@@ -1,5 +1,5 @@
-/* The Knowledge tab (LibraryTab.tsx). The list, its folders, the empty state and the reader are drawn by
- * the kit (design/css/pages.css .library-list, .library-folder, .document, .library-empty,
+/* The Knowledge tab (LibraryTab.tsx). The list, its folders and the reader are drawn by
+ * the kit (design/css/pages.css .library-list, .library-folder, .document,
  * .doc-reader); what follows is only what the app's markup adds: icon boxes, the picture thumbnail
  * and the reader in the panel's own detail frame. */
 
@@ -49,11 +49,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.library-empty > .svgbox > svg {
-  margin-bottom: var(--u4);
-  color: var(--muted);
 }
 
 /* the byline (the kit's .doc-byline) lays out as a row */

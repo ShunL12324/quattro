@@ -167,7 +167,7 @@
 
 .stats-wave-ticks-inner {
   position: relative;
-  height: 16px;
+  height: 1lh;
 }
 
 .stats-wave-tick {
@@ -335,7 +335,7 @@
   display: grid;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: var(--compact);
+  min-height: var(--hit);
   padding: var(--u2) var(--u3);
   border-radius: var(--r-row);
   transition: background-color var(--touch) var(--ease);
@@ -420,36 +420,7 @@
   margin-top: var(--u1);
 }
 
-/* ------------------------------------------------------------------ Empty / Loading / Error */
-.stats-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--u3);
-  padding: var(--u10) var(--u6);
-  border-radius: var(--r-card);
-  background: var(--surface-sunken);
-  text-align: center;
-}
-
-.stats-empty-icon {
-  color: var(--muted);
-}
-
-.stats-empty-title {
-  margin: 0;
-  font: var(--heading);
-  color: var(--ink);
-}
-
-.stats-empty-copy {
-  margin: 0;
-  max-width: 340px;
-  font: var(--meta);
-  color: var(--muted);
-}
-
+/* ------------------------------------------------------------------ Loading */
 .stats-loading {
   display: flex;
   flex-direction: column;
@@ -477,12 +448,12 @@
 
 .stats-skel--big {
   width: 124px;
-  height: 44px;
+  height: var(--row);
 }
 
 .stats-skel--sub {
   width: 96px;
-  height: 44px;
+  height: var(--row);
 }
 
 .stats-skel--wave {
@@ -492,7 +463,7 @@
 
 .stats-skel--row {
   width: 100%;
-  height: 28px;
+  height: var(--hit);
   border-radius: var(--r-row);
 }
 
@@ -504,46 +475,11 @@
 
 .stats-sr {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--stroke);
+  height: var(--stroke);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.stats-error {
-  display: flex;
-  align-items: center;
-  gap: var(--u4);
-  padding: var(--u5) var(--u6);
-  border-radius: var(--r-card);
-  background: var(--surface-sunken);
-}
-
-.stats-error-icon {
-  flex: none;
-  color: var(--bad);
-}
-
-.stats-error-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u1);
-  flex: 1;
-  min-width: 0;
-}
-
-.stats-error-title {
-  margin: 0;
-  font: var(--label);
-  font-weight: var(--strong);
-  color: var(--ink);
-}
-
-.stats-error-detail {
-  margin: 0;
-  font: var(--meta);
-  color: var(--muted);
 }
 
 /* Reduced motion: disable bar transitions and loading shimmer immediately */

@@ -1,14 +1,4 @@
 {
-  "apps/gui/src/features/schedules/schedules.css": {
-    "2 in \"z-index\" is not a design value": 1
-  },
-  "apps/gui/src/features/stats/stats.css": {
-    "--compact is retired": 1,
-    "16px in \"height\" is not a design value": 1,
-    "1px in \"height\" is not a design value": 1,
-    "28px in \"height\" is not a design value": 1,
-    "44px in \"height\" is not a design value": 2
-  },
   "design/css/base.css": {
     "dead class .chart": 1,
     "dead class .cover": 1,
@@ -35,8 +25,6 @@
     "dead class .pressed": 4
   },
   "design/css/files.css": {
-    "--compact is retired": 1,
-    "2 in \"z-index\" is not a design value": 1,
     "dead class .snippet": 7
   },
   "design/css/find.css": {
@@ -52,19 +40,7 @@
     "dead class .status-slash": 1,
     "dead class .status-summary": 2
   },
-  "design/css/group-settings.css": {
-    "40px in \"--group-emblem\" is not a design value": 1
-  },
-  "design/css/library.css": {
-    "--compact is retired": 2
-  },
   "design/css/members.css": {
-    "1 in \"z-index\" is not a design value": 1,
-    "12px in \"padding-left\" is not a design value": 1,
-    "14px in \"--crown-badge\" is not a design value": 1,
-    "15px in \"padding-left\" is not a design value": 1,
-    "22px in \"--member-size\" is not a design value": 1,
-    "40px in \"height\" is not a design value": 1,
     "dead class .crown-mark": 1,
     "dead class .member-body": 10,
     "dead class .member-model": 1,
@@ -72,29 +48,16 @@
     "dead class .progress-now": 3
   },
   "design/css/organize.css": {
-    "1 in \"z-index\" is not a design value": 1,
     "dead class .departed": 1
   },
   "design/css/pages.css": {
-    "--hit-l is retired": 1,
-    "84px in \"--s\" is not a design value": 1,
     "dead class .cast": 1,
     "dead class .detail-tasks": 1,
     "dead class .group-fields": 2,
     "dead class .panel-content": 2
   },
   "design/css/settings.css": {
-    "#fff in \"background\" is not a design value": 1,
-    "--compact is retired": 2,
-    "1.25em in \"padding-left\" is not a design value": 1,
-    "11px in \"height\" is not a design value": 1,
-    "16px in \"height\" is not a design value": 1,
-    "16px in \"margin\" is not a design value": 1,
-    "16px in \"padding\" is not a design value": 1,
-    "16px in \"padding-left\" is not a design value": 1,
-    "20px in \"padding\" is not a design value": 1,
-    "6px in \"height\" is not a design value": 1,
-    "7px in \"height\" is not a design value": 2
+    "#fff in \"background\" is not a design value": 1
   },
   "design/css/tasks.css": {
     "dead class .collapsed": 2,

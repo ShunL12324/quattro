@@ -25,7 +25,7 @@
 }
 
 .columns > .schedules-pane {
-  z-index: 2;
+  z-index: var(--z-sticky);
 }
 
 .schedules-pane {
@@ -81,26 +81,9 @@
   font: var(--meta);
 }
 
-.sched-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--u2);
-  padding: var(--u7) var(--u3);
-  max-width: 460px;
-}
-
-.sched-empty-title {
-  margin: 0;
-  font: var(--body);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-
-.sched-empty-body {
-  margin: 0;
-  font: var(--label);
-  color: var(--muted);
+/* on the edge of the rows */
+.schedules-inner > .pane-state {
+  padding-inline: var(--u3);
 }
 
 .sched-col-head {
