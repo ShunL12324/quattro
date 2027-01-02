@@ -26,7 +26,10 @@ test("the window's buttons are as large as Windows' own, on whole pixels", () =>
     [1.25, 12],
     [1.5, 16],
   ]) {
-    const [low, high] = path.exec(icon("win-min", { size: 16, density }))!.slice(1).map(Number);
+    const [low, high] = path
+      .exec(icon("win-min", { size: 16, density }))!
+      .slice(1)
+      .map(Number);
     expect(((high - low) * 16 * density) / 24).toBeCloseTo(wide, 1);
     expect(((low * 16 * density) / 24) % 1).toBeCloseTo(0, 1);
   }
