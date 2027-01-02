@@ -52,6 +52,7 @@
 .library-list .doc-preview {
   width: var(--icon-row);
   height: var(--icon-row);
+  margin-top: var(--u1);
 }
 .doc-preview {
   display: grid;
