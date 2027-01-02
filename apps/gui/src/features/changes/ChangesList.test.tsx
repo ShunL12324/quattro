@@ -54,7 +54,7 @@ afterEach(() => {
 const read = () => act(() => actions.readChanges(1));
 // (the one of the list: the open file has its own)
 const pane = () =>
-  [...host.querySelectorAll<HTMLElement>(".pane-state")].find((el) => !el.closest(".place-reader")) ?? null;
+  [...host.querySelectorAll<HTMLElement>(".pane-state")].find((el) => !el.closest(".detail-page")) ?? null;
 
 it("says why the changes could not be read, and Retry reads them again", async () => {
   expect(pane()?.dataset.state).toBe("loading");

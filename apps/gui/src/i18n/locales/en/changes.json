@@ -1,5 +1,5 @@
 {
-  "listLabel": "What changed",
+  "back": "Changes",
   "loading": "Loading changes…",
   "listFailed": "The changes couldn't be read.",
   "linesLoading": "Reading the changes…",

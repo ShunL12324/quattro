@@ -1,15 +1,7 @@
-/* The Knowledge window (LibraryTab.tsx). The list, its folders, the empty state and the reader are drawn by
+/* The Knowledge tab (LibraryTab.tsx). The list, its folders, the empty state and the reader are drawn by
  * the kit (design/css/pages.css .library-list, .library-folder, .document, .library-empty,
  * .doc-reader); what follows is only what the app's markup adds: icon boxes, the picture thumbnail
- * and the list's height. */
-
-/* its actions stay, its rows scroll */
-.library-list {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
+ * and the reader in the panel's own detail frame. */
 
 /* the first column's icons are drawn on the panel's text edge, like the files' (their glyphs start 2 px into
  * the box); layout is untouched */
@@ -299,11 +291,11 @@
 }
 
 /* A document's own headings: a step below the page's title, and above its text. */
-.reader-body .doc-text h1 {
+.page-body .doc-text h1 {
   font: var(--title);
 }
 
-.reader-body .doc-text h2 {
+.page-body .doc-text h2 {
   font: var(--reading);
   font-weight: var(--strong);
 }

@@ -16,7 +16,7 @@ import {
   showMemberLog,
 } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
-import { closePlace, layPanelOver, openPlace, togglePanel } from "./store/panel";
+import { foldPanel, layPanelOver, showPage, togglePanel } from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";
@@ -38,7 +38,6 @@ export {
   findCard,
   finishedCards,
   groupChanges,
-  hasTasks,
   projectCards,
   type Teammate,
   teamOf,
@@ -80,8 +79,8 @@ export const actions = {
   loadClosedCards,
   readChanges,
   showChanges,
-  openPlace,
-  closePlace,
+  showPage,
+  foldPanel,
   loadCardBody,
   openSettings,
   loadUsageSettings,
