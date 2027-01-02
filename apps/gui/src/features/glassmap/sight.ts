@@ -40,10 +40,12 @@ export function zoomsOf({ width, height, map, held }: Room): Range {
   return [Math.min(FURTHEST.most, Math.max(FURTHEST.least, whole)), CLOSEST];
 }
 
-/** Where the panel can be. A map that is narrower stands in the middle, and one that is lower on the goal. */
+/** So much of what is free stays above a map that is lower than the panel; its last lines are longer by the rest. */
+const ABOVE = { goal: 0.42, alone: 0.5 };
+/** Where the panel can be. A map that is smaller stands more or less in the middle. */
 export function boundsOf(room: Room): { x: Range; y: Range } {
   const [aside, down] = [room.map.width - room.width, room.map.end - bottomOf(room)];
-  const low = room.goal.h ? down : down / 2;
+  const low = down * (room.goal.h ? ABOVE.goal : ABOVE.alone);
   return { x: aside > 0 ? [0, aside] : [aside / 2, aside / 2], y: down > 0 ? [0, down] : [low, low] };
 }
 
@@ -75,11 +77,13 @@ export const pointTo = ({ width, height, held }: Room, { x, y, h }: Spot): Point
 
 /** So much of a card, or of itself if it is smaller, has to be seen before it counts as in sight. */
 const ENOUGH = 56;
+/** What sums of places may be off. */
+const OFF = 1;
 export function isInSight(spot: Spot, room: Room, at: Point2): boolean {
   const low = bottomOf(room);
   const wide = Math.min(room.width, spot.x + spot.w / 2 - at.x) - Math.max(0, spot.x - spot.w / 2 - at.x);
   const high = Math.min(low, spot.y + spot.h - at.y) - Math.max(0, spot.y - at.y);
-  return wide >= Math.min(ENOUGH, spot.w) && high >= Math.min(ENOUGH, spot.h);
+  return wide >= Math.min(ENOUGH, spot.w) - OFF && high >= Math.min(ENOUGH, spot.h) - OFF;
 }
 
 /** With its edges, and with nothing of it fading. */

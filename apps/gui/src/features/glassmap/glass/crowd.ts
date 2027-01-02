@@ -177,7 +177,7 @@ export class Crowd {
       this.table.add(face);
       this.stages.set(card.id, (stage = { face, size, part: { x: 0, y: 0, w: 0, h: 0 } }));
     }
-    stage.face.position.set(x, y, slab.high + (THICK / 2 + 0.05) * zoom);
+    stage.face.position.set(x, y, slab.middle[2] + (THICK / 2 + 0.05) * zoom);
     stage.face.quaternion.copy(slab.tilt);
     stage.face.scale.set(w / wide, h / tall, 1);
     const [left, top] = this.view.seen(...slab.hole(card, 0, 0));

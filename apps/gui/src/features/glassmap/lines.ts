@@ -123,14 +123,15 @@ function crossedAt(pieces: readonly Curve[], heights: readonly number[]): (numbe
 
 /** Lines closer together than this are seen as one. */
 const ONE = 4;
-/** How often lines that end at the same place change sides on the way there. */
-export function crossings(ways: readonly (readonly Curve[])[]): number {
+/** How often these lines change sides with each other, and with the `others`. */
+export function crossings(ways: readonly (readonly Curve[])[], others: readonly (readonly Curve[])[] = []): number {
   const ends = ways.flatMap((way) => [way[0][0][1], way[way.length - 1][3][1]]);
   const [top, low] = [Math.min(...ends), Math.max(...ends)];
   const heights = Array.from({ length: Math.ceil((low - top) / 6) }, (_, i) => top + i * 6);
-  const all = ways.map((way) => crossedAt(way, heights));
+  const all = [...ways, ...others].map((way) => crossedAt(way, heights));
   let count = 0;
-  all.forEach((a, i) => {
+  ways.forEach((_, i) => {
+    const a = all[i];
     for (const b of all.slice(i + 1)) {
       let side = 0;
       heights.forEach((_, k) => {
@@ -160,28 +161,46 @@ function joined(ways: readonly Curve[][]): Curve[][] {
   });
 }
 
+type Links = Plan["links"];
+/** By the card they go to. */
+function linksInto(plan: Plan): Map<NodeId, Links[number][]> {
+  const into = new Map<NodeId, Links[number][]>();
+  for (const link of plan.links) into.set(link.to, [...(into.get(link.to) ?? []), link]);
+  return into;
+}
+
+/** All lines that go to the same card or to the goal, as far as the point where they meet. */
+function waysTo(meet: Point, links: readonly Links[number][], spots: Spots): Curve[][] {
+  const cards = [...spots].filter(([, s]) => s.seen > 0);
+  return joined(
+    links.map(({ from, to }) => {
+      const a = spots.get(from)!;
+      const others = cards.filter(([id]) => id !== from && id !== to).map(([, s]) => s);
+      return wayOf([a.x, a.y + a.h], meet, others);
+    }),
+  );
+}
+/** Above a card, if there is more than one of them. */
+const meetAbove = ({ x, y }: Spot, links: readonly unknown[]): Point => [x, links.length > 1 ? y - TOGETHER : y];
+
 /** Where the lines to the goal come together: as near below the middle of where they come from as they can get there
- *  without crossing, and without many bends. */
-export function mouthOf(ids: readonly NodeId[], spots: Spots, end: number): number {
-  const from = ids.map((id) => spots.get(id)!);
-  if (!from.length) return 0;
-  const middle = from.reduce((sum, s) => sum + s.x, 0) / from.length;
-  const cards = [...spots.values()];
+ *  without crossing others, and without many bends. */
+export function mouthOf(plan: Plan, spots: Spots, end: number): number {
+  const into = linksInto(plan);
+  const last = into.get("goal") ?? [];
+  const xs = last.map(({ from }) => spots.get(from)!.x);
+  if (!xs.length) return 0;
+  const middle = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+  const others = [...into].flatMap(([to, links]) =>
+    to === "goal" ? [] : waysTo(meetAbove(spots.get(to)!, links), links, spots),
+  );
   let best = middle;
   let least = Infinity;
-  for (const x of new Set([middle, ...from.map((s) => s.x), ...from.map((s) => (s.x + middle) / 2)].map(Math.round))) {
-    const away = from.reduce((sum, s) => sum + Math.abs(s.x - x), 0) / from.length + Math.abs(x - middle);
+  for (const x of new Set([middle, ...xs, ...xs.map((x) => (x + middle) / 2)].map(Math.round))) {
+    const away = xs.reduce((sum, from) => sum + Math.abs(from - x), 0) / xs.length + Math.abs(x - middle);
     if (away >= least) continue;
-    const ways = joined(
-      from.map((s) =>
-        wayOf(
-          [s.x, s.y + s.h],
-          [x, end],
-          cards.filter((c) => c !== s),
-        ),
-      ),
-    );
-    const cost = away + 900 * crossings(ways) + 120 * ways.reduce((sum, way) => sum + way.length - 1, 0);
+    const ways = waysTo([x, end], last, spots);
+    const cost = away + 900 * crossings(ways, others) + 120 * ways.reduce((sum, way) => sum + way.length - 1, 0);
     if (cost >= least) continue;
     least = cost;
     best = x;
@@ -191,27 +210,19 @@ export function mouthOf(ids: readonly NodeId[], spots: Spots, end: number): numb
 
 /** Every line leaves its card in the middle; those that go to the same one come together before they reach it. */
 export function linesOf(plan: Plan, spots: Spots, { mouth, join, end }: Frame): Line[] {
-  const into = new Map<NodeId, Plan["links"][number][]>();
-  for (const link of plan.links) into.set(link.to, [...(into.get(link.to) ?? []), link]);
-  const cards = [...spots].filter(([, s]) => s.seen > 0);
   const lines: Line[] = [];
-  for (const [to, links] of into) {
+  for (const [to, links] of linksInto(plan)) {
     const goal = to === "goal";
     const b = goal ? undefined : spots.get(to)!;
     const stop: Point = b ? [b.x, b.y] : [mouth, end];
-    const meet: Point = goal ? [mouth, join] : links.length > 1 ? [stop[0], stop[1] - TOGETHER] : stop;
-    const ways = links.map(({ from }) => {
-      const a = spots.get(from)!;
-      const others = cards.filter(([id]) => id !== from && id !== to).map(([, s]) => s);
-      return wayOf([a.x, a.y + a.h], meet, others);
-    });
-    joined(ways).forEach((pieces, i) => {
+    const meet: Point = b ? meetAbove(b, links) : [mouth, join];
+    waysTo(meet, links, spots).forEach((pieces, i) => {
       const { from, past } = links[i];
       const seen = Math.min(spots.get(from)!.seen, b?.seen ?? 1);
       const arrives = pieces[pieces.length - 1][3] === meet;
       lines.push({ key: `${from}>${to}`, past, seen, goal: goal && arrives ? "to" : undefined, pieces });
     });
-    if (meet === stop) continue;
+    if (meet[1] === stop[1]) continue;
     const seen = Math.min(b?.seen ?? 1, Math.max(...links.map(({ from }) => spots.get(from)!.seen)));
     const gone = links.every((l) => l.past);
     lines.push({ key: `>${to}`, past: gone, seen, goal: goal ? "last" : undefined, pieces: [swing(meet, stop)] });
@@ -219,12 +230,33 @@ export function linesOf(plan: Plan, spots: Spots, { mouth, join, end }: Frame): 
   return lines;
 }
 
-/** The line as it is while the goal can be reached only between these two. */
-export function toGoal(line: Line, [left, right]: readonly [number, number]): Line {
+/** Where the goal can be reached: between these two places of the map, and so far below its end. */
+export interface GoalReach {
+  left: number;
+  right: number;
+  down: number;
+}
+/** So far to the side only the last part goes that all lines share. */
+const ALONE = 34;
+
+/** The line as it is while the goal is there. */
+export function toGoal(line: Line, { left, right, down }: GoalReach): Line {
   const last = line.pieces[line.pieces.length - 1];
-  const x = Math.min(right, Math.max(left, last[3][0]));
-  if (!line.goal || x === last[3][0]) return line;
-  const moved = last.map((p, i): Point => (line.goal === "last" || i > 1 ? [x, p[1]] : p)) as unknown as Curve;
+  const [a, b, c, d] = last;
+  const aside = Math.min(right, Math.max(left, d[0])) - d[0];
+  if (!line.goal || (!aside && !down)) return line;
+  const before = aside - Math.min(ALONE, Math.max(-ALONE, aside));
+  const start: Point = line.goal === "last" ? [a[0] + before, a[1] + down] : a;
+  const stop: Point = [d[0] + (line.goal === "last" ? aside : before), d[1] + down];
+  // (it leaves as it did, or it would swing out to the side; only its end gets longer)
+  const longer = (stop[1] - start[1]) / (d[1] - a[1]);
+  const first = b[0] === a[0] ? longer : 1;
+  const moved: Curve = [
+    start,
+    [start[0] + (b[0] - a[0]), start[1] + (b[1] - a[1]) * first],
+    [stop[0] + (c[0] - d[0]), stop[1] + (c[1] - d[1]) * longer],
+    stop,
+  ];
   return { ...line, pieces: [...line.pieces.slice(0, -1), moved] };
 }
 

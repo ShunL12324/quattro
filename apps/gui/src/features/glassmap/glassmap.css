@@ -91,7 +91,8 @@
 
 /* (the card stays where it is under the pointer; what it shows turns a little towards it: pose.ts) */
 .gm-card,
-.gm-face {
+.gm-face,
+.gm-fold {
   transform-origin: 0 0;
 }
 
@@ -374,6 +375,7 @@
   height: 34px;
   padding: 0 var(--u3);
   font: var(--meta);
+  font-size: calc(var(--text-meta) * var(--grow, 1));
   color: var(--muted);
   white-space: nowrap;
 }
@@ -459,6 +461,7 @@
 }
 
 [data-far] .gm-name {
+  left: 12px;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

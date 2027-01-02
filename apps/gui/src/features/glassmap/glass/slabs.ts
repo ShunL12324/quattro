@@ -12,7 +12,7 @@ import {
 } from "three";
 
 import { HOLE } from "../measures";
-import { FLAT, liftOf, type Place, placeAt, type Pose, type Turn, turned, turnOf } from "../pose";
+import { FLAT, type Place, placeAt, type Pose, raised, type Turn, turned, turnOf } from "../pose";
 import type { Look } from "./looks";
 import {
   BOX_MORE,
@@ -44,9 +44,9 @@ export class Slab {
   /** It is in sight, or its shadow. */
   near = false;
   place!: Place;
-  /** How large it is seen, how high its middle is now, and how it is turned. */
+  /** How large it is seen, where its middle is now, and how it is turned. */
   zoom = 1;
-  high = 0;
+  middle: [x: number, y: number, z: number] = [0, 0, 0];
   readonly tilt = new Quaternion();
   /** What of the page changes with it. */
   part: Part = { x: 0, y: 0, w: 0, h: 0 };
@@ -78,12 +78,12 @@ export class Slab {
     const at = (this.place = placeAt(card, view, zoom));
     this.turnTo(pose);
     this.zoom = zoom;
-    this.high = at.z + liftOf(pose, zoom);
+    this.middle = raised(at, view, pose, zoom);
     const r = REACH.rest * Math.max(1, zoom) + REACH.lifted * pose.lift * zoom;
     this.part = { x: card.x - card.w / 2 - r, y: card.y - r, w: card.w + 2 * r, h: card.h + 2 * r };
     const u = this.uniforms;
     u.s.value.set(at.w / 2 / zoom, at.h / 2 / zoom);
-    u.o3.value.set(at.x, at.y, this.high);
+    u.o3.value.set(...this.middle);
     u.big.value = zoom;
     u.turn.value.set(...this.turn);
     u.seen.value = card.seen;
@@ -102,7 +102,7 @@ export class Slab {
       HOLE.pitch * at.k,
     );
     this.groove(card, look);
-    this.glass.position.set(at.x, at.y, this.high);
+    this.glass.position.set(...this.middle);
     this.glass.quaternion.copy(this.tilt);
     this.glass.scale.set(at.w + BOX_MORE, at.h + BOX_MORE, THICK * zoom + BOX_MORE);
     this.glass.renderOrder = pose.lift;
@@ -111,7 +111,7 @@ export class Slab {
     const shade = this.shade.material.uniforms;
     (shade.s.value as Vector2).set(at.w / 2 / zoom, at.h / 2 / zoom);
     shade.big.value = zoom;
-    shade.up.value = this.high / zoom;
+    shade.up.value = this.middle[2] / zoom;
     shade.held.value = card.held ? 1 : 0;
     shade.k.value = card.seen * look.shade;
     while (this.holes.length > people) this.holes.pop()!.removeFromParent();
@@ -144,11 +144,11 @@ export class Slab {
 
   /** The middle of a hole above the table, so far above the middle of the glass. */
   hole(card: GlassCard, i: number, up: number): [x: number, y: number, z: number] {
-    const { place, zoom, high } = this;
+    const { place, zoom, middle } = this;
     const { x: hx, y: hy } = card.people[i];
     const across = (hx - card.w / zoom / 2) * place.k * zoom;
     const [x, y, z] = turned(this.turn, across, this.upTo(card, hy) * zoom, up * zoom);
-    return [place.x + x, place.y + y, high + z];
+    return [middle[0] + x, middle[1] + y, middle[2] + z];
   }
 
   private groove(card: GlassCard, look: Look) {

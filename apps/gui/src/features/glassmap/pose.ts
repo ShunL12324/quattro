@@ -106,7 +106,12 @@ export function placeAt({ x, y, w, h }: Spot, lens: Lens, zoom: number): Place {
   return { x: middle, y: (top + low) / 2, z, w: w * k, h: top - low, k };
 }
 
-export const liftOf = (pose: Pose, zoom: number): number => pose.lift * LIFT * zoom;
+/** Where its middle is when it has come up: straight towards the eye, so that it does not leave its place on the page. */
+export function raised({ x, y, z }: Place, lens: Lens, pose: Pose, zoom: number): [x: number, y: number, z: number] {
+  if (!pose.lift) return [x, y, z];
+  const high = z + pose.lift * LIFT * zoom;
+  return [...lens.at(...lens.seen(x, y, z), high), high];
+}
 
 /** The turn of a card, row by row. */
 export type Turn = readonly [number, number, number, number, number, number, number, number, number];
@@ -125,11 +130,11 @@ export const turned = (m: Turn, a: number, b: number, c: number): [number, numbe
 export function matrixOf(spot: Spot, lens: Lens, zoom: number, pose: Pose): string {
   const at = placeAt(spot, lens, zoom);
   const turn = turnOf(pose);
-  const up = liftOf(pose, zoom);
+  const [mx, my, mz] = raised(at, lens, pose, zoom);
   const rest = (a: number, b: number) => lens.seen(at.x + a, at.y + b, at.z);
   const now = (a: number, b: number) => {
     const [x, y, z] = turned(turn, a, b, 0);
-    return lens.seen(at.x + x, at.y + y, at.z + up + z);
+    return lens.seen(mx + x, my + y, mz + z);
   };
   const ends = [
     [at.w / 2, 0],

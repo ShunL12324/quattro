@@ -1,6 +1,6 @@
 // What the glass is told: cards, holes, grooves and lines in the pixels of the page, without tasks or words.
 import type { Doing, MapGoal, MapPerson, MapTask, TaskState } from "../contract";
-import { type Curve, larger, type Line, toGoal } from "../lines";
+import { type Curve, type GoalReach, larger, type Line, toGoal } from "../lines";
 import { BAR, barOf, GROOVE, HOLE, holesIn } from "../measures";
 import type { Spot, Spots } from "../place";
 import { FLAT, type Pose } from "../pose";
@@ -118,13 +118,13 @@ export function sceneAt(
     cards.push({ ...spot, ...still, id: "goal", tint: "clear", groove });
   }
   const scene: GlassScene = { width, height, at, zoom, edges: edgesAt(room, at), bottom, cards, lines: [] };
-  const between = goalReach(scene);
+  const reached = goalReach(scene, model);
   const moved = (line: Line): Line => ({
     ...line,
     pieces: line.pieces.map((points) => points.map(([x, y]) => [x - at.x, y - at.y]) as unknown as Curve),
   });
   scene.lines = model.lines
-    .map((line) => larger(toGoal(line, between), zoom))
+    .map((line) => larger(toGoal(line, reached), zoom))
     .filter((line) => lineNear(line, at, width, bottom))
     .map(moved);
   return scene;
@@ -132,12 +132,18 @@ export function sceneAt(
 
 /** The last line meets the upper edge of the goal so far from its corners at least. */
 const INWARD = 34;
-/** Between which two places of the map that is. */
-export function goalReach({ cards, at, zoom }: GlassScene): [number, number] {
+/** Between which two places of the map that is, and how far below the end of the map. */
+export function goalReach({ cards, at, zoom }: GlassScene, { lines }: GlassMapModel): GoalReach {
   const goal = cards.find((card) => card.held);
-  if (!goal) return [-Infinity, Infinity];
+  const last = lines.find((line) => line.goal === "last");
+  if (!goal || !last) return { left: -Infinity, right: Infinity, down: 0 };
   const half = Math.max(0, goal.w / 2 - INWARD);
-  return [(at.x + goal.x - half) / zoom, (at.x + goal.x + half) / zoom];
+  const end = last.pieces[0][3][1];
+  return {
+    left: (at.x + goal.x - half) / zoom,
+    right: (at.x + goal.x + half) / zoom,
+    down: Math.max(0, (at.y + goal.y) / zoom - end),
+  };
 }
 
 function along(goal: MapGoal, spot: Spot): Groove {

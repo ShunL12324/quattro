@@ -102,8 +102,9 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onFiles }
       failed: those("failed", "stuck"),
       running: those("running"),
       moving: shown !== placed,
+      drawn: face === "plain",
     };
-  }, [known, inPlan, byId, goalHeight, held, width, height, shown, goalWidth, lens, lines, sizes, goal, placed]);
+  }, [known, inPlan, byId, goalHeight, held, width, height, shown, goalWidth, lens, lines, sizes, goal, placed, face]);
   // (a weak graphics card only lights the edge of the card under the pointer)
   const turns = !reduced && (!on || quick);
   const view = useMapView(ref, Math.min(...byId.keys()), show, picture, { still: reduced, turns });
