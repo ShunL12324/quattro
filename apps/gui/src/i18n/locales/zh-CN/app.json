@@ -359,7 +359,6 @@
     "left_other": "还有 {{count}} 件",
     "stepsBefore_other": "做好 {{count}} 步",
     "stepsAfter_other": "还有 {{count}} 步",
-    "answer": "回答",
     "files": "改过的文件",
     "fileCount_other": "{{count}} 个",
     "isDone": "已做好",

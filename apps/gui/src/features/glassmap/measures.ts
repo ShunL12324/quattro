@@ -13,12 +13,13 @@ export const BAR = { side: 11, bottom: 16, most: 24 };
 /** Over so many pixels the map fades at an edge beyond which there is more of it. */
 export const FADING = 24;
 
+/** Below this the words of a card are too small to be read: then it shows its title alone, larger than it would be. The
+ *  title is seen so large if it can, and never grows more than so many times. */
+export const FAR = { zoom: 0.72, title: 0.8, most: 2 };
+
 /** How many people have room in a card. */
-export const holesIn = (width: number, button: boolean): number =>
-  Math.max(
-    1,
-    Math.floor((width - 2 * (HOLE.left - HOLE.r) - (button ? 76 : 0) + HOLE.pitch - 2 * HOLE.r) / HOLE.pitch),
-  );
+export const holesIn = (width: number): number =>
+  Math.max(1, Math.floor((width - 2 * (HOLE.left - HOLE.r) + HOLE.pitch - 2 * HOLE.r) / HOLE.pitch));
 
 /** The pieces of the goal's groove, and how many of them are full. */
 export function barOf(done: number, total: number): { pieces: number; full: number } {

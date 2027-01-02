@@ -19,21 +19,40 @@ export interface Room {
 }
 export type Range = readonly [least: number, most: number];
 
-/** Where the panel can be. A map that is narrower stands in the middle. */
-export function boundsOf({ width, height, map, held }: Room): { x: Range; y: Range } {
-  const spare = map.width - width;
-  return {
-    x: spare > 0 ? [0, spare] : [spare / 2, spare / 2],
-    y: [0, Math.max(0, map.end + held - height)],
-  };
+/** The same room with a map that is seen so much larger. */
+export const roomAt = (room: Room, zoom: number): Room => {
+  const { width, mouth, join, end } = room.map;
+  return { ...room, map: { width: width * zoom, mouth: mouth * zoom, join: join * zoom, end: end * zoom } };
+};
+export const spotAt = ({ x, y, w, h, seen }: Spot, zoom: number): Spot => ({
+  x: x * zoom,
+  y: y * zoom,
+  w: w * zoom,
+  h: h * zoom,
+  seen,
+});
+
+/** How close somebody can come, and how far they can go: until the whole map is in sight, and always a little. */
+const CLOSEST = 1.5;
+const FURTHEST = { least: 0.2, most: 0.8 };
+export function zoomsOf({ width, height, map, held }: Room): Range {
+  const whole = Math.min(width / map.width, (height - held) / Math.max(1, map.end));
+  return [Math.min(FURTHEST.most, Math.max(FURTHEST.least, whole)), CLOSEST];
 }
 
-/** Where the map ends in the view: below it is the goal. */
-export const bottomOf = ({ height, map, held }: Room, at: Point2): number => Math.min(map.end - at.y, height - held);
+/** Where the panel can be. A map that is narrower stands in the middle, and one that is lower on the goal. */
+export function boundsOf(room: Room): { x: Range; y: Range } {
+  const [aside, down] = [room.map.width - room.width, room.map.end - bottomOf(room)];
+  const low = room.goal.h ? down : down / 2;
+  return { x: aside > 0 ? [0, aside] : [aside / 2, aside / 2], y: down > 0 ? [0, down] : [low, low] };
+}
 
-export const goalAt = (room: Room, at: Point2): Spot => ({
+/** Down to here the map is seen: below it is the goal. */
+export const bottomOf = ({ height, held }: Room): number => height - held;
+
+export const goalAt = (room: Room): Spot => ({
   x: room.width / 2,
-  y: bottomOf(room, at),
+  y: bottomOf(room),
   w: room.goal.w,
   h: room.goal.h,
   seen: 1,
@@ -57,7 +76,7 @@ export const pointTo = ({ width, height, held }: Room, { x, y, h }: Spot): Point
 /** So much of a card, or of itself if it is smaller, has to be seen before it counts as in sight. */
 const ENOUGH = 56;
 export function isInSight(spot: Spot, room: Room, at: Point2): boolean {
-  const low = bottomOf(room, at);
+  const low = bottomOf(room);
   const wide = Math.min(room.width, spot.x + spot.w / 2 - at.x) - Math.max(0, spot.x - spot.w / 2 - at.x);
   const high = Math.min(low, spot.y + spot.h - at.y) - Math.max(0, spot.y - at.y);
   return wide >= Math.min(ENOUGH, spot.w) && high >= Math.min(ENOUGH, spot.h);
@@ -65,11 +84,11 @@ export function isInSight(spot: Spot, room: Room, at: Point2): boolean {
 
 /** With its edges, and with nothing of it fading. */
 export function isWhole({ x, y, w, h }: Spot, room: Room, at: Point2): boolean {
-  const [left, top, low] = [x - w / 2 - at.x, y - at.y, bottomOf(room, at)];
-  return left >= 0 && left + w <= room.width && top >= 0 && (top + h <= low || top <= FADING);
+  const [left, top, low] = [x - w / 2 - at.x, y - at.y, bottomOf(room)];
+  return left >= 0 && left + w <= room.width && top >= 0 && (top + h <= low || top <= 2 * FADING);
 }
 
-export type Side = "left" | "top" | "right" | "bottom";
+type Side = "left" | "top" | "right" | "bottom";
 export interface Far {
   count: number;
   nearest: NodeId;
@@ -80,7 +99,7 @@ export interface Far {
 
 /** Which of these cards are out of sight, and where the nearest of them is. */
 export function farOf(ids: readonly NodeId[], spots: Spots, room: Room, at: Point2): Far | null {
-  const low = bottomOf(room, at);
+  const low = bottomOf(room);
   let found: Far | null = null;
   let least = Infinity;
   let count = 0;
@@ -93,9 +112,34 @@ export function farOf(ids: readonly NodeId[], spots: Spots, room: Room, at: Poin
     const far = Math.hypot(dx, dy);
     if (far >= least) continue;
     least = far;
-    const across = Math.abs(dx) > Math.abs(dy) || (dx === dy && Math.abs(x - room.width / 2) * low > Math.abs(y - low / 2) * room.width);
+    const across =
+      Math.abs(dx) > Math.abs(dy) ||
+      (dx === dy && Math.abs(x - room.width / 2) * low > Math.abs(y - low / 2) * room.width);
     const side: Side = across ? (x < room.width / 2 ? "left" : "right") : y < low / 2 ? "top" : "bottom";
     found = { count, nearest: id, side, along: across ? y : x };
   }
   return found && { ...found, count };
+}
+
+/** How much room the line takes that tells of them. */
+const HINT = { long: 144, high: 26, edge: 6 };
+/** Where along its edge it covers no card, next to where it points; if there is no such place it stays. */
+export function clearOf({ side, along }: Far, spots: Spots, room: Room, at: Point2): number {
+  const upright = side === "left" || side === "right";
+  const low = bottomOf(room);
+  const [half, end] = upright ? [HINT.high / 2, low] : [HINT.long / 2, room.width];
+  const keep = (n: number) => Math.min(end - half - HINT.edge, Math.max(half + HINT.edge, n));
+  const [from, to] = upright ? [0, HINT.long + HINT.edge] : [0, HINT.high + HINT.edge];
+  const deep = side === "right" ? room.width : side === "bottom" ? low : 0;
+  const isClear = (n: number) =>
+    [...spots.values()].every((s) => {
+      const [left, top] = [s.x - s.w / 2 - at.x, s.y - at.y];
+      const [a, b, c, d] = upright ? [top, top + s.h, left, left + s.w] : [left, left + s.w, top, top + s.h];
+      const [near, far] = deep ? [deep - to, deep - from] : [from, to];
+      return b < n - half || a > n + half || d < near || c > far;
+    });
+  const first = keep(along);
+  for (let by = 0; by < end; by += 8)
+    for (const n of [first + by, first - by]) if (n === keep(n) && isClear(n)) return n;
+  return first;
 }

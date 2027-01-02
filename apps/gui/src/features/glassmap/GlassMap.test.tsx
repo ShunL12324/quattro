@@ -50,7 +50,6 @@ const shown = (more: Partial<GlassMapProps> = {}) => {
     ],
     goal: { title: "The rain of the next two hours", done: 1, total: 2 },
     onTask: vi.fn(),
-    onAnswer: vi.fn(),
     ...more,
   };
   act(() => root.render(<GlassMap {...props} />));
@@ -67,13 +66,12 @@ it("says everything in words without any glass", () => {
   expect(host.textContent).not.toContain("Task 1");
 });
 
-it("leads to the task and to its question", () => {
-  const { onTask, onAnswer } = shown();
+it("leads to the task from anywhere on its card", () => {
+  const { onTask } = shown();
   press(button("Task 2"));
   expect(onTask).toHaveBeenCalledExactlyOnceWith(2);
-  press(button("Answer"));
-  expect(onAnswer).toHaveBeenCalledExactlyOnceWith(2);
-  expect(onTask).toHaveBeenCalledTimes(1);
+  press(host.querySelector<HTMLElement>("[data-card='2'] .gm-status")!);
+  expect(onTask).toHaveBeenCalledTimes(2);
 });
 
 it("unfolds what is finished, and folds it again", () => {

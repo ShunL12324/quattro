@@ -1,5 +1,5 @@
 // The words of one task, and of the goal. They are the same whether glass is drawn behind them or not.
-import { memo, type MouseEvent, type ReactNode, type Ref } from "react";
+import { memo, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -9,57 +9,41 @@ import { stepRows } from "./steps";
 
 const px = (n: number) => `${Math.round(n)}px`;
 
-/** A click anywhere on the card, except on a button of its own. */
-const clicked = (act: () => void) => (e: MouseEvent) => {
-  if ((e.target as Element).closest("button")) return;
-  act();
-};
-
 interface TaskCardProps {
   task: MapTask;
   width: number;
   words: Ref<HTMLDivElement>;
   onTask(id: number): void;
-  onAnswer(id: number): void;
-  onHover(id: number | null): void;
 }
 
 export const TaskCard = memo(function TaskCard(props: TaskCardProps) {
-  const { task, width, words, onTask, onAnswer, onHover } = props;
+  const { task, width, words, onTask } = props;
   const { t } = useTranslation("app");
   const quiet = task.state === "done" || task.state === "later";
   const open = () => onTask(task.id);
-  const asks = task.state === "waiting";
   return (
-    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions, jsx-a11y-x/click-events-have-key-events -- the title in it is the button for the keyboard
-    <div
-      className={`gm-card is-${task.state}`}
-      data-card={task.id}
-      style={{ width: px(width) }}
-      onClick={clicked(open)}
-      onPointerMove={() => onHover(task.id)}
-      onPointerLeave={() => onHover(null)}
-    >
-      <div ref={words} className="gm-words" data-node={task.id}>
-        <button type="button" className="gm-title" onClick={open}>
-          {task.state === "done" && <Icon name="check" size={14} />}
-          <span>{task.title}</span>
-          {quiet && (
-            <span className="gm-said">{t(task.state === "done" ? "glassmap.isDone" : "glassmap.isLater")}</span>
-          )}
-        </button>
-        {!quiet && task.statusText && <p className="gm-status">{task.statusText}</p>}
-        {!quiet && <Steps task={task} />}
-        {!quiet && (task.people.length > 0 || asks) && (
-          <div className="gm-foot">
-            <People task={task} room={holesIn(width, asks)} />
-            {asks && (
-              <button type="button" className="gm-answer" onClick={() => onAnswer(task.id)}>
-                {t("glassmap.answer")}
-              </button>
+    // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions, jsx-a11y-x/click-events-have-key-events -- the title in it is the button for the keyboard, and its click comes here
+    <div className={`gm-card is-${task.state}`} data-card={task.id} style={{ width: px(width) }} onClick={open}>
+      <div className="gm-face">
+        <div ref={words} className="gm-words" data-node={task.id}>
+          <button type="button" className="gm-title">
+            {task.state === "done" && <Icon name="check" size={14} />}
+            <span>{task.title}</span>
+            {quiet && (
+              <span className="gm-said">{t(task.state === "done" ? "glassmap.isDone" : "glassmap.isLater")}</span>
             )}
-          </div>
-        )}
+          </button>
+          {!quiet && task.statusText && <p className="gm-status">{task.statusText}</p>}
+          {!quiet && <Steps task={task} />}
+          {!quiet && task.people.length > 0 && (
+            <div className="gm-foot">
+              <People task={task} room={holesIn(width)} />
+            </div>
+          )}
+        </div>
+        <span className={`gm-name ${quiet || !task.steps.length ? "" : "is-aside"}`} aria-hidden>
+          {task.title}
+        </span>
       </div>
     </div>
   );
@@ -128,17 +112,19 @@ export const GoalCard = memo(function GoalCard({ goal, width, words }: GoalCardP
   const percent = total ? Math.min(done < total ? 99 : 100, Math.round((done / total) * 100)) : 0;
   return (
     <div className={`gm-card is-goal ${result ? "is-over" : ""}`} data-card="goal" style={{ width: px(width) }}>
-      <div ref={words} className="gm-words" data-node="goal">
-        <h3 className="gm-title">{title}</h3>
-        <p className="gm-status">{result ? result.sentence : t("glassmap.left", { count: total - done })}</p>
-        <span className="gm-much">{result ? result.when : `${percent}%`}</span>
-        {!result && (
-          <div className="gm-bar" aria-hidden>
-            {Array.from({ length: pieces }, (_, i) => (
-              <i key={i} className={i < full ? "is-done" : i === full ? "is-now" : ""} />
-            ))}
-          </div>
-        )}
+      <div className="gm-face">
+        <div ref={words} className="gm-words" data-node="goal">
+          <h3 className="gm-title">{title}</h3>
+          <p className="gm-status">{result ? result.sentence : t("glassmap.left", { count: total - done })}</p>
+          <span className="gm-much">{result ? result.when : `${percent}%`}</span>
+          {!result && (
+            <div className="gm-bar" aria-hidden>
+              {Array.from({ length: pieces }, (_, i) => (
+                <i key={i} className={i < full ? "is-done" : i === full ? "is-now" : ""} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

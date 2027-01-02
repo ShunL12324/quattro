@@ -67,14 +67,6 @@ function ThreadMap({ project, active, hidden }: { project: number; active: numbe
     else void goTo(active, ask ?? null);
   };
   return (
-    <GlassMap
-      tasks={tasks}
-      goal={goal}
-      files={files}
-      hidden={hidden}
-      onTask={open}
-      onAnswer={open}
-      onFiles={actions.showChanges}
-    />
+    <GlassMap tasks={tasks} goal={goal} files={files} hidden={hidden} onTask={open} onFiles={actions.showChanges} />
   );
 }

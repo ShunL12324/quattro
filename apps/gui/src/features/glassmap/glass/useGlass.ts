@@ -1,47 +1,58 @@
 // The one canvas of the app goes from thread to thread with whoever shows a map: a context and its shaders are dear.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import type { Show } from "../mapView";
 import { openContext } from "./context";
 import type { GlassScene } from "./scene";
-import type { Stage } from "./stage";
+import type { Moving, Stage } from "./stage";
 
-/** No picture after so long: this time the plain cards stay. The next opening tries again. */
-const PATIENCE = 8000;
+/** After so long without a picture the words are shown, still without their cards. */
+const EMPTY = 1500;
+/** A graphics card that has drawn the glass once will do so again: it is asked again, each time a little later. Without
+ *  any picture at all it is given up after so many errors. */
+const AGAIN = { first: 600, most: 20_000 };
 const MOST_FAILURES = 3;
 
 let stage: Promise<Stage | null> | null = null;
+/** There has been a context; a picture. */
+let opened = false;
+let drawn = false;
 let failures = 0;
 
 async function open(): Promise<Stage | null> {
   const canvas = document.createElement("canvas");
   const context = openContext(canvas);
   if (!context) {
-    failures = MOST_FAILURES;
+    // (just after a context was lost there may be none for a moment)
+    if (opened) throw new Error("no drawing context for now");
     return null;
   }
+  opened = true;
   const { Stage } = await import("./stage");
   const made = new Stage(canvas, context);
   await made.prepare();
   return made;
 }
 
+/** Null: this computer cannot draw the glass. Fails if it could not this time. */
 function theStage(): Promise<Stage | null> {
-  if (failures >= MOST_FAILURES) return Promise.resolve(null);
-  return (stage ??= open().catch((e: unknown) => {
-    failures++;
+  stage ??= open().catch((e: unknown) => {
     stage = null;
+    failures++;
+    if (drawn || failures < MOST_FAILURES) throw e;
     console.warn("glass map: plain cards instead", e);
     return null;
-  }));
+  });
+  return stage;
 }
 
-export interface Glass {
-  /** A picture is there and is the right one. */
-  on: boolean;
+/** What is there to be seen: nothing for a moment, the words alone, the glass with them, or plain cards. */
+type Face = "empty" | "words" | "glass" | "plain";
+interface Glass {
+  face: Face;
   /** It can follow cards that move. */
   quick: boolean;
-  /** `moving`: the page waits for it. False: not yet, and the page has to stay as it is. */
-  show(scene: GlassScene, moving: boolean): boolean;
+  show: Show;
 }
 
 /** The theme the page shows: it changes a moment after the preference, and with the system without any preference. */
@@ -70,7 +81,7 @@ export function useGlass(
   hidden: boolean,
   still: boolean,
 ): Glass {
-  const [state, setState] = useState({ on: false, quick: false });
+  const [state, setState] = useState<{ face: Face; quick: boolean }>({ face: "empty", quick: false });
   const [here, setHere] = useState<Stage | null>(null);
   const waiting = useRef<GlassScene | null>(null);
   const day = useSyncExternalStore(onTheme, isDay);
@@ -79,36 +90,45 @@ export function useGlass(
   useEffect(() => {
     let mine: Stage | null = null;
     let left = false;
-    let patience = 0;
-    const giveUp = () => {
-      stage = null;
-      setHere(null);
-      setState({ on: false, quick: false });
+    let again = 0;
+    let pause = AGAIN.first;
+    const words = () => setState((old) => (old.face === "empty" ? { face: "words", quick: false } : old));
+    const late = window.setTimeout(words, EMPTY);
+    const later = () => {
+      if (left) return;
+      again = window.setTimeout(attach, pause);
+      pause = Math.min(AGAIN.most, pause * 2);
     };
-    void theStage().then((s) => {
-      if (!s || left || !holder.current) return;
+    const take = (s: Stage | null) => {
+      if (left || !holder.current) return;
+      if (!s) {
+        setState({ face: "plain", quick: false });
+        return;
+      }
       mine = s;
       holder.current.append(s.canvas);
+      s.onLost = () => (stage = null);
       s.hooks = {
         ready(quick) {
-          clearTimeout(patience);
-          setState((old) => (old.on && old.quick === quick ? old : { on: true, quick }));
+          drawn = true;
+          pause = AGAIN.first;
+          setState((old) => (old.face === "glass" && old.quick === quick ? old : { face: "glass", quick }));
         },
-        failed() {
-          failures++;
-          giveUp();
+        lost() {
+          mine = null;
+          setHere(null);
+          setState({ face: "words", quick: false });
+          later();
         },
       };
-      if (!s.proven)
-        patience = window.setTimeout(() => {
-          s.dispose();
-          giveUp();
-        }, PATIENCE);
       setHere(s);
-    });
+    };
+    const attach = () => void theStage().then(take, later);
+    attach();
     return () => {
       left = true;
-      clearTimeout(patience);
+      clearTimeout(late);
+      clearTimeout(again);
       if (!mine) return;
       mine.hooks = null;
       mine.setAwake(false);
@@ -142,9 +162,9 @@ export function useGlass(
   }, [here, hidden, section]);
 
   const show = useCallback(
-    (scene: GlassScene, moving: boolean) => {
+    (scene: GlassScene, moving: Moving | null) => {
       waiting.current = scene;
-      if (here && moving) return here.follow(scene);
+      if (here && moving) return here.follow(scene, moving);
       here?.show(scene);
       return true;
     },

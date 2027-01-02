@@ -115,7 +115,7 @@ export function brief(a: Action): string {
 
 /** What a step works on, for the member rows (design/js/pages/team.js subject()): a command by its
  *  program (`compact`), or the program and its distinguishing end; a file by its name. */
-export function subject(a: Action, compact: boolean): string {
+function subject(a: Action, compact: boolean): string {
   const text = brief(a);
   if (a.kind !== "run") return text;
   const exe = text.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/);

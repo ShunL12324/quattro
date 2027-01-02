@@ -48,6 +48,7 @@ interface Somebody {
   x: number;
   y: number;
   z: number;
+  zoom: number;
 }
 interface Stage {
   part: Part;
@@ -139,7 +140,10 @@ export class Crowd {
       card.people.forEach(({ id, figure, doing }, i) => {
         const turn = doing === "ask" ? 0.04 : TURNS[i % TURNS.length];
         everybody.add(id);
-        if (card.near) this.all.push({ id, card: card.id, doing, turn: i, ...slab.hole(card, i), z: slab.place.z });
+        if (card.near) {
+          const [x, y, z] = slab.hole(card, i, 0);
+          this.all.push({ id, card: card.id, doing, turn: i, x, y, z, zoom: card.zoom });
+        }
         people.push({ id, figure, act: ACTS[doing], x: 0, y: 0, z: 0, h: HIGH, turn });
       });
     }
@@ -160,25 +164,28 @@ export class Crowd {
   }
 
   private stage(card: GlassCard, slab: Slab) {
-    const { x, y, z, w, h } = slab.place;
-    const size = `${w.toFixed(1)} ${h.toFixed(1)}`;
+    const { x, y, w, h } = slab.place;
+    const { zoom } = card;
+    const [wide, tall] = [Math.round(card.w / zoom), Math.round(card.h / zoom)];
+    const size = `${wide} ${tall}`;
     let stage = this.stages.get(card.id);
     if (stage?.size !== size) {
       if (stage) this.dropStage(card.id);
-      const face = new Mesh(faceOf(w, h), new ShadowMaterial({ opacity: 0.34, depthWrite: false }));
+      const face = new Mesh(faceOf(wide, tall), new ShadowMaterial({ opacity: 0.34, depthWrite: false }));
       face.receiveShadow = true;
       face.renderOrder = 1;
       this.table.add(face);
       this.stages.set(card.id, (stage = { face, size, part: { x: 0, y: 0, w: 0, h: 0 } }));
     }
-    stage.face.position.set(x, y, z + THICK / 2 + 0.05);
-    const first = slab.hole(card, 0);
-    const [left, top] = this.view.seen(first.x, first.y, z);
+    stage.face.position.set(x, y, slab.high + (THICK / 2 + 0.05) * zoom);
+    stage.face.quaternion.copy(slab.tilt);
+    stage.face.scale.set(w / wide, h / tall, 1);
+    const [left, top] = this.view.seen(...slab.hole(card, 0, 0));
     stage.part = {
-      x: left - AROUND.left,
-      y: top - AROUND.top,
-      w: (card.people.length - 1) * HOLE.pitch + AROUND.left + AROUND.right,
-      h: AROUND.top + AROUND.bottom,
+      x: left - AROUND.left * zoom,
+      y: top - AROUND.top * zoom,
+      w: ((card.people.length - 1) * HOLE.pitch + AROUND.left + AROUND.right) * zoom,
+      h: (AROUND.top + AROUND.bottom) * zoom,
     };
   }
 
@@ -190,7 +197,7 @@ export class Crowd {
     this.stages.delete(id);
   }
 
-  private dress({ id, x, y, z }: Somebody) {
+  private dress({ id, x, y, z, zoom }: Somebody) {
     const mesh = this.folk.meshOf(id)!;
     let own = this.dressed.get(id);
     if (own?.material !== mesh.material) {
@@ -203,18 +210,19 @@ export class Crowd {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.renderOrder = 2;
     }
-    own.hole.set(x, y, HOLE.r);
-    own.rim.value = z + THICK / 2 - 3;
+    own.hole.set(x, y, zoom);
+    own.rim.value = z + (THICK / 2 - 3) * zoom;
   }
 
   /** One step of everybody, `now` in seconds. */
   move(now: number, still: boolean) {
     const t = still ? 1.1 : now;
     const { x: ex, z: ez } = this.shared.eye.value;
-    for (const { id, doing, turn, x, y, z } of this.all) {
+    for (const { id, doing, turn, x, y, z, zoom } of this.all) {
       this.folk.animateOne(id, t, still);
       const mesh = this.folk.meshOf(id)!;
-      mesh.position.set(x + ((ex - x) * 12) / (ez - z), y - HIGH * 0.69, z + 5);
+      mesh.scale.multiplyScalar(zoom);
+      mesh.position.set(x + ((ex - x) * 12 * zoom) / (ez - z), y - HIGH * 0.69 * zoom, z + 5 * zoom);
       mesh.rotation.x = PITCH * 0.7;
       const own = t + turn * 1.7;
       moveMore(mesh, doing, own);
@@ -225,7 +233,8 @@ export class Crowd {
         this.table.add(lens);
       }
       const [dx, dy, dz] = seekAt(own);
-      lens.position.set(x + dx, y + dy, z + dz);
+      lens.scale.setScalar(zoom);
+      lens.position.set(x + dx * zoom, y + dy * zoom, z + dz * zoom);
     }
   }
 

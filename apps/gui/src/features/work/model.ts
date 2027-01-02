@@ -10,7 +10,7 @@ import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../
 import { floorThreads } from "../office/band/who";
 import { doing } from "../office/seats";
 import { currentAction, waitingText } from "../runs/format";
-import { type Deed,deedOf } from "./deed";
+import { type Deed, deedOf } from "./deed";
 
 export interface Job {
   id: number;

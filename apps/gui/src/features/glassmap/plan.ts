@@ -8,7 +8,7 @@ export interface Rank {
   kind: "done" | "open";
   ids: number[];
 }
-export interface PlanLink {
+interface PlanLink {
   from: NodeId;
   to: NodeId;
   /** Between finished tasks: quieter. */
@@ -22,8 +22,8 @@ export interface Plan {
   done: number;
 }
 
-/** So many cards stand side by side at most. */
-const MOST = 4;
+/** More than so many side by side stand in two rows: nobody finds their way along them any more. */
+const MOST = 8;
 const FIRST: Record<TaskState, number> = { waiting: 0, failed: 1, stuck: 2, running: 3, later: 4, done: 5 };
 
 /** What every task needs, in an order in which it comes after all of that. A circle is cut where it is found. */
@@ -66,15 +66,18 @@ function inRanks(tasks: readonly MapTask[], needs: ReadonlyMap<number, number[]>
   const ranks: number[][] = [];
   const at = new Map<number, number>();
   const here = new Map(tasks.map((task) => [task.id, task]));
+  let begun = -1;
   const put = ({ id, state }: MapTask) => {
     if (at.has(id)) return;
     const own = needs.get(id)!.filter((n) => here.has(n));
     for (const n of own) put(here.get(n)!);
-    let rank = own.length || state !== "later" ? 1 + Math.max(-1, ...own.map((n) => at.get(n)!)) : ranks.length;
+    const alone = !own.length && state === "later";
+    let rank = alone ? begun + 1 : 1 + Math.max(-1, ...own.map((n) => at.get(n)!));
     while ((ranks[rank]?.length ?? 0) >= MOST) rank++;
     while (ranks.length <= rank) ranks.push([]);
     ranks[rank].push(id);
     at.set(id, rank);
+    if (state !== "later") begun = Math.max(begun, rank);
   };
   tasks.forEach(put);
   return ranks;
@@ -101,11 +104,7 @@ function linksOf(
 ): PlanLink[] {
   const links: PlanLink[] = [];
   const rankOf = new Map(ranks.flatMap(({ ids }, i) => ids.map((id) => [id, i] as const)));
-  const leads = new Set<NodeId>();
-  const link = (from: NodeId, to: NodeId, past = false) => {
-    links.push({ from, to, past });
-    leads.add(from);
-  };
+  const link = (from: NodeId, to: NodeId, past = false) => links.push({ from, to, past });
   const first = ranks.findIndex(({ kind }) => kind === "open");
   for (const [i, { ids, kind }] of ranks.entries())
     for (const id of ids) {
@@ -119,9 +118,10 @@ function linksOf(
       else if (i === first) for (const n of before) link(n, id);
     }
   if (!goal) return links;
-  // What leads to no other task leads to the goal.
-  for (const { ids, kind } of ranks)
-    for (const id of ids) if (!leads.has(id) && (kind === "open" || first < 0)) link(id, "goal");
+  // Only what nobody waits for leads to the goal.
+  const last = ranks.filter(({ kind }) => kind === "open" || first < 0).flatMap(({ ids }) => ids);
+  const awaited = new Set(last.flatMap((id) => needs.get(id)!));
+  for (const id of last) if (!awaited.has(id)) link(id, "goal");
   if (!ranks.length && folded) link("done", "goal");
   return links;
 }
