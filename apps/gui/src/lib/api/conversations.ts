@@ -308,6 +308,8 @@ export interface Card {
   asks?: number | null;
   /** Why it was dropped. Its status is `done`, but it is not finished work; null for any other card. */
   dropped?: string | null;
+  /** When it was put away: closed, and left out of the map and its count. Absent otherwise, and from an older daemon. */
+  archived?: string | null;
   /** The card this one is a subtask of (one level only). A parent's status is derived from its subtasks. */
   parent?: number | null;
   /** Its subtasks, ascending. */

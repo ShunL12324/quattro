@@ -19,6 +19,7 @@ quattro card add "title" [--to NAME] [--body "…"] [--parent P] [--after A,B]
 quattro card show ID
 quattro card move ID todo|doing|done
 quattro tick N [--off] [--add "…"] [--card ID]         # checkpoint N is true now, or not after all; one more
+quattro card archive ID… | --before CARD|DAY [--back]   # owner: old closed cards leave map, count and board; --back: return
 quattro card flag ID blocked|needs [--off]
 quattro card assign ID NAME|"" [--not-tried "…"]
 quattro card edit ID [--title "…"] [--body "…"] [--parent P|""]

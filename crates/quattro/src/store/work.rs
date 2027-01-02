@@ -262,7 +262,7 @@ impl Store {
         }
         let steps = self.conn.query_row(
             "SELECT COALESCE(SUM(status = 'done'), 0), COUNT(*) FROM cards c WHERE group_id = ?
-             AND NOT (status = 'done' AND dropped IS NOT NULL)
+             AND NOT (status = 'done' AND (dropped IS NOT NULL OR archived IS NOT NULL))
              AND NOT EXISTS (SELECT 1 FROM cards k WHERE k.parent = c.id)",
             [g.id],
             |r| Ok(Steps { done: r.get(0)?, total: r.get(1)? }),

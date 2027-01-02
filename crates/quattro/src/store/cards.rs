@@ -39,6 +39,7 @@ fn card_row(r: &Row) -> rusqlite::Result<Card> {
         open: open.map(|x| CardOpen { group_id: open_chat, ..x }),
         // (an earlier version of Quattro takes a card up again without clearing it)
         dropped: r.get::<_, Option<String>>("dropped")?.filter(|_| status == CardStatus::Done),
+        archived: r.get::<_, Option<String>>("archived")?.filter(|_| status == CardStatus::Done),
         status,
         asks: None,
         assignee: r.get("assignee")?,
@@ -117,7 +118,7 @@ impl Store {
             )
         };
         let mut st = self.conn.prepare(&format!(
-            "SELECT id, group_id, title, body, status, flags, open, dropped, ticks, result, assignee, created_by, created_at, updated_at,
+            "SELECT id, group_id, title, body, status, flags, open, dropped, archived, ticks, result, assignee, created_by, created_at, updated_at,
                     since, parent, {} AS open_chat, {} AS result_chat
              FROM cards c WHERE group_id = ? ORDER BY id",
             elsewhere("open"),
@@ -362,6 +363,33 @@ impl Store {
         self.derive_parents(group_id)
     }
 
+    /// Puts closed cards away, or takes them back (`back`): all of them or none, subtasks with their
+    /// parent. Nothing else of a card changes, so it keeps the time it was closed.
+    pub fn archive_cards(&self, group_id: i64, ids: &[i64], back: bool) -> Result<Vec<i64>> {
+        let cards = self.cards(group_id)?;
+        let mut all = vec![];
+        for id in ids {
+            let card = cards.iter().find(|c| c.id == *id).with_context(|| format!("no card #{id}"))?;
+            if card.status != CardStatus::Done {
+                bail!("#card-{id} is not closed: only finished or dropped cards are put away");
+            }
+            all.push(*id);
+            all.extend(&card.children);
+            // (one taken back is not left without the parent it is shown under)
+            all.extend(card.parent.filter(|_| back));
+        }
+        all.sort_unstable();
+        all.dedup();
+        all.retain(|id| cards.iter().any(|c| c.id == *id && c.archived.is_some() == back));
+        let at = (!back).then(now);
+        let tx = self.conn.unchecked_transaction()?;
+        for id in &all {
+            tx.execute("UPDATE cards SET archived = ? WHERE id = ?", params![at, id])?;
+        }
+        tx.commit()?;
+        Ok(all)
+    }
+
     /// Puts a card (as it was until now) in a stage, given up when `dropped` says why: the one way to
     /// finish or reopen one, whoever does it. Finished, nothing is open or flagged on it any more.
     /// What came of it goes when it is given up, reopened, or moved back or on by hand; a parent that
@@ -376,6 +404,7 @@ impl Store {
                     since = CASE WHEN ?5 THEN ?4 ELSE since END,
                     flags = CASE WHEN ?6 THEN '' ELSE flags END,
                     open = CASE WHEN ?6 THEN NULL ELSE open END,
+                    archived = CASE WHEN ?6 THEN archived ELSE NULL END,
                     result = CASE WHEN ?7 THEN NULL ELSE result END
              WHERE id = ?1",
             params![card.id, status.as_str(), dropped, now(), since, done, again || dropped.is_some()],

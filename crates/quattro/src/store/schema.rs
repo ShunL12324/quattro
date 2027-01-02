@@ -353,6 +353,7 @@ const WORK_COLUMNS: &[(&str, &str, &str)] = &[
     ("cards", "open", "TEXT"),
     ("cards", "since", "TEXT"),
     ("cards", "dropped", "TEXT"),
+    ("cards", "archived", "TEXT"),
     ("cards", "ticks", "TEXT"),
     ("cards", "result", "TEXT"),
     ("inbox", "not_before", "INTEGER"),

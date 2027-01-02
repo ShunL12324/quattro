@@ -206,7 +206,8 @@ fn read_line(head: &str, below: &str) -> Result<What, String> {
 /// The steps as they are, each a line that can be sent back. (`all`: also those closed, which
 /// Headquarters has by the hundred.)
 pub fn show(cards: &[Card], all: bool) -> String {
-    let steps = cards.iter().filter(|c| c.parent.is_none() && (all || c.status != CardStatus::Done));
+    let steps =
+        cards.iter().filter(|c| c.parent.is_none() && c.archived.is_none() && (all || c.status != CardStatus::Done));
     let text: String = steps.map(|c| line_of(c, cards) + "\n").collect();
     if text.is_empty() {
         "There are no steps yet. `quattro plan --help` shows how to write them.\n".into()
@@ -550,6 +551,50 @@ mod tests {
         assert!(d.app.close_thread(d.g.id, "kai", "ok", false).is_err());
         d.status("C", "done");
         d.app.close_thread(d.g.id, "kai", "ok", false).unwrap();
+    }
+
+    /// #card-2117: closed cards are put away and taken back; nothing else of them changes.
+    #[test]
+    fn closed_cards_are_put_away_and_taken_back() {
+        let d = demo("away");
+        d.plan("a @mira: A\nb @mira after a: B\nc @june after b: C").unwrap();
+        let (a, b, c) = (d.card("A").id, d.card("B").id, d.card("C").id);
+        let kid = d.app.create_card(d.g.id, "kai", "kid", "", Some("mira"), Some(a), &[]).unwrap().id;
+        let put = |by: &str, ids: &[i64], before: Option<&str>, back: bool| {
+            d.app.archive_cards(d.g.id, by, ids, before, back)
+        };
+        let steps = || {
+            let s = d.app.db().work(&d.g).unwrap().unwrap().steps;
+            (s.done, s.total)
+        };
+        d.status("kid", "done");
+        d.woken();
+        assert!(put("mira", &[a], None, false).is_err(), "only the owner");
+        assert!(put("kai", &[a, c], None, false).is_err(), "one is open: none is put away");
+        assert!(put("kai", &[], Some("soon"), false).is_err());
+        assert!(d.card("A").archived.is_none());
+        assert_eq!(steps(), (1, 3));
+
+        let before = d.card("A");
+        assert_eq!(put("kai", &[a], None, false).unwrap(), [a, kid], "with its subtasks");
+        assert!(d.woken().is_empty(), "wakes nobody");
+        let away = d.card("A");
+        assert!(away.archived.is_some());
+        assert_eq!((away.updated_at, away.unblocks), (before.updated_at, vec![b]));
+        assert!(d.card("B").waiting_on.is_empty());
+        assert_eq!(steps(), (0, 2));
+        assert!(!d.shown().contains(&format!("#{a} @")), "{}", d.shown());
+
+        assert_eq!(put("kai", &[kid], None, true).unwrap(), [a, kid]);
+        assert_eq!(steps(), (1, 3));
+        // all before a card, or closed before a day
+        d.status("B", "done");
+        assert_eq!(put("kai", &[], Some(&format!("#card-{b}")), false).unwrap(), [a, kid]);
+        assert_eq!(put("kai", &[], Some("2001-01-01"), false).unwrap(), [0i64; 0]);
+        assert_eq!(put("kai", &[], Some("2999-01-01"), false).unwrap(), [b]);
+        // taken up again it is back by itself
+        d.status("B", "doing");
+        assert!(d.card("B").archived.is_none());
     }
 
     #[test]
