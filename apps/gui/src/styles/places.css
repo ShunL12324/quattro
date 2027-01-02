@@ -51,7 +51,7 @@
 /* ... and where there is nothing to list, a small one */
 .sheet-dialog.place-window:is(
     [data-place="settings"],
-    :has(> .pane .pane-state:not([data-state="loading"]), > .library-empty, > .pane > .library-empty)
+    :has(> .pane .pane-state:not([data-state="loading"]), .library-empty)
   ) {
   width: min(600px, 92vw);
   height: auto;

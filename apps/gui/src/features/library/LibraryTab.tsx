@@ -4,7 +4,7 @@
 // place, each restorable. Writing and deleting are dialogs. It lives on the computer that runs the project, so
 // a paired computer's project works the same way.
 import { type TFunction } from "i18next";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -36,24 +36,14 @@ interface DocMenuState {
   returnEl: HTMLButtonElement | null;
 }
 
-export function LibraryTab({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["library", "common"]);
+/** The project's documents, read again whenever they change: anyone's edit shows at once. */
+function useDocuments(groupId: number, onRead: (docs: LibraryDoc[]) => void) {
   const api = useStore((s) => s.api)!;
   const seq = useStore((s) => s.librarySeq[groupId] ?? 0);
-  const wanted = useStore((s) => s.libraryOpen);
   const [docs, setDocs] = useState<LibraryDoc[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
-  // (none asked for: the first one of the list)
-  const [asked, setOpen] = useState<string | null>(null);
-  const [organizing, setOrganizing] = useState(false);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [filter, setFilter] = useState("");
-  const [docMenu, setDocMenu] = useState<DocMenuState | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-
-  // read again whenever the library changes (anyone's edit shows at once); if the open doc was
-  // moved or deleted (e.g. via Organizer), close the reader so it doesn't show "not found"
+  const told = useEffectEvent(onRead);
   useEffect(() => {
     let live = true;
     api.library(groupId).then(
@@ -61,7 +51,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
         if (!live) return;
         setDocs(list);
         setErr(null);
-        setOpen((cur) => (cur && !list.some((d) => d.name === cur) ? null : cur));
+        told(list);
       },
       (e) => live && setErr(e),
     );
@@ -69,8 +59,27 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       live = false;
     };
   }, [api, groupId, seq, tries]);
+  return { docs, err, retry: () => (setErr(null), setTries((n) => n + 1)) };
+}
+
+export function LibraryTab({ groupId }: { groupId: number }) {
+  const { t } = useTranslation(["library", "common"]);
+  const api = useStore((s) => s.api)!;
+  const wanted = useStore((s) => s.libraryOpen);
+  // (none asked for: the first one of the list)
+  const [asked, setAsked] = useState<string | null>(null);
+  // a document that is gone is not asked for any more
+  const { docs, err, retry } = useDocuments(groupId, (list) =>
+    setAsked((cur) => (cur && !list.some((d) => d.name === cur) ? null : cur)),
+  );
+  const [organizing, setOrganizing] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [filter, setFilter] = useState("");
+  const [docMenu, setDocMenu] = useState<DocMenuState | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
   // a `lib:` link in the chat: that document, then the request is done
-  if (wanted && asked !== wanted) setOpen(wanted);
+  if (wanted && asked !== wanted) setAsked(wanted);
   useEffect(() => {
     if (wanted) actions.libraryOpened();
   }, [wanted]);
@@ -81,7 +90,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const addFile = async (file: File) => {
     try {
       const doc = await addToLibrary(api, groupId, file.name, file);
-      setOpen(doc.name);
+      setAsked(doc.name);
     } catch (e) {
       actions.fail(errorText(e));
     }
@@ -99,7 +108,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       return;
     try {
       await api.libraryRemove(groupId, name);
-      setOpen((cur) => (cur === name ? null : cur));
+      setAsked((cur) => (cur === name ? null : cur));
     } catch (e) {
       actions.fail(errorText(e));
     }
@@ -117,8 +126,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       : {
           at: at + 1,
           of: order.length,
-          prev: at > 0 ? () => setOpen(order[at - 1]) : undefined,
-          next: at < order.length - 1 ? () => setOpen(order[at + 1]) : undefined,
+          prev: at > 0 ? () => setAsked(order[at - 1]) : undefined,
+          next: at < order.length - 1 ? () => setAsked(order[at + 1]) : undefined,
         };
   const reader = open && (
     <DocView
@@ -130,7 +139,13 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     />
   );
   const dialogs = (
-    <LibraryDialogs groupId={groupId} sheet={sheet} onClose={close} onOpen={setOpen} onRemoved={() => setOpen(null)} />
+    <LibraryDialogs
+      groupId={groupId}
+      sheet={sheet}
+      onClose={close}
+      onOpen={setAsked}
+      onRemoved={() => setAsked(null)}
+    />
   );
   const create = () => setSheet({ kind: "new" });
   const pickFile = () => fileInput.current?.click();
@@ -150,7 +165,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (err) {
     return (
       <>
-        <PaneState text={t("readFailed")} error={err} onRetry={() => (setErr(null), setTries((n) => n + 1))} />
+        <PaneState text={t("readFailed")} error={err} onRetry={retry} />
         {dialogs}
       </>
     );
@@ -183,7 +198,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       onCreate={create}
       onOrganize={() => setOrganizing(true)}
       onPickFile={pickFile}
-      onOpen={setOpen}
+      onOpen={setAsked}
       onMenu={setDocMenu}
       onEdit={(name) => setSheet({ kind: "edit", name })}
       onMove={(name) => setSheet({ kind: "more", name })}

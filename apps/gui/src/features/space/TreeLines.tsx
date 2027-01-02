@@ -1,5 +1,5 @@
-import { type JobKind, jobKind, lineOrder } from "./flat-plan-helpers";
 import type { Job } from "../work/model";
+import { type JobKind, jobKind, lineOrder } from "./flat-plan-helpers";
 import type { TreeId } from "./task-graph";
 import type { TreeMap, TreeTrace } from "./tree-map";
 

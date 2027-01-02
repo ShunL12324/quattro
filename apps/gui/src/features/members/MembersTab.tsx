@@ -13,14 +13,14 @@ import { actions, getState, useStore, useTeam } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
+import { Pane } from "../../ui/Pane";
 import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Recruit } from "../members/Recruit";
 import { floorThreads } from "../office/band/who";
-import { Counts } from "./Counts";
 import { personKey, stuckReader } from "../work/model";
+import { Counts } from "./Counts";
 import { MemberRow } from "./MemberRow";
-import { Pane } from "../../ui/Pane";
 import { projectRows, type Rows, threadRows } from "./rows";
 
 export function MembersTab({ project, active }: { project: number; active: number }) {

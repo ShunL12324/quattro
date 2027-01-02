@@ -108,7 +108,7 @@ export interface GraphRef {
   /** True on a local branch ref when that branch exists on the linked remote. */
   pushed?: boolean;
 }
-export interface GraphCommit {
+interface GraphCommit {
   sha: string;
   short: string;
   parents: string[];
@@ -118,7 +118,7 @@ export interface GraphCommit {
   refs: GraphRef[];
   is_head?: boolean;
 }
-export interface GraphWorktree {
+interface GraphWorktree {
   path: string;
   branch: string;
   owner?: string;

@@ -253,6 +253,7 @@ function AppOverlays({
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
   // a member's window lies over whatever is shown, also over one of the project's
+  const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
@@ -263,7 +264,7 @@ function AppOverlays({
       {/* where the dialogs are drawn */}
       <div className="page-host" />
       {showChat && place && active !== null && (
-        <MachineContext value={groupRef(active).host}>
+        <MachineContext value={activeHostId}>
           <PlaceWindows place={place} active={active} />
         </MachineContext>
       )}

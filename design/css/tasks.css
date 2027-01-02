@@ -62,42 +62,6 @@
   padding-inline: var(--panel-pad);
   container-type: inline-size;
 }
-/* Between two views is a 10 px drag handle: a quiet hairline across the panel with a centered pill grip
-   that stays discoverable at rest and lights up on hover, drag or keyboard focus. */
-.panel-split {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  flex: none;
-  place-items: center;
-  height: var(--grip);
-  cursor: row-resize;
-  outline: none;
-  touch-action: none;
-}
-.panel-split::before {
-  content: "";
-  position: absolute;
-  inset: 50% var(--panel-pad) auto;
-  height: var(--stroke);
-  background: var(--line-guide);
-  opacity: 0.45;
-  pointer-events: none;
-  translate: 0 -50%;
-}
-.panel-split::after {
-  content: "";
-  position: relative;
-  width: 36px;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--line-grip);
-  pointer-events: none;
-  transition: background-color var(--short) var(--ease);
-}
-.panel-split:is(:hover, :active, :focus-visible)::after {
-  background: var(--line-grip-active);
-}
 .work-list {
   position: relative;
   background: var(--surface-side);

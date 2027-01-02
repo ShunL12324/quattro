@@ -7,11 +7,11 @@ import { type Card } from "../../lib/api";
 import { ChatGroup, InTaskContext, type Teammate } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
 import { tip } from "../../ui/tooltip";
+import { TreeJoint } from "../work/TaskRing";
 import { Face } from "./Face";
 import { HostedContext } from "./hosted";
 import { OpenBody, OpenHead } from "./OpenTask";
 import { TaskFrame } from "./TaskFrame";
-import { TreeJoint } from "../work/TaskRing";
 import { useTaskRow } from "./useTaskRow";
 
 const NONE: ReadonlySet<number> = new Set();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { MIN_WHOLE_SCALE } from "./canvas-viewport-math";
 import type { Job } from "../work/model";
+import { MIN_WHOLE_SCALE } from "./canvas-viewport-math";
 import { taskGraph, type TreeId } from "./task-graph";
 import { layTree, TREE, type TreeLayout, type TreeSizes } from "./tree-layout";
 

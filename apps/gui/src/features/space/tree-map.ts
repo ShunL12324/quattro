@@ -1,5 +1,6 @@
 // The map of a thread: its tasks as a tree above the goal, with room for the words of each and for the people at work.
 // The sizes are those of `flat-plan.css`.
+import type { Job } from "../work/model";
 import { measureMetaLines, readMetaFontMetrics, type TextWeight } from "./canvas-text";
 import {
   clampTransform,
@@ -11,7 +12,6 @@ import {
   type ViewportTransform,
 } from "./canvas-viewport-math";
 import { nodeWords, stepHeading } from "./flat-plan-helpers";
-import type { Job } from "../work/model";
 import { isLive, type TaskGraph, taskGraph, type TreeId, type TreeNode } from "./task-graph";
 import { layTree, TREE, type TreeBox, type TreeLine, type TreeSize } from "./tree-layout";
 

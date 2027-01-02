@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { Job } from "../work/model";
 import { togetherTransform } from "./canvas-focus-logic";
 import { MIN_HOME_SCALE } from "./canvas-viewport-math";
-import type { Job } from "../work/model";
 import {
   buildTreeMap,
   endsOf,

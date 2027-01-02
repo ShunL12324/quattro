@@ -9,16 +9,16 @@ import { shownName, triesAgainText } from "../../lib/format";
 import { LONG } from "../../lib/span";
 import { type Teammate, useStore } from "../../lib/store";
 import { Since } from "../../ui/Since";
+import { usePart } from "../../ui/usePart";
 import { useNow } from "../chat/runs";
 import { currentAction, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
+import { ChatLink } from "../work/ChatLink";
 import { line } from "../work/model";
+import { useWaits } from "../work/useWaits";
 import { isNext } from "./arrange";
 import { useAtTask } from "./atTask";
-import { ChatLink } from "../work/ChatLink";
 import { TaskShell } from "./TaskShell";
-import { usePart } from "../../ui/usePart";
-import { useWaits } from "../work/useWaits";
 
 /** A row lists this many open subtasks at a time. */
 const SUBTASKS = 20;

@@ -27,37 +27,20 @@ vi.mock("./store", () => ({
     openCard: (id: number, from?: number | null) => openCardSpy(id, from),
     loadThrough: vi.fn(async () => {}),
     fail: vi.fn(),
-    foldPanel: vi.fn(),
+    togglePanel: vi.fn(),
   },
 }));
 
-import { closePages, openPage } from "../features/panel/pages";
 import { chatMessageId, goTo, goToTask, jumpToMessage, registerPageCloser } from "./focus";
 
-const cleanups: (() => void)[] = [];
-
-function mountPage(label: string, onClose: () => void) {
-  const el = document.createElement("section");
-  el.className = "detail-page";
-  el.dataset.page = "detail";
-  el.setAttribute("aria-label", label);
-  document.body.append(el);
-  const take = openPage({
-    el,
-    close: () => {
-      onClose();
-      take();
-      el.remove();
-    },
-  });
-  cleanups.push(() => {
-    if (el.isConnected) {
-      take();
-      el.remove();
-    }
-  });
-  return el;
-}
+/** The large window over the chat. */
+let place: (() => void) | null = null;
+const closePlace = () => {
+  const open = place;
+  place = null;
+  open?.();
+  return !!open;
+};
 
 function mountMessage(groupId: number, id: number) {
   const row = document.createElement("article");
@@ -76,7 +59,7 @@ beforeEach(() => {
   state.schedulesOpen = false;
   openSpy.mockClear();
   openCardSpy.mockClear();
-  unregisterPageCloser = registerPageCloser(closePages);
+  unregisterPageCloser = registerPageCloser(closePlace);
   window.matchMedia = vi.fn().mockReturnValue({ matches: false });
   document.body.innerHTML = '<div class="desktop"></div>';
 });
@@ -84,33 +67,27 @@ beforeEach(() => {
 afterEach(() => {
   unregisterPageCloser?.();
   unregisterPageCloser = null;
-  while (cleanups.length) cleanups.pop()?.();
+  place = null;
   document.body.innerHTML = "";
 });
 
-it("goTo closes open detail pages and reveals the message when the target chat is already active", async () => {
-  const closed: string[] = [];
-  state.taskDetail = 12;
-  mountPage("file", () => closed.push("file"));
-  mountPage("task", () => {
-    closed.push("task");
-    state.taskDetail = null;
-  });
+it("goTo closes the large window and reveals the message when the target chat is already active", async () => {
+  const closed = vi.fn();
+  place = closed;
   const row = mountMessage(1, 42);
 
   await goTo(1, 42);
 
-  expect(closed).toEqual(["task", "file"]);
+  expect(closed).toHaveBeenCalledOnce();
   expect(openSpy).not.toHaveBeenCalled();
   expect(row.scrollIntoView).toHaveBeenCalled();
   expect(document.activeElement).toBe(row);
   expect(row.classList.contains("flash")).toBe(true);
-  expect(document.querySelector<HTMLElement>(".desktop")!.dataset.page).toBeUndefined();
 });
 
-it("goTo closes open detail pages before switching to a different chat", async () => {
+it("goTo closes the large window before switching to a different chat", async () => {
   const order: string[] = [];
-  mountPage("file", () => order.push("close:file"));
+  place = () => order.push("close");
   openSpy.mockImplementationOnce(async (id: number) => {
     order.push(`open:${id}`);
     state.active = id;
@@ -119,7 +96,7 @@ it("goTo closes open detail pages before switching to a different chat", async (
 
   await goTo(2, 99);
 
-  expect(order).toEqual(["close:file", "open:2"]);
+  expect(order).toEqual(["close", "open:2"]);
   const row = document.getElementById(chatMessageId(2, 99))!;
   expect(row.scrollIntoView).toHaveBeenCalled();
   expect(document.activeElement).toBe(row);

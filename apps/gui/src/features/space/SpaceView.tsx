@@ -6,9 +6,9 @@ import { useTranslation } from "react-i18next";
 import { actions, useStore, useTeam } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { floorThreads } from "../office/band/who";
+import { modelReader, nowReader } from "../work/model";
 import { ThreadMap } from "./crystal/ThreadMap";
 import { FlatOverview } from "./FlatOverview";
-import { modelReader, nowReader } from "../work/model";
 
 export function SpaceView({ project, active }: { project: number; active: number }) {
   const { t } = useTranslation("app");

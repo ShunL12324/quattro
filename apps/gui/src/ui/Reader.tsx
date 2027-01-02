@@ -67,7 +67,7 @@ export function Reader({
       <header className="reader-head">
         <div className="reader-name">
           <h3 className="reader-title">{title}</h3>
-          {sub && <small className="reader-sub">{sub}</small>}
+          {!!sub && <small className="reader-sub">{sub}</small>}
         </div>
         <span className="line reader-tools">
           {step && step.of > 1 && (

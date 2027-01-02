@@ -1,5 +1,6 @@
 // Pure state machine and visibility helpers for thread map focus, reading-position preservation,
 // and the Show pill (#card-1522).
+import type { Job } from "../work/model";
 import {
   isWorldRectInView,
   MIN_READABLE_FIT,
@@ -13,7 +14,6 @@ import {
   type ViewportTransform,
   zoomAtPoint,
 } from "./canvas-viewport-math";
-import type { Job } from "../work/model";
 import type { TreeId } from "./task-graph";
 
 export interface CanvasFocusPill {

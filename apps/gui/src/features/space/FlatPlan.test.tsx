@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
-import { FlatPlan } from "./FlatPlan";
 import type { Job, Zone } from "../work/model";
+import { FlatPlan } from "./FlatPlan";
 import * as treeLayout from "./tree-layout";
 
 const mocks = vi.hoisted(() => {

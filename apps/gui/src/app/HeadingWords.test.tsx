@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import type { Group, Member } from "../lib/api";
-import { set } from "../lib/store/state";
+import { set, state } from "../lib/store/state";
 import { HeadingLine, HeadingOwner } from "./HeadingWords";
 import { ProjectPlaces } from "./ProjectPlaces";
 
@@ -71,18 +71,17 @@ it("has the lead over the main thread, and no goal", () => {
   expect(host.querySelector(".heading-line-two")).toBeNull();
 });
 
-it("opens the project's members and documents, and gives the panel back when pressed again", () => {
+it("opens the project's members, documents and settings, each in its window", () => {
   act(() => {
-    set({ panelViews: { tasks: true, members: false, project: false }, panelOpen: false, wayBack: null });
+    set({ place: null });
     root.render(<ProjectPlaces />);
   });
-  const buttons = () => [...host.querySelectorAll<HTMLButtonElement>("button")];
-  const pressed = () => buttons().map((b) => b.getAttribute("aria-pressed"));
-  expect(buttons().map((b) => b.textContent)).toEqual(["Members", "Knowledge"]);
-  act(() => buttons()[0].click());
-  expect(pressed()).toEqual(["true", "false"]);
-  act(() => buttons()[1].click());
-  expect(pressed()).toEqual(["false", "true"]);
-  act(() => buttons()[1].click());
-  expect(pressed()).toEqual(["false", "false"]);
+  const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
+  expect(buttons.map((b) => b.textContent)).toEqual(["Members", "Knowledge", "Project settings"]);
+  const opened = buttons.map((b) => {
+    act(() => b.click());
+    return state.place;
+  });
+  expect(opened).toEqual(["members", "library", "settings"]);
+  act(() => set({ place: null }));
 });

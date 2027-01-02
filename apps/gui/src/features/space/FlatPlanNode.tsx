@@ -5,6 +5,7 @@ import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { QuestionLink } from "../work/ChatLink";
+import type { Job, Now, Zone } from "../work/model";
 import { actorActForJob, isJobActorAnimated } from "./actor-poses";
 import { isActorWebGLAvailable, subscribeActorWebGL } from "./actor-stage";
 import {
@@ -16,7 +17,6 @@ import {
   statusKey,
   stepHeading,
 } from "./flat-plan-helpers";
-import type { Job, Now, Zone } from "../work/model";
 import type { TreeId } from "./task-graph";
 import { TaskActor } from "./TaskActor";
 import type { TreeBox } from "./tree-layout";

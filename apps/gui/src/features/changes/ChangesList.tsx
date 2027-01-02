@@ -544,7 +544,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
               {ownRoots.length === 0 && hasRows && <small className="changes-note">{t("noneInThread")}</small>}
             </section>
             {restRoots.length > 0 && (
-              <section className={`changes-section${restOpen ? " open" : ""}`}>
+              <section key="rest" className={`changes-section${restOpen ? " open" : ""}`}>
                 <QuietLine
                   open={restOpen}
                   count={restRoots.length}
@@ -560,7 +560,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
           <>
             {working.map(renderSection)}
             {waiting.length > 0 && (
-              <section className={`changes-section${waitingOpen ? " open" : ""}`}>
+              <section key="waiting" className={`changes-section${waitingOpen ? " open" : ""}`}>
                 <QuietLine open={waitingOpen} count={waiting.length} onClick={() => setWaitingChoice(!waitingOpen)}>
                   {t("waitingToMerge")}
                 </QuietLine>

@@ -7,13 +7,13 @@ import { initI18n } from "../../i18n";
 import { type Card, type Member, type Message } from "../../lib/api";
 import { stageCards } from "../../lib/cards";
 import type * as Failed from "../../lib/failed";
+import { toneOf } from "../work/tone";
 import { AliveRow } from "./AliveRow";
 import { solesOf } from "./atTask";
 import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskRow } from "./TaskRow";
 import { TaskShell } from "./TaskShell";
-import { toneOf } from "../work/tone";
 
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();

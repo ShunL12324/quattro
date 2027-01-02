@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 
+import type { Job } from "../work/model";
 import {
   type CanvasFocusPill,
   computeFocusPill,
@@ -39,7 +40,6 @@ import {
   type ViewportTransform,
 } from "./canvas-viewport-math";
 import type { CanvasViewportHandle } from "./CanvasViewport";
-import type { Job } from "../work/model";
 import type { TreeId } from "./task-graph";
 
 export type { CanvasFocusPill, FocusLayoutNode };

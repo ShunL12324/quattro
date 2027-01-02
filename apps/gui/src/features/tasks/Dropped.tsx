@@ -6,8 +6,8 @@ import { useTeam } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
-import { TaskRow } from "./TaskRow";
 import { usePart } from "../../ui/usePart";
+import { TaskRow } from "./TaskRow";
 import { usePartOpen } from "./usePartOpen";
 
 /** How many are listed at a time. */

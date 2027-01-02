@@ -1,10 +1,10 @@
 // Pose derivation and camera framing for live 3D TaskActors: maps real Job/One/Now states to
 // Quattro's existing figure poses and keeps upper-body, hands, and props legible at card sizes.
 import { figureFor } from "../../design/figures";
+import type { Job, Now, One } from "../work/model";
 import type { Act } from "./figures";
 import { KNOWN } from "./figures-made";
 import { DOING } from "./figures-poses";
-import type { Job, Now, One } from "../work/model";
 
 export interface ActorFraming {
   /** Horizontal camera target offset in figure units (+x is viewer right). */

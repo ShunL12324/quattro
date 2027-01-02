@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The side panel: one view under its tab, several together with dividers, and the head over the tasks.
+// The side panel: the tasks with their head, and the line of the changed files under them.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -7,18 +7,16 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
-import type { PanelView } from "../../lib/store";
-import { shop } from "../work/scenes";
 import { Tasks } from "../tasks/Tasks";
+import { shop } from "../work/scenes";
 import { Panel } from "./Panel";
-import { DEFAULT, LEAST, saved } from "./shares";
 
-const { choosePlaceSpy, setTaskViewSpy, store } = vi.hoisted(() => {
+const { showChangesSpy, setTaskViewSpy, store } = vi.hoisted(() => {
   const store = {
     state: {} as Record<string, unknown>,
   };
   return {
-    choosePlaceSpy: vi.fn<(place: string) => void>(),
+    showChangesSpy: vi.fn<() => void>(),
     setTaskViewSpy: vi.fn<(place: string, view: string) => void>(),
     store,
   };
@@ -33,7 +31,7 @@ vi.mock("../../lib/store", async (load) => {
     useTeam: (id: number) => (store.state.members as Record<number, Member[]> | undefined)?.[id] ?? [],
     actions: {
       ...actual.actions,
-      choosePlace: (place: string) => choosePlaceSpy(place),
+      showChanges: () => showChangesSpy(),
       setTaskView: (place: string, view: string) => setTaskViewSpy(place, view),
       loadOffice: async () => {},
       loadProjectCards: async () => {},
@@ -45,22 +43,6 @@ vi.mock("../space/SpaceView", () => ({
   SpaceView: ({ project, active }: { project: number; active: number }) => (
     <div data-testid="space-view" data-project={project} data-active={active} />
   ),
-}));
-
-vi.mock("../members/Counts", () => ({
-  Counts: () => <span data-testid="members-counts" />,
-}));
-
-vi.mock("../members/Recruit", () => ({
-  Recruit: ({ groupId, onClose }: { groupId: number; onClose: () => void }) => (
-    <div data-testid="recruit-dialog" data-group={groupId}>
-      <button type="button" aria-label="x" onClick={onClose} />
-    </div>
-  ),
-}));
-
-vi.mock("./TabPane", () => ({
-  TabPane: ({ tab }: { tab: string }) => <div data-testid={`tab-pane-${tab}`} />,
 }));
 
 vi.mock("../tasks/Finished", () => ({
@@ -88,8 +70,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  localStorage.removeItem("quattro.panelHeights");
-  choosePlaceSpy.mockReset();
+  showChangesSpy.mockReset();
   setTaskViewSpy.mockReset();
   store.state = {
     ...shop.read,
@@ -97,9 +78,7 @@ beforeEach(() => {
     api: { runs: async () => [] },
     quota: {},
     member: null,
-    panelViews: { members: false, tasks: true, project: false },
     taskViews: { main: "map", thread: "list" },
-    panelTab: "files",
     changes: {},
     changesSeq: 0,
     openCard: null,
@@ -126,118 +105,24 @@ function renderPanel(active = 4) {
   return host;
 }
 
-function setHeights(panel: HTMLElement, heights: Partial<Record<PanelView, number>>) {
-  for (const [view, h] of Object.entries(heights)) {
-    const el = panel.querySelector<HTMLElement>(`:scope > .panel-view[data-view="${view}"]`);
-    if (el) Object.defineProperty(el, "offsetHeight", { configurable: true, value: h });
-  }
-}
-
-const view = (el: HTMLElement, v: PanelView) => el.querySelector<HTMLElement>(`.panel-view[data-view="${v}"]`);
-const showing = (el: HTMLElement) =>
-  (["tasks", "members", "project"] as const).filter((v) => view(el, v) && view(el, v)!.style.display !== "none");
 const inThread = (cards: Card[]) => {
   store.state.cards = { ...shop.read.cards, 4: cards };
 };
 const count = (el: HTMLElement) => el.querySelector(".tasks-count")?.textContent;
 const newTask = (el: HTMLElement) => el.querySelector<HTMLButtonElement>(".tasks-new");
-const together = { members: true, tasks: true, project: true };
 
-it("shows one view, its tab chosen, and nothing of the others", () => {
-  const el = renderPanel(4);
-  expect(showing(el)).toEqual(["tasks"]);
-  expect(el.querySelector(".panel-split, .panel-view-name")).toBeNull();
-  const tabs = () => [...el.querySelectorAll<HTMLElement>(".panel-tabs [role=tab]")];
-  expect(tabs().map((b) => b.dataset.v)).toEqual(["tasks", "files"]);
-  expect(tabs().map((b) => b.textContent)).toEqual(["Tasks", "Files"]);
-  expect(el.querySelector(".panel-tabs [aria-selected=true]")?.getAttribute("data-v")).toBe("tasks");
-
-  act(() => tabs()[1].click());
-  expect(choosePlaceSpy).toHaveBeenCalledWith("files");
-  store.state.panelViews = { members: true, tasks: false, project: false };
-  renderPanel(4);
-  expect(showing(el)).toEqual(["members"]);
-});
-
-it("has over the project's members or documents their name and a way back, and no tabs", () => {
-  store.state.panelViews = { members: true, tasks: false, project: false };
-  const el = renderPanel(4);
-  const head = () => el.querySelector(".panel-tabs-row")!;
-  expect(head().querySelector("[role=tab]")).toBeNull();
-  expect(head().querySelector("h2")?.textContent).toBe("Members");
-  expect(head().querySelector(".btn")?.textContent).toBe("Back");
-  store.state.panelViews = { members: false, tasks: false, project: true };
-  store.state.panelTab = "library";
-  renderPanel(4);
-  expect(head().querySelector("h2")?.textContent).toBe("Knowledge");
-  store.state.panelViews = { members: false, tasks: true, project: true };
-  renderPanel(4);
-  expect(head().querySelector("h2")).toBeNull();
-});
-
-it("offers beside a view only the others, by the names of their tabs", () => {
-  const offered = () => {
-    const el = renderPanel(4);
-    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
-    act(() => document.querySelector<HTMLElement>('[data-action-id="together"]')!.click());
-    const items = ["tasks", "members", "files", "library"].flatMap((v) => {
-      const item = document.querySelector<HTMLElement>(`[role^=menuitem][data-action-id="${v}"]`);
-      return item ? [item.textContent] : [];
-    });
-    act(() => el.querySelector<HTMLButtonElement>(".panel-tabs-row > .tool")!.click());
-    return items;
-  };
-  expect(offered()).toEqual(["Members", "Files", "Knowledge"]);
-  store.state.panelViews = { members: false, tasks: false, project: true };
-  expect(offered()).toEqual(["Tasks", "Members"]);
-  store.state.panelViews = together;
-  expect(offered()).toEqual(["Tasks", "Members", "Files"]);
-});
-
-it("shows several under each other, each with its name and a divider between them", () => {
-  store.state.panelViews = together;
-  const el = renderPanel(4);
-  expect(showing(el)).toEqual(["tasks", "members", "project"]);
-  expect([...el.querySelectorAll(".panel-view-name")].map((h) => h.textContent)).toEqual(["Tasks", "Members", "Files"]);
-  const splits = () =>
-    [...el.querySelectorAll<HTMLElement>(".panel-split")].map((s) => `${s.dataset.splitAbove}-${s.dataset.splitBelow}`);
-  expect(splits()).toEqual(["tasks-members", "members-project"]);
-
-  store.state.panelViews = { members: false, tasks: true, project: true };
-  renderPanel(4);
-  expect(splits()).toEqual(["tasks-project"]);
-});
-
-it("keeps the least height of both views at a divider, saves a drag, and resets on Home or a double click", () => {
-  store.state.panelViews = together;
-  const el = renderPanel(4);
-  const panel = el.querySelector<HTMLElement>(".panel")!;
-  setHeights(panel, { tasks: 400, members: 200, project: 200 });
-  const split = panel.querySelector<HTMLElement>(".panel-split")!;
-  split.setPointerCapture = vi.fn();
-  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-    cb(0);
-    return 1;
-  });
-  act(() => {
-    split.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientY: 500, pointerId: 1, bubbles: true }));
-    split.dispatchEvent(new PointerEvent("pointermove", { clientY: 100, pointerId: 1, bubbles: true }));
-    split.dispatchEvent(new Event("lostpointercapture"));
-  });
-  const both = DEFAULT.tasks + DEFAULT.members;
-  expect(saved().tasks).toBeCloseTo((both * LEAST.tasks) / 600, 1);
-  expect(saved().members).toBeCloseTo((both * (600 - LEAST.tasks)) / 600, 1);
-  act(() => void split.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
-  expect(saved()).toEqual(DEFAULT);
-
-  // a very short frame: in proportion, and nothing at zero
-  setHeights(panel, { tasks: 110, members: 50 });
-  act(() => void split.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
-  expect(saved().tasks).toBeGreaterThan(0);
-  expect(saved().members).toBeGreaterThan(0);
-  expect(saved().tasks + saved().members).toBeCloseTo(both, 4);
-  act(() => void split.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
-  expect(saved()).toEqual(DEFAULT);
+it("says under a thread's tasks how many files it changed, and opens their window", () => {
+  const line = () => renderPanel(4).querySelector<HTMLButtonElement>(".panel > .quiet-line");
+  expect(line()).toBeNull();
+  const files = ["a.ts", "b.ts"].map((path) => ({ path, status: "M", added: 1, removed: 0 }));
+  const own = { path: "/w", name: "w", branch: "q/1", kind: "worktree", thread: 4, files, ahead: [], recent: [] };
+  const cwd = shop.read.groups.find((g) => g.id === shop.project)?.cwd;
+  store.state.changes = { [shop.project]: { cwd, roots: [own], hidden: 0, partial: false } };
+  // (a new number: what was worked out from the old state is not kept)
+  store.state.changesSeq = 1;
+  expect(line()?.textContent).toMatch(/^Changed files\s*2$/);
+  act(() => line()!.click());
+  expect(showChangesSpy).toHaveBeenCalledOnce();
 });
 
 it("has the map only while it is chosen, for the main thread and for threads apart", () => {
@@ -258,10 +143,6 @@ it("has the map only while it is chosen, for the main thread and for threads apa
   expect(count(el)).toMatch(/^\d+ open threads?$/);
   act(() => el.querySelector<HTMLButtonElement>('.tasks-head [data-v="list"]')!.click());
   expect(setTaskViewSpy).toHaveBeenLastCalledWith("main", "list");
-
-  store.state.panelViews = { members: true, tasks: false, project: false };
-  renderPanel(shop.project);
-  expect(showing(el)).toEqual(["members"]);
 });
 
 it("says over the list how much of the thread is done, and leaves its goal to the heading", () => {
@@ -341,11 +222,7 @@ it("says of a closed thread without tasks only that it is closed: how it ended s
   expect(el.querySelector(".task-tab")?.textContent).toBe("This thread is closed");
 });
 
-it("has the work in progress open in the list, and the add member window from the members", () => {
+it("has the work in progress open in the list", () => {
   const el = renderPanel(4);
   expect(el.querySelector('.task-section[data-section="doing"] .task-card')).toBeTruthy();
-  store.state.panelViews = { members: true, tasks: false, project: false };
-  renderPanel(4);
-  act(() => el.querySelector<HTMLButtonElement>(".members-head .btn")!.click());
-  expect(el.querySelector('[data-testid="recruit-dialog"]')).toBeTruthy();
 });

@@ -961,26 +961,6 @@ export interface Resources {
     "usage_json": "what it printed is not JSON: {{error}}";
     "usage_field": "{{at}} must be {{need}}";
   };
-  "files": {
-    "loading": "Loading…";
-    "readFailed": "Couldn't read the folder";
-    "emptyFolder": "Empty folder";
-    "emptyRoot": "This folder is empty";
-    "treeLabel": "Working folder files";
-    "back": "Files";
-    "noPreview": "This file is too large or not text, so it isn't previewed here.";
-    "download": "Download and open";
-    "title": "Working folder";
-    "items_one": "{{count}} item";
-    "items_other": "{{count}} items";
-    "pathLabel": "Current folder";
-    "ancestors": "Parent folders";
-    "copyPath": "Copy path";
-    "readOnly": "Read-only";
-    "fileActions": "File actions";
-    "openPreview": "Open preview";
-    "fileFailed": "Couldn't open this file";
-  };
   "library": {
     "overtaken": "Somebody changed this document while you were writing. Saving puts your text in place of theirs.";
     "loading": "Loading…";

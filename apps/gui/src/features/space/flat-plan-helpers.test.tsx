@@ -4,10 +4,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
+import type { Job, Zone } from "../work/model";
 import { resetActorStageForTest } from "./actor-stage";
 import { activityForJob, firstTasks, threadOwnerState } from "./flat-plan-helpers";
 import { FlatPlan } from "./FlatPlan";
-import type { Job, Zone } from "../work/model";
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),

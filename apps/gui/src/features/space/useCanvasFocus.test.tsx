@@ -3,8 +3,8 @@ import { act, useLayoutEffect, useMemo, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
 import type { Job } from "../work/model";
+import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
 import {
   type CanvasFocusController,
   type CanvasFocusPill,

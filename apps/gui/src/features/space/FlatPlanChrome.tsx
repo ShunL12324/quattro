@@ -6,8 +6,8 @@ import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { QuestionLink } from "../work/ChatLink";
-import { figureForName, firstTasks } from "./flat-plan-helpers";
 import type { Held, Zone } from "../work/model";
+import { figureForName, firstTasks } from "./flat-plan-helpers";
 import { TaskActor } from "./TaskActor";
 import type { useCanvasFocusLayout } from "./useCanvasFocus";
 

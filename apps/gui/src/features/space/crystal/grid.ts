@@ -1,6 +1,6 @@
 // Which tasks the crystal map draws, and on which platform, column and row each one stands.
-import { checkpointCount } from "../flat-plan-helpers";
 import type { Job } from "../../work/model";
+import { checkpointCount } from "../flat-plan-helpers";
 import { distances, isLive, type Needs, reduced, type TreeId, without, withoutRings } from "../task-graph";
 import type { MapState } from "./contract";
 import { lastOf } from "./measures";

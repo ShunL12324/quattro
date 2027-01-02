@@ -1,8 +1,8 @@
 // A thread's own tree in small: a block for each task, a head for whoever sits at one, and the goal with what is done.
 import type { ReactNode } from "react";
 
-import { jobKind, lineOrder } from "./flat-plan-helpers";
 import type { Job, Zone } from "../work/model";
+import { jobKind, lineOrder } from "./flat-plan-helpers";
 import type { SmallTree } from "./small-tree";
 import type { TreeId } from "./task-graph";
 import type { TreeMap } from "./tree-map";

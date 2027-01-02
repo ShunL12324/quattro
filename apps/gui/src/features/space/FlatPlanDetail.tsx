@@ -5,8 +5,8 @@ import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { QuestionLink } from "../work/ChatLink";
-import { checkpointCount, figureForName, jobKind, statusKey, stepHeading, waitingNames } from "./flat-plan-helpers";
 import type { Job, Now, Zone } from "../work/model";
+import { checkpointCount, figureForName, jobKind, statusKey, stepHeading, waitingNames } from "./flat-plan-helpers";
 
 interface FlatPlanDetailProps {
   job: Job;

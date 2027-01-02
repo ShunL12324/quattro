@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { type Card } from "../../lib/api";
 import { shownName } from "../../lib/format";
 import { type Teammate } from "../../lib/store";
-import { TaskShell } from "./TaskShell";
 import { usePart } from "../../ui/usePart";
+import { TaskShell } from "./TaskShell";
 
 /** How many are listed at a time. */
 const SHOWN = 10;

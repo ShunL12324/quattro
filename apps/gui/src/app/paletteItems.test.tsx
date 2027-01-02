@@ -60,7 +60,7 @@ it("shows uniform kind labels while keeping kinds searchable in English and Chin
   const otherProject = enItems.find((i) => i.key === "g2")!;
   const appSettings = enItems.find((i) => i.key === "settings")!;
   const groupSettings = enItems.find((i) => i.key === "set")!;
-  const files = enItems.find((i) => i.key === "files")!;
+  const library = enItems.find((i) => i.key === "library")!;
 
   expect(currentProject.detail).toBe("Current project");
   expect(currentProject.badge).toBe("Project");
@@ -70,7 +70,7 @@ it("shows uniform kind labels while keeping kinds searchable in English and Chin
   expect(appSettings.showBadge).not.toBe(false);
   expect(groupSettings.badge).toBe("Settings");
   expect(groupSettings.showBadge).not.toBe(false);
-  expect(files.showBadge).not.toBe(false);
+  expect(library.showBadge).not.toBe(false);
 
   // Kinds stay searchable even when the visual badge is hidden.
   expect(goItems("project", tEn).some((i) => i.key === "g1")).toBe(true);

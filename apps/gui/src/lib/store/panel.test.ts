@@ -2,22 +2,10 @@
 import { beforeEach, expect, it } from "vitest";
 
 import type { Card, Group } from "../api";
-import {
-  choosePlace,
-  closePlace,
-  foldPanel,
-  layPanelOver,
-  moveFold,
-  openPlace,
-  panelFor,
-  placeAlone,
-  togglePanel,
-  toggleView,
-} from "./panel";
-import { PANEL_FOLDS_KEY, PANEL_KEY, set, state } from "./state";
+import { closePlace, layPanelOver, moveFold, openPlace, panelFor, togglePanel } from "./panel";
+import { PANEL_FOLDS_KEY, set, state } from "./state";
 import { openCard } from "./views";
 
-const TASKS = { tasks: true, members: false, project: false };
 const thread = (id: number, over: Partial<Group> = {}) => ({ id, project: 1, name: `t${id}`, ...over }) as Group;
 const steps = (total: number, done = 0) => ({ work: { steps: { total, done } } }) as unknown as Partial<Group>;
 /** A thread opens: is the panel open? */
@@ -40,12 +28,10 @@ beforeEach(() => {
     ],
     cards: {},
     active: 2,
-    panelViews: TASKS,
-    panelTab: "changes",
     panelOpen: true,
     panelOver: false,
     panelFolds: {},
-    wayBack: null,
+    place: null,
     schedulesOpen: false,
   });
 });
@@ -63,7 +49,8 @@ it("keeps what the boss chose in a thread, also over a restart, and nothing the 
   enter(4);
   togglePanel();
   enter(2);
-  foldPanel(true);
+  // (nobody chose this)
+  set({ panelOpen: false });
   expect([enter(2), enter(4)]).toEqual([true, true]);
   enter(2);
   togglePanel();
@@ -93,36 +80,13 @@ it("opens the panel for a link to a task", () => {
   expect(state.panelFolds).toEqual({});
 });
 
-it("leads back from the project's members and documents to what the panel showed", () => {
-  choosePlace("files");
-  openPlace("members");
-  expect([placeAlone(state), state.panelOpen]).toEqual(["members", true]);
-  // from one to the other the way back stays
-  openPlace("library");
-  expect(placeAlone(state)).toBe("library");
-  closePlace();
-  expect([state.panelViews.project, state.panelTab, state.panelOpen]).toEqual([true, "files", true]);
-  // it is not what the next start begins with
-  expect(JSON.parse(localStorage.getItem(PANEL_KEY)!)).toMatchObject({ members: false, project: true, tab: "files" });
-
+it("has one large window at a time, which leaves the panel as it is", () => {
   enter(3);
+  set({ schedulesOpen: true });
   openPlace("members");
-  expect(state.panelOpen).toBe(true);
+  expect([state.place, state.panelOpen, state.schedulesOpen]).toEqual(["members", false, false]);
+  openPlace("library");
+  expect(state.place).toBe("library");
   closePlace();
-  expect(state.panelOpen).toBe(false);
-});
-
-it("keeps the project's members open from thread to thread, and goes back to the thread it is in", () => {
-  openPlace("members");
-  enter(4);
-  expect([placeAlone(state), state.panelOpen]).toEqual(["members", true]);
-  closePlace();
-  expect([state.panelViews, state.panelOpen]).toEqual([TASKS, false]);
-});
-
-it("shows the members under the tasks, which is no place of its own", () => {
-  toggleView("members");
-  expect([placeAlone(state), state.panelViews.tasks, state.panelViews.members]).toEqual([null, true, true]);
-  toggleView("members");
-  expect(state.panelViews).toEqual(TASKS);
+  expect([state.place, state.panelOpen]).toEqual([null, false]);
 });
