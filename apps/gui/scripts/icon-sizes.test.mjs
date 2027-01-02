@@ -18,7 +18,7 @@ test("the tokens and the drawings know the same sizes", () => {
 });
 
 test("the handbook draws icons in the named sizes only", () => {
-  expect('${i("add", 15)}'.match(byHand)).toHaveLength(1);
+  expect('i("add", 15)'.match(byHand)).toHaveLength(1);
   const pages = readdirSync(join(design, "js"), { recursive: true, encoding: "utf8" }).filter((file) =>
     file.endsWith(".js"),
   );
