@@ -41,7 +41,7 @@ export function zoomsOf({ width, height, map, held }: Room): Range {
 }
 
 /** So much of what is free stays above a map that is lower than the panel; its last lines are longer by the rest. */
-const ABOVE = { goal: 0.42, alone: 0.5 };
+const ABOVE = { goal: 0.75, alone: 0.5 };
 /** Where the panel can be. A map that is smaller stands more or less in the middle. */
 export function boundsOf(room: Room): { x: Range; y: Range } {
   const [aside, down] = [room.map.width - room.width, room.map.end - bottomOf(room)];

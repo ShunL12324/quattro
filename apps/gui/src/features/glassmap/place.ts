@@ -24,7 +24,7 @@ const MARGIN = 26;
 const FOLD = { y: 38, half: 17, width: 190 };
 const TOP = 30;
 /** From the lowest card to the goal; on a wide map its lines have a long way to the side. */
-const TO_GOAL = { least: 128, most: 160, last: 46 };
+const TO_GOAL = { least: 96, most: 176, last: 34 };
 /** The further to the side a line has to go, the more room it gets to go down. */
 const WIDER = { share: 0.06, most: 40 };
 
@@ -102,12 +102,12 @@ export interface Placed {
 }
 
 /** When the whole map is lower than the panel, its lines get longer, each by so much at most. */
-const LONGER = 60;
+const LONGER = 110;
 
 /** `heightOf`: how high the words of a card are; `free`: how much of the map the panel can show at once. */
 export function placeOf(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number, free: number): Placed {
   const least = placedWith(plan, goal, heightOf, 0);
-  const more = Math.min(LONGER, Math.floor((free - least.frame.end) / (plan.ranks.length + 1)));
+  const more = Math.min(LONGER, Math.floor((free - least.frame.end) / (plan.ranks.length + 0.25)));
   return goal && more > 0 ? placedWith(plan, goal, heightOf, more) : least;
 }
 
@@ -151,7 +151,9 @@ function placedWith(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number,
   if (!goal || !last.length) return { spots, frame: { width, mouth: width / 2, join: low, end: low + MARGIN } };
   const aside = last.map((id) => spots.get(id)!.x);
   const reach = Math.max(...aside) - Math.min(...aside);
-  const end = Math.round(low + more + Math.min(TO_GOAL.most, Math.max(TO_GOAL.least, reach * 0.09)));
+  const end = Math.round(
+    low + more / 4 + Math.min(TO_GOAL.most, TO_GOAL.least + Math.min(44, reach * 0.2) + reach * 0.03),
+  );
   const join = end - TO_GOAL.last;
   return { spots, frame: { width, mouth: mouthOf(plan, spots, join), join, end } };
 }
