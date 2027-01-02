@@ -1,10 +1,10 @@
 // The lines between the cards, as flat bands along their curves: one that is seen, and below it its soft shadow.
-import { BufferGeometry, type Color, Float32BufferAttribute, Mesh, type Scene } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, type Scene } from "three";
 
 import { CARD_Z } from "../measures";
-import { type Line, pointOn } from "../place";
+import { type Line, pointOn } from "../lines";
 import type { Look } from "./looks";
-import { lineMaterial, lineShade } from "./materials";
+import { lineMaterial, lineShade, type Shared } from "./materials";
 import { TABLE_Z, type View } from "./view";
 
 const PIECES = 28;
@@ -32,31 +32,50 @@ function along({ pieces }: Line, view: View): Point3[] {
   return points;
 }
 
-/** `dense(i)`: how much of the band is there at each point. */
-function band(g: BufferGeometry, points: readonly Point3[], half: number, dense: (i: number) => number) {
-  const at: number[] = [];
-  const bands: number[] = [];
-  const corners: number[] = [];
-  points.forEach((p, i) => {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const nx = (-(b.y - a.y) / long) * half;
-    const ny = ((b.x - a.x) / long) * half;
-    at.push(p.x + nx, p.y + ny, p.z, p.x - nx, p.y - ny, p.z);
-    bands.push(-1, dense(i), 1, dense(i));
-    if (i) corners.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
-  });
-  g.setAttribute("position", new Float32BufferAttribute(at, 3));
-  g.setAttribute("band", new Float32BufferAttribute(bands, 2));
-  g.setIndex(corners);
+/** All the lines in one piece: while the map moves it is made anew for every picture. */
+class Bands {
+  private at: number[] = [];
+  private bands: number[] = [];
+  private tones: number[] = [];
+  private corners: number[] = [];
+
+  /** `dense(i)`: how much of the band is there at each point. */
+  add(points: readonly Point3[], half: number, dense: (i: number) => number, { r, g, b }: Color) {
+    const { at, bands, tones, corners } = this;
+    const first = at.length / 3;
+    points.forEach((p, i) => {
+      const from = points[Math.max(0, i - 1)];
+      const to = points[Math.min(points.length - 1, i + 1)];
+      const long = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+      const nx = (-(to.y - from.y) / long) * half;
+      const ny = ((to.x - from.x) / long) * half;
+      at.push(p.x + nx, p.y + ny, p.z, p.x - nx, p.y - ny, p.z);
+      bands.push(-1, dense(i), 1, dense(i));
+      tones.push(r, g, b, r, g, b);
+      const n = first + i * 2;
+      if (i) corners.push(n - 2, n - 1, n, n, n - 1, n + 1);
+    });
+  }
+
+  made(): BufferGeometry {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(this.at, 3));
+    g.setAttribute("band", new Float32BufferAttribute(this.bands, 2));
+    g.setAttribute("tone", new Float32BufferAttribute(this.tones, 3));
+    g.setIndex(this.corners);
+    return g;
+  }
 }
 
-class GlassLine {
-  readonly seen = new Mesh(new BufferGeometry(), lineMaterial());
-  readonly shade = new Mesh(new BufferGeometry(), lineShade());
+const NO_TONE = new Color();
 
-  constructor(above: Scene, below: Scene) {
+export class GlassLines {
+  private seen;
+  private shade;
+
+  constructor(shared: Shared, above: Scene, below: Scene) {
+    this.seen = new Mesh(new BufferGeometry(), lineMaterial(shared));
+    this.shade = new Mesh(new BufferGeometry(), lineShade(shared));
     for (const m of [this.seen, this.shade]) m.frustumCulled = false;
     this.seen.renderOrder = -2;
     this.shade.renderOrder = -3;
@@ -64,47 +83,21 @@ class GlassLine {
     below.add(this.shade);
   }
 
-  set(line: Line, view: View, look: Look) {
-    const points = along(line, view);
-    for (const m of [this.seen, this.shade]) {
-      m.geometry.dispose();
-      m.geometry = new BufferGeometry();
-    }
-    band(this.seen.geometry, points, WIDTH + 0.5, () => line.seen);
-    const last = points.length - 1;
-    const flat = points.map(({ x, y }) => ({ x: x + SHADE.x, y: y + SHADE.y, z: 0 }));
-    band(this.shade.geometry, flat, SHADE.width, (i) => line.seen * Math.min(1, i / 3, (last - i) / 3));
-    (this.seen.material.uniforms.color.value as Color).set(line.past ? look.past : look.line);
-    this.shade.material.uniforms.k.value = look.shade;
-  }
-
-  dispose() {
-    for (const m of [this.seen, this.shade]) {
-      m.geometry.dispose();
-      m.material.dispose();
-      m.removeFromParent();
-    }
-  }
-}
-
-export class GlassLines {
-  private all = new Map<string, GlassLine>();
-  constructor(
-    private above: Scene,
-    private below: Scene,
-  ) {}
-
   set(lines: readonly Line[], view: View, look: Look) {
-    const gone = new Set(this.all.keys());
+    const seen = new Bands();
+    const shade = new Bands();
+    const [now, past] = [new Color(look.line), new Color(look.past)];
     for (const line of lines) {
-      gone.delete(line.key);
-      let one = this.all.get(line.key);
-      if (!one) this.all.set(line.key, (one = new GlassLine(this.above, this.below)));
-      one.set(line, view, look);
+      const points = along(line, view);
+      const last = points.length - 1;
+      seen.add(points, WIDTH + 0.5, () => line.seen, line.past ? past : now);
+      const flat = points.map(({ x, y }) => ({ x: x + SHADE.x, y: y + SHADE.y, z: 0 }));
+      shade.add(flat, SHADE.width, (i) => line.seen * Math.min(1, i / 3, (last - i) / 3), NO_TONE);
     }
-    for (const key of gone) {
-      this.all.get(key)!.dispose();
-      this.all.delete(key);
-    }
+    this.seen.geometry.dispose();
+    this.seen.geometry = seen.made();
+    this.shade.geometry.dispose();
+    this.shade.geometry = shade.made();
+    this.shade.material.uniforms.k.value = look.shade;
   }
 }

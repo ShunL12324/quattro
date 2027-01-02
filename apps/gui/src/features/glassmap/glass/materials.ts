@@ -16,7 +16,8 @@ import {
   Vector4,
 } from "three";
 
-import { HOLE } from "../measures";
+import { PITCH } from "../lens";
+import { FADING, HOLE } from "../measures";
 import { THICK } from "./view";
 
 /** What all of them share and what changes for all at once. */
@@ -35,6 +36,14 @@ export interface Shared {
   pool: { value: Vector3 };
   holeDark: { value: Vector3 };
   holeBright: { value: Vector3 };
+  /** How strongly the map fades at its left, top, right and lower edge: not where it ends there. */
+  edges: { value: Vector4 };
+  /** The view: its width and height, where the map ends below, and how far away the eye is. */
+  room: { value: Vector4 };
+  /** The lower left corner of the picture being drawn, on the page, and how many pixels one of its points is. */
+  spot: { value: Vector3 };
+  /** How far the table has moved below the eye. */
+  shift: { value: Vector2 };
 }
 
 export const sharedUniforms = (): Shared => ({
@@ -49,6 +58,10 @@ export const sharedUniforms = (): Shared => ({
   pool: { value: new Vector3() },
   holeDark: { value: new Vector3() },
   holeBright: { value: new Vector3() },
+  edges: { value: new Vector4() },
+  room: { value: new Vector4(1, 1, 1, 1) },
+  spot: { value: new Vector3(0, 0, 1) },
+  shift: { value: new Vector2() },
 });
 
 const FLAT = `varying vec2 p;
@@ -58,6 +71,24 @@ const ROUNDED = `float rounded(vec2 q, vec2 s, float r) {
   vec2 d = abs(q) - s + r;
   return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
 }`;
+
+/** How much of the map is there at a place of the page; the page fades the words in the same way (glassmap.css). */
+const FADE = `
+uniform vec4 edges, room;
+float fadeAt(vec2 p) {
+  vec4 k = mix(vec4(1.0), clamp(vec4(p, room.x - p.x, room.z - p.y) / ${FADING}.0, 0.0, 1.0), edges);
+  return k.x * k.y * k.z * k.w;
+}`;
+/** The same for the point that is being drawn, and for a place on the table. */
+const FADE_HERE = `${FADE}
+uniform vec3 spot;
+float fadeHere() { return fadeAt(spot.xy + vec2(gl_FragCoord.x, -gl_FragCoord.y) * spot.z); }`;
+const FADE_TABLE = `${FADE}
+float fadeTable(vec2 q) {
+  float k = room.w / (room.w + q.y * ${Math.sin(PITCH).toFixed(5)});
+  return fadeAt(room.xy * 0.5 + vec2(q.x, -q.y * ${Math.cos(PITCH).toFixed(5)}) * k);
+}`;
+const fading = ({ edges, room, spot }: Shared) => ({ edges, room, spot });
 
 const LAMPS = `
 uniform float shine;
@@ -107,6 +138,9 @@ export const glassUniforms = (shared: Shared) => ({
   light: shared.light,
   shine: shared.shine,
   rays: shared.rays,
+  ...fading(shared),
+  /** It does not belong to the map that moves, and does not fade with it. */
+  held: { value: 0 },
   /** Half its size, its middle, and how much of it is there. */
   s: { value: new Vector2() },
   o3: { value: new Vector3() },
@@ -138,8 +172,9 @@ uniform vec3 o3, eye, absorb, full, now;
 uniform vec2 s, bar, rays;
 uniform vec4 holes, groove, tone, area;
 uniform vec2 steps[${MOST_STEPS}];
-uniform float px, body, lift, rim, seen, holeR;
+uniform float px, body, lift, rim, seen, holeR, held;
 uniform sampler2D bg;
+${FADE_HERE}
 ${ROUNDED}
 ${LAMPS}
 const float R = ${Math.min(3.1, THICK / 2 - 0.25).toFixed(2)}, HT = ${(THICK / 2).toFixed(2)}, GR = 2.9;
@@ -256,6 +291,8 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
 vec3 squeeze(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
 // flat glass needs one ray; where it bends, a pixel holds many directions
 void main() {
+  float there = seen * mix(fadeHere(), 1.0, held);
+  if (there <= 0.0) discard;
   vec3 ro = eye - o3, rd = normalize(wp - eye);
   float e, other;
   vec4 c = follow(ro, rd, e);
@@ -275,7 +312,7 @@ void main() {
     c.a = a.a / (many + 1.0);
   }
   if (c.a <= 0.0) discard;
-  gl_FragColor = vec4(c.rgb, c.a * seen);
+  gl_FragColor = vec4(c.rgb, c.a * there);
 }`;
 
 /** It is drawn on the inside of a box a little larger than the card. */
@@ -296,13 +333,13 @@ void main() { wp = o3 + position * vec3(length(modelMatrix[0].xyz), length(model
 /** The table: matt, a fine grain, one wide soft pool of light. */
 export const tableMaterial = (shared: Shared) =>
   new ShaderMaterial({
-    uniforms: { table: shared.table, pool: shared.pool, light: shared.light, area: shared.area },
+    uniforms: { table: shared.table, pool: shared.pool, light: shared.light, area: shared.area, shift: shared.shift },
     vertexShader: `varying vec2 p; uniform vec4 area;
 void main() { p = area.xy + (position.xy + 0.5) * area.zw;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 p;
 uniform vec3 table, pool;
-uniform vec2 light;
+uniform vec2 light, shift;
 float hash(vec2 a) { return fract(sin(dot(a, vec2(12.98, 78.23))) * 43758.5); }
 float grain(vec2 a) {
   vec2 i = floor(a), f = fract(a);
@@ -315,26 +352,34 @@ void main() {
   float r = length(l), falls = l.z / r * 760.0 * 760.0 / (r * r);
   float far = length((q - vec2(-30.0, 150.0)) / vec2(560.0, 620.0));
   vec3 c = table * (0.9 + 0.5 * falls) + pool * exp(-far * far * 1.15);
-  gl_FragColor = vec4(c * (0.95 + 0.06 * grain(p * 0.9) + 0.04 * grain(p * 2.3)), 1.0);
+  gl_FragColor = vec4(c * (0.95 + 0.06 * grain((p + shift) * 0.9) + 0.04 * grain((p + shift) * 2.3)), 1.0);
 }`,
   });
 
 export const SHADE_MORE = 130;
 /** What a card does to the light on the table: it takes some away, and its rounded edge gathers a little of it. */
-export const shadeMaterial = () =>
+export const shadeMaterial = (shared: Shared) =>
   new ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: CustomBlending,
     blendSrc: OneFactor,
     blendDst: OneMinusSrcAlphaFactor,
-    uniforms: { s: { value: new Vector2() }, up: { value: 13 }, k: { value: 1 } },
-    vertexShader: `varying vec2 p;
+    uniforms: {
+      ...fading(shared),
+      s: { value: new Vector2() },
+      up: { value: 13 },
+      k: { value: 1 },
+      held: { value: 0 },
+    },
+    vertexShader: `varying vec2 p, on;
 void main() { p = position.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+  on = (modelMatrix * vec4(position, 1.0)).xy;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec2 p;
+    fragmentShader: `varying vec2 p, on;
 uniform vec2 s;
-uniform float up, k;
+uniform float up, k, held;
+${FADE_TABLE}
 ${ROUNDED}
 float soft(float d, float a) { return 1.0 / (1.0 + exp(d / a)); }
 void main() {
@@ -344,7 +389,7 @@ void main() {
   vec2 g = normalize(vec2(rounded(near + vec2(0.5, 0.0), s, 14.0) - a, rounded(near + vec2(0.0, 0.5), s, 14.0) - a) + 1e-5);
   float away = smoothstep(0.1, 1.0, dot(g, normalize(off)));
   float rim = exp(-pow((a + 7.0) / (7.0 + up * 0.22), 2.0)) * away * 0.016;
-  gl_FragColor = vec4(vec3(1.0, 0.97, 0.92) * rim * k, clamp(dark, 0.0, 0.93) * k);
+  gl_FragColor = vec4(vec3(1.0, 0.97, 0.92) * rim, clamp(dark, 0.0, 0.93)) * k * mix(fadeTable(on), 1.0, held);
 }`,
   });
 
@@ -353,16 +398,17 @@ export const holeMaterial = (shared: Shared) =>
   new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { dark: shared.holeDark, bright: shared.holeBright, holeR: { value: HOLE.r } },
+    uniforms: { ...fading(shared), dark: shared.holeDark, bright: shared.holeBright, holeR: { value: HOLE.r } },
     vertexShader: FLAT,
     fragmentShader: `varying vec2 p;
 uniform vec3 dark, bright;
 uniform float holeR;
+${FADE_HERE}
 void main() {
   float r = length(p) / (holeR + 0.6);
   vec3 c = mix(dark, bright, smoothstep(0.9, -1.0, dot(p / holeR, vec2(-0.35, 0.9))));
   c *= 1.0 - 0.55 * smoothstep(0.55, 1.0, r) * smoothstep(-0.4, 0.9, p.y / holeR);
-  gl_FragColor = vec4(c, 1.0 - smoothstep(0.97, 1.0, r));
+  gl_FragColor = vec4(c, (1.0 - smoothstep(0.97, 1.0, r)) * fadeHere());
 }`,
   });
 
@@ -400,39 +446,70 @@ uniform sampler2D from;
 void main() { gl_FragColor = vec4(textureLod(from, at, 0.0).rgb, 1.0); }`,
   });
 
+/** The glass once more over the people in front of it, where the map fades. */
+export const veilMaterial = (shared: Shared) =>
+  new ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      ...fading(shared),
+      from: { value: null as Texture | null },
+      part: { value: new Vector4(0, 0, 1, 1) },
+    },
+    vertexShader: `varying vec2 at;
+uniform vec4 part;
+void main() { at = part.xy + (position.xy * 0.5 + 0.5) * part.zw; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `varying vec2 at;
+uniform sampler2D from;
+${FADE_HERE}
+void main() {
+  float gone = 1.0 - fadeHere();
+  if (gone <= 0.0) discard;
+  gl_FragColor = vec4(textureLod(from, at, 0.0).rgb, gone);
+}`,
+  });
+
 /** A line of light on the table, drawn as a flat band: `across` goes from -1 to 1 over it, and the colour says how dense. */
-export const lineMaterial = () =>
+export const lineMaterial = (shared: Shared) =>
   new ShaderMaterial({
     transparent: true,
     depthTest: false,
     depthWrite: false,
     side: DoubleSide,
-    uniforms: { color: { value: new Color() } },
+    uniforms: fading(shared),
     vertexShader: `attribute vec2 band;
+attribute vec3 tone;
 varying vec2 b;
-void main() { b = band; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+varying vec3 color;
+void main() { b = band; color = tone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 b;
-uniform vec3 color;
+varying vec3 color;
+${FADE_HERE}
 void main() {
   float a = abs(b.x), soft = fwidth(b.x);
   float round_ = sqrt(max(0.0, 1.0 - a * a));
-  gl_FragColor = vec4(color * (0.62 + 0.5 * round_ - 0.18 * b.x), b.y * smoothstep(1.0, 1.0 - min(soft * 1.2, 1.0), a));
+  gl_FragColor = vec4(color * (0.62 + 0.5 * round_ - 0.18 * b.x), b.y * smoothstep(1.0, 1.0 - min(soft * 1.2, 1.0), a) * fadeHere());
 }`,
   });
 /** What the line keeps from the light: a soft dark band. */
-export const lineShade = () =>
+export const lineShade = (shared: Shared) =>
   new ShaderMaterial({
     transparent: true,
     depthTest: false,
     depthWrite: false,
     side: DoubleSide,
-    uniforms: { k: { value: 1 } },
+    uniforms: { ...fading(shared), k: { value: 1 } },
     vertexShader: `attribute vec2 band;
-varying vec2 b;
-void main() { b = band; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec2 b;
+varying vec2 b, on;
+void main() { b = band; on = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 b, on;
 uniform float k;
-void main() { float a = 1.0 - abs(b.x); gl_FragColor = vec4(0.0, 0.0, 0.0, b.y * k * 0.42 * a * a * (3.0 - 2.0 * a)); }`,
+${FADE_TABLE}
+void main() {
+  float a = 1.0 - abs(b.x);
+  gl_FragColor = vec4(0.0, 0.0, 0.0, b.y * k * 0.42 * a * a * (3.0 - 2.0 * a) * fadeTable(on));
+}`,
   });
 
 export interface Vinyl {

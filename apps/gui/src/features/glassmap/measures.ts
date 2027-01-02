@@ -10,6 +10,9 @@ export const GROOVE = { left: 16, gap: 3.4 };
 /** The groove of the goal: from both sides, and its middle from the bottom. */
 export const BAR = { side: 11, bottom: 16, most: 24 };
 
+/** Over so many pixels the map fades at an edge beyond which there is more of it. */
+export const FADING = 24;
+
 /** How many people have room in a card. */
 export const holesIn = (width: number, button: boolean): number =>
   Math.max(

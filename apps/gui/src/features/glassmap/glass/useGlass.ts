@@ -40,7 +40,8 @@ export interface Glass {
   on: boolean;
   /** It can follow cards that move. */
   quick: boolean;
-  show(scene: GlassScene): void;
+  /** `moving`: the page waits for it. False: not yet, and the page has to stay as it is. */
+  show(scene: GlassScene, moving: boolean): boolean;
 }
 
 /** The theme the page shows: it changes a moment after the preference, and with the system without any preference. */
@@ -62,9 +63,9 @@ function usePixelRatio(): number {
   return ratio;
 }
 
-/** `scroller`: what the map scrolls in; `holder`: where the picture goes. */
+/** `section`: the map; `holder`: where the picture goes. */
 export function useGlass(
-  scroller: RefObject<HTMLElement | null>,
+  section: RefObject<HTMLElement | null>,
   holder: RefObject<HTMLElement | null>,
   hidden: boolean,
   still: boolean,
@@ -122,32 +123,30 @@ export function useGlass(
   }, [here, day, ratio, still]);
 
   useEffect(() => {
-    const el = scroller.current;
+    const el = section.current;
     if (!here || !el) return undefined;
     let inView = true;
     const wake = () => here.setAwake(!hidden && !document.hidden && inView);
-    const look = () => here.setSeen({ top: el.scrollTop, bottom: el.scrollTop + el.clientHeight });
     const observer = new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting;
       wake();
     });
     observer.observe(el);
-    el.addEventListener("scroll", look, { passive: true });
     document.addEventListener("visibilitychange", wake);
-    look();
     wake();
     return () => {
       observer.disconnect();
-      el.removeEventListener("scroll", look);
       document.removeEventListener("visibilitychange", wake);
       here.setAwake(false);
     };
-  }, [here, hidden, scroller]);
+  }, [here, hidden, section]);
 
   const show = useCallback(
-    (scene: GlassScene) => {
+    (scene: GlassScene, moving: boolean) => {
       waiting.current = scene;
+      if (here && moving) return here.follow(scene);
       here?.show(scene);
+      return true;
     },
     [here],
   );

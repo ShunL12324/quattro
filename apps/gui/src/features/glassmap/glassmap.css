@@ -4,15 +4,46 @@
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden auto;
+  overflow: clip;
   background: var(--surface-side);
   color: var(--ink);
   font-variant-numeric: var(--numbers);
 }
 
+/* (it is moved by hand from anywhere, cards included) */
+.gm {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.gm.is-dragged,
+.gm.is-dragged * {
+  cursor: grabbing;
+}
+
+/* What moves. It fades at every edge beyond which there is more; the glass fades in the same way (materials.ts). */
 .gm-sheet {
-  position: relative;
-  overflow: hidden;
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bottom, 100%);
+  overflow: clip;
+  mask-image:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--edge-0, 1)),
+      #000 24px,
+      #000 calc(100% - 24px),
+      rgb(0 0 0 / var(--edge-2, 1))
+    ),
+    linear-gradient(
+      to bottom,
+      rgb(0 0 0 / var(--edge-1, 1)),
+      #000 24px,
+      #000 calc(100% - 24px),
+      rgb(0 0 0 / var(--edge-3, 1))
+    );
+  mask-composite: intersect;
 }
 
 .gm-glass,
@@ -26,6 +57,10 @@
   display: block;
   opacity: 0;
   transition: opacity var(--dur-base) var(--ease);
+}
+
+.gm-lines {
+  overflow: visible;
 }
 
 .gm-lines path {
@@ -70,7 +105,6 @@
 .gm-words {
   position: relative;
   padding: var(--row-pad) var(--md);
-  user-select: text;
 }
 
 .gm-title {
@@ -84,7 +118,6 @@
   color: var(--ink);
   text-align: left;
   overflow-wrap: anywhere;
-  user-select: text;
 }
 
 .gm-title:focus-visible {
@@ -264,6 +297,7 @@
 
 .gm-answer:focus-visible,
 .gm-fold:focus-visible,
+.gm-far:focus-visible,
 .gm-files:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
@@ -324,25 +358,53 @@
 /* ---- What is folded, and the files */
 .gm-fold {
   position: absolute;
-  left: 50%;
+  top: 0;
+  left: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--u1);
   height: 34px;
   padding: 0 var(--u3);
-  translate: -50%;
   font: var(--meta);
   color: var(--muted);
   white-space: nowrap;
 }
 
 .gm-fold.is-open {
-  justify-content: space-between;
-  width: calc(100% - 40px);
+  gap: var(--md);
 }
 
-.gm-fold.is-open > :only-child {
-  margin: 0 auto;
+/* ---- Who is out of sight: one line at the edge next to them */
+.gm-far {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  height: 26px;
+  padding: 0 var(--sm);
+  border-radius: var(--radius-pill);
+  background: var(--surface-side);
+  font: var(--meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gm-far.is-left svg {
+  rotate: 90deg;
+}
+
+.gm-far.is-right svg {
+  rotate: -90deg;
+}
+
+.gm-far.is-top svg {
+  rotate: 180deg;
+}
+
+.gm-far.is-asking {
+  font-weight: var(--weight-semibold);
+  color: var(--warn);
 }
 
 .gm-fold:hover,
