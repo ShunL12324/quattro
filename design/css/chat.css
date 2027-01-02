@@ -1,8 +1,6 @@
 /* Chat stream primitives (slice D2) */
 :root {
-  --avatar-chat: 28px;
   --row-gap: var(--u6);
-  --flash-duration: 1.4s;
 }
 
 .conversation {

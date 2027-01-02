@@ -305,8 +305,6 @@
   --mark: 20px;
   --hit-s: max(26px, calc(var(--line-meta) + 8px));
   --hit: max(32px, calc(var(--line-label) + 12px));
-  --hit-l: max(38px, calc(var(--line-body) + 16px));
-  --compact: max(28px, calc(var(--line-meta) + 10px));
   --row: max(44px, calc(var(--line-label) + var(--line-meta) + 6px));
   --row-l: max(48px, calc(var(--line-body) + var(--line-meta) + 8px));
   --row-xl: 56px;
@@ -324,10 +322,10 @@
   --inset-code: 0.67px;
   --inset-round: 1.33px;
   --inset-file: 2.67px;
-  /* a list row with a summary and a byline under its title (the library's documents) */
-  --row-tall: max(76px, calc(var(--line-body) + var(--line-meta) * 2 + 18px));
   /* a portrait inline in a line of text (a byline) */
   --avatar-inline: 16px;
+  /* the portrait beside a message in the chat */
+  --avatar-chat: 28px;
   --titlebar-h: 44px;
   /* the conversation column: 716px, growing with a wide chat area (cqi: .conversation and
    * .group-head are the containers) up to 1040px */
@@ -360,7 +358,8 @@
   --step: 200ms;
   --shift: 240ms;
   --spin: 900ms;
-  --beat: 42ms;
+  /* how long a message that was jumped to stays lit */
+  --flash-duration: 1.4s;
   --ease: cubic-bezier(0.2, 0.72, 0.2, 1);
   --flow: cubic-bezier(0.4, 0, 0.2, 1);
   --exit: cubic-bezier(0.4, 0, 1, 1);
@@ -451,8 +450,6 @@
   --floating-bad: var(--bad);
   --under-head: 40px;
   --under-dock: 80px;
-  --surface-tab: var(--surface-lift);
-  --depth-tab: var(--drop-small);
   --surface-head: var(--paper);
   --depth-head: none;
   --surface-answer: var(--surface-lift);
@@ -463,7 +460,6 @@
   --filter-composer: none;
   --filter-menu: none;
   --filter-pill: none;
-  --filter-tab: none;
   --surface-window-lit: var(--base);
   --surface-window-close: var(--danger-close);
   --surface-column: var(--paper);
@@ -602,7 +598,6 @@
   --edge-choice: var(--drop-small);
   --edge-choice-hover: none;
   --edge-choice-on: none;
-  --edge-selected: none;
   --edge-menu-chosen: none;
   --edge-pill: 0 0 #0000;
   --edge-chip: none;
@@ -721,11 +716,9 @@
   --surface-answer: var(--surface-low);
   --surface-active-row: var(--current);
   --depth-active-row: none;
-  --surface-tab: var(--current);
   --surface-control: var(--current);
   --edge-choice: none;
   --depth-control: none;
-  --depth-tab: none;
   --surface-composer: var(--well);
   --edge-composer: none;
   --edge-composer-hover: var(--input-hover);
@@ -748,13 +741,11 @@
       --depth-menu: var(--glass-depth);
       --surface-pill: var(--glass-body);
       --depth-pill: var(--glass-depth);
-      --surface-tab: var(--glass-body);
-      --depth-tab: var(--drop-small);
+
       --filter-head: var(--glass-filter);
       --filter-composer: var(--glass-filter);
       --filter-menu: var(--glass-filter);
       --filter-pill: var(--glass-filter);
-      --filter-tab: var(--glass-filter);
     }
 
     /* Windows bends the rim too, with a map for each kind of piece (surfaces.ts) */
@@ -763,14 +754,6 @@
       --filter-composer: var(--glass-filter) url("#q-rim-composer");
       --filter-menu: var(--glass-filter) url("#q-rim-menu");
       --filter-pill: var(--glass-filter) url("#q-rim-pill");
-      --filter-tab: var(--glass-filter) url("#q-rim-tab");
     }
   }
-}
-
-/* Names the sweeps (#card-2150 to #card-2153) still read, on their way out: --rail-pad is --u5 (window.css sets its
-   own), --compact and --hit-l stand in the hit sizes above. */
-:root,
-[data-theme] {
-  --rail-pad: var(--u5);
 }

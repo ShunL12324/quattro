@@ -583,11 +583,6 @@
 .task-body:active {
   background: var(--surface-press);
 }
-.task-card.marked > .task-body {
-  background: var(--surface-current);
-  box-shadow: var(--edge-selected);
-  color: var(--ink);
-}
 /* Beside two lines it stands in their middle; where the row is taller, on the first line of the name. (The height lies
    between that of two lines and of three, at every size of text.) */
 .task-more-waits {
