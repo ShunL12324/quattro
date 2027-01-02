@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { fitPages } from "../../lib/model/navigation";
 import { actions } from "../../lib/store";
 import { Actions } from "../../ui/Actions";
-import { Seg } from "../../ui/Seg";
+import { Tabs } from "../../ui/Tabs";
 import { useProjectTabs } from "./useProjectTabs";
 
 /** What the "…" button takes from the row once something does not fit. */
@@ -28,19 +28,11 @@ export function PanelTabs({ project }: { project: number }) {
   return (
     <div className="panel-top" data-tauri-drag-region="deep">
       <div className="panel-tabs-row" ref={box}>
-        <Seg
-          className="panel-tabs"
+        <Tabs
           label={t("tabs.label")}
           value={page}
           onChange={actions.showPage}
-          options={fit.map((v) => ({
-            value: v,
-            label: (
-              <span className="panel-tab-label" data-label={t(`tabs.${v}`)}>
-                {t(`tabs.${v}`)}
-              </span>
-            ),
-          }))}
+          tabs={fit.map((v) => ({ value: v, label: t(`tabs.${v}`) }))}
         />
         {rest.length > 0 && (
           <Actions
@@ -52,7 +44,7 @@ export function PanelTabs({ project }: { project: number }) {
         {/* every tab once more, unseen: how wide it would be */}
         <div className="panel-tabs-measure" aria-hidden="true">
           {pages.map((v) => (
-            <span key={v} className="panel-tab-label" data-place={v} data-label={t(`tabs.${v}`)} />
+            <span key={v} className="tab-label" data-place={v} data-label={t(`tabs.${v}`)} />
           ))}
         </div>
       </div>
