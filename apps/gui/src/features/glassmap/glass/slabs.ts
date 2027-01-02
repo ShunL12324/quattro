@@ -54,10 +54,12 @@ export function placeOfCard(card: GlassCard, view: View, lift: number): Place {
 export class Slab {
   private uniforms: GlassUniforms;
   private glass: Mesh<BoxGeometry, ShaderMaterial>;
-  private shade = new Mesh(plane, shadeMaterial());
+  private shade: Mesh<PlaneGeometry, ShaderMaterial>;
   private holes: Mesh[] = [];
   /** How far it is lifted, and how far it shall be: 0 or 1. */
   lift = 0;
+  /** It is in sight, or its shadow. */
+  near = false;
   place!: Place;
   private view!: View;
 
@@ -69,6 +71,7 @@ export class Slab {
   ) {
     this.uniforms = glassUniforms(shared);
     this.glass = new Mesh(box, glassMaterial(this.uniforms));
+    this.shade = new Mesh(plane, shadeMaterial(shared));
     for (const m of [this.glass, this.shade]) m.frustumCulled = false;
     this.shade.renderOrder = -4;
     above.add(this.glass);
@@ -77,11 +80,15 @@ export class Slab {
 
   set(card: GlassCard, view: View, look: Look) {
     this.view = view;
+    this.near = card.near;
+    for (const m of [this.glass, this.shade, ...this.holes]) m.visible = card.near;
+    if (!card.near) return;
     const at = (this.place = placeOfCard(card, view, this.lift));
     const u = this.uniforms;
     u.s.value.set(at.w / 2, at.h / 2);
     u.o3.value.set(at.x, at.y, at.z);
     u.seen.value = card.seen;
+    u.held.value = card.held ? 1 : 0;
     u.absorb.value.set(...look.absorb[card.tint]);
     u.body.value = look.body[card.tint];
     u.rim.value = look.edge * (card.tint === "later" ? 0.3 : 1);
@@ -98,6 +105,7 @@ export class Slab {
     const shade = this.shade.material.uniforms;
     (shade.s.value as Vector2).set(at.w / 2, at.h / 2);
     shade.up.value = at.z;
+    shade.held.value = card.held ? 1 : 0;
     shade.k.value = card.seen * look.shade;
     while (this.holes.length > people) this.holes.pop()!.removeFromParent();
     while (this.holes.length < people) {

@@ -281,13 +281,17 @@ async function glass(w, log, label) {
       });
       throw new Error(`the map has no glass (${card})`);
     }
-    await new Promise((done) => setTimeout(done, 50));
+    await new Promise((done) => {
+      setTimeout(done, 50);
+    });
     await w.run(0.1);
   }
   log(`${label}: glass after ${Date.now() - t} ms more`);
   // the fine picture, in pieces, and the plain cards' way out
   for (let i = 0; i < 20; i++) {
-    await new Promise((done) => setTimeout(done, 50));
+    await new Promise((done) => {
+      setTimeout(done, 50);
+    });
     await w.run(0.1);
   }
 }

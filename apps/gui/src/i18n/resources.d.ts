@@ -383,8 +383,10 @@ export interface Resources {
       "done_one": "{{count}} finished";
       "done_other": "{{count}} finished";
       "fold": "Fold up";
-      "later_one": "{{count}} more after that";
-      "later_other": "{{count}} more after that";
+      "waitsFar_one": "{{count}} waiting for you";
+      "waitsFar_other": "{{count}} waiting for you";
+      "runsFar_one": "{{count}} being worked on";
+      "runsFar_other": "{{count}} being worked on";
       "left_one": "{{count}} to go";
       "left_other": "{{count}} to go";
       "stepsBefore_one": "{{count}} step done";

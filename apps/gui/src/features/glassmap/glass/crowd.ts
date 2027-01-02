@@ -127,23 +127,27 @@ export class Crowd {
     this.all = [];
     const people: Someone[] = [];
     const gone = new Set(this.stages.keys());
+    const everybody = new Set<string>();
     for (const card of cards) {
       if (!card.people.length) continue;
-      gone.delete(card.id);
       const slab = slabs.get(card.id)!;
-      this.stage(card, slab);
+      if (card.near) {
+        gone.delete(card.id);
+        this.stage(card, slab);
+      }
+      // (whoever is out of sight is made already: nothing falters when they come into it)
       card.people.forEach(({ id, figure, doing }, i) => {
         const turn = doing === "ask" ? 0.04 : TURNS[i % TURNS.length];
-        this.all.push({ id, card: card.id, doing, turn: i, ...slab.hole(card, i), z: slab.place.z });
+        everybody.add(id);
+        if (card.near) this.all.push({ id, card: card.id, doing, turn: i, ...slab.hole(card, i), z: slab.place.z });
         people.push({ id, figure, act: ACTS[doing], x: 0, y: 0, z: 0, h: HIGH, turn });
       });
     }
     this.folk.set(people);
     for (const id of gone) this.dropStage(id);
     for (const one of this.all) this.dress(one);
-    const here = new Set(this.all.map(({ id }) => id));
     for (const [id, { material }] of this.dressed) {
-      if (here.has(id)) continue;
+      if (everybody.has(id)) continue;
       material.dispose();
       this.dressed.delete(id);
     }
@@ -206,9 +210,9 @@ export class Crowd {
   /** One step of everybody, `now` in seconds. */
   move(now: number, still: boolean) {
     const t = still ? 1.1 : now;
-    this.folk.animate(t, still);
     const { x: ex, z: ez } = this.shared.eye.value;
     for (const { id, doing, turn, x, y, z } of this.all) {
+      this.folk.animateOne(id, t, still);
       const mesh = this.folk.meshOf(id)!;
       mesh.position.set(x + ((ex - x) * 12) / (ez - z), y - HIGH * 0.69, z + 5);
       mesh.rotation.x = PITCH * 0.7;
@@ -227,6 +231,7 @@ export class Crowd {
 
   /** Points eye and sun at the people of one card: nobody else is in the next picture. */
   aim(card: string, part: Part) {
+    this.folk.hideAll();
     for (const one of this.all) {
       const seen = one.card === card;
       this.folk.meshOf(one.id)!.visible = seen;
