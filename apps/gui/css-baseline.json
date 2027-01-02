@@ -315,10 +315,7 @@
     "unread token --mono": 1,
     "unread token --row-tall": 1,
     "unread token --sans": 1,
-    "unread token --scrim": 1,
     "unread token --shadow": 1,
-    "unread token --surface-canvas": 1,
-    "unread token --surface-frame": 1,
     "unread token --surface-tab": 1,
     "unread token --veil": 1
   },
