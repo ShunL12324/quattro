@@ -139,7 +139,10 @@ async function main() {
   if (hard.length) out.push(`Stylelint (${hard.length}):`, ...hard);
   const fresh = told(added, faults);
   if (fresh.length)
-    out.push(`Not from the design system (${fresh.length}; lines name every place of that fault in the file):`, ...fresh);
+    out.push(
+      `Not from the design system (${fresh.length}; lines name every place of that fault in the file):`,
+      ...fresh,
+    );
   const gone = told(stale, []);
   if (gone.length)
     out.push(

@@ -167,8 +167,7 @@ const KINDS = [
   },
 ];
 const ZERO = /^-?0(px|rem|em|%|m?s)$/;
-const allows = (kind, lit) =>
-  ZERO.test(lit) || kind.allow?.includes(norm(lit)) || kind.allows?.(norm(lit)) || false;
+const allows = (kind, lit) => ZERO.test(lit) || kind.allow?.includes(norm(lit)) || kind.allows?.(norm(lit)) || false;
 
 // A sheet's own custom property is checked as what it is read for: `--h: 37px; height: var(--h)` is a height.
 const readFor = new Map();
