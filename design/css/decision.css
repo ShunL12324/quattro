@@ -148,8 +148,10 @@
   background: var(--surface-press);
 }
 
+/* as wide as the widest letter, so every answer begins at the same place */
 .choice-letter {
   flex: none;
+  min-width: 1em;
   font: var(--micro);
   color: var(--dim);
 }

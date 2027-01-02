@@ -30,6 +30,37 @@ const answer = (w, path, body, status = 200) =>
   );
 /** Another thread of the made-up project. */
 const thread = (title) => (w) => w.click(at(w, ".thread-pane .thread-row", title));
+/** One member has two tasks that wait for the boss, and the service does not say which question belongs to which. */
+const twoQuestions = async (w) => {
+  const prompt = "Which picture do we show in an empty cart?";
+  const options = [
+    { id: "A", label: "A basket with a leaf" },
+    { id: "B", label: "An open box" },
+  ];
+  await w.page.evaluate(
+    ([text, ask]) => void window.look.tell("Xiaoyu", text, { kind: "ask", mentions: ["boss"], ask }),
+    [prompt, { prompt, options, recommended: "A" }],
+  );
+  await change(w, 47, {
+    assignee: "Xiaoyu",
+    flags: ["needs"],
+    updated_at: await w.page.evaluate(() => new Date().toISOString()),
+  });
+  await openPanel(w);
+};
+/** The click on one of the two, with both questions far back in a low window. */
+const questionOf = (id) => async (w) => {
+  await w.page.setViewportSize({ width: 1280, height: 700 });
+  await twoQuestions(w);
+  const said = Array.from({ length: 30 }, (_, i) => `${i + 1}. ${PARTS[i % PARTS.length]}`).join("\n");
+  await w.page.evaluate((text) => void window.look.tell("Bo", text), said);
+  await w.run(1);
+  // (at its left end: the panel may cut the card off on the right)
+  await card(w, id)
+    .locator(".gm-title")
+    .click({ position: { x: 6, y: 8 } });
+  await w.run(2);
+};
 const PARTS = [
   "Read how the old form keeps its data",
   "One page with three sections",
@@ -132,6 +163,9 @@ export const TASK_SCREENS = [
       await w.run(1);
     },
   },
+  { name: "tasks map two questions", go: twoQuestions },
+  { name: "tasks map two questions older clicked", go: questionOf(48) },
+  { name: "tasks map two questions newer clicked", go: questionOf(47) },
   {
     name: "tasks map narrow",
     async go(w) {

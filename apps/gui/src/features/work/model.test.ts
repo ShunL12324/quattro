@@ -313,6 +313,38 @@ test("a question that names no task has its own place also when its member asks 
   expect(asksOf(z)).toBe(2);
 });
 
+test("two waiting tasks of one member show each its own question, and lead to it", () => {
+  const ask = (id: number, at: string, text = `Question ${id}?`) => ({ id, sender: "nina", text, created_at: at });
+  const waits = (id: number, more = {}) => card(id, "nina", "doing", { flags: ["needs"], ...more });
+  const shown = (cards: object[], asks: object[]) => {
+    const z = thread(cards, {}, asks);
+    return z.steps.filter((x) => x.state === "ask").map((x) => [x.id > 0 ? x.id : x.title, x.says, x.askId]);
+  };
+  const [early, late] = ["2026-01-02T10:00:00Z", "2026-01-02T12:00:00Z"];
+  const two = [ask(7, early), ask(8, late)];
+  const turned = [
+    [1, "Question 8?", 8],
+    [2, "Question 7?", 7],
+  ];
+  // (the daemon says which)
+  expect(shown([waits(1, { asks: 8 }), waits(2, { asks: 7 })], two)).toEqual(turned);
+  // (it says one: the other question is the other task's)
+  expect(shown([waits(1, { asks: 8 }), waits(2)], two)).toEqual(turned);
+  // (it says neither: the one asked when the task was marked)
+  expect(shown([waits(1, { updated_at: late }), waits(2, { updated_at: early })], two)).toEqual(turned);
+  // (the question names its task, and #card-12 is not #card-1)
+  const named = [ask(7, late, "For #card-2: which one?"), ask(8, early, "Like #card-12, which colour?")];
+  expect(shown([waits(1, { updated_at: late }), waits(2, { updated_at: early })], named)).toEqual([
+    [1, "Like #12, which colour?", 8],
+    [2, "For #2: which one?", 7],
+  ]);
+  // (more questions than tasks: the task has one, and the other a place of its own)
+  expect(shown([waits(1, { updated_at: late })], two)).toEqual([
+    [1, "Question 8?", 8],
+    ["Question 7?", "", 7],
+  ]);
+});
+
 test("a question on a task with parts has its own place, with its answer, and counts once", () => {
   const ask = (id: number) => ({ id, sender: "nina", text: `Which one, ${id}?`, created_at: "2026-01-02" });
   const parted = card(1, "nina", "doing", { flags: ["needs"], asks: 7, children: [2, 3] });
