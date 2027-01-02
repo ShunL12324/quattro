@@ -41,7 +41,7 @@
   function card([id, title, name, stage, flag, children], canFinish = false, demo = false, finished = initialDone()) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
-    const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], done ? 18 : 21);
+    const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], "control");
     const remaining = children?.filter((c) => c[3] !== 2).length;
     const finish = canFinish === true && !flag && stage === 1 && (!children || remaining === 1);
     const action = (html, text) =>

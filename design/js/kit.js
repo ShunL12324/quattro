@@ -18,9 +18,9 @@ window.Q = (() => {
   const help = (label, text) =>
     `<button class="field-help center" type="button" aria-label="${esc(label)}说明" ${tip(text)}><span aria-hidden="true">?</span></button>`;
   const tool = (icon, label, act, cls = "", attrs = "") =>
-    `<button class="tool ${cls}" title="${label}" aria-label="${label}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 15 : 18)}</button>`;
+    `<button class="tool ${cls}" title="${label}" aria-label="${label}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? "row" : "control")}</button>`;
   const btn = (text, act, icon, cls = "", attrs = "") =>
-    `<button class="btn ${cls}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? 14 : 16)}${text}</button>`;
+    `<button class="btn ${cls}" data-act="${act}" ${attrs}>${i(icon, cls.includes("mini") ? "inline" : "row")}${text}</button>`;
   const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
   const keycap = (key, mod = false) => `<kbd aria-hidden="true" class="kbd">${mod ? (modifier === "Meta" ? "⌘ " : "Ctrl ") : ""}${esc(key)}</kbd>`;
   // Short keys are scoped to their open menu. There are no global letter shortcuts.

@@ -50,10 +50,10 @@ An icon has one of four sizes, chosen by what it does there, never a number: `Ic
 
 | Size                  | For                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------- |
-| `--icon-inline` (14)  | A mark among words, an arrow at the end of a row, a small button with a word             |
-| `--icon-row` (16)     | The icon a row begins with, a small button (`mini`) without words. The default           |
-| `--icon-control` (18) | A button without words, navigation, the field that leads a window                        |
-| `--icon-large` (24)   | An empty view, a notice that stands alone                                                |
+| `inline` (14)         | A mark among words, an arrow at the end of a row, a small button with a word             |
+| `row` (16)            | The icon a row begins with, a small button (`mini`) without words. The default           |
+| `control` (18)        | A button without words, navigation, the field that leads a window                        |
+| `large` (24)          | An empty view, a notice that stands alone                                                |
 
 Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16). Use 400 for rows, 500 for selection, 600 for pane titles and decision questions. Keep jobs beside names. Show one state and at most one portrait per row. Amber asks for a decision. Use `--on-signal` for the number on `--dot-signal` in both themes.
 

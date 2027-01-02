@@ -387,11 +387,9 @@
   --latest-gap: var(--u4);
   --glass-blur: 8px;
   --glass-filter: blur(var(--glass-blur)) saturate(1.18);
-  /* The sizes of an icon, by what it does there; drawn by `SIZES` in js/lib/icons.js */
+  /* Icon sizes that CSS lines up with; all four are `SIZES` in js/lib/icons.js */
   --icon-inline: 14px;
   --icon-row: 16px;
-  --icon-control: 18px;
-  --icon-large: 24px;
 }
 
 /* Recompute material surfaces and shadows inside nested theme previews as well as the window. */

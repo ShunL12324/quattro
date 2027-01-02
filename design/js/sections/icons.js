@@ -32,7 +32,7 @@ Q.sections.icons = (el) => {
     ) +
     part(
       "四种大小",
-      "每枚图标只按用途选一种大小，没有别的数字。大小在 tokens.css 中命名，普通屏幕上线条对齐整像素。",
+      "每枚图标只按用途选一种大小，没有别的数字。名字写在代码里，普通屏幕上线条对齐整像素。",
       `<div class="plate spread wrap">${[
         ["inline", "行内", "文字里的标记，带字的小按钮"],
         ["row", "行首", "一行的第一个图标，只有图标的小按钮"],
@@ -41,7 +41,7 @@ Q.sections.icons = (el) => {
       ]
         .map(
           ([size, label, use]) =>
-            `<div class="stack center"><span class="line">${i("library", size)}${i("stage-active", size)}${i("search", size)}</span><b>${label} · ${QIcons.SIZES[size]} px</b><small>${use}</small><small>--icon-${size}</small></div>`,
+            `<div class="stack center"><span class="line">${i("library", size)}${i("stage-active", size)}${i("search", size)}</span><b>${label} · ${QIcons.SIZES[size]} px</b><small>${use}</small><small>${size}</small></div>`,
         )
         .join("")}</div>`,
     ) +
