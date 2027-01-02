@@ -1,8 +1,8 @@
-/* Design tokens: window palette, type scale, u1–u10 spacing, r1–r5 radii, hit sizes,
+/* Design tokens: window palette, type scale, u1–u10 spacing, corners, hit sizes,
    motion timings and soft depth. Theme values live on the nearest surface
    so nested previews read the same custom properties as the desktop window.
    One name for each value: a part that needs one picks the name that is there, and a name nobody reads goes.
-   Older names live only in the last block, as aliases, until the stylesheets are renamed; nothing new reads them. */
+   A retired name is not defined again (apps/gui/scripts/design-names.mjs). */
 :root,
 [data-theme="graphite"],
 [data-theme="dark"] {
@@ -32,6 +32,9 @@
   --ink: #f1f1f1;
   --muted: #bababa;
   --off: #8a8a8a;
+  /* an empty field's hint: --off where the theme sets it, kept when a glass sets --off brighter (the composer's
+     glass makes it #eee, and a hint must stay quiet, boss #24737) */
+  --placeholder: var(--off);
 
   /* seams, edges & bevel lighting */
   --seam: #ffffff12;
@@ -97,7 +100,6 @@
   --kind-archive: #c49a80;
   --kind-other: var(--muted);
   --inset: var(--surface-lift);
-  --veil: var(--cover);
 }
 
 [data-theme="paper"],
@@ -128,6 +130,9 @@
   --ink: #1d1d1d;
   --muted: #575757;
   --off: #767676;
+  /* an empty field's hint: --off where the theme sets it, kept when a glass sets --off brighter (the composer's
+     glass makes it #eee, and a hint must stay quiet, boss #24737) */
+  --placeholder: var(--off);
 
   /* seams, edges & bevel lighting */
   --seam: #20202010;
@@ -193,7 +198,6 @@
   --kind-archive: #8c5636;
   --kind-other: var(--muted);
   --inset: var(--layer);
-  --veil: var(--cover);
 }
 
 :root {
@@ -206,8 +210,6 @@
   --font-mono:
     "Cascadia Mono", "SF Mono", SFMono-Regular, Menlo, Consolas, "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI",
     monospace;
-  --sans: var(--font-sans);
-  --mono: var(--font-mono);
 
   /* base font sizes (user-adjustable by px via Settings → Appearance) */
   --ui-size: 13px;
@@ -290,16 +292,11 @@
   --chat-inset: var(--u8);
 
   /* radii A+ (boss #4457): inline 4, rows, buttons and fields 8, menus and tips 10, cards and the composer 12, dialogs 14 */
-  --r1: 4px;
-  --r2: 8px;
-  --r3: 10px;
-  --r4: 12px;
-  --r5: 14px;
-  --r-inline: var(--r1);
-  --r-row: var(--r2);
-  --r-menu: var(--r3);
-  --r-card: var(--r4);
-  --r-modal: var(--r5);
+  --r-inline: 4px;
+  --r-row: 8px;
+  --r-menu: 10px;
+  --r-card: 12px;
+  --r-modal: 14px;
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
   --radius-pill: 999px;
@@ -429,7 +426,6 @@
   --field-focus: inset 0 0 0 1.5px var(--halo);
 
   --focus-ring: var(--u1) solid var(--focus);
-  --shadow: var(--overlay);
   --lift: var(--overlay);
 }
 
@@ -772,70 +768,9 @@
   }
 }
 
-/* Older names, each an alias of the one name for its value. The stylesheets are being renamed (#card-2128
-   pieces C–H); when none reads a name any more, it goes from here. Nothing new reads them. */
+/* Names the sweeps (#card-2150 to #card-2153) still read, on their way out: --rail-pad is --u5 (window.css sets its
+   own), --compact and --hit-l stand in the hit sizes above. */
 :root,
 [data-theme] {
-  --dim: var(--muted);
-  --text-1: var(--ink);
-  --text-2: var(--muted);
-  --text-3: var(--muted);
-  --text-4: var(--off);
-  --placeholder: var(--off);
-  --body-ink: var(--ink);
-  --hair: var(--u1);
-  --xs: var(--u2);
-  --tight: var(--u3);
-  --sm: var(--u4);
-  --md: var(--u5);
-  --lg: var(--u6);
-  --xl: var(--u7);
-  --section: var(--u8);
-  --margin: var(--u9);
-  --row-pad: var(--u5);
-  --panel-pad: var(--u5);
   --rail-pad: var(--u5);
-  --dialog-pad: var(--u7);
-  --panel-head: var(--u10);
-  --r-button: var(--r-row);
-  --r-field: var(--r-row);
-  --r-chip: var(--r-row);
-  --r-choice: var(--r-row);
-  --r-tip: var(--r-menu);
-  --r-block-small: var(--r-row);
-  --r-code: var(--r-row);
-  --r-bubble-tail: var(--r-row);
-  --r-block: var(--r-card);
-  --r-code-block: var(--r-card);
-  --r-viewer: var(--r-card);
-  --decision-answered-radius: var(--r-card);
-  --r-search: var(--r-menu);
-  --r-track: var(--r-menu);
-  --r-notice: var(--r-menu);
-  --r-tick: var(--r-inline);
-  --r-picture: var(--r-inline);
-  --r-bar: var(--r-inline);
-  --r-avatar-compact: var(--r-inline);
-  --r-bubble: var(--r-modal);
-  --r-task-live: var(--r-card);
-  --r-card-inner: var(--r-menu-item);
-  --r-composer: var(--r-card);
-  --round: var(--radius-pill);
-  --decision-radius: var(--r-modal);
-  --regular: var(--hit);
-  --panel-row: var(--hit);
-  --text-xs: var(--text-meta);
-  --text-sm: var(--text-body);
-  --line-micro: var(--line-meta);
-  --line-item: var(--line-label);
-  --micro: var(--meta);
-  --control: var(--label);
-  --weight-label: var(--weight-regular);
-  --short: var(--fade);
-  --move: var(--step);
-  --settle: var(--ease);
-  --cross: var(--flow);
-  --dur-base: var(--step);
-  --dur-fast: var(--fade);
-  --ease-enter: var(--ease);
 }
