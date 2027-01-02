@@ -1,8 +1,7 @@
 import { reduced } from "../design/motion";
 import { errorText } from "./api";
 import { PANEL_LIES_OVER } from "./model/navigation";
-import { actions, findCard, getState } from "./store";
-import { mainOf } from "./threads";
+import { actions, getState } from "./store";
 
 // Moves the caret to the conversation's composer (unless a dialog is open).
 export function focusComposer() {
@@ -13,6 +12,14 @@ export function focusComposer() {
 }
 
 export const chatMessageId = (groupId: number, id: number) => `g${groupId}-m${id}`;
+
+/** Brings a message to the middle of its chat. Of an open question too long for the chat, the answers are what shows. */
+export function centreMessage(row: HTMLElement, behavior?: ScrollBehavior) {
+  const room = row.closest(".history")?.clientHeight ?? Infinity;
+  const answers = row.offsetHeight > room ? row.querySelector<HTMLElement>(".decision.open .decision-answers") : null;
+  if (answers) answers.scrollIntoView({ block: answers.offsetHeight > room ? "start" : "end", behavior });
+  else row.scrollIntoView({ block: "center", behavior });
+}
 
 /** Each open conversation's way to bring one of its messages into its drawn rows (its list is virtual:
  *  only the rows near the view are in the page). */
@@ -34,7 +41,7 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
   const seq = ++focusSeq;
   const alive = () => seq === focusSeq && getState().active === groupId;
   let row = document.getElementById(chatMessageId(groupId, id));
-  if (row) row.scrollIntoView({ block: "center", behavior });
+  if (row) centreMessage(row, behavior);
   else {
     try {
       // older pages first when it is further back than the loaded history
@@ -91,18 +98,6 @@ export async function goTo(groupId: number, message: number | null = null): Prom
     return getState().active === groupId;
   }
   return true;
-}
-
-/** Unfolds a task in the list of its thread. From inside another task (`from`) the list stays where it has both: the
- *  Main thread's has those of every open thread. `back`: it is the way back, and leaves none itself. */
-export async function goToTask(id: number, from: number | null = null, back = false) {
-  const s = getState();
-  const card = findCard(s, id);
-  if (!card) return;
-  const thread = s.groups.find((g) => g.id === card.group_id);
-  const listed = from !== null && !thread?.closed_at && s.active === mainOf(s.groups, card.group_id);
-  if (s.active !== card.group_id && !listed && !(await goTo(card.group_id))) return;
-  actions.openCard(id, back ? null : from);
 }
 
 /** Loads the chat back to a message if needed, then brings it to the middle and flashes it. */

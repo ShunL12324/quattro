@@ -1,4 +1,4 @@
-// An open diff over the place it was opened from, and the marks of a changed file.
+// An open diff beside the list it was opened from, and the marks of a changed file.
 import type { TFunction } from "i18next";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,10 +9,9 @@ import { reveal } from "../../lib/reveal";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { PaneState } from "../../ui/PaneState";
+import { Reader, type Step } from "../../ui/Reader";
 import { tip } from "../../ui/tooltip";
-import { Detail } from "../panel/Detail";
-import { type Step } from "../panel/DetailPage";
-import { type useLoadedDetail } from "../panel/useLoadedDetail";
+import { type useLoadedDetail } from "../../ui/useLoadedDetail";
 import { Diff } from "./Diff";
 import { type OpenDiff, statusOf } from "./files";
 import { isOneSided, type ParsedDiff, parseDiff, type View, VIEWS } from "./parse";
@@ -112,10 +111,9 @@ function CommitLog({ commits }: { commits: Commit[] }) {
   );
 }
 
-/** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
+/** A change or a commit: its name and how much changed, one line about it, then the lines. The name
  *  stands there while the lines are read, and when they cannot be. */
-export function DiffPage({
-  back,
+function DiffPage({
   detail,
   step,
   shows,
@@ -125,8 +123,7 @@ export function DiffPage({
   oneFile = false,
   more = NO_MORE,
 }: {
-  back: string;
-  detail: { shown: { value?: DiffText; error?: unknown } | null; close: () => void; retry: () => void };
+  detail: { shown: { value?: DiffText; error?: unknown } | null; retry: () => void };
   step?: Step;
   shows: string;
   title: string;
@@ -143,16 +140,13 @@ export function DiffPage({
   const error = detail.shown?.error;
   const parsed = useMemo(() => (text !== undefined ? parseDiff(text) : null), [text]);
   const counts = resolveDiffCounts(detail.shown?.value, parsed);
-  // the view chosen stays while the page steps from change to change
+  // the view chosen stays while one steps from change to change
   const [view, setView] = useState<View>("join");
   const copy = () => void navigator.clipboard.writeText(text!).catch((e) => actions.fail(errorText(e)));
   const items = buildDiffActions({ parsed, text, view, setView, copy, more, t });
 
   return (
-    <Detail
-      back={back}
-      onBack={detail.close}
-      wide
+    <Reader
       step={step}
       shows={shows}
       className="diff-reader"
@@ -168,19 +162,17 @@ export function DiffPage({
       ) : (
         <PaneState loading text={t("linesLoading")} />
       )}
-    </Detail>
+    </Reader>
   );
 }
 
 /** The diff `detail` shows. */
 export function DiffReader({
   groupId,
-  back,
   detail,
   step,
 }: {
   groupId: number;
-  back: string;
   detail: ReturnType<typeof useLoadedDetail<OpenDiff, DiffText>>;
   step?: Step;
 }) {
@@ -189,7 +181,6 @@ export function DiffReader({
   if (!open) return null;
   return (
     <DiffPage
-      back={back}
       detail={detail}
       step={step}
       shows={open.key}

@@ -63,77 +63,53 @@ async function confirmPadding(page, found) {
   return out;
 }
 
-/** A tab of the side panel is chosen. */
+/** The open window of a place ("changes", "members", "library", "settings"). */
+const PLACE = ".place-window:visible";
+
+/** Closes the window of a place, if one is open. */
+const closePlace = async (page) => {
+  if (!(await page.locator(PLACE).count())) return;
+  await page.locator(`${PLACE} > .modal-title .tool`).last().click();
+  await page.waitForTimeout(350);
+};
+
+/** The thread's tasks in the side panel, or the window of a place: of the project from its head (in a slim window that
+ *  is behind the title), of the changed files from under the map, or in the main thread from the command palette. */
 const view = async (page, name) => {
-  if (name === "members" || name === "library") return projectPlace(page, name);
-  const back = page.locator(".panel-tabs-row:visible:has(.panel-place-name) > .btn");
-  if (await back.count()) {
-    await back.click();
-    await page.waitForTimeout(350);
+  if (await page.locator(`.place-window[data-place="${name}"]:visible`).count()) return;
+  await closePlace(page);
+  if (name === "tasks" || name === "changes") {
+    // (in a small window the panel may be folded away)
+    const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+    if (await folded.count()) {
+      await folded.click();
+      await page.waitForTimeout(400);
+    }
+    if (name === "tasks") return;
+    const line = page.locator(".gm-files:visible");
+    if (await line.count()) await line.click();
+    else {
+      await page.keyboard.press("Control+k");
+      await page.waitForTimeout(300);
+      await page.keyboard.type("改过的文件");
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Enter");
+    }
+  } else {
+    const button = page.locator(`.project-places:visible [data-place="${name}"]`);
+    if (!(await button.count())) {
+      await page.locator(".conversation-title:visible > button").click();
+      await page.waitForTimeout(300);
+    }
+    await button.first().click();
   }
-  // (in a small window the panel may be folded away, also by the way back)
-  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
-  if (await folded.count()) {
-    await folded.click();
-    await page.waitForTimeout(400);
-  }
-  await place(page, name);
-};
-
-/** The project's members or documents, from its head; in a slim window that is behind the title. */
-const projectPlace = async (page, id) => {
-  const button = page.locator(`.project-places:visible [data-place="${id}"]`);
-  if (!(await button.count())) {
-    await page.locator(".conversation-title:visible > button").click();
-    await page.waitForTimeout(300);
-  }
-  if ((await button.first().getAttribute("aria-pressed")) !== "true") await button.first().click();
+  await page.locator(`.place-window[data-place="${name}"]:visible`).waitFor();
   await page.waitForTimeout(350);
-};
-
-/** A tab of the side panel by its id, from "…" when it does not fit. */
-const place = async (page, id) => {
-  const shown = page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
-  if (await shown.count()) await shown.first().click();
-  else {
-    await page.locator(".panel-tabs-row:visible > .tool").click();
-    await page.locator(`[role=menu]:popover-open [data-action-id="${id}"]`).first().click();
-  }
-  await page.waitForTimeout(350);
-};
-
-/** The tasks as "list" or as "map". */
-const tasksAs = async (page, what) => {
-  if (!(await page.locator(".tasks-tab:visible").count())) await view(page, "tasks");
-  await page.locator(`.tasks-head:visible [data-v="${what}"]`).click();
-  await page.waitForTimeout(350);
-};
-
-/** The step with the members under the tasks; after it the panel shows one view again. */
-const withMembers = (run) => async (on) => {
-  const { page } = on;
-  await view(page, "tasks");
-  await page.locator(".panel-tabs-row:visible > .tool").click();
-  await page.locator('[role=menu]:popover-open [data-action-id="together"]').click();
-  await page.locator('[role=menu]:popover-open [data-action-id="members"]').last().click();
-  await page.waitForTimeout(350);
-  try {
-    return await run(on);
-  } finally {
-    await view(page, "tasks");
-  }
-};
-
-const TABS = { 改动: "changes", 文件: "files", 知识: "library", 设置: "settings" };
-/** The list of the tasks, or a tab of the project, in the side panel. */
-const tab = async (page, label) => {
-  if (label === "任务") return tasksAs(page, "list");
-  await view(page, TABS[label]);
 };
 
 /**
- * The header row under the window buttons with the side panel open, in a narrowing window: nothing in it may
- * lie on another. The buttons are only there in the app: stand-ins with their markup take their place.
+ * The header row under the window buttons, with the side panel open where there is one, in a narrowing window: nothing
+ * in it may lie on another. The buttons are only there in the app: stand-ins with their markup take their place.
  */
 async function narrowHeader({ page, snap }) {
   const out = [];
@@ -141,8 +117,9 @@ async function narrowHeader({ page, snap }) {
   for (const width of [1400, 1100, 1041, 1040, 1000, 841, 840, 800]) {
     await page.setViewportSize({ width, height: was.height });
     await page.waitForTimeout(500);
-    if (!(await page.locator(".side-dock .panel:visible").count())) {
-      await page.locator(".dock-toggle").click();
+    const closed = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+    if (await closed.count()) {
+      await closed.click();
       await page.waitForTimeout(400);
     }
     const found = await page.evaluate((width) => {
@@ -156,9 +133,7 @@ async function narrowHeader({ page, snap }) {
             `<div class="win-btns windows">${'<button class="ib"></button>'.repeat(3)}</div>`,
           );
       const parts = [
-        ...document.querySelectorAll(
-          ".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button), .panel-tabs-row [role=tab], .panel-tabs-row > .tool",
-        ),
+        ...document.querySelectorAll(".windows .ib, .dock-toggle, .chat-pane > .group-head :is(h2, button)"),
       ].filter(L.visible);
       const out = [];
       parts.forEach((a, i) =>
@@ -205,144 +180,75 @@ const openTalk = async (page, wanted) => {
   }
 };
 
-/** Opens a thread from the overview. By keyboard: it may be scrolled out of sight. */
-const openThread = (thread) => thread.press("Enter");
+/** Opens a thread from the list. By keyboard: it may be scrolled out of sight. */
+const openById = async (page, id) => {
+  if (!(await page.locator(".thread-pane:visible").count())) await page.locator(".thread-heading > button").click();
+  const row = page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${id}"]`).first();
+  if (!(await row.count()))
+    await page.locator(':is(.thread-pane, .thread-pop) [data-part="closed"] .quiet-line').click();
+  await row.press("Enter");
+  await page.waitForTimeout(500);
+};
 
-/** Back to the overview: the Main thread's row over the threads, or in the list under the title. */
+/** The main thread: its row over the threads, or in the list under the title. */
 const openMain = async (page) => {
   if (!(await page.locator(".thread-pane:visible").count())) await page.locator(".thread-heading > button").click();
   await page.locator(":is(.thread-pane, .thread-pop) .hq-card:visible").first().click();
 };
 
-/** Overview -> thread plan (with branch fold/reopen) -> back -> project switches. */
-const spaceNames = async ({ page, snap }) => {
+/** The map of a thread's tasks: what is on it, where a click leads, and that the main thread has none. */
+const threadMap = async ({ page, snap }) => {
   const out = [];
-  const fail = (detail) => out.push({ check: "space", detail });
-  await tasksAs(page, "map");
-  const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
-  await overview.waitFor();
-  const threads = overview.locator("[data-flat-thread]:visible");
-  await threads.first().waitFor();
-  await page.waitForTimeout(350);
-  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
+  const fail = (detail) => out.push({ check: "map", detail });
+  const look = async () => out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
+  const map = page.locator(".side-dock .gm:visible");
+  const card = (id) => map.locator(".gm-card", { has: page.locator(`[data-node="${id}"]`) });
+  const open = async (id) => {
+    await openById(page, id);
+    await view(page, "tasks");
+    await map.locator(".is-goal").waitFor();
+    await page.waitForTimeout(500);
+  };
+  /** The chat shows message `n` of the thread after `act`. */
+  const leads = async (what, thread, n, act) => {
+    await page.locator(".history:visible").evaluate((el) => (el.scrollTop = 0));
+    await act();
+    await page.waitForTimeout(900);
+    if (!(await map.count())) await view(page, "tasks");
+    const seen = await page.evaluate((id) => {
+      const box = document.getElementById(id)?.getBoundingClientRect();
+      return !!box && box.bottom > 0 && box.top < innerHeight;
+    }, `g${thread}-m${n}`);
+    if (!seen) fail(`${what} does not bring the chat to message ${n}`);
+  };
 
-  // Click a real thread row (not Main thread) and verify the chat header and 2D thread plan match.
-  const firstThread = overview
-    .locator(
-      `[data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`,
-    )
-    .first();
-  const title = await firstThread.evaluate(
-    (el) =>
-      el.getAttribute("data-full-title") ??
-      el.getAttribute("aria-description") ??
-      (el.querySelector("b, strong, [data-flat-title]") ?? el).textContent?.trim() ??
-      "",
-  );
-  await openThread(firstThread);
-  await page.waitForTimeout(350);
-  await tasksAs(page, "map");
-  const plan = page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first();
-  await plan.waitFor();
-  await page.waitForTimeout(350);
-  const head = await page.locator(".group-head:visible h2").innerText();
-  if (title && !head.includes(title)) fail(`"${title}" in the overview opens "${head}"`);
-  out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
+  await open(THREAD_IDS.needs);
+  await look();
+  const asked = 100_000 + THREAD_IDS.needs * 10 + 2;
+  if ((await map.locator(".gm-card.is-waiting").count()) !== 1) fail("not one task waits for an answer");
+  await leads("the task that waits", THREAD_IDS.needs, asked, () => card(9204).locator(".gm-title").press("Enter"));
 
-  // Return to overview via the Main thread, then open the busy 12-task thread.
+  await open(THREAD_IDS.busy);
+  await look();
+  if (!(await card(9105).locator(".gm-steps li").count())) fail("a task with steps does not show them");
+  if (await card(9106).locator(".gm-steps").count()) fail("a task without steps has room for them");
+  if (!/\b(50|58)%/.test(await map.locator(".is-goal").innerText())) fail("the goal of the busy thread is not at 50 %");
+
+  await open(THREAD_IDS.long);
+  await look();
+  const goal = await map.locator(".is-goal").innerText();
+  if (!/13/.test(goal) || !/32%/.test(goal)) fail(`the long thread says "${goal}"`);
+  await open(THREAD_IDS.large);
+  await look();
+
+  // the main thread has no tasks of its own to show: no panel, and nothing to open one with
   await openMain(page);
-  await overview.waitFor();
-  await page.waitForTimeout(250);
-  const busy = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible`).first();
-  if (await busy.count()) {
-    await openThread(busy);
-    await page.waitForTimeout(350);
-    await tasksAs(page, "map");
-    await plan.waitFor();
-    await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
-    // Finished tasks are not on the plain map: only the goal counts them. The crystal one says how many it leaves out.
-    const [done, total] = (await plan.locator("[data-flat-sum]").innerText()).match(/\d+/g).map(Number);
-    const shown = await plan.locator("[data-flat-task]").count();
-    const crystal = (await plan.getAttribute("data-map-look")) === "crystal";
-    const more = (await plan.locator(".cm-more").allInnerTexts()).flatMap((text) => text.match(/\d+/g) ?? []);
-    const wanted = crystal ? total - more.reduce((sum, count) => sum + Number(count), 0) : total - done;
-    if (!(done > 0) || total !== 12 || shown !== wanted)
-      fail(`the busy thread shows ${shown} tasks, with ${done} of ${total} done`);
-    await openMain(page);
-    await overview.waitFor();
-  }
-
-  // A long plan with few branches: its goal is there, and says how much is left.
-  const long = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.long}"]:visible`).first();
-  if (await long.count()) {
-    await openThread(long);
-    await page.waitForTimeout(350);
-    await tasksAs(page, "map");
-    await plan.waitFor();
-    await page.waitForTimeout(300);
-    const sum = await plan.locator("[data-flat-sum]").innerText();
-    if (!/6.*19.*13/s.test(sum)) fail(`the long thread says "${sum}"`);
-    if (!(await plan.locator("[data-flat-goal]").count())) fail("the long thread has no goal");
-    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
-    await openMain(page);
-    await overview.waitFor();
-  }
-
-  // Open the large 22-task thread to verify oversized canvas viewport layout and drag-on-task click suppression.
-  const large = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.large}"]:visible`).first();
-  if (await large.count()) {
-    await openThread(large);
-    await page.waitForTimeout(350);
-    await tasksAs(page, "map");
-    await plan.waitFor();
-    await page.waitForTimeout(300);
-    out.push(...(await snap(await checks(page, all(".side-dock .panel")))));
-    // Zoom in once so the large map exceeds the viewport in both normal and tall members-alone layouts before testing drag-on-task panning.
-    const largeVp = plan.locator("[data-canvas-viewport]").first();
-    await largeVp.focus();
-    await page.keyboard.press("=");
-    await page.waitForTimeout(120);
-    const box = await plan.evaluate((root) => {
-      const vp = root.querySelector("[data-canvas-viewport]");
-      if (!vp) return null;
-      const vr = vp.getBoundingClientRect();
-      for (const el of vp.querySelectorAll("[data-flat-task] .fp-task-btn")) {
-        const r = el.getBoundingClientRect();
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
-        if (
-          r.width >= 8 &&
-          r.height >= 8 &&
-          cx >= vr.left + 4 &&
-          cx <= vr.right - 4 &&
-          cy >= vr.top + 4 &&
-          cy <= vr.bottom - 4
-        ) {
-          return { x: r.left, y: r.top, width: r.width, height: r.height };
-        }
-      }
-      return null;
-    });
-    if (box) {
-      const beforePan = await largeVp.evaluate(
-        (el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`,
-      );
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width / 2 - 44, box.y + box.height / 2 - 28, { steps: 5 });
-      await page.mouse.up();
-      await page.waitForTimeout(200);
-      const afterPan = await largeVp.evaluate(
-        (el) => `${el.getAttribute("data-pan-x")},${el.getAttribute("data-pan-y")}`,
-      );
-      if (afterPan === beforePan) fail("dragging on a task card in the large map did not pan");
-      if (await plan.locator("[data-flat-detail]:visible").count())
-        fail("dragging on a task card accidentally opened task details");
-    }
-    await openMain(page);
-    await overview.waitFor();
-  }
+  await page.waitForTimeout(600);
+  if (await page.locator(".side-dock .panel:visible, .dock-toggle:visible").count())
+    fail("the main thread has a side panel");
+  const waits = page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${THREAD_IDS.needs}"]`);
+  if ((await page.locator(".thread-pane:visible").count()) && !/等你/.test(await waits.first().innerText()))
+    fail("the thread list does not say who waits for the boss");
 
   // Switch to another project and back twice: no thread column stays behind.
   const here = await page.locator(".rail .group-row.selected").getAttribute("data-group");
@@ -352,7 +258,7 @@ const spaceNames = async ({ page, snap }) => {
     await page.locator(`.rail .group-row[data-group="${here}"]`).click();
     await page.waitForTimeout(300);
     const columns = await page.locator(".thread-pane").count();
-    if (columns !== 1) {
+    if (columns > 1) {
       fail(`${columns} thread columns after another project`);
       break;
     }
@@ -360,8 +266,8 @@ const spaceNames = async ({ page, snap }) => {
   return out;
 };
 
-/** Overview, idle plans, reduced motion, and hidden panel draw zero ongoing animations or rAF loops. */
-const spaceAtRest = async ({ page }) => {
+/** A map nobody changes draws nothing: as it is, with motion reduced, and while the panel is folded away. */
+const mapAtRest = async ({ page }) => {
   const out = [];
   const root = ".side-dock .panel";
   const fail = async (detail) => {
@@ -370,37 +276,16 @@ const spaceAtRest = async ({ page }) => {
     out.push({ check: "at rest", detail, box });
   };
   const motion = (value) => page.evaluate((value) => (document.documentElement.dataset.motion = value), value);
+  const map = page.locator(".side-dock .gm:visible .is-goal");
   await motion("full");
-  await tasksAs(page, "map");
-  const overview = page.locator(".flat-overview:visible, [data-flat-view='overview']:visible").first();
-  await overview.waitFor();
-  for (const line of await atRest(page, root, 1500)) await fail(`overview at rest, ${line}`);
+  await openById(page, THREAD_IDS.idle);
+  await view(page, "tasks");
+  await map.waitFor();
+  for (const line of await atRest(page, root)) await fail(`a thread at rest, ${line}`);
 
-  // All-done idle thread has no live actors and must stay completely still at full motion.
-  await overview.locator(".quiet-line").click();
-  const idleRow = overview.locator(`[data-flat-thread][data-thread-id="${THREAD_IDS.idle}"]:visible`).first();
-  if (await idleRow.count()) {
-    await openThread(idleRow);
-    await page.waitForTimeout(350);
-    await tasksAs(page, "map");
-    await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
-    for (const line of await atRest(page, root)) await fail(`idle thread plan at rest, ${line}`);
-    await openMain(page);
-    await overview.waitFor();
-  }
-
-  // Busy thread with live 3D actors must pause completely under reduced motion and when the panel is hidden.
-  await openThread(
-    overview
-      .locator(
-        `[data-flat-thread][data-thread-id="${THREAD_IDS.busy}"]:visible, [data-flat-thread][data-thread-id="${THREAD_IDS.needs}"]:visible`,
-      )
-      .first(),
-  );
-  await page.waitForTimeout(350);
-  await tasksAs(page, "map");
-  await page.locator(".flat-plan:visible, [data-flat-view='plan']:visible").first().waitFor();
-
+  await openById(page, THREAD_IDS.busy);
+  await view(page, "tasks");
+  await map.waitFor();
   await motion("reduce");
   // Chat virtualizer's reconcileScroll runs for ~5s after switching threads before settling.
   for (const line of await atRest(page, root, 5200)) await fail(`with motion reduced, ${line}`);
@@ -493,11 +378,8 @@ export const SCENARIOS = [
       return out;
     },
   },
-  // (at full height, and with the members under it)
-  { name: "tasks: the map", threads: "tasks", run: spaceNames },
-  { name: "tasks: the map, members under it", threads: "tasks", run: withMembers(spaceNames) },
-  { name: "tasks: the map at rest", threads: "tasks", run: spaceAtRest },
-  { name: "tasks: the map at rest, members under it", threads: "tasks", run: withMembers(spaceAtRest) },
+  { name: "tasks: the map", threads: "tasks", run: threadMap },
+  { name: "tasks: the map at rest", threads: "tasks", run: mapAtRest },
   {
     // where a thread is the task: its goal, state, owner and steps over the chat, and a sentence moved away
     name: "threads: tasks",
@@ -659,9 +541,10 @@ export const SCENARIOS = [
   {
     // as the window narrows the projects fold, then the side panel, then the column; the chat keeps its room
     name: "threads: what gives way",
-    threads: true,
+    threads: "tasks",
     run: async ({ page, snap }) => {
       const out = [];
+      await openById(page, THREAD_IDS.busy);
       const was = page.viewportSize();
       for (const [width, icons, panel, column] of [
         [1400, 0, 1, 1],
@@ -675,6 +558,10 @@ export const SCENARIOS = [
       ]) {
         await page.setViewportSize({ width, height: was.height });
         await page.waitForTimeout(700);
+        // a busy computer needs longer for the fold; one that never comes is read below
+        await page
+          .waitForFunction((n) => document.querySelectorAll(".desktop.compact").length === n, icons, { timeout: 4000 })
+          .catch(() => {});
         const got = await page.evaluate(() => {
           const L = window.__layout;
           const on = (sel) => ([...document.querySelectorAll(sel)].some(L.visible) ? 1 : 0);
@@ -700,7 +587,7 @@ export const SCENARIOS = [
   {
     // the panel lies over the conversation here, so the header reaches under the window buttons
     name: "threads: narrow header, panel open",
-    threads: true,
+    threads: "tasks",
     run: async (at) => {
       const { page } = at;
       await threadRow(page, "升级包的签名").click();
@@ -722,7 +609,7 @@ export const SCENARIOS = [
     },
   },
   {
-    name: "narrow header, panel open",
+    name: "narrow header, no panel",
     run: narrowHeader,
   },
   {
@@ -749,20 +636,22 @@ export const SCENARIOS = [
       await page.waitForTimeout(700);
       const peek = await page.evaluate(() => {
         const p = document.querySelector(".member-peek:popover-open")?.getBoundingClientRect();
-        const list = document.querySelector(".team-list")?.getBoundingClientRect();
-        return p && list ? { right: p.right, listLeft: list.left } : null;
+        const row = document.querySelector(".member:has(.member-peek:popover-open)")?.getBoundingClientRect();
+        // (beside the list, or without room there under its row)
+        const over = (a, b) =>
+          a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        return p && row ? { covers: over(p, row) } : null;
       });
       const after = await tops();
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
       const out = await checks(page, [
-        ...all(".side-dock .panel"),
+        ...all(".place-window"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
       if (!peek) out.push({ check: "member peek", detail: "the working row's peek did not open on a hover" });
-      else if (peek.right > peek.listLeft + 1)
-        out.push({ check: "member peek", detail: `the peek reaches over the list (${peek.right} > ${peek.listLeft})` });
+      else if (peek.covers) out.push({ check: "member peek", detail: "the peek lies on its own row" });
       if (before !== after) out.push({ check: "member peek", detail: "the rows moved while the peek was open" });
       return out;
     },
@@ -770,95 +659,74 @@ export const SCENARIOS = [
   {
     name: "members, collapsed",
     run: async ({ page }) => {
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
+      await closePlace(page);
+      await view(page, "members");
       return checks(page, [
-        ...all(".side-dock .panel"),
+        ...all(".place-window"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
     },
   },
   {
-    // Every tab's content starts at the same x: the text and icons of its first column (rows
-    // draw their hover fill from the tab strip's edge, so their ink sits one row inset in).
-    name: "right panel, tasks and tabs share a left edge",
+    // In each window the text starts under its title's: rows draw their hover fill one inset further out.
+    name: "windows of the places share a left edge",
     run: async ({ page, snap }) => {
       const out = [];
-      const starts = [];
-      for (const label of ["任务", "改动", "文件", "知识", "设置"]) {
-        await tab(page, label);
-        starts.push(
-          await page.evaluate((label) => {
-            const L = window.__layout;
-            const heads = ".panel-top";
-            const strip = [...document.querySelectorAll(heads)].find(L.visible);
-            const body = strip.parentElement;
-            const s = strip.getBoundingClientRect();
-            let min = Infinity;
-            let who = "";
-            const consider = (el, r) => {
-              if (r && r.top > s.bottom && r.width > 0 && r.left < min)
-                [min, who] = [r.left, `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className}`];
-            };
-            const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-              if (!n.textContent.trim() || strip.contains(n) || !L.visible(n.parentElement)) continue;
-              const r = document.createRange();
-              r.selectNodeContents(n);
-              consider(
-                n.parentElement,
-                [...r.getClientRects()].find((x) => x.width > 0),
-              );
-            }
-            for (const svg of body.querySelectorAll("svg"))
-              if (L.visible(svg) && !strip.contains(svg)) consider(svg, L.ink(svg));
-            const b = body.getBoundingClientRect();
-            return {
-              label,
-              x: min,
-              who,
-              box: { x: b.left, y: b.top, width: b.width, height: Math.min(b.height, 260) },
-            };
-          }, label),
-        );
-        await snap(starts.slice(-1));
+      for (const place of ["changes", "members", "library", "settings"]) {
+        await view(page, place);
+        const edge = await page.evaluate(() => {
+          const L = window.__layout;
+          const body = [...document.querySelectorAll(".place-window")].find(L.visible);
+          const title = body.querySelector("h2");
+          const range = document.createRange();
+          const left = (node) => {
+            range.selectNodeContents(node);
+            return [...range.getClientRects()].find((x) => x.width > 0)?.left ?? Infinity;
+          };
+          let [min, who] = [Infinity, ""];
+          const consider = (el, x) => {
+            if (x < min) [min, who] = [x, `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className}`];
+          };
+          const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode())
+            if (n.textContent.trim() && !title.contains(n) && L.visible(n.parentElement))
+              consider(n.parentElement, left(n));
+          for (const svg of body.querySelectorAll("svg"))
+            if (L.visible(svg)) consider(svg, L.ink(svg)?.left ?? Infinity);
+          const b = body.getBoundingClientRect();
+          return {
+            off: min - left(title),
+            who,
+            box: { x: b.left, y: b.top, width: b.width, height: Math.min(b.height, 260) },
+          };
+        });
         const here = await checks(page, [
-          ...all(".panel-col"),
-          // (where a link stands under the name, a click anywhere in the line unfolds it)
-          [
-            "rowHeights",
-            ".task-line.linked, .task-line:not(.linked) > .task-body, .document, .file",
-            [...ROW_SCALE, 48],
-          ],
-          ["iconCentre", ".task-body, .document, .file"],
+          ...all(".place-window"),
+          ["rowHeights", ".document, .file", [...ROW_SCALE, 48]],
+          ["iconCentre", ".document, .file"],
         ]);
-        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
-      }
-      const counts = new Map();
-      for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
-      const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      for (const s of starts)
         // (a chevron is narrow in its box: its box is on the edge)
-        if (Math.abs(s.x - common) > (s.who.includes("ic-chevron") ? 2 : 0.5))
-          out.push({
+        if (Math.abs(edge.off) > (edge.who.includes("ic-chevron") ? 2 : 0.5))
+          here.push({
             check: "left edge",
-            detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
-            box: s.box,
-            png: s.png,
+            detail: `content starts ${edge.off.toFixed(1)} px from the title's edge (${edge.who})`,
+            box: edge.box,
           });
-      await tab(page, "任务");
+        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${place}: ${x.detail}` })));
+      }
+      await closePlace(page);
       return out;
     },
   },
   {
-    // #card-1116: a page hides the panel under it, which may not take along what opens from the panel or the page
-    name: "over a page: dialogs, menus, lists",
+    // #card-1116: what opens from a window or the panel lies over it, and is seen
+    name: "over a window: dialogs, menus, lists",
     run: async ({ page }) => {
       const out = [];
       const wait = (n = 350) => page.waitForTimeout(n);
-      const open = page.locator(".detail-page:not([hidden]):not(.leaving)");
-      const DIALOG = "dialog[open] .sheet-dialog";
+      const open = page.locator(PLACE);
+      const DIALOG = "dialog[open] .sheet-dialog:not(.place-window)";
       // really seen: what is at its middle is it, or in it
       const seen = async (sel, what) => {
         await wait();
@@ -868,14 +736,14 @@ export const SCENARIOS = [
           const r = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
         }, sel);
-        if (!ok) out.push({ check: "over a page", detail: `${what} is not seen` });
+        if (!ok) out.push({ check: "over a window", detail: `${what} is not seen` });
         return ok;
       };
       const esc = async () => {
         await page.keyboard.press("Escape");
         await wait();
       };
-      const menu = async (what, at = open.locator(".page-tools")) => {
+      const menu = async (what, at = open.locator(".reader-tools")) => {
         await at.locator("[aria-haspopup=menu]").click();
         await seen(".action-pop:popover-open", what);
       };
@@ -885,12 +753,12 @@ export const SCENARIOS = [
         const got = await page.evaluate(
           () => document.activeElement?.closest("dialog[open]") && document.activeElement.value,
         );
-        if (!got?.includes("q")) out.push({ check: "over a page", detail: `typing does not reach ${what}` });
+        if (!got?.includes("q")) out.push({ check: "over a window", detail: `typing does not reach ${what}` });
       };
 
-      await tab(page, "知识");
-      await page.locator(".panel-tab:visible .document", { hasText: ".md" }).first().click();
-      const edit = open.locator(".page-tools .btn", { hasText: "编辑" });
+      await view(page, "library");
+      await page.locator(".place-window:visible .document", { hasText: ".md" }).first().click();
+      const edit = open.locator(".reader-tools .btn", { hasText: "编辑" });
       await edit.click();
       if (await seen(DIALOG, "the document's editor")) await write("the document's editor");
       await page
@@ -900,12 +768,12 @@ export const SCENARIOS = [
       await menu("the document's menu");
       await inMenu("more");
       if (await seen(DIALOG, "moving a document")) {
-        await page.locator("dialog[open] .sheet-dialog .btn", { hasText: "删除" }).click();
+        await page.locator(`${DIALOG} .btn`, { hasText: "删除" }).click();
         await seen(DIALOG, "the question before a document is deleted");
         await esc();
       }
       await esc();
-      // the panel folds away in a narrow window, the page stays
+      // the panel folds away in a narrow window, the window stays
       const size = page.viewportSize();
       if (size.width > 1040) {
         await page.setViewportSize({ width: 1000, height: size.height });
@@ -919,29 +787,6 @@ export const SCENARIOS = [
         await page.setViewportSize(size);
         await wait(600);
       }
-      await esc();
-
-      await tab(page, "任务");
-      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
-      await wait();
-      const tools = page.locator(".task-card.is-open > .task-line:visible");
-      await menu("the task's menu", tools);
-      await page.locator('.action-pop:popover-open [data-action-id="handover"]').hover();
-      await seen(".action-pop.is-submenu:popover-open", "handing a task over");
-      await esc();
-      if (await page.locator(".action-pop:popover-open").count()) await esc();
-      await menu("the task's menu", tools);
-      await inMenu("add-sub");
-      if (await seen(DIALOG, "a new subtask")) {
-        await write("a new subtask");
-        await page.locator("dialog[open] .select-trigger").first().click();
-        await seen(".select-pop:popover-open", "a list in a new subtask");
-        await esc();
-      }
-      await page
-        .locator("dialog[open] .form-foot .ghost")
-        .click({ timeout: 2000 })
-        .catch(() => esc());
       await esc();
 
       // a member who is not the lead can be dismissed
@@ -963,132 +808,7 @@ export const SCENARIOS = [
       await seen(DIALOG, "the question before a member is dismissed");
       await esc();
       await esc();
-      if (await who.count()) out.push({ check: "over a page", detail: "Esc did not close the member's window" });
-      return out;
-    },
-  },
-  {
-    // a project with a thousand open tasks draws the first part of them, and every one can be reached
-    name: "tasks: a thousand open",
-    run: async ({ page, groupId }) => {
-      const out = [];
-      const fail = (detail) => out.push({ check: "many tasks", detail });
-      const other = await page.context().newPage();
-      other.setDefaultTimeout(10000);
-      other.on("pageerror", (e) => fail(`script error: ${e.message.split("\n")[0]}`));
-      // A refresh from Members or the map must see the same tasks as the conversation.
-      const group = `/api/groups/${groupId}`;
-      await other.route(
-        (url) => (url.pathname === group && url.searchParams.has("conversation")) || url.pathname === `${group}/cards`,
-        async (route) => {
-          const res = await route.fetch();
-          const body = await res.json();
-          const cards = Array.isArray(body) ? body : body.cards;
-          const made = Array.from({ length: 1000 }, (_, i) => ({
-            ...cards[0],
-            id: 5000 + i,
-            title: `很多任务 ${i}`,
-            body: "",
-            // (the newest one is begun and has forty subtasks)
-            status: i === 999 ? "doing" : "todo",
-            flags: [],
-            assignee: null,
-            parent: null,
-            children: i === 999 ? Array.from({ length: 40 }, (_, k) => 7000 + k) : [],
-          }));
-          const subs = made[999].children.map((id) => ({
-            ...made[0],
-            status: "todo",
-            id,
-            title: `子任务 ${id}`,
-            parent: 5999,
-            children: [],
-          }));
-          const allCards = [...cards, ...made, ...subs];
-          await route.fulfill({ response: res, json: Array.isArray(body) ? allCards : { ...body, cards: allCards } });
-        },
-      );
-      try {
-        await other.goto(page.url());
-        await other.locator(".stream:visible > .vrow").first().waitFor();
-        await view(other, "members");
-        await tab(other, "任务");
-        const todo = other.locator('.task-section[data-section="todo"]:visible');
-        const rows = todo.locator(".task-card");
-        await rows.first().waitFor();
-        if ((await rows.count()) !== 5) fail(`${await rows.count()} rows drawn at first, not 5`);
-        if (+(await todo.locator(".board-count").textContent()) < 999) fail("the section does not count all of them");
-        const parent = other.locator("#task-5999");
-        const lines = parent.locator(".task-card.child");
-        if ((await lines.count()) !== 20) fail(`${await lines.count()} of 40 subtasks drawn at first, not 20`);
-        await parent.locator(".task-more").click();
-        if ((await lines.count()) !== 40) fail(`${await lines.count()} of 40 subtasks after "show more"`);
-        await todo.locator(".board-stage-list > .task-more").click();
-        if ((await rows.count()) !== 55) fail(`${await rows.count()} rows after "show more", not 55`);
-
-        const last = rows.last().locator(".task-body");
-        // (a menu closes when what is under it scrolls)
-        await last.scrollIntoViewIfNeeded();
-        await other.waitForTimeout(300);
-        await last.click({ button: "right" });
-        if (!(await other.locator("[role=menu]:visible").count())) fail("no menu on the last row drawn");
-        await other.keyboard.press("Escape");
-        await last.focus();
-        await other.keyboard.press("F2");
-        if (!(await todo.locator(".rename input").count())) fail("F2 does not rename the last row drawn");
-        await other.keyboard.press("Escape");
-
-        // one far down the list, found by the search: it is unfolded there, in view, and Escape folds it
-        await other.keyboard.press("Control+k");
-        await other.keyboard.type("很多任务 500");
-        await other.waitForTimeout(300);
-        await other.keyboard.press("Enter");
-        const unfolded = other.locator("#task-5500.is-open");
-        await unfolded.waitFor();
-        await other.waitForTimeout(1200);
-        const seen = await other.evaluate(() => {
-          const box = document.querySelector("#task-5500")?.getBoundingClientRect();
-          return !!box && box.top >= 0 && box.bottom <= innerHeight ? null : JSON.stringify(box ?? "not drawn");
-        });
-        if (seen) fail(`a task far down the list is not in view once it is found: ${seen}`);
-        await other.keyboard.press("Escape");
-        await unfolded.waitFor({ state: "detached" });
-        await other.waitForTimeout(400);
-        // unfolded and folded again: the list is where it was, and nothing around it moved sideways
-        const place = () =>
-          other.evaluate(() => {
-            const at = [];
-            for (let el = document.querySelector("#task-5500"); el; el = el.parentElement)
-              if (el.scrollTop || el.scrollLeft) at.push([el.classList[0], Math.round(el.scrollTop), el.scrollLeft]);
-            return JSON.stringify(at);
-          });
-        // (one cut by the end of the list would move up as it unfolds)
-        await other.evaluate(() => document.querySelector("#task-5500").scrollIntoView({ block: "center" }));
-        const left = await place();
-        if (JSON.parse(left).some(([, , x]) => x)) fail(`the panel is moved sideways after a task: ${left}`);
-        // (a click by the mouse's way scrolls the row first)
-        await other.evaluate(() => document.querySelector("#task-5500 .task-body").click());
-        await unfolded.waitFor();
-        await other.waitForTimeout(400);
-        await other.keyboard.press("Escape");
-        await other.waitForTimeout(1200);
-        const found = await place();
-        if (found !== left) fail(`the list lost its place under an unfolded task: ${left}, then ${found}`);
-      } finally {
-        await other.close();
-      }
-      return out;
-    },
-  },
-  {
-    name: "task detail",
-    run: async ({ page, snap }) => {
-      await tab(page, "任务");
-      await page.locator('.task-section[data-section="doing"] .task-body:visible').first().click();
-      await page.waitForTimeout(600);
-      const out = await snap(await checks(page, [...all(".task-card.is-open"), ...all(".panel-col")]));
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
+      if (await who.count()) out.push({ check: "over a window", detail: "Esc did not close the member's window" });
       return out;
     },
   },
@@ -1525,13 +1245,12 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // a document's page opens over the panel and closes with Esc: the chat keeps its end
-      await tab(page, "知识");
-      const doc = page.locator(".panel-tab:visible .document").first();
-      const dialog = page.locator('.detail-page[data-page="wide"]');
+      // the knowledge window opens over the chat and closes with Esc: the chat keeps its end
+      await view(page, "library");
+      const doc = page.locator(".place-window:visible .document").first();
       if (await doc.count()) {
         await doc.click();
-        await dialog.waitFor();
+        await page.locator(".place-window:visible .reader").waitFor();
         await page.waitForTimeout(350);
         await page.keyboard.press("Escape");
         await page.waitForTimeout(450);
@@ -1551,7 +1270,6 @@ export const SCENARIOS = [
         const g3 = await gap();
         if (g3 > 2) out.push({ check: "chat end on window restore", detail: `${g3} px above newest end`, box });
       }
-      await tab(page, "任务");
       return out;
     },
   },
@@ -1939,58 +1657,6 @@ export const SCENARIOS = [
     },
   },
   {
-    // #872: selecting a video in the 文件 tab plays it inline inside the file's page.
-    name: "files, video preview",
-    run: async ({ page, snap }) => {
-      const out = [];
-      await tab(page, "文件");
-      const docs = page.locator('.file-tree:visible [data-path="docs"]').first();
-      const expanded = await docs.getAttribute("aria-expanded");
-      if (expanded !== "true") {
-        await docs.click();
-        await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').waitFor();
-      }
-      await page.locator('.file-tree:visible [data-path="docs/demo.webm"]').first().click();
-      await page.locator('.detail-page[data-page="wide"] .viewer--inline .media-controls').waitFor({
-        timeout: 5000,
-      });
-      await page.waitForTimeout(250);
-
-      out.push(...(await snap(await checks(page, all('.detail-page[data-page="wide"]')))));
-
-      const state = await page.evaluate(() => {
-        const v = document.querySelector('.detail-page[data-page="wide"] .viewer--inline video');
-        const active = document.activeElement;
-        return {
-          paused: v?.paused ?? false,
-          hasFrame: (v?.videoWidth ?? 0) > 0 && (v?.videoHeight ?? 0) > 0,
-          focusOnButton: !!active?.closest("button"),
-          focusOnStage: !!active?.classList.contains("viewer-stage"),
-        };
-      });
-      if (!state.hasFrame) out.push({ check: "files video preview", detail: "inline video frame did not decode" });
-      if (!state.paused) out.push({ check: "files video preview", detail: "文件 video preview should start paused" });
-      if (state.focusOnButton || !state.focusOnStage)
-        out.push({
-          check: "files video preview focus",
-          detail: "initial focus should be on .viewer-stage, not a button",
-        });
-
-      await page.keyboard.press("Space");
-      await page.waitForTimeout(150);
-      const playingAfterSpace = await page.evaluate(
-        () => !(document.querySelector('.detail-page[data-page="wide"] .viewer--inline video')?.paused ?? true),
-      );
-      if (!playingAfterSpace)
-        out.push({ check: "files video preview focus", detail: "Space did not start playback right after opening" });
-
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(300);
-      await tab(page, "任务");
-      return out;
-    },
-  },
-  {
     // #923: complex Markdown tables (many columns, inline code, #card chips, links, long URLs,
     // CJK+English) in both member messages, boss own bubbles, and 知识 documents never overlap cells
     // or overflow their containers, including at larger chat font sizes.
@@ -2044,7 +1710,7 @@ export const SCENARIOS = [
       await page.waitForTimeout(150);
 
       // library document (.doc-text) with complex 6-col and 8-col tables
-      await tab(page, "知识");
+      await view(page, "library");
       const folder = page.locator(".library-folder:visible > summary").filter({ hasText: "规范" }).first();
       const open = await folder.evaluate((s) => s.parentElement?.hasAttribute("open"));
       if (!open) {
@@ -2058,7 +1724,6 @@ export const SCENARIOS = [
 
       await page.keyboard.press("Escape");
       await page.waitForTimeout(250);
-      await tab(page, "任务");
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(200);
       return out;

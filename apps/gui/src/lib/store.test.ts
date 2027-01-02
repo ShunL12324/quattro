@@ -85,21 +85,16 @@ async function start() {
   return { actions, getState, api, lines, emit, connect };
 }
 
-it("refreshes the active project only when opening Changes or Graph", async () => {
+it("reads the changed files again when their window opens, and not for another window", async () => {
   const { actions, api, emit, getState } = await start();
   emit({ kind: "group", group: { ...group(1), cwd: "/project" } });
   await vi.waitFor(() => expect(getState().changes[1]?.cwd).toBe("/project"));
   api.changes.mockClear();
-  for (const tab of ["files", "library", "settings"] as const) actions.showTab(tab);
+  for (const place of ["members", "library", "settings"] as const) actions.openPlace(place);
   expect(api.changes).not.toHaveBeenCalled();
-  actions.showTab("changes");
-  expect(api.changes).toHaveBeenCalledTimes(1);
-  actions.showTab("graph");
-  expect(api.changes.mock.calls).toEqual([
-    [1, true],
-    [1, true],
-  ]);
-  expect(getState().panelTab).toBe("graph");
+  actions.openPlace("changes");
+  expect(api.changes.mock.calls).toEqual([[1, true]]);
+  expect(getState().place).toBe("changes");
 });
 
 it("counts a question once when its thread was merged into another, with neither of them open", async () => {
@@ -612,54 +607,18 @@ it("applies the four message kinds consistently to unread counts, alerts, and la
   expect(getState().groups.find((g) => g.id === 2)?.last_at).toBe("2026-12-27T10:03:00Z");
 });
 
-it("shows one view of the panel at a time, several from its menu, and keeps both over a restart", async () => {
-  const { actions, getState } = await start();
-  const on = () => Object.entries(getState().panelViews).flatMap(([v, shown]) => (shown ? [v] : []));
-  actions.choosePlace("graph");
-  expect([on(), getState().panelTab]).toEqual([["project"], "graph"]);
-
-  actions.toggleView("tasks");
-  expect(on().sort()).toEqual(["project", "tasks"]);
-  actions.choosePlace("tasks");
-  expect(on()).toEqual(["tasks"]);
-  // the last one stays
-  actions.toggleView("tasks");
-  expect(on()).toEqual(["tasks"]);
-
-  actions.choosePlace("files");
-  actions.setTaskView("thread", "map");
-  vi.resetModules();
-  const again = (await import("./store")).getState();
-  expect(again.panelViews).toEqual({ members: false, tasks: false, project: true });
-  expect(again.panelTab).toBe("files");
-  expect(again.taskViews).toEqual({ main: "map", thread: "map" });
-  localStorage.removeItem("quattro.panel");
-  localStorage.removeItem("quattro.taskViews");
-});
-
 it("falls back cleanly when persisted localStorage values are null, arrays, or wrong types", async () => {
   vi.resetModules();
   localStorage.setItem("quattro.seen", "null");
-  localStorage.setItem("quattro.panel", '["members"]');
-  localStorage.setItem("quattro.taskViews", "3");
   const { getState } = await import("./store");
   expect(getState().seen).toEqual({});
-  expect(getState().panelViews).toEqual({ members: false, tasks: true, project: false });
-  expect(getState().taskViews).toEqual({ main: "map", thread: "list" });
 
   vi.resetModules();
   localStorage.setItem("quattro.seen", '{"1":42,"bad":"nope","2":null}');
-  localStorage.setItem("quattro.panel", '{"members":false,"tasks":false,"project":false,"tab":"nowhere"}');
-  localStorage.setItem("quattro.taskViews", '{"main":"list","thread":"tree"}');
   const reloaded = await import("./store");
   expect(reloaded.getState().seen).toEqual({ 1: 42 });
-  expect(reloaded.getState().panelViews).toEqual({ members: false, tasks: true, project: false });
-  expect(reloaded.getState().panelTab).toBe("changes");
-  expect(reloaded.getState().taskViews).toEqual({ main: "list", thread: "list" });
 
   localStorage.removeItem("quattro.seen");
-  localStorage.removeItem("quattro.panel");
-  localStorage.removeItem("quattro.taskViews");
 });
 
 it("keeps retrying while queued and clears it once the new turn starts, ends, or fails", async () => {

@@ -2,8 +2,11 @@
 // of paint is drawn, ~250 ms on this machine. The kit's control faces are gradients the main screen
 // does not show, so the first dialog with a select, a switch or a primary button froze while it
 // opened (#card-632). Once the app is idle after launch, those faces are drawn for a few frames,
-// nearly transparent and out of reach, so that cost is paid then instead.
+// nearly transparent and out of reach, so that cost is paid then instead. The glass of the task map is
+// prepared right after them: the first map is then there in half a second instead of more than two (#card-1991).
 import { useEffect, useState } from "react";
+
+import { prepareGlass } from "../features/glassmap/glass/useGlass";
 
 /** How long after launch the faces are drawn, unless the app goes idle sooner. */
 const WAIT = 1500;
@@ -29,6 +32,7 @@ export function PaintWarmup() {
       id = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(id);
     }
+    prepareGlass();
   }, [stage]);
   if (stage !== "draw") return null;
   return (

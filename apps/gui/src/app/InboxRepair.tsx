@@ -2,13 +2,13 @@
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
-import { usePart } from "../features/tasks/usePart";
 import { engineFacts, groupRef } from "../lib/api";
 import { isRetrying, lastFailure, retryTurn } from "../lib/failed";
 import { repairTitle } from "../lib/failed";
 import { type Repair } from "../lib/repairs";
 import { useStore } from "../lib/store";
 import { tip } from "../ui/tooltip";
+import { usePart } from "../ui/usePart";
 import { InboxSource } from "./InboxSource";
 
 const STOPPED_SHOWN = 3;

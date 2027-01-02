@@ -34,7 +34,6 @@
     "more": "More",
     "openFolder": "Open working folder",
     "folderActions": "Working folder actions",
-    "viewFolderInFiles": "View working folder in Files",
     "copyPath": "Copy path",
     "pathCopied": "Path copied",
     "copyFailed": "Copy failed: {{error}}",
@@ -98,9 +97,8 @@
     "chat": "Chat",
     "schedules": "Schedules",
     "tasks": "Tasks",
-    "changes": "Changes",
-    "commits": "Commits",
-    "files": "Files",
+    "changes": "Changed files",
+    "members": "Members",
     "library": "Knowledge",
     "groupSettings": "Project settings",
     "categories": {
@@ -118,7 +116,7 @@
       "member": "Member",
       "task": "Task",
       "library": "Knowledge",
-      "panel": "Panel",
+      "panel": "Window",
       "settings": "Settings",
       "command": "Command"
     },
@@ -199,7 +197,10 @@
       "here": "this computer",
       "there": "the other computer",
       "tried": "Tried again",
-      "signIn": { "title": "{{engine}} is not signed in", "how": "Sign in on {{where}}, then retry." },
+      "signIn": {
+        "title": "{{engine}} is not signed in",
+        "how": "Sign in on {{where}}, then retry."
+      },
       "usage": {
         "title": "{{engine}} has reached its usage limit",
         "how": "Wait until the limit resets or add credit, then retry."
@@ -279,7 +280,9 @@
       "title": "Closed threads",
       "find": "Find a closed thread",
       "none": "No closed thread matches."
-    }
+    },
+    "people_other": "{{count}} at work",
+    "people_one": "{{count}} at work"
   },
   "office": {
     "stuck_one": "{{count}} failed",
@@ -287,9 +290,6 @@
     "blocked_one": "{{count}} blocked",
     "blocked_other": "{{count}} blocked",
     "allFree": "Everybody is free",
-    "resting_one": "{{count}} free",
-    "resting_other": "{{count}} free",
-    "asks": "Waiting for you",
     "nowWorking_one": "{{count}} working",
     "nowWorking_other": "{{count}} working",
     "waitsForYou_one": "{{count}} waiting for you",
@@ -297,100 +297,7 @@
     "failed": "Failed"
   },
   "space": {
-    "title": "Members at work",
-    "back": "All threads",
-    "goal": "The goal waits longest for “{{step}}”",
-    "stuck": "“{{step}}” is blocked",
-    "holds": "“{{thread}}” waits for this",
-    "shares_one": "{{count}} file shared with “{{thread}}”",
-    "shares_other": "{{count}} files shared with “{{thread}}”",
-    "blocked": "Blocked",
-    "handed": "Handed in",
-    "nobody": "Nobody on it",
-    "count_one": "{{done}} of {{count}} step finished",
-    "count_other": "{{done}} of {{count}} steps finished",
-    "more_one": "+{{count}} more",
-    "more_other": "+{{count}} more",
-    "past_one": "{{count}} finished",
-    "past_other": "{{count}} finished",
-    "others_one": "{{count}} other thread waits for you",
-    "others_other": "{{count}} other threads wait for you",
-    "far": "{{done}} of {{total}}",
-    "steps_one": "{{done}} of {{count}} step",
-    "steps_other": "{{done}} of {{count}} steps",
-    "calls": "“{{thread}}” waits for you"
-  },
-  "flatPlan": {
-    "crystal": {
-      "moreDone_one": "{{count}} more finished",
-      "moreDone_other": "{{count}} more finished",
-      "moreOpen_one": "{{count}} more open",
-      "moreOpen_other": "{{count}} more open",
-      "moreTodo_one": "{{count}} more to come",
-      "moreTodo_other": "{{count}} more to come",
-      "tasksDone_one": "{{done}} of {{count}} task done",
-      "tasksDone_other": "{{done}} of {{count}} tasks done",
-      "seeWhy": "Failed, see why",
-      "steps": "{{done}} of {{total}} steps done"
-    },
-    "label": "Task map",
-    "emptyTitle": "Nothing planned yet",
-    "closedTitle": "This thread is closed",
-    "emptyOwnerSub": "Tell {{name}} what you need. The tasks appear here.",
-    "emptySub": "Add a task or write in chat to get started.",
-    "restingOwner": "{{name}} is resting",
-    "countAsk_one": "{{count}} waiting for you",
-    "countAsk_other": "{{count}} waiting for you",
-    "startedNewTask": "{{name}} started a new task",
-    "newTaskAdded": "A new task started",
-    "show": "Show",
-    "waitsFor": "Waits for {{names}}",
-    "earlierPrereqs": "Follows earlier completed work",
-    "openTask": "Open task",
-    "closeDetail": "Close task details",
-    "viewMember": "View {{name}}",
-    "offCardAsk": "Question for you",
-    "checkpoints": "{{done}}/{{total}} checkpoints",
-    "result": "Result",
-    "outcome": "Outcome",
-    "heldWaits": "Waits for {{threads}}",
-    "heldStopped": "Stopped until you write",
-    "heldFailed": "A turn failed",
-    "status": {
-      "ask": "Waiting for you",
-      "bad": "Blocked",
-      "failed": "Failed",
-      "question": "Question",
-      "run": "Working",
-      "idle": "In progress",
-      "handed": "Handed in",
-      "ready": "Ready",
-      "wait": "Waiting",
-      "done": "Done"
-    },
-    "seeAll": "Whole plan",
-    "backToNow": "Back to now",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "allDone": "All done",
-    "sumDone": "{{done}} of {{count}} done",
-    "sumLeft": "{{count}} left",
-    "sumAll": "All {{count}} done",
-    "needsMore": "needs {{count}} more",
-    "heldBrokeOff": "{{name}}'s last turn broke off",
-    "jump": {
-      "label": "Go to",
-      "ask": "First question",
-      "bad": "First blocked task",
-      "run": "First task in work"
-    }
-  },
-  "flatOverview": {
-    "fitWidth": "Fit width",
-    "label": "All threads",
-    "resting": "Resting",
-    "openMember": "Open {{name}}",
-    "count": "{{done}} of {{total}}"
+    "blocked": "Blocked"
   },
   "schedules": {
     "title": "Schedules",
@@ -453,5 +360,42 @@
       "never": "Not run yet",
       "skipped": "Skipped {{when}} while previous run was still going"
     }
+  },
+  "glassmap": {
+    "label": "Task map",
+    "done_one": "{{count}} finished",
+    "done_other": "{{count}} finished",
+    "fold": "Fold up",
+    "waitsFar_one": "{{count}} waiting for you",
+    "waitsFar_other": "{{count}} waiting for you",
+    "runsFar_one": "{{count}} being worked on",
+    "runsFar_other": "{{count}} being worked on",
+    "left_one": "{{count}} to go",
+    "left_other": "{{count}} to go",
+    "stepsBefore_one": "{{count}} step done",
+    "stepsBefore_other": "{{count}} steps done",
+    "stepsAfter_one": "{{count}} more step",
+    "stepsAfter_other": "{{count}} more steps",
+    "files": "Changed files",
+    "fileCount_one": "{{count}}",
+    "fileCount_other": "{{count}}",
+    "isDone": "Finished",
+    "isLater": "Not begun",
+    "does": "{{who}}: {{what}}",
+    "at": {
+      "code": "{{who}} is writing code",
+      "doc": "{{who}} is writing text",
+      "test": "{{who}} is running tests",
+      "page": "{{who}} is trying the page",
+      "look": "{{who}} is reading up",
+      "it": "{{who}} is working on it"
+    },
+    "waits": "{{who}} is waiting",
+    "nobody": "Nobody is on it now",
+    "handed": "Finished, waiting for a check",
+    "failed": "It broke off",
+    "stuck": "It cannot go on",
+    "question": "A question for you",
+    "allDone": "Everything is finished"
   }
 }

@@ -1,0 +1,479 @@
+// Draws the glass into the one canvas of the app. There are two kinds of work. The glass itself is traced ray by ray, which
+// is dear, so it is drawn only when something has changed, only where, and in pieces so small that the computer stays
+// free between them. The people move all the time; their small pictures are laid over the finished glass.
+import {
+  DataTexture,
+  EquirectangularReflectionMapping,
+  Euler,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NoToneMapping,
+  OrthographicCamera,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  type Texture,
+  WebGLRenderer,
+} from "three";
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+
+import { PITCH } from "../lens";
+import { GlassLines } from "./bands";
+import { Crowd } from "./crowd";
+import { DAY, type Look, NIGHT } from "./looks";
+import { glassMaterial, glassUniforms, holeMaterial, sharedUniforms, tableMaterial } from "./materials";
+import { Meter } from "./meter";
+import { Page, type Picture, target } from "./page";
+import { Quality } from "./quality";
+import type { GlassCard, GlassScene } from "./scene";
+import { Slab } from "./slabs";
+import roomUrl from "./studio.hdr?url";
+import { type Part, TABLE_Z, View } from "./view";
+
+const MOST_POINTS = 6e6;
+const MOST_PIXELS = 4e6;
+/** How much of the table around the map is drawn: the glass bends the look outwards. */
+const ROUND = 120;
+/** From one picture of the people to the next, in ms: so long that they take no more than a part of the graphics card. */
+const PEOPLE = { least: 28, most: 70, times: 6.5 };
+const SETTLE = 160;
+
+export interface StageHooks {
+  /** A picture is there; `quick`: cards may move with it. */
+  ready(quick: boolean): void;
+  /** The graphics card has dropped it: there will be no more pictures. */
+  lost(): void;
+}
+
+/** The whole map, or one card under the pointer. */
+export type Moving = "all" | "card";
+
+const partKey = (c: GlassCard) =>
+  JSON.stringify([c.near, c.x, c.y, c.w, c.h, c.zoom, c.pose, c.seen, c.tint, c.groove, c.people.length]);
+
+const around = (a: Part | null, b: Part): Part => {
+  if (!a) return b;
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
+
+/** The work on one picture, piece by piece. */
+interface Took {
+  ms: number;
+  open: number;
+  fine: boolean;
+  share: number;
+}
+
+export class Stage {
+  private renderer: WebGLRenderer;
+  private shared = sharedUniforms();
+  /** The table with its shadows, and what is above it. */
+  private below = new Scene();
+  private above = new Scene();
+  private camera = new PerspectiveCamera();
+  private high = new OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 1, 400);
+  private table: Mesh;
+  private ground = target(false, 0);
+  private page: Page;
+  /** The fine picture, a coarser one of what moves, and the one of them that is on the page. */
+  private glass: Picture = { target: target(false, 0), points: 1 };
+  private rough: Picture = { target: target(false, 0), points: 1 };
+  private shown = this.glass;
+  private bottom = holeMaterial(this.shared);
+  private slabs = new Map<string, Slab>();
+  private keys = new Map<string, string>();
+  private linesKey = "";
+  private lines = new GlassLines(this.shared, this.above, this.below);
+  private crowd!: Crowd;
+  private view = new View(1, 1);
+  private look: Look = NIGHT;
+  private scene: GlassScene | null = null;
+  private meter: Meter;
+
+  private dpr = 1;
+  private quality = new Quality();
+
+  /** What has to be drawn again, and the pieces of it that still wait. */
+  private dirty: Part | null = null;
+  private pieces: Part[] = [];
+  private region: Part | null = null;
+  private groundDirty = false;
+  private fine = true;
+  /** What moves just now while the page waits for the picture. */
+  private following: Moving | null = null;
+  private changed = 0;
+  /** What the people of one moment take, in ms. */
+  private peopleMs = 0;
+  private took: Took = { ms: 0, open: 0, fine: true, share: 1 };
+  private next = 0;
+  private timer = 0;
+  private awake = false;
+  private still = false;
+  private gone = false;
+  hooks: StageHooks | null = null;
+  /** The same for whoever keeps it while nobody looks. */
+  onLost: (() => void) | null = null;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    context: WebGL2RenderingContext,
+  ) {
+    const r = (this.renderer = new WebGLRenderer({ canvas, context, antialias: false, depth: false, alpha: false }));
+    r.setPixelRatio(1);
+    r.autoClear = false;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = PCFShadowMap;
+    r.info.autoReset = true;
+    this.ground.texture.generateMipmaps = true;
+    this.ground.texture.minFilter = LinearMipmapLinearFilter;
+    this.shared.bg.value = this.ground.texture;
+    this.meter = new Meter(context);
+    this.table = new Mesh(new PlaneGeometry(1, 1), tableMaterial(this.shared));
+    this.table.frustumCulled = false;
+    this.table.renderOrder = -5;
+    this.below.add(this.table);
+    this.high.position.z = 200;
+    this.page = new Page(r, canvas, this.shared);
+    canvas.addEventListener("webglcontextlost", this.fail);
+  }
+
+  /** Loads the light and prepares everything that takes long, without holding up the page. */
+  async prepare() {
+    const got = await fetch(roomUrl);
+    const hdr = new HDRLoader().parse(await got.arrayBuffer());
+    const room = new DataTexture(hdr.data, hdr.width, hdr.height, undefined, hdr.type);
+    room.mapping = EquirectangularReflectionMapping;
+    room.minFilter = room.magFilter = LinearFilter;
+    room.flipY = true;
+    room.needsUpdate = true;
+    const maker = new PMREMGenerator(this.renderer);
+    const light: Texture = maker.fromEquirectangular(room).texture;
+    maker.dispose();
+    room.dispose();
+    this.crowd = new Crowd(this.shared, light, new Euler(0.45, 4.71, 0));
+    // (the glass is the one program that takes long to build)
+    const first = new Scene();
+    first.add(new Mesh(new PlaneGeometry(1, 1), glassMaterial(glassUniforms(this.shared))));
+    this.renderer.setRenderTarget(this.glass.target);
+    await this.renderer.compileAsync(first, this.camera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  private fail = () => {
+    if (this.gone) return;
+    this.dispose();
+    this.onLost?.();
+    this.hooks?.lost();
+  };
+
+  setLook(day: boolean, dpr: number, still: boolean) {
+    const look = day ? DAY : NIGHT;
+    if (this.look !== look || this.dpr !== dpr) this.keys.clear();
+    this.look = look;
+    this.dpr = dpr;
+    this.still = still;
+    if (this.scene) this.show(this.scene);
+  }
+
+  setAwake(awake: boolean) {
+    this.awake = awake;
+    this.wake();
+  }
+
+  /** A whole picture was finished once. */
+  get proven(): boolean {
+    return this.quality.proven;
+  }
+
+  /** Something moves: it is drawn before this returns. False: the last one is still being worked on, and the page has to
+   *  stay as it is. */
+  follow(scene: GlassScene, what: Moving): boolean {
+    if (!this.awake || !this.proven) {
+      this.show(scene);
+      return true;
+    }
+    if (!this.meter.free) return false;
+    this.show(scene);
+    cancelAnimationFrame(this.next);
+    clearTimeout(this.timer);
+    this.timer = 0;
+    this.following = what;
+    this.frame(performance.now());
+    this.following = null;
+    return true;
+  }
+
+  /** Another picture: only what is different is drawn again. */
+  show(scene: GlassScene) {
+    const { width, height } = scene;
+    const fresh = !this.scene || !this.keys.size || width !== this.view.width || height !== this.view.height;
+    this.scene = scene;
+    if (fresh) this.resize(width, height);
+    let moved: Part | null = this.fadeAt(scene) ? { x: 0, y: 0, w: width, h: height } : null;
+    const gone = new Set(this.slabs.keys());
+    for (const card of scene.cards) {
+      gone.delete(card.id);
+      const key = partKey(card);
+      if (this.keys.get(card.id) === key) continue;
+      moved = this.touched(moved, card.id);
+      let slab = this.slabs.get(card.id);
+      if (!slab) this.slabs.set(card.id, (slab = new Slab(this.shared, this.bottom, this.above, this.below)));
+      slab.set(card, this.view, this.look);
+      this.keys.set(card.id, key);
+      moved = this.touched(moved, card.id);
+    }
+    for (const id of gone) {
+      moved = this.touched(moved, id);
+      this.slabs.get(id)!.dispose();
+      this.slabs.delete(id);
+      this.keys.delete(id);
+    }
+    const lines = JSON.stringify(scene.lines);
+    const whole = { x: 0, y: 0, w: width, h: height };
+    if (fresh || lines !== this.linesKey) {
+      this.linesKey = lines;
+      this.lines.set(scene.lines, this.view, this.look, scene.zoom);
+      moved = whole;
+    }
+    if (moved) this.mark(moved);
+    this.crowd.set(scene.cards, this.slabs, this.view);
+    this.wake(true);
+  }
+
+  /** Where the map ends and how much is beyond; true if that is something new. */
+  private fadeAt({ edges, width, height, bottom, at, zoom }: GlassScene): boolean {
+    const { edges: old, room, shift } = this.shared;
+    const same = edges.every((e, i) => e === old.value.getComponent(i)) && room.value.z === bottom;
+    old.value.set(...edges);
+    room.value.set(width, this.view.height, bottom, this.view.far);
+    shift.value.set(at.x + width / 2, -(at.y + height / 2) / Math.cos(PITCH), zoom);
+    return !same;
+  }
+
+  private touched(part: Part | null, id: string): Part | null {
+    const slab = this.slabs.get(id);
+    if (!slab?.place || !slab.near) return part;
+    return around(part, slab.part);
+  }
+
+  private mark(part: Part) {
+    const x = Math.max(0, Math.floor(part.x));
+    const y = Math.max(0, Math.floor(part.y));
+    const w = Math.min(this.view.width, Math.ceil(part.x + part.w)) - x;
+    const h = Math.min(this.view.height, Math.ceil(part.y + part.h)) - y;
+    if (w <= 0 || h <= 0) return;
+    this.dirty = around(this.dirty, { x, y, w, h });
+    // (what was begun and not finished belongs to it)
+    if (this.region && this.pieces.length) this.dirty = around(this.dirty, this.region);
+    this.pieces = [];
+    this.groundDirty = true;
+    this.changed = performance.now();
+  }
+
+  private resize(width: number, height: number) {
+    const { view, shared, renderer, look } = this;
+    const pixels = Math.min(this.dpr, Math.sqrt(MOST_PIXELS / (width * height)));
+    const most = Math.sqrt(MOST_POINTS / (width * height)) / pixels;
+    const points = pixels * this.quality.points(most);
+    if (view.width !== width || view.height !== height) this.view = new View(width, height);
+    renderer.setSize(Math.round(width * pixels), Math.round(height * pixels), false);
+    Object.assign(this.canvas.style, { width: `${width}px`, height: `${height}px` });
+    const { target: whole } = this.glass;
+    const before = whole.width * whole.height;
+    whole.setSize(Math.round(width * points), Math.round(height * points));
+    this.glass.points = points;
+    // (what was learned, for a picture of another size)
+    this.quality.grown((whole.width * whole.height) / before);
+    const [x, y, w, h] = this.view.ground(ROUND);
+    const fine = Math.min(1.5, points, Math.sqrt(MOST_PIXELS / (w * h)));
+    this.ground.setSize(Math.round(w * fine), Math.round(h * fine));
+    shared.area.value.set(x, y, w, h);
+    Object.assign(this.high, { left: x, right: x + w, top: y + h, bottom: y });
+    this.high.updateProjectionMatrix();
+    this.table.position.set(x + w / 2, y + h / 2, TABLE_Z);
+    this.table.scale.set(w, h, 1);
+    shared.eye.value.set(...this.view.eye);
+    shared.light.value.set(...this.view.light);
+    shared.shine.value = look.shine;
+    shared.table.value.set(...look.table);
+    shared.pool.value.set(...look.pool);
+    shared.holeDark.value.set(...look.hole[0]);
+    shared.holeBright.value.set(...look.hole[1]);
+    this.crowd.lights(...look.people);
+    this.mark({ x: 0, y: 0, w: width, h: height });
+  }
+
+  // ---- The clock
+
+  private wake(soon = false) {
+    if (!this.awake || !this.scene || this.gone) return;
+    if (soon) clearTimeout(this.timer);
+    else if (this.timer) return;
+    this.timer = 0;
+    this.next ||= requestAnimationFrame(this.frame);
+  }
+
+  private frame = (now: number) => {
+    this.next = 0;
+    if (!this.awake || this.gone) return;
+    // (the last piece is still being worked on: nothing is queued up behind it)
+    if (!this.meter.free) {
+      this.next ||= requestAnimationFrame(this.frame);
+      return;
+    }
+    if (this.dirty) this.begin();
+    if (this.pieces.length) {
+      this.trace();
+      if (this.pieces.length || this.dirty) {
+        this.next ||= requestAnimationFrame(this.frame);
+        return;
+      }
+      this.finish();
+    }
+    this.people(now / 1000);
+    this.plan(now);
+  };
+
+  /** When the next picture is needed: at once, in a moment, or not before something changes. */
+  private plan(now: number) {
+    if (!this.fine) this.later(Math.max(16, SETTLE - (now - this.changed)), () => this.refine());
+    else if (!this.still && this.crowd.parts.size)
+      this.later(Math.min(PEOPLE.most, Math.max(PEOPLE.least, this.peopleMs * PEOPLE.times)), () => undefined);
+  }
+
+  private later(ms: number, act: () => void) {
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      act();
+      this.wake();
+    }, ms);
+  }
+
+  /** After something has moved. */
+  private refine() {
+    if (performance.now() - this.changed >= SETTLE - 20) this.again();
+  }
+
+  // ---- The glass
+
+  private begin() {
+    // (one card alone is drawn as fine as it is at rest)
+    const { following } = this;
+    const settling = !following && performance.now() - this.changed < SETTLE && this.quality.quick;
+    const moving = following === "all" || settling;
+    const motion = this.quality.inMotion;
+    const rough = moving && motion.share < 1;
+    // (a coarser picture holds nothing from before, and neither does the fine one after it)
+    const whole = rough || (!moving && !this.fine);
+    const part = whole ? { x: 0, y: 0, w: this.view.width, h: this.view.height } : this.dirty!;
+    this.region = part;
+    this.dirty = null;
+    this.fine = !moving;
+    this.shared.rays.value.set(...(moving ? motion.rays : this.quality.rays));
+    this.shown = rough ? this.roughOf(motion.share) : this.glass;
+    const share = (part.w * part.h) / (this.view.width * this.view.height);
+    const n = moving || following ? 1 : this.quality.pieces(share);
+    const high = Math.ceil(part.h / n);
+    this.pieces = [];
+    for (let y = part.y; y < part.y + part.h; y += high)
+      this.pieces.push({ ...part, y, h: Math.min(high, part.y + part.h - y) });
+    this.took = { ms: 0, open: this.pieces.length, fine: this.fine, share };
+    if (!this.groundDirty) return;
+    this.groundDirty = false;
+    this.renderer.toneMapping = NoToneMapping;
+    this.renderer.setRenderTarget(this.ground);
+    this.renderer.render(this.below, this.high);
+  }
+
+  private roughOf(share: number): Picture {
+    const { rough, glass, view } = this;
+    const w = Math.round(glass.target.width * share);
+    const h = Math.round(glass.target.height * share);
+    if (rough.target.width !== w || rough.target.height !== h) rough.target.setSize(w, h);
+    rough.points = w / view.width;
+    return rough;
+  }
+
+  private trace() {
+    const { renderer, view, shared } = this;
+    const { target: glass, points } = this.shown;
+    const part = this.pieces.shift()!;
+    const y0 = Math.floor((view.height - part.y - part.h) * points);
+    const y1 = Math.ceil((view.height - part.y) * points);
+    const x0 = Math.floor(part.x * points);
+    glass.scissor.set(x0, y0, Math.ceil((part.x + part.w) * points) - x0, y1 - y0);
+    glass.scissorTest = true;
+    view.aim(this.camera, { x: 0, y: 0, w: view.width, h: view.height });
+    shared.px.value = 1 / (view.far * points);
+    shared.spot.value.set(0, view.height, 1 / points);
+    const { took } = this;
+    this.meter.begin();
+    renderer.toneMapping = NoToneMapping;
+    renderer.setRenderTarget(glass);
+    renderer.render(this.below, this.camera);
+    renderer.render(this.above, this.camera);
+    this.meter.end((ms) => {
+      took.ms += ms;
+      if (!--took.open && !this.gone) this.judge(took);
+    });
+  }
+
+  private finish() {
+    const { region } = this;
+    this.region = null;
+    this.page.copy(region!, this.shown, this.view);
+  }
+
+  /** A picture is finished, and it is known what it took. */
+  private judge({ ms: all, share, fine }: Took) {
+    this.quality.proven = true;
+    // (a small part tells little about the whole)
+    if (share > 0.5) this.learn(all / share, fine);
+    this.hooks?.ready(this.quality.quick);
+  }
+
+  private learn(ms: number, fine: boolean) {
+    const then = this.quality.learn(ms, fine);
+    if (then === "again") this.again();
+    if (then !== "coarser") return;
+    this.keys.clear();
+    if (this.scene) this.show(this.scene);
+  }
+
+  /** The same picture once more, as fine as this computer can. */
+  private again() {
+    this.mark({ x: 0, y: 0, w: this.view.width, h: this.view.height });
+    this.groundDirty = false;
+    this.changed = 0;
+    this.wake(true);
+  }
+
+  // ---- The people
+
+  private people(now: number) {
+    const { parts } = this.crowd;
+    if (!parts.size) return;
+    this.meter.begin();
+    this.crowd.move(now, this.still);
+    for (const [id, { part }] of parts) this.page.people(id, part, this.crowd, this.shown, this.view);
+    this.meter.end((ms) => {
+      this.peopleMs += (ms - this.peopleMs) * 0.1;
+    });
+  }
+
+  dispose() {
+    this.gone = true;
+    cancelAnimationFrame(this.next);
+    clearTimeout(this.timer);
+    this.canvas.removeEventListener("webglcontextlost", this.fail);
+    this.canvas.remove();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}

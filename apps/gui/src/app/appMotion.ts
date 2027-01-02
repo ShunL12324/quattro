@@ -254,7 +254,8 @@ export function useRailMotion(compact: boolean, root: () => HTMLElement | null) 
  * that edge is and their content shifted to where it centres, so the panel and the edge move as one
  * motion: only transform, opacity and clip run per frame, and the conversation is laid out once per
  * toggle (closing: as it starts, opening: as it ends). Toggled again mid-way, the motion turns back
- * from where it is. Reduced motion: at once.
+ * from where it is. Reduced motion: at once, and so does a panel that comes or goes with the place
+ * itself (`place` changed: another thread, its tasks have arrived), which nobody asked to slide.
  * `els()`: the panel's elements; `frames(els)`: their keyframes in place and away.
  */
 export function usePanelMotion(
@@ -263,11 +264,14 @@ export function usePanelMotion(
   flight: string[],
   els: () => Element[],
   frames: (els: Element[]) => [Keyframe, Keyframe],
+  place: string,
 ): { shown: boolean; laid: boolean } {
   const [shown, setShown] = useState(open);
   const [laid, setLaid] = useState(open);
+  const [at, setAt] = useState(place);
+  if (at !== place) setAt(place);
   // opening shows the panel first, closing hands its column over first
-  if (reduced()) {
+  if (reduced() || at !== place) {
     if (shown !== open) setShown(open);
     if (laid !== open) setLaid(open);
   } else if (open && !shown) setShown(true);

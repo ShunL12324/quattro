@@ -4,8 +4,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import type { Card, Group, Message } from "../lib/api";
-import { goTo } from "../lib/focus";
-import { actions } from "../lib/store";
+import { goToTask } from "../lib/taskPlace";
 import { buildPaletteSections } from "./paletteItems";
 
 vi.mock("../design", () => ({
@@ -14,10 +13,10 @@ vi.mock("../design", () => ({
   Icon: () => null,
 }));
 vi.mock("../lib/focus", () => ({ goTo: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("../lib/taskPlace", () => ({ goToTask: vi.fn(() => Promise.resolve()) }));
 vi.mock("../lib/store", () => ({
   EMPTY: [],
-  actions: { openCard: vi.fn(), open: vi.fn() },
-  getState: () => ({ active: 1 }),
+  actions: { open: vi.fn() },
   threadToOpen: (id: number) => id,
 }));
 
@@ -60,7 +59,7 @@ it("shows uniform kind labels while keeping kinds searchable in English and Chin
   const otherProject = enItems.find((i) => i.key === "g2")!;
   const appSettings = enItems.find((i) => i.key === "settings")!;
   const groupSettings = enItems.find((i) => i.key === "set")!;
-  const files = enItems.find((i) => i.key === "files")!;
+  const library = enItems.find((i) => i.key === "library")!;
 
   expect(currentProject.detail).toBe("Current project");
   expect(currentProject.badge).toBe("Project");
@@ -70,7 +69,7 @@ it("shows uniform kind labels while keeping kinds searchable in English and Chin
   expect(appSettings.showBadge).not.toBe(false);
   expect(groupSettings.badge).toBe("Settings");
   expect(groupSettings.showBadge).not.toBe(false);
-  expect(files.showBadge).not.toBe(false);
+  expect(library.showBadge).not.toBe(false);
 
   // Kinds stay searchable even when the visual badge is hidden.
   expect(goItems("project", tEn).some((i) => i.key === "g1")).toBe(true);
@@ -293,9 +292,7 @@ it("finds the tasks of every thread, names the thread and opens the task there",
 
   const [here, there] = tasksFor("vat", 1);
   here.run();
-  expect(goTo).not.toHaveBeenCalled();
-  expect(actions.openCard).toHaveBeenLastCalledWith(3);
+  expect(goToTask).toHaveBeenLastCalledWith(3, 1);
   there.run();
-  expect(goTo).toHaveBeenCalledExactlyOnceWith(10);
-  await vi.waitFor(() => expect(actions.openCard).toHaveBeenLastCalledWith(5));
+  expect(goToTask).toHaveBeenLastCalledWith(5, 10);
 });

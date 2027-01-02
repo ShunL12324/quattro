@@ -68,7 +68,12 @@ export function indexProjectCards(
   return { cardById, threadCardIds };
 }
 
-/** Splits changed roots into this thread's and the rest of the project when an open thread has changes of its own. */
+/** What a root changed: all its branch did since it left its base, committed or not; where an older daemon does not
+ *  say that, or there is no base, what is not committed. */
+export const filesOf = (r: ChangeRoot) => r.changed ?? r.files;
+
+/** In a thread, its own changed roots and the rest of the project's; in the main one, what is worked on and what only
+ *  waits to be merged. */
 export function partitionChanges(
   roots: ChangeRoot[],
   inThread: boolean,
@@ -87,17 +92,7 @@ export function partitionChanges(
   const ownWorking = inThread ? working.filter(isOwn) : [];
   const ownWaiting = inThread ? waiting.filter(isOwn) : [];
   const ownRoots = [...ownWorking, ...ownWaiting];
-  const split = inThread && ownRoots.length > 0;
+  const split = inThread;
   const restRoots = split ? [...working.filter((r) => !isOwn(r)), ...waiting.filter((r) => !isOwn(r))] : [];
-  const orderedRoots = split ? [...ownRoots, ...restRoots] : [...working, ...waiting];
-  const defaultExpandedPath = split
-    ? ownWorking.length === 1
-      ? ownWorking[0].path
-      : ownWorking.length === 0 && ownWaiting.length === 1
-        ? ownWaiting[0].path
-        : null
-    : working.length === 1
-      ? working[0].path
-      : null;
-  return { working, waiting, ownRoots, restRoots, split, orderedRoots, defaultExpandedPath };
+  return { working, waiting, ownRoots, restRoots, split };
 }

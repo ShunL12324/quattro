@@ -1,10 +1,7 @@
 {
   "tabs": {
-    "label": "侧栏显示的内容",
     "tasks": "任务",
-    "changes": "改动",
-    "graph": "提交",
-    "files": "文件",
+    "changes": "改过的文件",
     "library": "知识",
     "settings": "项目设置",
     "members": "成员"
@@ -14,8 +11,8 @@
     "cwd": "工作目录",
     "cwdHint": "成员在此开始工作，也能读写本机其他目录。",
     "deleteTitle": "删除项目 {{name}}？",
-    "deleteBody": "项目里的所有 thread、成员、消息和任务会一并删除；工作目录里的文件不受影响。",
-    "deleteBodyThreads_other": "主线和另外 {{count}} 个 thread，以及成员、消息和任务会一并删除；工作目录里的文件不受影响。",
+    "deleteBody": "项目里的所有话题、成员、消息和任务会一并删除；工作目录里的文件不受影响。",
+    "deleteBodyThreads_other": "主线和另外 {{count}} 个话题，以及成员、消息和任务会一并删除；工作目录里的文件不受影响。",
     "delete": "删除项目",
     "im": "消息通道",
     "imHint": "负责人可推送消息到你的手机。你在手机上发的话会进这个项目的主线。",
@@ -25,17 +22,9 @@
     "actions": "项目操作",
     "deleteShort": "删除项目…",
     "dangerZone": "危险操作",
-    "dangerHint": "删除这个项目和其中的对话；工作目录里的文件不受影响。",
+    "dangerHint": "删除这个项目和其中的话题；工作目录里的文件不受影响。",
     "nameRequired": "项目名不能为空",
     "cwdRequired": "工作目录不能为空"
-  },
-  "resizeViews": "调整{{above}}和{{below}}的高度",
-  "more": "更多",
-  "together": "同时显示",
-  "taskView": {
-    "label": "任务显示为",
-    "list": "列表",
-    "map": "地图"
   },
   "done": "已完成 {{done}} / {{total}}",
   "open_other": "{{count}} 个未完成的任务",

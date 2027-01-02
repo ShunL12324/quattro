@@ -1,0 +1,536 @@
+/* The task map (GlassMap.tsx). The cards are complete without glass; with it (.is-glass) only their ground, their
+   grooves and their lines are left to the picture behind them. */
+.gm {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  background: var(--surface-side);
+  color: var(--ink);
+  font-variant-numeric: var(--numbers);
+
+  /* (it is moved by hand from anywhere, cards included) */
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.gm.is-dragged,
+.gm.is-dragged * {
+  cursor: grabbing;
+}
+
+/* What moves. It fades at every edge beyond which there is more; the glass fades in the same way (materials.ts). */
+.gm-sheet {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bottom, 100%);
+  overflow: clip;
+  mask-image:
+    linear-gradient(
+      to right,
+      rgb(0 0 0 / var(--fade-left, 1)),
+      #000 24px,
+      #000 calc(100% - 24px),
+      rgb(0 0 0 / var(--fade-right, 1))
+    ),
+    linear-gradient(
+      to bottom,
+      rgb(0 0 0 / var(--fade-top, 1)),
+      #000 24px,
+      #000 calc(100% - 24px),
+      rgb(0 0 0 / var(--fade-bottom, 1))
+    );
+  mask-composite: intersect;
+}
+
+.gm-glass,
+.gm-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.gm-glass canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.gm-lines {
+  overflow: visible;
+}
+
+.gm-lines path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transform-origin: 0 0;
+  transform-box: view-box;
+}
+
+.gm-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Cards */
+.gm-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-task-live);
+  cursor: pointer;
+}
+
+/* (the card stays where it is under the pointer; what it shows turns a little towards it: pose.ts) */
+.gm-card,
+.gm-face,
+.gm-fold {
+  transform-origin: 0 0;
+}
+
+.gm-face {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--surface-control-flat);
+}
+
+.gm-card.is-goal {
+  cursor: default;
+}
+
+.is-later > .gm-face {
+  background: var(--surface-hover);
+}
+
+.gm-card:has(.gm-title:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.gm-words {
+  position: relative;
+  padding: var(--row-pad) var(--md);
+}
+
+.gm-title {
+  display: flex;
+  gap: var(--u2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font: var(--label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.gm-title:focus-visible {
+  outline: none;
+}
+
+/* the whole card is what is pressed: no plate around its title alone */
+.gm-title:not(:disabled):is(:hover, :active) {
+  background: none;
+}
+
+.gm-title .svgbox {
+  color: var(--good);
+}
+
+/* (a long question or reason is whole in the chat, one click away) */
+.gm-status {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  font: var(--meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.is-done .gm-words,
+.is-later .gm-words {
+  padding: calc(var(--row-pad) + var(--bevel)) var(--md);
+}
+
+.is-done .gm-title,
+.is-later .gm-title {
+  font-weight: var(--weight-regular);
+}
+
+.is-done .gm-title {
+  color: color-mix(in srgb, var(--ink) 60%, var(--muted));
+}
+
+.is-later .gm-title {
+  color: var(--muted);
+}
+
+.is-running .gm-status {
+  color: color-mix(in srgb, var(--working) 45%, var(--ink));
+}
+
+.is-waiting .gm-status {
+  color: var(--warn);
+  font-weight: var(--weight-semibold);
+}
+
+.is-failed .gm-status,
+.is-stuck .gm-status {
+  color: var(--bad);
+}
+
+/* ---- Steps: one groove beside each */
+.gm-steps {
+  margin: var(--sm) calc(-1 * var(--tight)) 0 calc(var(--row-pad) + var(--bevel));
+  padding: 0;
+  list-style: none;
+}
+
+.gm-steps li {
+  position: relative;
+  padding: var(--hair) 0;
+  font: var(--meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.gm-steps li::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -11px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-meter-strong);
+}
+
+/* (what is done reads a little clearer than what is to come) */
+.gm-steps .is-done {
+  color: color-mix(in srgb, var(--ink) 40%, var(--muted));
+}
+
+.gm-steps .is-now {
+  color: var(--ink);
+}
+
+.gm-steps .is-done::before {
+  background: var(--dot-busy);
+}
+
+/* (what a card has no room for is a number, not a step) */
+.gm-steps .is-more {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.gm-steps .is-more::before {
+  content: none;
+}
+
+.gm-steps .is-now::before {
+  background: var(--dot-busy);
+  opacity: 0.55;
+}
+
+.is-waiting .gm-steps .is-now {
+  color: var(--warn);
+}
+
+.is-waiting .gm-steps .is-now::before {
+  background: var(--dot-signal);
+  opacity: 1;
+}
+
+.is-failed .gm-steps .is-now,
+.is-stuck .gm-steps .is-now {
+  color: var(--bad);
+}
+
+.is-failed .gm-steps .is-now::before,
+.is-stuck .gm-steps .is-now::before {
+  background: var(--dot-bad);
+  opacity: 1;
+}
+
+/* (by day what is done is pale, and the step at hand is the strong one) */
+:root[data-theme="paper"] .is-running .gm-steps .is-now::before {
+  opacity: 1;
+}
+
+:root[data-theme="paper"] .gm-steps .is-done::before {
+  opacity: 0.45;
+}
+
+/* ---- People */
+.gm-foot {
+  position: relative;
+  height: 50px;
+  margin: 0 calc(-1 * var(--md));
+}
+
+.gm-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gm-people li {
+  position: absolute;
+  top: 18px;
+  width: 30px;
+  height: 30px;
+}
+
+.gm-people .av {
+  width: 100%;
+  height: 100%;
+}
+
+.gm-people .gm-more {
+  display: flex;
+  align-items: center;
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.gm-fold:focus-visible,
+.gm-far:focus-visible,
+.gm-files:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---- The goal */
+.is-goal .gm-words {
+  padding: var(--md) var(--md) var(--margin);
+}
+
+.is-goal.is-over .gm-words {
+  padding-bottom: var(--md);
+}
+
+.is-goal .gm-title {
+  width: auto;
+  padding-right: calc(2 * var(--margin));
+  font: var(--title);
+}
+
+.gm-much {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  font: var(--display);
+}
+
+.is-over .gm-much {
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.gm-bar {
+  position: absolute;
+  right: 11px;
+  bottom: 14px;
+  left: 11px;
+  display: flex;
+  gap: var(--xs);
+}
+
+.gm-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-meter-strong);
+}
+
+.gm-bar .is-done {
+  background: var(--dot-strong);
+}
+
+.gm-bar .is-now {
+  background: var(--dot-strong);
+  opacity: 0.45;
+}
+
+/* ---- What is folded, and the files */
+.gm-fold {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u1);
+  height: 34px;
+  padding: 0 var(--u3);
+  font: var(--meta);
+  font-size: calc(var(--text-meta) * var(--grow, 1));
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gm-fold.is-open {
+  gap: var(--md);
+}
+
+/* ---- Who is out of sight: one line at the edge next to them */
+.gm-far {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--xs);
+  height: 26px;
+  padding: 0 var(--sm);
+  border-radius: var(--radius-pill);
+  background: var(--surface-menu);
+  box-shadow: var(--depth-pill);
+  font: var(--meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gm-far.is-left svg {
+  rotate: 90deg;
+}
+
+.gm-far.is-right svg {
+  rotate: -90deg;
+}
+
+.gm-far.is-top svg {
+  rotate: 180deg;
+}
+
+.gm-far.is-asking {
+  font-weight: var(--weight-semibold);
+  color: var(--warn);
+}
+
+.gm-fold:hover,
+.gm-files:hover {
+  color: var(--ink);
+}
+
+.gm-files {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  height: 32px;
+  padding: 0 var(--md);
+  translate: -50%;
+  font: var(--label);
+  color: var(--muted);
+}
+
+.gm-files span:first-child {
+  flex: 1;
+  text-align: left;
+}
+
+/* ---- From far away a card shows its title, its grooves and its people */
+.gm-name {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  left: 12px;
+  display: none;
+  font: var(--label);
+  font-size: calc(var(--text-label) * var(--grow, 1));
+  font-weight: var(--weight-semibold);
+  line-height: calc(var(--line-label) * var(--grow, 1));
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.gm-name.is-aside {
+  left: 25px;
+}
+
+[data-far] .gm-name {
+  left: 12px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 2);
+}
+
+[data-far] .gm-sheet :is(.gm-title, .gm-status, .gm-steps li) {
+  color: transparent;
+}
+
+[data-far] .gm-sheet .gm-title .svgbox {
+  visibility: hidden;
+}
+
+.is-waiting .gm-name {
+  color: var(--warn);
+}
+
+:is(.is-failed, .is-stuck) .gm-name {
+  color: var(--bad);
+}
+
+:is(.is-done, .is-later) .gm-name {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
+
+/* ---- With glass behind them */
+.is-glass .gm-glass canvas {
+  opacity: 1;
+}
+
+.is-glass .gm-lines,
+.is-glass .gm-people .av,
+.is-glass .gm-bar,
+.is-glass .gm-steps li::before {
+  visibility: hidden;
+}
+
+:is(.is-glass, .is-words) .gm-face {
+  background: none;
+}
+
+/* (the glass is on its way: nothing at first, then the words without it) */
+.is-empty > :is(.gm-sheet, .gm-card, .gm-files) {
+  opacity: 0;
+}
+
+/* The glass leans back: its upright edges are slanted, and every row of words follows them as a whole. */
+.is-glass :is(.gm-title, .gm-status, .gm-steps > li, .gm-foot) {
+  transform: translateX(round(calc(var(--at, 0px) * var(--lean-left, 0)), 1px));
+}
+
+.is-glass .gm-much {
+  transform: translateX(round(calc(var(--at, 0px) * var(--lean-right, 0)), 1px));
+}
+
+.is-glass .gm-card:has(.gm-title:focus-visible) {
+  outline: none;
+}
+
+.is-glass .gm-card:has(.gm-title:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  transform: skewX(var(--lean));
+  pointer-events: none;
+}

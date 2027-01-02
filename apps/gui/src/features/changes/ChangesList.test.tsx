@@ -33,7 +33,7 @@ beforeEach(() => {
   changes.mockReset();
   const groups = [{ id: 1, name: "app", cwd: "C:/app" } as Group];
   set({
-    api: { changes } as unknown as Api,
+    api: { changes, diff: async () => ({ text: "" }) } as unknown as Api,
     groups,
     active: 1,
     changes: {},
@@ -52,7 +52,9 @@ afterEach(() => {
 });
 
 const read = () => act(() => actions.readChanges(1));
-const pane = () => host.querySelector<HTMLElement>(".pane-state");
+// (the one of the list: the open file has its own)
+const pane = () =>
+  [...host.querySelectorAll<HTMLElement>(".pane-state")].find((el) => !el.closest(".place-reader")) ?? null;
 
 it("says why the changes could not be read, and Retry reads them again", async () => {
   expect(pane()?.dataset.state).toBe("loading");
@@ -259,50 +261,20 @@ it("shows the project's changes at once when a thread has none of its own, and i
   changes.mockResolvedValueOnce({ roots: projectRoots });
   await read();
 
-  expect(host.querySelector(".changes-group")).toBeNull();
-  expect(host.textContent).not.toContain("thisThread");
-  expect(host.textContent).not.toContain("restOfProject");
-  expect([...host.querySelectorAll(".change-head .task-title")].map((el) => el.textContent)).toEqual(["Other work"]);
-  const waitBtn = host.querySelector<HTMLButtonElement>(".changes-section .quiet-line")!;
-  expect(waitBtn.textContent).toContain("waitingToMerge");
-  expect(waitBtn.textContent).toContain("1");
-  act(() => waitBtn.click());
-  expect([...host.querySelectorAll(".change-head .task-title")].map((el) => el.textContent)).toEqual([
-    "Other work",
-    "main",
-  ]);
+  // the thread says it has none, the rest of the project stands open below it
+  const heads = () => [...host.querySelectorAll(".change-head .task-title")].map((el) => el.textContent);
+  expect(host.querySelector(".changes-group .changes-note")?.textContent).toBe("noneInThread");
+  expect(host.textContent).toContain("restOfProject");
+  expect(heads()).toEqual(["Other work", "main"]);
 
-  // Main thread also shows everything without splitting
+  // the Main thread does not split; what only waits to be merged is folded there
   act(() => set({ active: 1 }));
   expect(host.querySelector(".changes-group")).toBeNull();
   expect(host.textContent).not.toContain("thisThread");
   expect(host.textContent).not.toContain("restOfProject");
-  expect([...host.querySelectorAll(".change-head .task-title")].map((el) => el.textContent)).toEqual([
-    "Other work",
-    "main",
-  ]);
-});
-
-it("shows a Commits line at the end when repositories exist, and clicking opens Commits", async () => {
-  // Hidden while loading or when the project has no repositories
-  expect(host.querySelector(".changes-commits")).toBeNull();
-  changes.mockResolvedValueOnce({ roots: [] });
-  await read();
-  expect(host.querySelector(".changes-commits")).toBeNull();
-
-  // Shown when everything is committed as well as when there are changes
-  const clean = { ...one, ahead: [], recent: [commit("b")] };
-  changes.mockResolvedValueOnce({ roots: [clean] });
-  await read();
-  const commitsBtn = host.querySelector<HTMLButtonElement>(".changes-commits");
-  expect(commitsBtn?.textContent).toBe("commits");
-  expect(commitsBtn?.getAttribute("aria-haspopup")).toBeNull();
-
-  const showTab = vi.spyOn(actions, "showTab").mockImplementation(() => {});
-  try {
-    act(() => commitsBtn!.click());
-    expect(showTab).toHaveBeenCalledWith("graph");
-  } finally {
-    showTab.mockRestore();
-  }
+  expect(heads()).toEqual(["Other work"]);
+  const waitBtn = host.querySelector<HTMLButtonElement>(".changes-section .quiet-line")!;
+  expect(waitBtn.textContent).toContain("waitingToMerge");
+  act(() => waitBtn.click());
+  expect(heads()).toEqual(["Other work", "main"]);
 });

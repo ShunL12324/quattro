@@ -1,8 +1,9 @@
 // What a member waits for from the boss: the question, and the way to its answer (the member list and its window).
 import type { Member } from "../../lib/api";
-import { goTo, goToTask } from "../../lib/focus";
+import { goTo } from "../../lib/focus";
 import { askPrompt, plain } from "../../lib/format";
 import { actions, findCard, getState, useStore } from "../../lib/store";
+import { goToTask } from "../../lib/taskPlace";
 
 /** The question a member waits on the boss with, or has asked and works on meanwhile; null when there is none. `text` is empty when
  *  what it asked is not known here: then there is nothing to go to in the open thread, and `otherwise` is done. */

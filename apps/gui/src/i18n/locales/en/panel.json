@@ -1,10 +1,7 @@
 {
   "tabs": {
-    "label": "What the side panel shows",
     "tasks": "Tasks",
-    "changes": "Changes",
-    "graph": "Commits",
-    "files": "Files",
+    "changes": "Changed files",
     "library": "Knowledge",
     "settings": "Project settings",
     "members": "Members"
@@ -29,14 +26,6 @@
     "dangerHint": "Deletes the project and its conversations; files in its working folder stay untouched.",
     "nameRequired": "Project name cannot be empty",
     "cwdRequired": "Working folder cannot be empty"
-  },
-  "resizeViews": "Resize {{above}} and {{below}}",
-  "more": "More",
-  "together": "Show together",
-  "taskView": {
-    "label": "Tasks as",
-    "list": "List",
-    "map": "Map"
   },
   "done": "{{done}} of {{total}} done",
   "open_one": "{{count}} open task",

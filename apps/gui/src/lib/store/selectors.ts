@@ -1,5 +1,5 @@
 import { type Card, groupRef, type Member } from "../api";
-import { cardIndex, stageCards } from "../cards";
+import { cardIndex, leafCards, stageCards } from "../cards";
 import { mainOf } from "../threads";
 import type { State } from "./state";
 
@@ -32,6 +32,14 @@ export const finishedCards = (s: Pick<State, "groups" | "cards">, id: number): C
     s.groups.filter((g) => g.id === id || (g.project === id && !g.draft)).flatMap((g) => s.cards[g.id] ?? []),
     "done",
   );
+
+/** Whether a thread has tasks: only then is there a panel beside its chat. */
+export function hasTasks(s: Pick<State, "groups" | "cards">, id: number | null): boolean {
+  const g = s.groups.find((x) => x.id === id);
+  if (!g || g.project === undefined || g.draft) return false;
+  const cards = s.cards[g.id];
+  return cards ? leafCards(cards).length > 0 : (g.work?.steps.total ?? 0) > 0;
+}
 
 /** A card by its number, in whichever thread of the group's project it is (defaults to the open project). */
 export function findCard(

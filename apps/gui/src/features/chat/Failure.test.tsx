@@ -9,10 +9,10 @@ import type { Message } from "../../lib/api";
 import type { NoticeParams } from "../../lib/notice";
 import { Failure } from "./Failure";
 
-const { api, actions, state } = vi.hoisted(() => {
+const { api, actions, state, goToTask } = vi.hoisted(() => {
   const done = () => Promise.resolve();
   const api = { memberAction: vi.fn(done), updateCard: vi.fn(done), updateWork: vi.fn(done), runs: vi.fn() };
-  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), openCard: vi.fn(), retryMember: vi.fn(done) };
+  const actions = { fail: vi.fn(), showMemberLog: vi.fn(), retryMember: vi.fn(done) };
   const state: Record<string, unknown> = {
     api,
     groups: [],
@@ -22,9 +22,10 @@ const { api, actions, state } = vi.hoisted(() => {
     retrying: {},
     runSeq: 0,
   };
-  return { api, actions, state };
+  return { api, actions, state, goToTask: vi.fn() };
 });
 vi.mock("../../design", () => ({ Icon: () => null, Avatar: () => null }));
+vi.mock("../../lib/taskPlace", () => ({ goToTask }));
 vi.mock("../../lib/store", () => ({
   useStore: (pick: (s: unknown) => unknown) => pick(state),
   useTeam: (id: number) => (state.members as Record<number, unknown[]>)[id] ?? [],
@@ -116,7 +117,7 @@ it("shows a compact two-line card when Retry stands, moving duration and Open lo
 
   const task = host.querySelector<HTMLButtonElement>(".failure-task")!;
   act(() => task.click());
-  expect(actions.openCard).toHaveBeenCalledWith(12, null);
+  expect(goToTask).toHaveBeenCalledWith(12);
 
   await toggleOpen();
   expect(host.querySelector(".failure-record .failure-state")?.textContent).toBe("Failed after 12m 05s");

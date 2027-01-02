@@ -34,7 +34,6 @@
     "more": "更多",
     "openFolder": "打开工作目录",
     "folderActions": "工作目录操作",
-    "viewFolderInFiles": "在文件中查看工作目录",
     "copyPath": "复制路径",
     "pathCopied": "已复制路径",
     "copyFailed": "复制失败：{{error}}",
@@ -93,9 +92,8 @@
     "chat": "对话",
     "schedules": "定时任务",
     "tasks": "任务",
-    "changes": "改动",
-    "commits": "提交",
-    "files": "文件",
+    "changes": "改过的文件",
+    "members": "成员",
     "library": "知识",
     "groupSettings": "项目设置",
     "categories": {
@@ -113,7 +111,7 @@
       "member": "成员",
       "task": "任务",
       "library": "知识",
-      "panel": "侧栏",
+      "panel": "窗口",
       "settings": "设置",
       "command": "命令"
     },
@@ -194,9 +192,18 @@
       "here": "这台电脑",
       "there": "另一台电脑",
       "tried": "已重试",
-      "signIn": { "title": "{{engine}} 未登录", "how": "在{{where}}上重新登录，然后重试。" },
-      "usage": { "title": "{{engine}} 已达到用量上限", "how": "等用量重置或充值后，再重试。" },
-      "missing": { "title": "找不到 {{engine}}", "how": "在{{where}}上安装它或把它加入 PATH，然后重试。" },
+      "signIn": {
+        "title": "{{engine}} 未登录",
+        "how": "在{{where}}上重新登录，然后重试。"
+      },
+      "usage": {
+        "title": "{{engine}} 已达到用量上限",
+        "how": "等用量重置或充值后，再重试。"
+      },
+      "missing": {
+        "title": "找不到 {{engine}}",
+        "how": "在{{where}}上安装它或把它加入 PATH，然后重试。"
+      },
       "certificate": {
         "title": "{{engine}} 不信任当前连接的证书",
         "how": "检查{{where}}上的代理或证书，然后重试。"
@@ -268,102 +275,19 @@
       "title": "已关闭的 thread",
       "find": "查找已关闭的 thread",
       "none": "没有找到匹配的 thread。"
-    }
+    },
+    "people_other": "{{count}} 人在做"
   },
   "office": {
     "stuck_other": "{{count}} 人失败",
     "blocked_other": "{{count}} 人受阻",
     "allFree": "大家都空闲",
-    "resting_other": "{{count}} 人空闲",
-    "asks": "等你",
     "nowWorking_other": "{{count}} 人在工作",
     "waitsForYou_other": "{{count}} 人等你",
     "failed": "失败"
   },
   "space": {
-    "title": "工作中的成员",
-    "back": "全部 thread",
-    "goal": "目标等得最久的是「{{step}}」",
-    "stuck": "「{{step}}」受阻",
-    "holds": "「{{thread}}」在等它",
-    "shares_other": "和「{{thread}}」共用 {{count}} 个文件",
-    "blocked": "受阻",
-    "handed": "已交付",
-    "nobody": "还没有人做",
-    "count_other": "{{count}} 步中已完成 {{done}} 步",
-    "more_other": "还有 {{count}} 人",
-    "past_other": "{{count}} 个已完成",
-    "others_other": "另有 {{count}} 个 thread 在等你",
-    "far": "{{done}}/{{total}}",
-    "steps_other": "{{done}}/{{count}} 步",
-    "calls": "「{{thread}}」在等你"
-  },
-  "flatPlan": {
-    "crystal": {
-      "moreDone_other": "还有 {{count}} 个已完成",
-      "moreOpen_other": "还有 {{count}} 个未完成",
-      "moreTodo_other": "还有 {{count}} 个没开始",
-      "tasksDone_other": "完成 {{done}} / {{count}} 个任务",
-      "seeWhy": "失败，看原因",
-      "steps": "完成 {{done}} / {{total}} 步"
-    },
-    "label": "任务图",
-    "emptyTitle": "还没有计划",
-    "closedTitle": "这个 thread 已关闭",
-    "emptyOwnerSub": "告诉 {{name}} 你要做什么，任务会出现在这里。",
-    "emptySub": "新建任务或在聊天中说明需求即可开始。",
-    "restingOwner": "{{name}} 休息中",
-    "countAsk_other": "{{count}} 项等你",
-    "startedNewTask": "{{name}} 开始了新任务",
-    "newTaskAdded": "开始了新任务",
-    "show": "查看",
-    "waitsFor": "等「{{names}}」",
-    "earlierPrereqs": "衔接更早已完成的工作",
-    "openTask": "查看任务",
-    "closeDetail": "关闭任务详情",
-    "viewMember": "查看 {{name}}",
-    "offCardAsk": "待你回答",
-    "checkpoints": "已完成 {{done}}/{{total}} 项检查",
-    "result": "结果",
-    "outcome": "目标",
-    "heldWaits": "等待 {{threads}}",
-    "heldStopped": "已停止，等你发消息继续",
-    "heldFailed": "有成员运行失败",
-    "status": {
-      "ask": "等你",
-      "bad": "受阻",
-      "failed": "失败",
-      "question": "有问题要问",
-      "run": "进行中",
-      "idle": "进行中",
-      "handed": "已交付",
-      "ready": "可开始",
-      "wait": "等待",
-      "done": "完成"
-    },
-    "seeAll": "全貌",
-    "backToNow": "回到现在",
-    "zoomIn": "放大",
-    "zoomOut": "缩小",
-    "allDone": "都做完了",
-    "sumDone": "完成 {{done}}/{{count}}",
-    "sumLeft": "还剩 {{count}}",
-    "sumAll": "{{count}} 个全部完成",
-    "needsMore": "还等 {{count}} 个",
-    "heldBrokeOff": "{{name}} 的上一次运行中断了",
-    "jump": {
-      "label": "跳到",
-      "ask": "第一个问题",
-      "bad": "第一个受阻的任务",
-      "run": "第一个进行中的任务"
-    }
-  },
-  "flatOverview": {
-    "fitWidth": "适合宽度",
-    "label": "所有 thread",
-    "resting": "休息中",
-    "openMember": "查看 {{name}}",
-    "count": "{{done}}/{{total}}"
+    "blocked": "受阻"
   },
   "schedules": {
     "title": "定时任务",
@@ -425,5 +349,35 @@
       "never": "尚未运行",
       "skipped": "上次未结束，已跳过 {{when}}"
     }
+  },
+  "glassmap": {
+    "label": "任务地图",
+    "done_other": "做好的 {{count}} 件",
+    "fold": "收起",
+    "waitsFar_other": "{{count}} 件等你",
+    "runsFar_other": "在做的 {{count}} 件",
+    "left_other": "还有 {{count}} 件",
+    "stepsBefore_other": "做好 {{count}} 步",
+    "stepsAfter_other": "还有 {{count}} 步",
+    "files": "改过的文件",
+    "fileCount_other": "{{count}} 个",
+    "isDone": "已做好",
+    "isLater": "还没开始",
+    "does": "{{who}} {{what}}",
+    "at": {
+      "code": "{{who}} 在写代码",
+      "doc": "{{who}} 在写文档",
+      "test": "{{who}} 在跑测试",
+      "page": "{{who}} 在试页面",
+      "look": "{{who}} 在看资料",
+      "it": "{{who}} 在做"
+    },
+    "waits": "{{who}} 在等",
+    "nobody": "现在没人在做",
+    "handed": "做完了，等检查",
+    "failed": "做到一半中断了",
+    "stuck": "做不下去了",
+    "question": "有问题要问你",
+    "allDone": "全部做完了"
   }
 }

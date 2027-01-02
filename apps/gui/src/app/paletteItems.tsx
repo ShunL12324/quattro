@@ -8,8 +8,8 @@ import { cardStanding } from "../lib/cards";
 import { goTo } from "../lib/focus";
 import { plain, shortWhen, shownName } from "../lib/format";
 import { isSearchableMessage } from "../lib/model/messages";
-import { PANEL_TAB_SPECS, type PanelTab, visiblePaletteTabs } from "../lib/model/navigation";
-import { actions, EMPTY, getState, threadToOpen } from "../lib/store";
+import { actions, EMPTY, threadToOpen } from "../lib/store";
+import { goToTask } from "../lib/taskPlace";
 import { mainOf, projectOf, several, threadsOf, threadsOn, threadTitle } from "../lib/threads";
 import { KindIcon } from "../ui/KindIcon";
 
@@ -56,14 +56,6 @@ export interface PaletteSectionInput {
   onNew: () => void;
   t: TFunction<["app", "common", "tasks"]>;
 }
-
-const PANEL_TAB_ACTIONS: Record<PanelTab, () => void> = {
-  changes: () => actions.showChanges(),
-  graph: () => actions.showTab("graph"),
-  files: () => actions.showTab("files"),
-  library: () => actions.showTab("library"),
-  settings: () => actions.openSettings(),
-};
 
 /** Messages listed before anything is typed, and at most while searching. */
 const RECENT = 20;
@@ -140,18 +132,38 @@ function buildGoItems(opts: {
               actions.closeMember();
             },
           },
-          ...visiblePaletteTabs(hasChanges).map((id) => {
-            const { palette } = PANEL_TAB_SPECS[id];
-            const label = t(palette.labelKey);
-            const badge = kind[palette.badgeKind];
-            return {
-              key: palette.key,
-              icon: icon(palette.icon),
-              label,
-              badge,
-              run: PANEL_TAB_ACTIONS[id],
-            };
-          }),
+          ...(hasChanges
+            ? [
+                {
+                  key: "changes",
+                  icon: icon("diff"),
+                  label: t("palette.changes"),
+                  badge: kind.panel,
+                  run: () => actions.showChanges(),
+                },
+              ]
+            : []),
+          {
+            key: "members",
+            icon: icon("people"),
+            label: t("palette.members"),
+            badge: kind.panel,
+            run: () => actions.openPlace("members"),
+          },
+          {
+            key: "library",
+            icon: icon("library"),
+            label: t("palette.library"),
+            badge: kind.panel,
+            run: () => actions.openPlace("library"),
+          },
+          {
+            key: "set",
+            icon: icon("dial"),
+            label: t("palette.groupSettings"),
+            badge: kind.settings,
+            run: () => actions.openSettings(),
+          },
         ]
       : []),
   ];
@@ -278,16 +290,11 @@ function buildTaskItems(input: Pick<PaletteSectionInput, "active" | "term" | "gr
         detail: [c.assignee && shownName(c.assignee), title].filter(Boolean).join(" · ") || undefined,
         badge,
         badgeTone,
-        run: () => void openTask(chat, c.id),
+        run: () => void goToTask(c.id, chat),
       });
     }
   }
   return tasks;
-}
-
-/** Opens a task in the thread it is in. */
-async function openTask(chat: number, id: number) {
-  if (getState().active === chat || (await goTo(chat))) actions.openCard(id);
 }
 
 export function buildPaletteSections(input: PaletteSectionInput): PaletteSection[] {

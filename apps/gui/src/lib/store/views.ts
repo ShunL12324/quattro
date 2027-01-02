@@ -1,42 +1,15 @@
 import { SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
-import { showTab, showTasks } from "./panel";
-import { findCard } from "./selectors";
-import { set, type State, state, TASK_VIEWS_KEY, type TaskView, type ViewerImage } from "./state";
+import { openPlace } from "./panel";
+import { set, type ViewerImage } from "./state";
 
-/** The changes, from their list. */
+/** The changed files, from the first one. */
 export function showChanges() {
-  showTab("changes");
+  openPlace("changes");
   set((s) => ({ changesSeq: s.changesSeq + 1 }));
 }
 
-export function setTaskView(place: keyof State["taskViews"], view: TaskView) {
-  const taskViews = { ...state.taskViews, [place]: view };
-  localStorage.setItem(TASK_VIEWS_KEY, JSON.stringify(taskViews));
-  set({ taskViews });
-}
-
-/** How long a row that was pointed at stays marked. */
-const MARK_MS = 1800;
-
-/** Unfolds a task in the list of the open chat and brings its row into view: from a link, the palette, the map. `from`:
- *  the task whose row the link stood in, which the row offers as the way back. */
-export function openCard(id: number, from: number | null = null) {
-  if (!findCard(state, id)) return;
-  showTasks();
-  setTaskView(state.groups.find((g) => g.id === state.active)?.project == null ? "main" : "thread", "list");
-  set({ member: null, taskDetail: id, taskFrom: from === id ? null : from, openCard: id });
-  setTimeout(() => {
-    if (state.openCard === id) set({ openCard: null });
-  }, MARK_MS);
-}
-
-/** A click on a task's row: unfolds it in place, or folds it again. One is unfolded at a time. */
-export function toggleCard(id: number) {
-  set({ taskDetail: state.taskDetail === id ? null : id, taskFrom: null });
-}
-
 export function openSettings() {
-  showTab("settings");
+  openPlace("settings");
 }
 
 export function appSettings(open: boolean | SettingsSection) {
@@ -47,9 +20,9 @@ export function newGroup(open: boolean) {
   set({ creating: open });
 }
 
-/** A library document in the 资料 tab (a `lib:` link). */
+/** A library document in the window of the project's knowledge (a `lib:` link). */
 export function openLibrary(name: string) {
-  showTab("library");
+  openPlace("library");
   set({ libraryOpen: name });
 }
 

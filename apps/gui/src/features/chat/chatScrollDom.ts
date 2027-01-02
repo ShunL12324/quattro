@@ -2,7 +2,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import { flushSync } from "react-dom";
 
 import type { Message } from "../../lib/api";
-import { chatMessageId } from "../../lib/focus";
+import { centreMessage, chatMessageId } from "../../lib/focus";
 import { alertsBoss, callsBoss } from "../../lib/model/messages";
 import { AT_END_THRESHOLD_PX, followsFromNear, type Known, nextJumpLatestState, type ScrollBookmark } from "./chatFind";
 import { messageOf, stepBack } from "./part";
@@ -176,7 +176,7 @@ function revealMessage({
           if (!alive()) return resolve(null);
           const el = found();
           if (!el && left > 0) return attempt(left - 1);
-          el?.scrollIntoView({ block: "center" });
+          if (el) centreMessage(el);
           resolve(el);
         },
       });

@@ -232,7 +232,7 @@ function controls() {
   const box = (r) => ({ l: r.left, r: innerWidth - r.right, t: r.top, w: r.width, h: r.height });
   const place = (el) => {
     const c = el.parentElement?.closest(
-      "[role=dialog],[role=menu],.thread-pane,.rail,.composer,.panel-top,.tasks-head,.members-head,.page-head,.detail-page,.panel,.head,main",
+      "[role=dialog],[role=menu],.thread-pane,.rail,.composer,.tasks-head,.members-head,.reader,.panel,.head,main",
     );
     return c ? c.className.toString().split(" ")[0] || c.role : "";
   };
@@ -266,6 +266,36 @@ function controls() {
   return { buttons, texts };
 }
 
+/** The task map's glass is drawn by the graphics card in its own time, which the held clock knows nothing of. */
+async function glass(w, log, label) {
+  const map = w.page.locator(".gm:visible");
+  if (!(await map.count())) return;
+  const t = Date.now();
+  while (!(await map.first().evaluate((el) => !!el.closest(".is-glass") || !!el.querySelector(".is-glass")))) {
+    if (Date.now() - t > 30_000) {
+      const card = await w.page.evaluate(() => {
+        const gl = document.createElement("canvas").getContext("webgl2");
+        return gl
+          ? gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
+          : "no webgl";
+      });
+      throw new Error(`the map has no glass (${card})`);
+    }
+    await new Promise((done) => {
+      setTimeout(done, 50);
+    });
+    await w.run(0.1);
+  }
+  log(`${label}: glass after ${Date.now() - t} ms more`);
+  // the fine picture, in pieces, and the plain cards' way out
+  for (let i = 0; i < 20; i++) {
+    await new Promise((done) => {
+      setTimeout(done, 50);
+    });
+    await w.run(0.1);
+  }
+}
+
 async function pictures(browser, url) {
   const themes = arg("--theme") ? [arg("--theme")] : ["dark", "paper"];
   const jobs = SIZES.flatMap((size) => themes.flatMap((theme) => picked(SCREENS).map((s) => ({ s, size, theme }))));
@@ -276,6 +306,7 @@ async function pictures(browser, url) {
       try {
         await s.go(w);
         await w.run(1);
+        await glass(w, log, label);
       } catch (e) {
         const msg = `"${label}" FAILED: ${e.message.split("\n")[0]}`;
         log(msg);

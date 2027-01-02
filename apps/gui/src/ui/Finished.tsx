@@ -23,7 +23,7 @@ interface FinishedListProps<T> {
   pinned?: T;
 }
 
-export function FinishedList<T>({ find: hint, none, items, text, row, pinned }: FinishedListProps<T>) {
+function FinishedList<T>({ find: hint, none, items, text, row, pinned }: FinishedListProps<T>) {
   const [find, setFind] = useState("");
   const [asked, setAsked] = useState(PAGE);
   // the list keeps the height it had before the search, so nothing jumps with what is found

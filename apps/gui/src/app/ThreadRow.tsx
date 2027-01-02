@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useLastRun } from "../features/runs/format";
-import { questionOf } from "../features/space/model";
+import { questionOf } from "../features/work/model";
 import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
 import { failureTitle, lostConnection } from "../lib/failed";
@@ -22,8 +22,9 @@ type RowState = "ask" | "mention" | "failed" | "blocked" | "working" | "stopped"
 
 interface RowIndicator {
   state: RowState;
-  icon?: string;
+  /** In words where it waits for the boss or somebody is at work, else a sign that says it on hover. */
   label?: string;
+  icon?: string;
 }
 
 interface ThreadDisplayInput {
@@ -45,11 +46,13 @@ interface ThreadDisplayInput {
 }
 
 function rowIndicator(opts: ThreadDisplayInput): RowIndicator {
-  if (opts.count > 0) return { state: "ask", icon: "beacon", label: opts.t("threads.needs") };
-  if (opts.toBoss) return { state: "mention", icon: "at", label: opts.t("threads.needs") };
+  if (opts.count > 0) return { state: "ask", label: opts.t("threads.needs") };
+  if (opts.toBoss) return { state: "mention", label: opts.t("threads.needs") };
   if (opts.standing === "failed") return { state: "failed", icon: "error", label: opts.t("threads.failed") };
   if (opts.blocked) return { state: "blocked", icon: "stage-blocked", label: opts.t("space.blocked") };
-  if (opts.standing === "working") return { state: "working", icon: "", label: opts.t("threads.state.working") };
+  if (opts.standing === "working") {
+    return { state: "working", label: opts.t("threads.people", { count: opts.g.at_work?.length || 1 }) };
+  }
   if (opts.standing === "stopped" || opts.state === "stopped") {
     return { state: "stopped", icon: "pause", label: opts.t("threads.stopped") };
   }
@@ -156,15 +159,12 @@ function ThreadRowTop({
       <span className="clip fill thread-title" {...tip(title, { clipped: true })}>
         {title}
       </span>
-      {indicator.label && (
-        <span
-          className={indicator.icon ? "thread-indicator" : "thread-indicator work-dot"}
-          role="img"
-          aria-label={indicator.label}
-          {...tip(indicator.label)}
-        >
-          {indicator.icon && <Icon name={indicator.icon} size={14} />}
+      {indicator.icon ? (
+        <span className="thread-indicator" role="img" aria-label={indicator.label} {...tip(indicator.label ?? "")}>
+          <Icon name={indicator.icon} size={14} />
         </span>
+      ) : (
+        indicator.label && <span className="thread-indicator">{indicator.label}</span>
       )}
       {/* the time the list is ordered by */}
       {at && !g.closed_at && !g.draft ? <Since at={at} hint={sinceHint} /> : at && <time>{shortWhen(at)}</time>}

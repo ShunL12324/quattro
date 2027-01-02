@@ -16,16 +16,7 @@ import {
   showMemberLog,
 } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
-import {
-  choosePlace,
-  closePlace,
-  foldPanel,
-  layPanelOver,
-  openPlace,
-  showTab,
-  togglePanel,
-  toggleView,
-} from "./store/panel";
+import { closePlace, layPanelOver, openPlace, togglePanel } from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";
@@ -34,23 +25,20 @@ import {
   appSettings,
   libraryOpened,
   newGroup,
-  openCard,
   openLibrary,
   openSettings,
-  setTaskView,
   showChanges,
-  toggleCard,
   viewChatMedia,
   viewImages,
 } from "./store/views";
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
-export { placeAlone } from "./store/panel";
 export {
   EMPTY,
   findCard,
   finishedCards,
   groupChanges,
+  hasTasks,
   projectCards,
   type Teammate,
   teamOf,
@@ -61,12 +49,8 @@ export {
   ChatGroup,
   type Draft,
   getState,
-  InTaskContext,
   lastReadOf,
-  PANEL_VIEWS,
-  type PanelView,
   type State,
-  type TaskView,
   type Upload,
   useHostEpoch,
   useStore,
@@ -94,15 +78,10 @@ export const actions = {
   loadProjectCards,
   loadAsks,
   loadClosedCards,
-  showTab,
   readChanges,
   showChanges,
-  toggleView,
-  choosePlace,
   openPlace,
   closePlace,
-  setTaskView,
-  openCard,
   loadCardBody,
   openSettings,
   loadUsageSettings,
@@ -110,9 +89,7 @@ export const actions = {
   newGroup,
   showMemberLog,
   runShown,
-  toggleCard,
   togglePanel,
-  foldPanel,
   layPanelOver,
   reply,
   draft: updateDraft,
