@@ -85,16 +85,16 @@ async function start() {
   return { actions, getState, api, lines, emit, connect };
 }
 
-it("reads the changed files again when their window opens, and not for another window", async () => {
+it("reads the changed files again when their page opens, and not for another page", async () => {
   const { actions, api, emit, getState } = await start();
   emit({ kind: "group", group: { ...group(1), cwd: "/project" } });
   await vi.waitFor(() => expect(getState().changes[1]?.cwd).toBe("/project"));
   api.changes.mockClear();
-  for (const place of ["members", "library", "settings"] as const) actions.openPlace(place);
+  for (const page of ["members", "library", "settings"] as const) actions.showPage(page);
   expect(api.changes).not.toHaveBeenCalled();
-  actions.openPlace("changes");
+  actions.showPage("changes");
   expect(api.changes.mock.calls).toEqual([[1, true]]);
-  expect(getState().place).toBe("changes");
+  expect(getState().panelPage).toBe("changes");
 });
 
 it("counts a question once when its thread was merged into another, with neither of them open", async () => {

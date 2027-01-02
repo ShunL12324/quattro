@@ -1,0 +1,20 @@
+{
+  "loading": "Loading…",
+  "readFailed": "Couldn't read the folder",
+  "emptyFolder": "Empty folder",
+  "emptyRoot": "This folder is empty",
+  "treeLabel": "Working folder files",
+  "back": "Files",
+  "noPreview": "This file is too large or not text, so it isn't previewed here.",
+  "download": "Download and open",
+  "title": "Working folder",
+  "items_one": "{{count}} item",
+  "items_other": "{{count}} items",
+  "pathLabel": "Current folder",
+  "ancestors": "Parent folders",
+  "copyPath": "Copy path",
+  "readOnly": "Read-only",
+  "fileActions": "File actions",
+  "openPreview": "Open preview",
+  "fileFailed": "Couldn't open this file"
+}

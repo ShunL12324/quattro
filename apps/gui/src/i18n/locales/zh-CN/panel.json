@@ -1,11 +1,14 @@
 {
   "tabs": {
+    "label": "侧栏显示的内容",
     "tasks": "任务",
-    "changes": "改过的文件",
+    "changes": "改动",
+    "files": "文件",
+    "members": "成员",
     "library": "知识",
-    "settings": "项目设置",
-    "members": "成员"
+    "settings": "项目设置"
   },
+  "more": "更多",
   "settings": {
     "name": "项目名",
     "cwd": "工作目录",
@@ -28,5 +31,5 @@
   },
   "done": "已完成 {{done}} / {{total}}",
   "open_other": "{{count}} 个未完成的任务",
-  "threads_other": "{{count}} 个未关闭 thread"
+  "threads_other": "{{count}} 个未关闭的话题"
 }

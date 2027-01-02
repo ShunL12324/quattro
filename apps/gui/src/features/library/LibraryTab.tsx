@@ -1,6 +1,6 @@
-// The Knowledge window: the project's documents (what the boss and the members keep beyond one task), by folder.
-// Each row: the document's name and when it changed, its summary below; a field above narrows the list. The open
-// document stands beside it: who wrote it, when and its size under the name; its earlier versions unfold in
+// The Knowledge tab: the project's documents (what the boss and the members keep beyond one task), by folder.
+// Each row: the document's name and when it changed, its summary below; a field above narrows the list. A
+// document opens as a page: who wrote it, when and its size under the name; its earlier versions unfold in
 // place, each restorable. Writing and deleting are dialogs. It lives on the computer that runs the project, so
 // a paired computer's project works the same way.
 import { type TFunction } from "i18next";
@@ -17,9 +17,7 @@ import { type Action, Actions, ContextMenu } from "../../ui/Actions";
 import { confirmAction } from "../../ui/confirmAction";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
 import { KindIcon } from "../../ui/KindIcon";
-import { Pane } from "../../ui/Pane";
 import { PaneState } from "../../ui/PaneState";
-import { PlaceColumns } from "../../ui/PlaceWindow";
 import { tip } from "../../ui/tooltip";
 import { changedText, folderOf, isImage, isMarkdown } from "./document";
 import { More } from "./LibraryDocActions";
@@ -63,14 +61,13 @@ function useDocuments(groupId: number, onRead: (docs: LibraryDoc[]) => void) {
 }
 
 export function LibraryTab({ groupId }: { groupId: number }) {
-  const { t } = useTranslation(["library", "common", "panel"]);
+  const { t } = useTranslation(["library", "common"]);
   const api = useStore((s) => s.api)!;
   const wanted = useStore((s) => s.libraryOpen);
-  // (none asked for: the first one of the list)
-  const [asked, setAsked] = useState<string | null>(null);
-  // a document that is gone is not asked for any more
+  const [open, setOpen] = useState<string | null>(null);
+  // a document that is gone is not open any more
   const { docs, err, retry } = useDocuments(groupId, (list) =>
-    setAsked((cur) => (cur && !list.some((d) => d.name === cur) ? null : cur)),
+    setOpen((cur) => (cur && !list.some((d) => d.name === cur) ? null : cur)),
   );
   const [organizing, setOrganizing] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -79,7 +76,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const fileInput = useRef<HTMLInputElement>(null);
 
   // a `lib:` link in the chat: that document, then the request is done
-  if (wanted && asked !== wanted) setAsked(wanted);
+  if (wanted && open !== wanted) setOpen(wanted);
   useEffect(() => {
     if (wanted) actions.libraryOpened();
   }, [wanted]);
@@ -90,7 +87,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   const addFile = async (file: File) => {
     try {
       const doc = await addToLibrary(api, groupId, file.name, file);
-      setAsked(doc.name);
+      setOpen(doc.name);
     } catch (e) {
       actions.fail(errorText(e));
     }
@@ -108,7 +105,7 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       return;
     try {
       await api.libraryRemove(groupId, name);
-      setAsked((cur) => (cur === name ? null : cur));
+      setOpen((cur) => (cur === name ? null : cur));
     } catch (e) {
       actions.fail(errorText(e));
     }
@@ -118,34 +115,28 @@ export function LibraryTab({ groupId }: { groupId: number }) {
 
   const all = docs ?? EMPTY;
   const { list, folders, named, order } = groupDocsByFolder(all, filter);
-  const open = asked ?? order[0] ?? null;
-  const at = order.indexOf(open ?? "");
+  const at = open ? order.indexOf(open) : -1;
   const step =
     at < 0
       ? undefined
       : {
           at: at + 1,
           of: order.length,
-          prev: at > 0 ? () => setAsked(order[at - 1]) : undefined,
-          next: at < order.length - 1 ? () => setAsked(order[at + 1]) : undefined,
+          prev: at > 0 ? () => setOpen(order[at - 1]) : undefined,
+          next: at < order.length - 1 ? () => setOpen(order[at + 1]) : undefined,
         };
   const reader = open && (
     <DocView
       groupId={groupId}
       name={open}
       step={step}
+      onBack={() => setOpen(null)}
       onEdit={() => setSheet({ kind: "edit", name: open })}
       onMore={() => setSheet({ kind: "more", name: open })}
     />
   );
   const dialogs = (
-    <LibraryDialogs
-      groupId={groupId}
-      sheet={sheet}
-      onClose={close}
-      onOpen={setAsked}
-      onRemoved={() => setAsked(null)}
-    />
+    <LibraryDialogs groupId={groupId} sheet={sheet} onClose={close} onOpen={setOpen} onRemoved={() => setOpen(null)} />
   );
   const create = () => setSheet({ kind: "new" });
   const pickFile = () => fileInput.current?.click();
@@ -165,9 +156,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (err) {
     return (
       <>
-        <Pane label={t("panel:tabs.library")}>
-          <PaneState text={t("readFailed")} error={err} onRetry={retry} />
-        </Pane>
+        <PaneState text={t("readFailed")} error={err} onRetry={retry} />
+        {reader}
         {dialogs}
       </>
     );
@@ -175,9 +165,8 @@ export function LibraryTab({ groupId }: { groupId: number }) {
   if (docs === null) {
     return (
       <>
-        <Pane label={t("panel:tabs.library")}>
-          <PaneState loading text={t("loading")} />
-        </Pane>
+        <PaneState loading text={t("loading")} />
+        {reader}
         {dialogs}
       </>
     );
@@ -186,32 +175,30 @@ export function LibraryTab({ groupId }: { groupId: number }) {
     return <LibraryEmpty onCreate={create} onPickFile={pickFile} picker={picker} dialogs={dialogs} />;
   }
 
-  const rows = (
-    <LibraryList
-      groupId={groupId}
-      api={api}
-      allCount={all.length}
-      list={list}
-      folders={folders}
-      named={named}
-      filter={filter}
-      open={open}
-      docMenu={docMenu}
-      picker={picker}
-      onFilterChange={setFilter}
-      onCreate={create}
-      onOrganize={() => setOrganizing(true)}
-      onPickFile={pickFile}
-      onOpen={setAsked}
-      onMenu={setDocMenu}
-      onEdit={(name) => setSheet({ kind: "edit", name })}
-      onMove={(name) => setSheet({ kind: "more", name })}
-      onRemove={(name) => void removeDoc(name)}
-    />
-  );
   return (
     <>
-      <PlaceColumns list={rows} reader={reader} />
+      <LibraryList
+        groupId={groupId}
+        api={api}
+        allCount={all.length}
+        list={list}
+        folders={folders}
+        named={named}
+        filter={filter}
+        open={open}
+        docMenu={docMenu}
+        picker={picker}
+        onFilterChange={setFilter}
+        onCreate={create}
+        onOrganize={() => setOrganizing(true)}
+        onPickFile={pickFile}
+        onOpen={setOpen}
+        onMenu={setDocMenu}
+        onEdit={(name) => setSheet({ kind: "edit", name })}
+        onMove={(name) => setSheet({ kind: "more", name })}
+        onRemove={(name) => void removeDoc(name)}
+      />
+      {reader}
       {dialogs}
     </>
   );
@@ -260,7 +247,7 @@ function LibraryList({
 }) {
   const { t } = useTranslation(["library", "common"]);
   return (
-    <div className="library-list listing">
+    <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: allCount })}>
       <div className="library-actions line">
         <label className="library-filter line fill">
           <Icon name="search" size={14} />
@@ -289,36 +276,34 @@ function LibraryList({
         />
         {picker}
       </div>
-      <Pane label={t("listLabel", { count: allCount })}>
-        {!list.length && <PaneState text={t("noMatch")} />}
-        {named.map((folder) => (
-          <details key={folder} className="library-folder" open>
-            <summary className="line" {...tip(folder, { clipped: true })}>
-              <Icon name="folder" />
-              <span className="clip">{folder}</span>
-              <span className="board-count">{folders.get(folder)!.length}</span>
-              <span className="fill" />
-              <Icon name="chevron-right" size={14} />
-            </summary>
-            <div className="stack listing">
-              {folders.get(folder)!.map((d) => (
-                <LibraryRow
-                  key={d.name}
-                  groupId={groupId}
-                  doc={d}
-                  api={api}
-                  open={open}
-                  onOpen={onOpen}
-                  onMenu={onMenu}
-                />
-              ))}
-            </div>
-          </details>
-        ))}
-        {(folders.get("") ?? []).map((d) => (
-          <LibraryRow key={d.name} groupId={groupId} doc={d} api={api} open={open} onOpen={onOpen} onMenu={onMenu} />
-        ))}
-      </Pane>
+      {!list.length && <PaneState text={t("noMatch")} />}
+      {named.map((folder) => (
+        <details key={folder} className="library-folder" open>
+          <summary className="line" {...tip(folder, { clipped: true })}>
+            <Icon name="folder" />
+            <span className="clip">{folder}</span>
+            <span className="board-count">{folders.get(folder)!.length}</span>
+            <span className="fill" />
+            <Icon name="chevron-right" size={14} />
+          </summary>
+          <div className="stack listing">
+            {folders.get(folder)!.map((d) => (
+              <LibraryRow
+                key={d.name}
+                groupId={groupId}
+                doc={d}
+                api={api}
+                open={open}
+                onOpen={onOpen}
+                onMenu={onMenu}
+              />
+            ))}
+          </div>
+        </details>
+      ))}
+      {(folders.get("") ?? []).map((d) => (
+        <LibraryRow key={d.name} groupId={groupId} doc={d} api={api} open={open} onOpen={onOpen} onMenu={onMenu} />
+      ))}
       {docMenu && (
         <ContextMenu
           label={t("docActions")}

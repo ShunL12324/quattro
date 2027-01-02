@@ -133,7 +133,7 @@ const strength = ({ does }: One) => (does === "free" ? 0 : does === "wait" ? 1 :
 
 export function modelOf(s: Read, project: number, forms: Record<string, string>, here: number | null): Model {
   const threads = floorThreads(s.groups, project, here);
-  let zones = threads.map((g) => zoneOf(g, s, forms));
+  let zones = threads.map((g) => zoneOf(g, s, forms, here));
   // everybody is where they do something; only who does nothing anywhere rests at their task
   const most = new Map<string, number>();
   for (const z of zones)
@@ -504,8 +504,9 @@ function lastOf({ work, last_line: last }: Group): Zone["last"] {
   return last ? { who: last.who, text: line(last.text) } : null;
 }
 
-function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
-  const home = g.project === undefined;
+function zoneOf(g: Group, s: Read, forms: Record<string, string>, here: number | null): Zone {
+  // (while it is the open one its tasks are shown like any other thread's)
+  const home = g.project === undefined && g.id !== here;
   const asks = s.asks[g.id] ?? [];
   const members = s.members[g.id] ?? [];
   const at = members.flatMap((m): [string, number][] => {
@@ -565,7 +566,7 @@ const words = (l: string) => plain(l).replace(/^\s*(@[\w-]+[\s,:，：]*)+/, "")
 /** The first line somebody wrote. */
 export const line = (text: string) => text.split(/\r?\n/).map(words).find(Boolean) ?? "";
 /** A thread's outcome as the daemon reads it out of the goal, else the goal's first line without that label. */
-const aimOf = (work: Group["work"]) =>
+export const aimOf = (work: Group["work"]) =>
   line(work?.outcome ?? "") || line((work?.goal ?? "").replace(/^[\s*]*outcome[ \t*]*:[ \t*]*/i, ""));
 /** The question in what somebody wrote to the boss: its first sentence with a question mark, else the first line. */
 const asked = (text: string) =>
@@ -649,7 +650,7 @@ export function stuckReader(threads: number[]) {
     of = { groups, members, cards, liveRuns, asks, seen, messages };
     const stuck: Record<string, string> = {};
     for (const g of groups.filter((g) => threads.includes(g.id))) {
-      const { people, steps } = zoneOf(g, of, {});
+      const { people, steps } = zoneOf(g, of, {}, null);
       for (const { one, at } of people)
         if (one.does === "stuck") {
           const m = members[g.id].find((x) => x.name === one.name)!;

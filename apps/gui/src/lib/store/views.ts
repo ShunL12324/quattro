@@ -1,15 +1,15 @@
 import { SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
-import { openPlace } from "./panel";
+import { showPage } from "./panel";
 import { set, type ViewerImage } from "./state";
 
 /** The changed files, from the first one. */
 export function showChanges() {
-  openPlace("changes");
+  showPage("changes");
   set((s) => ({ changesSeq: s.changesSeq + 1 }));
 }
 
 export function openSettings() {
-  openPlace("settings");
+  showPage("settings");
 }
 
 export function appSettings(open: boolean | SettingsSection) {
@@ -20,9 +20,9 @@ export function newGroup(open: boolean) {
   set({ creating: open });
 }
 
-/** A library document in the window of the project's knowledge (a `lib:` link). */
+/** A library document on the page of the project's knowledge (a `lib:` link). */
 export function openLibrary(name: string) {
-  openPlace("library");
+  showPage("library");
   set({ libraryOpen: name });
 }
 

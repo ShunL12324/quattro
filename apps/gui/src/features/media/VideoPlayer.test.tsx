@@ -36,18 +36,18 @@ it("restores src and reloads when resumed from a hidden Activity tab", () => {
   act(() =>
     root.render(
       <Activity mode="visible">
-        <VideoPlayer src={url} name="demo.mp4" />
+        <VideoPlayer inline src={url} name="demo.mp4" />
       </Activity>,
     ),
   );
   const video = host.querySelector<HTMLVideoElement>("video")!;
   expect(video.getAttribute("src")).toBe(url);
 
-  // What it stands in is hidden
+  // Simulate another panel tab becoming active
   act(() =>
     root.render(
       <Activity mode="hidden">
-        <VideoPlayer src={url} name="demo.mp4" />
+        <VideoPlayer inline src={url} name="demo.mp4" />
       </Activity>,
     ),
   );
@@ -55,11 +55,11 @@ it("restores src and reloads when resumed from a hidden Activity tab", () => {
   expect(video.getAttribute("src")).toBeNull();
 
   loadSpy.mockClear();
-  // ... and shown again
+  // Return to the Files tab
   act(() =>
     root.render(
       <Activity mode="visible">
-        <VideoPlayer src={url} name="demo.mp4" />
+        <VideoPlayer inline src={url} name="demo.mp4" />
       </Activity>,
     ),
   );
@@ -81,7 +81,7 @@ it("keeps src intact after StrictMode effect double-invocation", () => {
   act(() =>
     root.render(
       <StrictMode>
-        <VideoPlayer src={url} name="clip.mp4" />
+        <VideoPlayer inline src={url} name="clip.mp4" />
       </StrictMode>,
     ),
   );

@@ -10,3 +10,27 @@
   transition-delay: 0ms;
   transition-duration: var(--touch);
 }
+
+/* the map takes what the tabs leave */
+.panel-map {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-map[hidden] {
+  display: none;
+}
+
+.work-list {
+  min-height: 0;
+  padding: 0 var(--panel-pad) var(--panel-pad);
+  container-type: inline-size;
+}
+
+.ptab-body {
+  display: grid;
+  align-content: start;
+  padding-bottom: var(--section);
+}

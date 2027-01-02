@@ -34,6 +34,7 @@ const NAMESPACES = [
   "panel",
   "tasks",
   "changes",
+  "files",
   "library",
   "members",
   "activity",

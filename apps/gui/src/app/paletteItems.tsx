@@ -144,18 +144,25 @@ function buildGoItems(opts: {
               ]
             : []),
           {
+            key: "files",
+            icon: icon("folder"),
+            label: t("palette.files"),
+            badge: kind.panel,
+            run: () => actions.showPage("files"),
+          },
+          {
             key: "members",
             icon: icon("people"),
             label: t("palette.members"),
             badge: kind.panel,
-            run: () => actions.openPlace("members"),
+            run: () => actions.showPage("members"),
           },
           {
             key: "library",
             icon: icon("library"),
             label: t("palette.library"),
             badge: kind.panel,
-            run: () => actions.openPlace("library"),
+            run: () => actions.showPage("library"),
           },
           {
             key: "set",

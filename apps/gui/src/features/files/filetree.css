@@ -1,0 +1,73 @@
+/* The 文件 tab (design/css/files.css .browser, .file-tree; pages.css .file): the group's folder as a
+ * tree under the path of the row chosen; a file as a read-only preview. */
+.browser {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--md);
+}
+
+/* the path, then how many items are here */
+.folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+}
+
+.folder-head small {
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  color: var(--text-3);
+}
+
+.path-line {
+  display: flex;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.crumb {
+  min-width: 0;
+  height: var(--section);
+  padding: 0 var(--tight);
+  border: 0;
+  border-radius: var(--r-inline);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--control);
+  color: var(--text-3);
+  background: none;
+  cursor: pointer;
+  transition:
+    background-color var(--touch),
+    color var(--touch);
+}
+
+.crumb:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+/* the path's first word lines up with the rows below */
+.path-line > .crumb:first-child {
+  margin-left: calc(-1 * var(--tight));
+}
+
+.path-line > .crumb:last-child {
+  color: var(--text-2);
+}
+
+.file-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.tree-note > .pane-state {
+  padding-inline: 0 var(--row-pad);
+}
+
+/* the rows (a folder, a file, a changed file, a commit), the tree and a file's kind: the kit's .file,
+ * .tree-row and .kind (design/css/files.css) */
+
+/* a file's text, its numbers and what it is: the kit's .file-source and .file-kind (design/css/files.css) */

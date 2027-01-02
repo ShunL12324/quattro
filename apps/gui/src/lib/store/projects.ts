@@ -82,7 +82,7 @@ export async function reload() {
   });
   void countUnread(api, read, seq);
   void refreshSchedules();
-  if (active === null) set({ active: null, member: null, place: null });
+  if (active === null) set({ active: null, member: null });
   else if (active === current) await loadGroup(active);
   else await select(active);
 

@@ -207,7 +207,7 @@ it("creates a new document, focuses its first field, and opens it after save", a
     summary: "Our rules",
   });
   expect(document.querySelector('dialog [data-dialog="document"]')).toBeNull();
-  expect(document.querySelector(".doc-reader .reader-title")?.textContent).toBe("taste.md");
+  expect(document.querySelector(".doc-reader .pdetail-title")?.textContent).toBe("taste.md");
 });
 
 it("keeps an edited draft across close, flags remote changes, discards on cancel, and saves on Ctrl+S", async () => {
@@ -271,10 +271,12 @@ it("steps through folder-ordered documents, loads earlier versions with retry, a
   expect(document.querySelector(".doc-text")?.textContent).toBe("Hello guide");
   const nextBtn = document.querySelector<HTMLButtonElement>('.detail-pager button[aria-label="Next"]')!;
   await act(async () => nextBtn.click());
-  expect(document.querySelector(".doc-reader .reader-title")?.textContent).toBe("notes.md");
+  expect(document.querySelector(".doc-reader .pdetail-title")?.textContent).toBe("notes.md");
 
   // Open Earlier versions from doc actions menu: fails first, retries, then restores v1
-  const moreBtn = document.querySelector<HTMLButtonElement>(".reader-tools button[aria-haspopup=menu]")!;
+  const moreBtn = document.querySelector<HTMLButtonElement>(
+    ".detail-page:not(.leaving) .page-tools button[aria-haspopup=menu]",
+  )!;
   act(() => moreBtn.click());
   await act(async () => document.querySelector<HTMLButtonElement>('[data-action-id="versions"]')!.click());
 

@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from "vitest";
 
-import type { Card, Group } from "../api";
-import { closePlace, layPanelOver, moveFold, openPlace, panelFor, togglePanel } from "./panel";
-import { hasTasks } from "./selectors";
+import type { Group } from "../api";
+import { foldPanel, layPanelOver, moveFold, panelFor, showPage, togglePanel } from "./panel";
 import { PANEL_FOLDS_KEY, set, state } from "./state";
 
 const thread = (id: number, over: Partial<Group> = {}) => ({ id, project: 1, name: `t${id}`, ...over }) as Group;
@@ -31,27 +30,23 @@ beforeEach(() => {
     panelOpen: true,
     panelOver: false,
     panelFolds: {},
-    place: null,
+    panelPage: "tasks",
     schedulesOpen: false,
   });
 });
 
 it("opens a closed thread with the panel folded, and every other with it open", () => {
-  // (in the Main thread and in one without tasks there is none to see)
-  expect([1, 2, 3, 4, 5].map(enter)).toEqual([true, true, true, false, true]);
+  expect([1, 2, 3, 4, 5, 6].map(enter)).toEqual([true, true, true, false, true, true]);
 });
 
-it("has no panel in the Main thread nor in a thread without tasks, and the key does nothing there", () => {
-  const has = () => state.groups.map((g) => hasTasks(state, g.id));
-  expect(has()).toEqual([false, true, false, true, true, false]);
+it("opens and folds in the Main thread and in one without tasks too", () => {
   for (const id of [1, 3, 6]) {
     enter(id);
     togglePanel();
+    expect(state.panelOpen).toBe(false);
+    togglePanel();
+    expect(state.panelOpen).toBe(true);
   }
-  expect([state.panelOpen, state.panelFolds]).toEqual([true, {}]);
-  // (what is read of the tasks counts before the thread's number)
-  set({ cards: { 2: [], 6: [{ id: 9 } as Card] } });
-  expect([has()[1], has()[5]]).toEqual([false, true]);
 });
 
 it("keeps what the boss chose in a thread, also over a restart, and nothing the app did by itself", () => {
@@ -81,13 +76,11 @@ it("leaves the panel alone in a narrow window, where the boss's press is not a c
   expect(state.panelOpen).toBe(true);
 });
 
-it("has one large window at a time, which leaves the panel as it is", () => {
+it("opens for a page that is asked for, which is no choice for the thread", () => {
   enter(4);
   set({ schedulesOpen: true });
-  openPlace("members");
-  expect([state.place, state.panelOpen, state.schedulesOpen]).toEqual(["members", false, false]);
-  openPlace("library");
-  expect(state.place).toBe("library");
-  closePlace();
-  expect([state.place, state.panelOpen]).toEqual([null, false]);
+  showPage("members");
+  expect([state.panelPage, state.panelOpen, state.schedulesOpen]).toEqual(["members", true, false]);
+  foldPanel(true);
+  expect([state.panelPage, state.panelOpen, state.panelFolds]).toEqual(["members", false, {}]);
 });
