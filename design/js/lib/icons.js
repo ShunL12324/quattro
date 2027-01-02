@@ -183,11 +183,9 @@ Object.assign(drawings, {
   blocked: ['受阻', circle, 'M8.2 15.8 15.8 8.2', 'glint'],
   think: ['思考', 'M9.5 18h5M10.5 21h3', 'M12 3a6 6 0 0 0-3.6 10.8q.6.5.6 1.2v.5h6V15q0-.7.6-1.2A6 6 0 0 0 12 3Z', 'glint'],
   arrow: ['前往', 'M4 12h14', 'm13 6 6 6-6 6', 'right'],
-  // Window captions: 1 px hairlines on the pixel grid of their 18 px button, like the native ones.
-  captionMin: ['最小化', '', 'M7.33 12.67h9.34', 'down'],
-  captionMax: ['最大化', '', 'M7.33 7.33h9.34v9.34H7.33Z', 'open'],
-  captionRestore: ['还原', 'M10 7.33h6.67V14', 'M7.33 10H14v6.67H7.33Z', 'open'],
-  captionClose: ['关闭', 'M7.33 7.33 16.67 16.67', 'M16.67 7.33 7.33 16.67', 'tilt'],
+  // (the window's own buttons are drawn for the screen's pixels: see `caption`)
+  captionMin: ['最小化', '', '', 'down'], captionMax: ['最大化', '', '', 'open'],
+  captionRestore: ['还原', '', '', 'open'], captionClose: ['关闭', '', '', 'tilt'],
   folderOpen: ['打开的文件夹', 'M3.2 18.6 2.4 6.3Q2.2 4 4.6 4H9l2.8 2.5H17q2 0 2 1.8v1.4', 'M3.2 18.3 6.4 12.2q.7-1.3 2.2-1.3h12.2q2 0 1.3 1.9l-2.3 5.6q-.6 1.6-2.3 1.6H5q-1.9 0-1.8-1.7ZM9.5 14h3.5', 'flap', 1.55],
 });
 cutFace.add('review');
@@ -397,12 +395,12 @@ function apart(path, { scale, dot }) {
 }
 
 /** How a glyph asked for at `size` stands on this screen: its box, its pixels per unit and its stroke. */
-function measure(size, hairline, density) {
+function measure(size, density) {
   if (density >= 2) return undefined;
-  const box = Math.round(size * density), stroke = Math.round((hairline ? 1 : 1.25) * density);
+  const box = Math.round(size * density), stroke = Math.round(1.25 * density);
   // (the 14 px box holds the 16 px drawing, which ends 1 px inside its own box: two fewer pixels are
   // too few for a question mark in a circle)
-  const scale = Math.round((size === 14 && !hairline ? 16 : size) * density) / 24;
+  const scale = Math.round((size === 14 ? 16 : size) * density) / 24;
   // a line through the centre needs the centre of a pixel (odd stroke) or its edge (even stroke)
   const centre = box / 2 + ((box + stroke) % 2 ? 0.5 : 0);
   return {
@@ -413,15 +411,35 @@ function measure(size, hairline, density) {
   };
 }
 
+/** A button of the window like Windows' own: 10 px with lines of 1 px, as body and moving part. */
+function caption(name, size, density) {
+  const px = 24 / Math.round(size * density), line = Math.max(1, Math.floor(density));
+  // as even as its box, so that the same is left free on both sides
+  const wide = 2 * Math.round(5 * density) + Math.round(size * density) % 2, low = -wide / 2, high = wide / 2;
+  const at = (v) => +(12 + v * px).toFixed(3), first = low + line / 2, last = high - line / 2;
+  const step = Math.round(2 * density), middle = (line + Math.round(size * density)) % 2 / 2;
+  const square = (x, y, x2, y2) => `M${at(x)} ${at(y)}H${at(x2)}V${at(y2)}H${at(x)}Z`;
+  const [body, action] = {
+    captionMin: ['', `M${at(low)} ${at(middle)}H${at(high)}`],
+    captionMax: ['', square(first, first, last, last)],
+    captionRestore: [`M${at(first + step)} ${at(first + step)}V${at(first)}H${at(last)}V${at(last - step)}H${at(last - step)}`,
+      square(first, first + step, last - step, last)],
+    captionClose: [`M${at(first)} ${at(first)}L${at(last)} ${at(last)}`, `M${at(last)} ${at(first)}L${at(first)} ${at(last)}`],
+  }[name];
+  // (a slanted line of one pixel looks thinner than a straight one)
+  const trace = +(line * px * (name === 'captionClose' ? 1.14 : 1)).toFixed(3);
+  return `<g class="mv"><g stroke="currentColor" stroke-width="${trace}" stroke-linecap="${name === 'captionClose' ? 'round' : 'butt'}" stroke-linejoin="miter">` +
+    `${body ? `<path d="${body}"/>` : ''}<g class="part"><path d="${action}" pathLength="1" fill="none"/></g></g></g>`;
+}
+
 function draw(name, size, on) {
   let [, body, action, , , extra = ''] = drawings[name];
-  const hairline = name.startsWith('caption');
   let bodyDots = '', actionDots = '';
   // (the three dots of a menu are all there is to see of it, so they are twice as heavy)
   const wide = !on ? 0 : name === 'more' ? on.heavy : on.dot;
   if (on) {
     if (/^(next|back|up|down)$/.test(name)) action = arrowhead(name, on.scale);
-    else if (small[name] && size < 20 && size > 12 && on.dot === 1) {
+    else if (small[name] && size < 18 && size > 12 && on.dot === 1) {
       [body, action] = small[name].map((d) => d && pieces(d).map((sub) => {
         const at = (list) => list.map((v) => +(12 + v / on.scale).toFixed(3)).join(' ');
         return `M${at(sub.from)}` + sub.parts.map((p) => (p.length === 2 ? 'L' : 'C') + at(p)).join('') + (sub.closed ? 'Z' : '');
@@ -432,9 +450,7 @@ function draw(name, size, on) {
   }
   const dots = (d) => (d ? `<path d="${d}" stroke-linecap="butt" stroke-width="${+(wide / on.scale).toFixed(3)}"/>` : '');
   // Constant optical stroke for inline and row glyphs on the shared 24-unit grid.
-  const width = hairline && !on ? 1 : +(on ? on.stroke : 30 / size).toFixed(3);
-  const bodyAttrs = hairline && !on ? 'vector-effect="non-scaling-stroke"' : extra;
-  const actionAttrs = hairline && !on ? ' vector-effect="non-scaling-stroke"' : '';
+  const width = +(on ? on.stroke : 30 / size).toFixed(3);
   const face = size > 20 && facesInRelief[name];
   const moving = size > 20 && cutFace.has(name);
   const facet = size > 20 && actionFaces[name];
@@ -443,8 +459,8 @@ function draw(name, size, on) {
   // .mv holds the whole drawing, so a glyph that turns turns about its own centre (12, 12)
   return `<g class="mv">${face ? `<path ${tone} fill-rule="evenodd" stroke="none" d="${face === 'both' ? body : face}"/>` : ''}` +
     `<g stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">` +
-    `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}${dots(bodyDots)}` +
-    `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>${dots(actionDots)}` +
+    `${body ? `<path d="${body}" ${extra}/>` : ''}${dots(bodyDots)}` +
+    `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}/>${dots(actionDots)}` +
     `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
     `${size > 20 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
     `</g></g></g>`;
@@ -469,17 +485,17 @@ const ready = new Map();
 function icon(name, { size = 18, cls = '', density = window.devicePixelRatio || 1 } = {}) {
   const entry = ICONS[name];
   if (!entry) return '';
-  const hairline = name.startsWith('win-') || name.startsWith('caption');
-  if (size >= 12 && size <= 20 && !hairline) size = size < 16 ? 14 : 16;
+  const ofWindow = entry.drawing.startsWith('caption');
+  if (size >= 12 && size <= 20 && !ofWindow) size = size < 16 ? 14 : [16, 18, 20].find((s) => size <= s);
   const key = `${name} ${size} ${cls} ${density}`;
   let made = ready.get(key);
   if (!made) {
     // (the loading ring never stands still, so it has no pixels to be fitted to)
-    const on = entry.drawing === 'loading' ? undefined : measure(size, hairline, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
+    const on = entry.drawing === 'loading' || ofWindow ? undefined : measure(size, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
     // (an arrowhead with an odd arm turns about its own middle, or it would stand a pixel lower once it points up)
     const aside = on && Math.round(8 * on.scale) % 2 ? 0.5 / density : 0, along = (names) => (on?.middle ?? 0) - (names.includes(entry.drawing) ? aside : 0);
     const turnsAt = on ? ` style="overflow:visible;--middle:${on.middle}px;transform-origin:${along(['next', 'back'])}px ${along(['down', 'up'])}px"` : '';
-    made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${draw(entry.drawing, size, on)}</svg>`;
+    made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${ofWindow ? caption(entry.drawing, size, density) : draw(entry.drawing, size, on)}</svg>`;
     ready.set(key, made);
   }
   return made;
