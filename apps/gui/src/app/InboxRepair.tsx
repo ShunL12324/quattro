@@ -69,7 +69,7 @@ export function InboxRepair({
               for (const { g, m } of stopped) void retryTurn(g.id, m.name);
             }}
           >
-            <Icon name="retry" size={14} />
+            <Icon name="retry" size="inline" />
             {t("common:action.retry")}
           </button>
         ) : (

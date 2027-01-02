@@ -100,7 +100,7 @@ export function DocView({
           <>
             {written && (
               <button type="button" className="btn mini ghost" onClick={onEdit}>
-                <Icon name="edit" size={14} />
+                <Icon name="edit" size="inline" />
                 {t("edit")}
               </button>
             )}
@@ -152,7 +152,7 @@ export function DocView({
       ) : doc.text === null ? (
         <PaneState text={t(doc.too_large ? "tooLarge" : "noPreview")}>
           <button type="button" className="btn mini" onClick={openIt}>
-            <Icon name="external" size={14} />
+            <Icon name="external" size="inline" />
             {t("openExternal")}
           </button>
         </PaneState>

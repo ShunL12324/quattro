@@ -15,7 +15,7 @@
     latestMention: "回到最新 · 新消息与提及",
   };
   const folderActions = (remote) => `<div class="folder-actions">
-    <button class="folder-link" data-act="folderFiles" aria-label="在文件中查看工作目录">${i("folder", 15)}<span class="clip"></span></button>
+    <button class="folder-link" data-act="folderFiles" aria-label="在文件中查看工作目录">${i("folder", "row")}<span class="clip"></span></button>
     ${Q.actions("工作目录操作", [
       ...(remote ? [] : [["打开工作目录", "openFolder", "folder-open", "O"]]),
       ["复制路径", "copyFolder", "copy", "C"],
@@ -31,7 +31,7 @@
     $(".clip", link).textContent = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
   }
   const findTrigger = () => `<button class="ib find-trigger" aria-label="搜索当前对话"
-    aria-keyshortcuts="${Q.modifier}+F" title="搜索当前对话 (${Q.modifier === "Meta" ? "⌘" : "Ctrl+"}F)">${i("search", 18)}</button>`;
+    aria-keyshortcuts="${Q.modifier}+F" title="搜索当前对话 (${Q.modifier === "Meta" ? "⌘" : "Ctrl+"}F)">${i("search", "control")}</button>`;
 
   const findHistory = () => `<div class="history"><div class="stream">
     ${Q.system("今天 · 13:42", "day")}
@@ -168,7 +168,7 @@
       older.disabled = newer.disabled = true;
       status.textContent = "";
       if (!term && !sender.value) return;
-      status.innerHTML = `${i("loading", 14)}搜索中…`;
+      status.innerHTML = `${i("loading", "inline")}搜索中…`;
       // The loading specimen holds the pending request until the next edit.
       if (loading) return;
       function resolve() {

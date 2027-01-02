@@ -31,11 +31,11 @@
     return `<button class="group-row nav-row ${selected ? "selected" : ""}" ${selected ? 'aria-current="true"' : ""} data-act="group" data-group="${name}" ${Q.tip(name)} aria-label="${Q.esc(name)}${!selected && badge ? " · " + badge : ""}">
       ${groupIcon(name)}
       <span class="wide clip fill">${name}</span>
-      ${badge ? `<span class="pill${attention ? " need" : ""}">${decision ? i("beacon", 14) : ""}${badge}</span>` : ""}
+      ${badge ? `<span class="pill${attention ? " need" : ""}">${decision ? i("beacon", "inline") : ""}${badge}</span>` : ""}
     </button>`;
   }
   const hostLabel = (offline) =>
-    `${i("link", 14)}<span class="clip">工作室的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
+    `${i("link", "inline")}<span class="clip">工作室的 MacBook</span>${offline ? '<span class="away-state">离线</span>' : ""}`;
   function machine(rows, active, waiting, connection) {
     const remote = Boolean(connection);
     const heading = remote
@@ -48,13 +48,13 @@
         const pending = g === groups[0] && waiting && active !== g[0];
         return groupRow(pending ? [g[0], waiting > 1 ? `决定 ${waiting}` : "决定"] : g, g[0] === active);
       }).join("")}
-      ${remote ? "" : `<button class="nav-row compact-only machine-add-compact" data-act="new" aria-label="新建项目" ${Q.tip("新建项目")}>${i("plus", 16)}</button>`}
+      ${remote ? "" : `<button class="nav-row compact-only machine-add-compact" data-act="new" aria-label="新建项目" ${Q.tip("新建项目")}>${i("plus", "row")}</button>`}
       </div></div>`;
   }
   const rail = (active, empty, offline, waiting) => `<aside class="rail stack">
-    <button class="search search-trigger nav-row" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", 17)}<span class="wide fill">搜索</span><span class="wide search-keys">${Q.modifier === "Meta" ? "⌘" : "Ctrl"} K</span></button>
+    <button class="search search-trigger nav-row" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", "control")}<span class="wide fill">搜索</span><span class="wide search-keys">${Q.modifier === "Meta" ? "⌘" : "Ctrl"} K</span></button>
     <button class="inbox nav-row${waiting ? " has-pending" : ""}" data-act="decision" aria-label="待我决定">
-      ${i("inbox", 18)}<span class="wide fill">待我决定</span>
+      ${i("inbox", "control")}<span class="wide fill">待我决定</span>
       ${waiting ? `<span class="counter pending">${waiting}</span>` : ""}
     </button>
     <div class="rail-content machine-list">
@@ -64,7 +64,7 @@
     <div class="rail-foot"><button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
     <div class="user-row"><span class="user-id wide">${Q.av("you", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
   const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换项目列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
-    ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", 16)}<span class="clip">正在重连…</span></div>` : ""}
+    ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", "row")}<span class="clip">正在重连…</span></div>` : ""}
     ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     <div class="windows">${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window", "ib")).join("")}</div></div>`;
   const pages = {

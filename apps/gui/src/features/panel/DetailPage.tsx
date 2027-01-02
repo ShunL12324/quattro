@@ -123,7 +123,7 @@ export function DetailPage({
     >
       <header className="page-head" data-tauri-drag-region>
         <button type="button" className="btn ghost mini" onClick={() => closePage(page.current)}>
-          <Icon name="back" size={14} />
+          <Icon name="back" size="inline" />
           {t("action.back")}
         </button>
         <span className="fill" data-tauri-drag-region />
@@ -139,7 +139,7 @@ export function DetailPage({
               onClick={step.prev}
             >
               <span className="detail-pager-back">
-                <Icon name="chevron-right" size={15} />
+                <Icon name="chevron-right" />
               </span>
             </button>
             <span className="detail-pager-at">{t("action.position", { at: step.at, of: step.of })}</span>
@@ -151,7 +151,7 @@ export function DetailPage({
               disabled={!step.next}
               onClick={step.next}
             >
-              <Icon name="chevron-right" size={15} />
+              <Icon name="chevron-right" />
             </button>
           </span>
         )}

@@ -198,7 +198,7 @@ function RecruitHeading({
             onClick={onToggleChoosing}
           >
             <Avatar form={face} size="xl" />
-            <Icon name="edit" size={13} />
+            <Icon name="edit" size="inline" />
           </button>
         ) : (
           <Avatar form={face} size="xl" />
@@ -227,7 +227,7 @@ function RecruitHeading({
               {...tip(t("recruit.anotherName"))}
               onClick={onAnother}
             >
-              <Icon name="retry" size={14} />
+              <Icon name="retry" size="control" />
             </button>
           )}
         </div>

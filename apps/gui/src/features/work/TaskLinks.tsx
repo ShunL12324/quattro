@@ -48,7 +48,7 @@ export function CardLink({
       {kind && <span className="task-link-kind">{kind}</span>}
       {card &&
         (done ? (
-          <Icon name={stageOf(card) === "dropped" ? "close" : "done"} size={16} />
+          <Icon name={stageOf(card) === "dropped" ? "close" : "done"} />
         ) : (
           <TaskRing
             size={16}

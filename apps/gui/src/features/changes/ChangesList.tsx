@@ -245,7 +245,7 @@ function AheadChangeRow({
       onClick={openAheadDiff}
       {...menuHandlers}
     >
-      <Icon name="branch" size={16} />
+      <Icon name="branch" />
       <span className="file-name">{aheadCount(root, "ahead")}</span>
     </button>
   );
@@ -337,7 +337,7 @@ function ChangeRootSection({
         onClick={onToggle}
         {...headMenuHandlers}
       >
-        <Icon name="chevron-right" size={16} />
+        <Icon name="chevron-right" />
         <span className="task-title clip fill">{card?.title ?? (root.branch || root.name)}</span>
         {root.files.some((f) => statusLetter(f.status) === "U") ? (
           <span className="task-flag warn">{t("mergeStatus.conflict")}</span>

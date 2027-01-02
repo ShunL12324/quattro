@@ -84,7 +84,7 @@ function HostInviteSection({
         help={invite ? t("remote.host.codeUntil", { time: hhmm(invite.expires_at) }) : t("remote.host.codeHelp")}
       >
         <button type="button" className="btn mini" disabled={busy} onClick={() => void run(() => api.remoteInvite())}>
-          <Icon name={invite ? "retry" : "plus"} size={14} />
+          <Icon name={invite ? "retry" : "plus"} size="inline" />
           {invite ? t("remote.host.newCode") : t("remote.host.makeCode")}
         </button>
       </Row>
@@ -318,7 +318,7 @@ function GuestPart() {
                 className={`chip ${address === n.address ? "on" : ""}`}
                 onClick={() => setAddress(address === n.address ? "" : n.address)}
               >
-                <Icon name="link" size={12} />
+                <Icon name="link" size="inline" />
                 {n.name}
               </button>
             ))}

@@ -117,7 +117,7 @@ export function ModelPicker({
       empty={
         loading ? (
           <div className="select-busy">
-            <Icon name="stage-active" size={14} />
+            <Icon name="stage-active" size="inline" />
             {t("setup.modelsLoading")}
           </div>
         ) : emptyFailed ? (
@@ -125,7 +125,7 @@ export function ModelPicker({
             <p>{t("setup.modelsFailed")}</p>
             <small>{error}</small>
             <button type="button" className="btn mini" onMouseDown={(e) => e.preventDefault()} onClick={refresh}>
-              <Icon name="retry" size={14} />
+              <Icon name="retry" size="inline" />
               {t("common:action.retry")}
             </button>
           </div>
@@ -154,7 +154,7 @@ export function ModelPicker({
               onMouseDown={(e) => e.preventDefault()}
               onClick={refresh}
             >
-              <Icon name="retry" size={14} />
+              <Icon name="retry" />
             </button>
           </>
         )

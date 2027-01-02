@@ -51,7 +51,7 @@ function ReplyContextBar({
   return (
     <div className="reply-ctx-wrap" ref={replyBar}>
       <div className={`reply-ctx ${replyAsk ? "reply-ctx--ask" : ""}`}>
-        <Icon name="reply" size={14} />
+        <Icon name="reply" size="inline" />
         <span className="clip">
           {t("composer.replyingTo")}{" "}
           <b>{replyMsg.sender === "boss" ? t("common:role.you") : shownName(replyMsg.sender)}</b>
@@ -64,7 +64,7 @@ function ReplyContextBar({
           {...tip(t("composer.cancelReply"))}
           onClick={onCancel}
         >
-          <Icon name="close" size={14} />
+          <Icon name="close" />
         </button>
       </div>
     </div>
@@ -107,7 +107,7 @@ function ComposerTools({
         aria-label={t("composer.attach")}
         onClick={onAttachClick}
       >
-        <Icon name="attach" size={18} />
+        <Icon name="attach" size="control" />
       </button>
       <button
         type="button"
@@ -117,7 +117,7 @@ function ComposerTools({
         aria-label={t("composer.mention")}
         onClick={onMentionClick}
       >
-        <Icon name="at" size={18} />
+        <Icon name="at" size="control" />
       </button>
       <input
         ref={fileInput}
@@ -143,7 +143,7 @@ function ComposerTools({
         aria-label={failed ? t("common:action.retry") : t("composer.send")}
         onClick={onSend}
       >
-        <Icon name={failed ? "retry" : "send"} size={18} />
+        <Icon name={failed ? "retry" : "send"} size="control" />
       </button>
     </div>
   );
@@ -426,7 +426,7 @@ export function Composer({ groupId, members, cards, forms, before, notice, remot
             onSend={() => void send()}
           />
           <div className="drop-hint">
-            <Icon name="attach" size={18} />
+            <Icon name="attach" size="control" />
             {t("composer.dropHint")}
           </div>
         </div>

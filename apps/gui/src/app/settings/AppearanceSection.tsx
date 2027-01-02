@@ -44,7 +44,7 @@ function ThemeCards({ value, onChange }: { value: ThemePref; onChange: (v: Theme
           </span>
           <span className="theme-card-label">
             <span>{opt.label}</span>
-            <Icon name="check" size={15} />
+            <Icon name="check" />
           </span>
         </button>
       ))}
@@ -96,7 +96,7 @@ function PxStepper({
             onChange(defaultValue);
           }}
         >
-          <Icon name="retry" size={14} />
+          <Icon name="retry" />
         </button>
       )}
       <div className="px-stepper">
@@ -107,7 +107,7 @@ function PxStepper({
           aria-label={t("appearance.decreaseSize", { label })}
           onClick={() => step(-1)}
         >
-          <Icon name="minus" size={14} />
+          <Icon name="minus" />
         </button>
         <label className="px-field">
           <input
@@ -147,7 +147,7 @@ function PxStepper({
           aria-label={t("appearance.increaseSize", { label })}
           onClick={() => step(1)}
         >
-          <Icon name="plus" size={14} />
+          <Icon name="plus" />
         </button>
       </div>
     </div>

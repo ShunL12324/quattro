@@ -125,7 +125,7 @@ export function LaunchEditor({ engine, onSaved }: { engine: Engine; onSaved?: ()
           disabled={state.busy}
           onClick={() => void state.save(state.config())}
         >
-          {state.busy && <Icon name="loading" size={14} />}
+          {state.busy && <Icon name="loading" size="inline" />}
           {state.busy ? t("launch.checking") : t("launch.save")}
         </button>
       </div>
@@ -309,12 +309,12 @@ function LaunchEnvFields({
               {...tip(t("launch.remove"))}
               onClick={() => onRemove(row.id)}
             >
-              <Icon name="close" size={14} />
+              <Icon name="close" />
             </button>
           </div>
         ))}
         <button type="button" className="btn mini ghost launch-env-add" onClick={onAdd}>
-          <Icon name="add" size={14} />
+          <Icon name="add" size="inline" />
           {t("launch.envAdd")}
         </button>
       </div>
@@ -349,7 +349,7 @@ function LaunchPreviewBox({
       <div className="launch-preview-head">
         <span>{t("launch.preview")}</span>
         <button type="button" className="btn mini ghost" disabled={!line} onClick={onCopy}>
-          <Icon name={copied ? "check" : "copy"} size={14} />
+          <Icon name={copied ? "check" : "copy"} size="inline" />
           {copied ? t("launch.copied") : t("launch.copy")}
         </button>
       </div>
@@ -421,7 +421,7 @@ function LaunchStatus({
     <>
       {shown != null && (
         <div className="launch-error" role="alert">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           <span>{errorText(shown)}</span>
           {shellOnly && (
             <button type="button" className="btn mini ghost" onClick={onUseShell}>
@@ -432,14 +432,14 @@ function LaunchStatus({
       )}
       {version != null && shown == null && (
         <div className="launch-ok">
-          <Icon name="check" size={14} />
+          <Icon name="check" size="inline" />
           {version ? t("launch.saved", { version }) : t("launch.savedNoVersion")}
           {probe?.available && ` · ${t("launch.works")}`}
         </div>
       )}
       {probe && !probe.available && shown == null && (
         <div className="launch-error" role="alert">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           <span>{t("launch.notWorking", { error: engineErrorText(probe.error ?? "") })}</span>
         </div>
       )}

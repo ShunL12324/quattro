@@ -88,15 +88,15 @@ export function Actions({
     <>
       {bar ? (
         <button type="button" className="ib" {...triggerProps}>
-          <Icon name={icon} size={18} />
+          <Icon name={icon} size="control" />
         </button>
       ) : compact ? (
         <button type="button" className="tool mini" {...triggerProps}>
-          <Icon name={icon} size={15} />
+          <Icon name={icon} />
         </button>
       ) : (
         <button type="button" className="btn mini ghost" {...triggerProps}>
-          <Icon name={icon} size={14} />
+          <Icon name={icon} size="inline" />
           {t("action.actions")}
         </button>
       )}
@@ -123,7 +123,7 @@ export function ContextMenu({
 
 function renderLeading(a: Action) {
   if (a.leading) return a.leading;
-  if (a.icon) return <Icon name={a.icon} size={16} />;
+  if (a.icon) return <Icon name={a.icon} />;
   return <span aria-hidden="true" />;
 }
 
@@ -131,7 +131,7 @@ function renderTrailing(a: Action) {
   if (a.children?.length) {
     return (
       <span className="menu-sub-chev" aria-hidden="true">
-        <Icon name="chevron-right" size={14} />
+        <Icon name="chevron-right" size="inline" />
       </span>
     );
   }
@@ -140,7 +140,7 @@ function renderTrailing(a: Action) {
       <span className="menu-meta">
         {a.meta && <span className="menu-note">{a.meta}</span>}
         <span className="menu-check" aria-hidden="true">
-          <Icon name="check" size={15} />
+          <Icon name="check" />
         </span>
       </span>
     );

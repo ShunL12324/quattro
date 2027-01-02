@@ -54,7 +54,7 @@ export function RelayAvatar({ from, groupId }: { from: { group: string; computer
     >
       <GroupMark id={target ?? `${from.computer ?? ""}:${from.group}`} />
       <span className="relay-badge">
-        <Icon name="link" size={11} />
+        <Icon name="link" size="inline" />
       </span>
     </button>
   );
@@ -67,7 +67,7 @@ export function RelayFrom({ m, groupId }: { m: Message; groupId: number }) {
   if (!from) return null;
   return (
     <span className="relay-tag">
-      <Icon name="link" size={11} />
+      <Icon name="link" size="inline" />
       {t("relay.from")}
       <GroupLink from={groupId} name={from.group} computer={from.computer}>
         {from.computer ? `${from.group} · ${from.computer}` : from.group}
@@ -91,7 +91,7 @@ export function RelayTo({ m, groupId }: { m: Message; groupId: number }) {
   if (!to?.length) return null;
   return (
     <div className="relay-to">
-      <Icon name="arrow-right" size={12} />
+      <Icon name="arrow-right" size="inline" />
       {to.map((x, i) => {
         const [name, where] = x.address.split("@") as [string, string | undefined];
         // a computer by its own name when this app knows it (the address carries only its slug)
@@ -108,7 +108,7 @@ export function RelayTo({ m, groupId }: { m: Message; groupId: number }) {
             <GroupLink from={groupId} name={name} computer={where ?? null}>
               {pc ? `${name}@${pc}` : name}
             </GroupLink>
-            <Icon name={STATE_ICON[x.state]} size={11} />
+            <Icon name={STATE_ICON[x.state]} size="inline" />
             {x.state !== "delivered" && x.state !== "sent" && <span className="relay-why">{why}</span>}
             {i < to.length - 1 && <span className="relay-sep">,</span>}
           </span>

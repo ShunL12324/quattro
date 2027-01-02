@@ -128,7 +128,7 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onFiles }
             onClick={toggle}
           >
             <span>{t("glassmap.done", { count: plan.done })}</span>
-            {unfolded ? <span>{t("glassmap.fold")}</span> : <Icon name="chevron-down" size={14} />}
+            {unfolded ? <span>{t("glassmap.fold")}</span> : <Icon name="chevron-down" size="inline" />}
           </button>
         )}
         {cards.map((task) => (
@@ -141,7 +141,7 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onFiles }
         <button type="button" className="gm-files" onClick={onFiles}>
           <span>{t("glassmap.files")}</span>
           <span>{t("glassmap.fileCount", { count: files })}</span>
-          <Icon name="chevron-right" size={14} />
+          <Icon name="chevron-right" size="inline" />
         </button>
       )}
       <OutOfSight view={view} />
@@ -163,7 +163,7 @@ function OutOfSight({ view }: { view: MapView }) {
         translate: "-50% 0",
         top: side === "top" ? "6px" : "calc(var(--bottom) - 32px)",
       };
-  const icon = <Icon name="chevron-down" size={14} />;
+  const icon = <Icon name="chevron-down" size="inline" />;
   return (
     <button
       type="button"

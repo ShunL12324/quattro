@@ -52,7 +52,7 @@ export function HeadquartersCard({ project, onPick }: { project: number; onPick?
           setMenu({ pos: anchorFromElement(e.currentTarget), row: e.currentTarget });
         }}
       >
-        <Icon name="grid" size={18} />
+        <Icon name="grid" size="control" />
         <span className="hq-text">
           <b>{threadTitle(g)}</b>
           <span

@@ -4,7 +4,7 @@ window.Q = (() => {
   const all = (s, root = document) => [...root.querySelectorAll(s)];
   const esc = (s) =>
     String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-  const i = (name, size = 16) => (name ? QIcons.icon(name, { size }) : "");
+  const i = (name, size = "row") => (name ? QIcons.icon(name, { size }) : "");
   const brand = () => `<span class="brand">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>`;
   // Descriptions remain available to assistive technology even when the popover is closed.
   const tip = (text) => `data-tip aria-description="${esc(text)}"`;
@@ -14,7 +14,7 @@ window.Q = (() => {
     return `<span class="status-summary ${cls}" role="img" aria-label="子任务已完成 ${count} 项，共 ${total} 项">${count}<span class="status-slash">/</span>${total}</span>`;
   };
   const statusMark = (state) =>
-    `<span data-state="${state}" aria-hidden="true">${i(state === "working" ? "stage-active" : "clock", 16)}</span>`;
+    `<span data-state="${state}" aria-hidden="true">${i(state === "working" ? "stage-active" : "clock", "row")}</span>`;
   const help = (label, text) =>
     `<button class="field-help center" type="button" aria-label="${esc(label)}说明" ${tip(text)}><span aria-hidden="true">?</span></button>`;
   const tool = (icon, label, act, cls = "", attrs = "") =>
@@ -41,7 +41,7 @@ window.Q = (() => {
   const seg = (items, current, action = "select", label = "") =>
     `<div class="seg${action === "tab" ? " panel-tabs" : ""}"${label ? ` role="group" aria-label="${esc(label)}"` : ""}>${items.map(([key, name, icon]) => {
       const text = action === "tab" ? `<span class="panel-tab-label" data-label="${esc(name)}">${esc(name)}</span>` : name;
-      return `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, 15)}${text}</button>`;
+      return `<button data-act="${action}" data-key="${key}" aria-pressed="${key === current}">${i(icon, "row")}${text}</button>`;
     }).join("")}</div>`;
   const team = {
     lead: ["director", "负责人", "claude", "Opus 5.5"],

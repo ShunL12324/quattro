@@ -8,7 +8,7 @@ export function ShowMore({ left, page, onMore }: { left: number; page: number; o
   if (left <= 0) return null;
   return (
     <button type="button" className="btn ghost mini task-more" onClick={onMore}>
-      <Icon name="chevron-down" size={16} />
+      <Icon name="chevron-down" />
       {t("more", { count: Math.min(page, left) })}
     </button>
   );

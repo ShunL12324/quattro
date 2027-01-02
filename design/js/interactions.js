@@ -183,7 +183,7 @@
     $(".failure", app)?.remove();
     app.insertAdjacentHTML(
       "beforeend",
-      `<div class="failure line" role="alert">${i("warning", 16)}<span class="fill">${esc(text)}</span>${tool("close", "关闭", "closeFailure", "mini")}</div>`,
+      `<div class="failure line" role="alert">${i("warning", "row")}<span class="fill">${esc(text)}</span>${tool("close", "关闭", "closeFailure", "mini")}</div>`,
     );
     Q.iconMotion($(".failure .ic-warning", app), true);
   }
@@ -617,9 +617,9 @@
       case "copyFolder": {
         const link = $(".folder-link", app);
         // Only preview the feedback. Do not put example paths on the clipboard.
-        $("svg", link).outerHTML = i("check", 15);
+        $("svg", link).outerHTML = i("check", "row");
         clearTimeout(link.restoreIcon);
-        link.restoreIcon = setTimeout(() => $("svg", link).outerHTML = i("folder", 15), 1200);
+        link.restoreIcon = setTimeout(() => $("svg", link).outerHTML = i("folder", "row"), 1200);
         break;
       }
       case "openFolder":

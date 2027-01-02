@@ -55,11 +55,6 @@
   white-space: nowrap;
 }
 
-.flag .i {
-  width: 12px;
-  height: 12px;
-}
-
 .flag--needs {
   color: var(--signal);
   background: var(--surface-signal);

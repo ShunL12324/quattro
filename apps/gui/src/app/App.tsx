@@ -214,10 +214,10 @@ function ErrorToast({ error }: { error: string }) {
   }, [error]);
   return (
     <div ref={toastRef} className="failure" role="alert">
-      <Icon name="warning" size={16} />
+      <Icon name="warning" />
       <span className="failure-text">{error}</span>
       <button type="button" className="tool mini" aria-label={t("action.close")} onClick={() => actions.fail(null)}>
-        <Icon name="close" size={12} />
+        <Icon name="close" />
       </button>
     </div>
   );

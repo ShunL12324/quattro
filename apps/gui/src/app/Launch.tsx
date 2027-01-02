@@ -77,12 +77,12 @@ export function BootFailure({
         </div>
         <div className="launch-actions">
           <button type="button" className="btn" onClick={copyError}>
-            <Icon name={copied ? "check" : "copy"} size={15} />
+            <Icon name={copied ? "check" : "copy"} />
             {copied ? t("shell.copiedError") : t("shell.copyError")}
           </button>
           {onRetry && (
             <button type="button" className="btn primary" disabled={retrying} aria-busy={retrying} onClick={onRetry}>
-              <Icon name={retrying ? "loading" : "retry"} size={15} />
+              <Icon name={retrying ? "loading" : "retry"} />
               {t("common:action.retry")}
             </button>
           )}
@@ -102,7 +102,7 @@ export function LoadingGroups() {
         <SkeletonRow />
       </div>
       <div className="blank-status" role="status">
-        <Icon name="loading" size={16} />
+        <Icon name="loading" />
         {t("shell.loadingGroups")}
       </div>
     </div>
@@ -122,7 +122,7 @@ export function FirstGroup() {
         <h1>{t("shell.firstGroup.title")}</h1>
         <p>{t("shell.firstGroup.body")}</p>
         <button type="button" className="btn primary launch-cta" onClick={() => actions.newGroup(true)}>
-          <Icon name="plus" size={16} />
+          <Icon name="plus" />
           {t("newGroup.title")}
         </button>
       </div>

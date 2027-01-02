@@ -50,7 +50,7 @@ export function Organizer({ groupId, docs, onBack }: { groupId: number; docs: Li
     <div className={`organizer ${state.dragging && state.toMove.length ? "dragging" : ""}`} ref={host}>
       <div className="organizer-bar">
         <button type="button" className="btn mini ghost organizer-back" onClick={onBack}>
-          <Icon name="back" size={14} />
+          <Icon name="back" size="inline" />
           {t("back")}
         </button>
         <span className="batch-count" aria-hidden={!state.chosen.length || undefined}>
@@ -335,9 +335,9 @@ function TargetFolderPicker({
           onDrop();
         }}
       >
-        <Icon name="folder" size={14} />
+        <Icon name="folder" size="inline" />
         <span className="collection-name clip">{label(target)}</span>
-        <Icon name="chevron-down" size={14} />
+        <Icon name="chevron-down" size="inline" />
       </button>
       {menu && (
         <div ref={leavesAsCopy} className="collection-menu" role="menu" tabIndex={-1}>
@@ -350,13 +350,13 @@ function TargetFolderPicker({
               className="collection-item"
               onClick={() => onChoose(f)}
             >
-              <Icon name={f === target ? "check" : "folder"} size={15} />
+              <Icon name={f === target ? "check" : "folder"} />
               <span className="file-name">{label(f)}</span>
             </button>
           ))}
           {naming === null ? (
             <button type="button" role="menuitem" className="collection-item" onClick={() => onChangeNaming("")}>
-              <Icon name="plus" size={15} />
+              <Icon name="plus" />
               {t("newFolder")}
             </button>
           ) : (
@@ -419,7 +419,7 @@ function OrganizerSlot({
         onDragEnd={onDragEnd}
       >
         <span className="tick">
-          <Icon name="check" size={14} />
+          <Icon name="check" size="inline" />
         </span>
         <KindIcon name={doc.name} />
         <span className="file-name clip">

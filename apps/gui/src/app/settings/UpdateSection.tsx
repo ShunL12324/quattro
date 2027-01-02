@@ -51,7 +51,7 @@ export function UpdateSection({ version }: { version: string | null }) {
         <div className="update-note">
           <div className="update-note-head">
             <span className="update-note-icon">
-              <Icon name="update" size={20} />
+              <Icon name="update" size="large" />
             </span>
             <div className="update-note-copy">
               <b>{t("update.status.ready", { version: state.update.version })}</b>
@@ -82,7 +82,7 @@ export function UpdateSection({ version }: { version: string | null }) {
       <Row title={current} help={status}>
         {state.kind === "ready" || state.kind === "failed" ? null : (
           <button type="button" className="btn mini" disabled={busy} onClick={() => void checkForUpdate()}>
-            <Icon name="retry" size={14} />
+            <Icon name="retry" size="inline" />
             {t("update.check")}
           </button>
         )}

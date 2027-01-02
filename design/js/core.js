@@ -4,7 +4,7 @@
   const { animate, stagger } = Motion;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const I = (n, s = 16) => QIcons.icon(n, { size: s });
+  const I = (n, s = "row") => QIcons.icon(n, { size: s });
   const E = (id, opts = {}) => QEngines.engineMark(id, { size: 14, ...opts });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -43,7 +43,7 @@
     blocked: ["flag--blocked", "stage-blocked", "受阻"],
     needs: ["flag--needs", "at", "待你决定"],
   };
-  const flag = (kind) => (FLAGS[kind] ? `<span class="flag ${FLAGS[kind][0]}">${I(FLAGS[kind][1], 12)}${FLAGS[kind][2]}</span>` : "");
+  const flag = (kind) => (FLAGS[kind] ? `<span class="flag ${FLAGS[kind][0]}">${I(FLAGS[kind][1], "inline")}${FLAGS[kind][2]}</span>` : "");
 
   // ------------------------------------------------------------------ stage pips
   const STAGES = ["待开始", "进行中", "已完成"];
@@ -58,7 +58,7 @@
     const txt = bare || lg ? "" : `<span class="stage-txt">${stageText(stage)}</span>`;
     return `<span class="${cls}" data-stage="${stage}"><span class="pips">${pips}</span>${txt}</span>`;
   }
-  const stageText = (stage) => (stage >= DONE ? `${I("check", 12)}已完成` : STAGES[stage]);
+  const stageText = (stage) => (stage >= DONE ? `${I("check", "inline")}已完成` : STAGES[stage]);
   /** Moves the capsule to `next` (DONE = finished): the old capsule shrinks to a dot while the next ring grows into one. */
   async function advance(el, next) {
     const pips = $$(".pips i", el), cur = +el.dataset.stage;
@@ -160,7 +160,7 @@
 
   /** Fills [data-i] icons, [data-eng] marks, [data-mark] logos, and wires controls. */
   function hydrate(root = document) {
-    $$("[data-i]", root).forEach((el) => (el.outerHTML = I(el.dataset.i, +(el.dataset.size || 16))));
+    $$("[data-i]", root).forEach((el) => (el.outerHTML = I(el.dataset.i, el.dataset.size)));
     $$("[data-eng]", root).forEach((el) => (el.outerHTML = E(el.dataset.eng, { size: +(el.dataset.size || 14) })));
     $$("[data-mark]", root).forEach((el) => {
       if (el.dataset.done) return; el.dataset.done = 1;

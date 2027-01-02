@@ -34,7 +34,10 @@ function onDensity(redraw: () => void) {
 }
 const densityNow = () => window.devicePixelRatio;
 
-export function Icon({ name, size = 16 }: { name: string; size?: number }) {
+/** The four sizes of an icon, by what it does there (design/page-rules.md has the rule for each). */
+export type IconSize = "inline" | "row" | "control" | "large";
+
+export function Icon({ name, size = "row" }: { name: string; size?: IconSize }) {
   const density = useSyncExternalStore(onDensity, densityNow);
   const html = useMemo(
     () => (lib("QIcons").icon as (n: string, o: object) => string)(name, { size, density }),
@@ -150,7 +153,7 @@ export function Pips({
       </span>
       {!bare && !lg && (
         <span className="stage-txt">
-          {stage >= DONE && <Icon name="check" size={12} />}
+          {stage >= DONE && <Icon name="check" size="inline" />}
           {stageName(stage)}
         </span>
       )}

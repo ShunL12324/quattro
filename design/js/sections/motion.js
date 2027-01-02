@@ -92,7 +92,7 @@ Q.sections.motion = (el) => {
           860,
           (s) => {
             const box = $(".doc-preview", s);
-            box.innerHTML = i("check", 18);
+            box.innerHTML = i("check", "control");
             box.classList.add("ok");
             Q.iconMotion($("svg", box), true);
           },

@@ -24,18 +24,18 @@ Q.section("composer", (el) => {
           <div class="reply-ctx-wrap" id="demoReplyWrap"></div>
           <div class="attachments" id="demoFiles"></div>
           <div class="composer-edit"><div class="composer-mirror" id="demoMirror" aria-hidden="true"></div><textarea class="composer-textarea" id="demoInput" rows="2" placeholder="说你要什么。不 @ 人就交给 lead。"></textarea></div>
-          <div class="drop-hint">${QIcons.icon("attach", { size: 18 })}松开即可附加</div>
+          <div class="drop-hint">${QIcons.icon("attach", { size: "control" })}松开即可附加</div>
           <div class="composer-foot">
-            <button class="icon-btn" title="附件（也可以拖入或粘贴）" id="btnAttach"><span data-i="attach" data-size="18"></span></button>
-            <button class="icon-btn" title="提到成员 (@)" id="btnAt"><span data-i="at" data-size="18"></span></button>
+            <button class="icon-btn" title="附件（也可以拖入或粘贴）" id="btnAttach"><span data-i="attach" data-size="control"></span></button>
+            <button class="icon-btn" title="提到成员 (@)" id="btnAt"><span data-i="at" data-size="control"></span></button>
             <span class="grow"></span>
             <span class="err-msg" id="demoErr"></span>
-            <button class="send" id="demoSend" title="发送 · Enter（Shift+Enter 换行）"><span data-i="send" data-size="18"></span></button>
+            <button class="send" id="demoSend" title="发送 · Enter（Shift+Enter 换行）"><span data-i="send" data-size="control"></span></button>
           </div>
           <div id="demoMenu" style="position:absolute;left:8px;bottom:calc(100% + 8px);z-index:5"></div>
         </div>
         <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-          <button class="btn btn--sm" id="demoReplyBtn"><span data-i="reply" data-size="14"></span>从“待你决定”回复 lead</button>
+          <button class="btn btn--sm" id="demoReplyBtn"><span data-i="reply" data-size="inline"></span>从“待你决定”回复 lead</button>
           <button class="btn btn--sm btn--ghost" id="demoFail">模拟发送失败</button>
           <button class="btn btn--sm btn--ghost" id="demoPause">模拟接力达到上限</button>
         </div>
@@ -65,7 +65,7 @@ Q.section("composer", (el) => {
   function setReply(ctx) {
     replyCtx = ctx;
     if (ctx) {
-      replyWrap.innerHTML = `<div class="reply-ctx"><span class="grow">回复 <b>${ctx.member}</b> · #${ctx.task.id} ${ctx.task.title}<span class="q">${ctx.quote}</span></span><button class="icon-btn icon-btn--sm">${I("close", 12)}</button></div>`;
+      replyWrap.innerHTML = `<div class="reply-ctx"><span class="grow">回复 <b>${ctx.member}</b> · #${ctx.task.id} ${ctx.task.title}<span class="q">${ctx.quote}</span></span><button class="icon-btn icon-btn--sm">${I("close", "inline")}</button></div>`;
       $(".icon-btn", replyWrap).onclick = () => { setReply(null); update(); };
       animate(replyWrap, { height: [0, $(".reply-ctx", replyWrap).offsetHeight + 8] }, SPRING.gentle);
     } else if (replyWrap.offsetHeight) animate(replyWrap, { height: 0 }, SPRING.gentle);
@@ -83,7 +83,7 @@ Q.section("composer", (el) => {
     menu = { ...tok, items, sel: fresh ? 0 : Math.min(menu.sel, items.length - 1) };
     const hl = (n) => (tok.q ? `<em>${n.slice(0, tok.q.length)}</em>${n.slice(tok.q.length)}` : n);
     menuEl.innerHTML = `<div class="menu"><div class="menu-label label">${tok.kind === "@" ? "提到成员 · 会叫醒对方" : "引用任务"}</div><div class="menu-list"><div class="menu-hl"></div>${items.map((it, i) => tok.kind === "@"
-      ? `<div class="menu-item" data-idx="${i}">${it.id ? tile(it, "av--sm") : `<span class="av av--sm">${I("team", 12)}</span>`}<div><div class="nm">${hl(it.name)}</div><div class="desc">${it.desc}</div></div><span class="right">${it.busy ? "忙" : ""}</span></div>`
+      ? `<div class="menu-item" data-idx="${i}">${it.id ? tile(it, "av--sm") : `<span class="av av--sm">${I("team", "inline")}</span>`}<div><div class="nm">${hl(it.name)}</div><div class="desc">${it.desc}</div></div><span class="right">${it.busy ? "忙" : ""}</span></div>`
       : `<div class="menu-item" data-idx="${i}"><span class="mono t3" style="width:28px">#${it.id}</span><div><div class="nm">${it.title}</div></div><span style="width:40px">${track(it.stage, { bare: true })}</span></div>`).join("")}</div><div class="menu-foot"><span><span class="kbd">↑↓</span> 选择</span><span><span class="kbd">↵</span> 确认</span><span><span class="kbd">Esc</span> 关闭</span></div></div>`;
     if (fresh) animate($(".menu", menuEl), { opacity: [0, 1], y: [6, 0], scale: [0.98, 1] }, SPRING.pop);
     $$(".menu-item", menuEl).forEach((it) => { it.onmousedown = (e) => { e.preventDefault(); pick(+it.dataset.idx); }; it.onmouseenter = () => { menu.sel = +it.dataset.idx; moveHl(true); }; });
@@ -103,7 +103,7 @@ Q.section("composer", (el) => {
     const pos = before.length + word.length + 1;
     input.setSelectionRange(pos, pos); input.focus(); menu = null; menuEl.innerHTML = ""; update();
   }
-  function clearFail() { if (!failed) return; failed = false; comp.classList.remove("error"); sendBtn.classList.remove("retry"); sendBtn.innerHTML = I("send", 18); $("#demoErr").textContent = ""; }
+  function clearFail() { if (!failed) return; failed = false; comp.classList.remove("error"); sendBtn.classList.remove("retry"); sendBtn.innerHTML = I("send", "control"); $("#demoErr").textContent = ""; }
   function update() {
     const has = input.value.trim().length > 0;
     if (!failed) sendBtn.classList.toggle("ready", has);
@@ -115,7 +115,7 @@ Q.section("composer", (el) => {
   const files = [];
   const SAMPLES = [{ name: "登录报错截图.png", size: 182000, image: true }, { name: "需求说明.pdf", size: 1240000 }, { name: "server.log", size: 48200 }];
   const kb = (n) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB");
-  const fileChip = (f, i) => `<span class="att" data-i="${i}">${f.image ? `<span class="att-thumb">${I("image", 14)}</span>` : `<span class="att-thumb">${I("file", 14)}</span>`}<span class="att-name">${f.name}</span><span class="att-size">${kb(f.size)}</span><button class="att-x" title="移除">${I("close", 10)}</button></span>`;
+  const fileChip = (f, i) => `<span class="att" data-i="${i}">${f.image ? `<span class="att-thumb">${I("image", "inline")}</span>` : `<span class="att-thumb">${I("file", "inline")}</span>`}<span class="att-name">${f.name}</span><span class="att-size">${kb(f.size)}</span><button class="att-x" title="移除">${I("close", "inline")}</button></span>`;
   const renderFiles = (popLast) => {
     $("#demoFiles").innerHTML = files.map(fileChip).join("");
     $$(".att-x", $("#demoFiles")).forEach((x) => (x.onmousedown = (e) => { e.preventDefault(); const c = x.closest(".att"); animate(c, { opacity: 0, scale: 0.85 }, { duration: 0.12 }).then(() => { files.splice(+c.dataset.i, 1); renderFiles(); }); }));
@@ -136,7 +136,7 @@ Q.section("composer", (el) => {
     const arrow = $(".mv", sendBtn);
     if (arrow) animate(arrow, { y: [0, -16], opacity: [1, 0] }, { duration: 0.16, ease: "easeIn" }).then(() => animate(arrow, { y: [12, 0], opacity: [0, 1] }, SPRING.pop));
     const chat = $("#demoChat"), from = input.getBoundingClientRect();
-    const quote = replyCtx ? `<div class="bubble-quote">${I("reply", 12)}${replyCtx.member} · #${replyCtx.task.id} ${replyCtx.task.title}</div>` : "";
+    const quote = replyCtx ? `<div class="bubble-quote">${I("reply", "inline")}${replyCtx.member} · #${replyCtx.task.id} ${replyCtx.task.title}</div>` : "";
     chat.insertAdjacentHTML("beforeend", `<div class="msg msg--boss" style="padding:6px 0"><div class="bubble">${quote}${fmt(text)}${files.length ? `<div class="bubble-files">${files.map((f, i) => fileChip(f, i)).join("")}</div>` : ""}</div></div>`);
     const bubble = $(".bubble", chat.lastElementChild), r = bubble.getBoundingClientRect();
     animate(bubble, { x: [from.left - r.left, 0], y: [from.top - r.top, 0], opacity: [0, 1], scale: [0.96, 1] }, SPRING.gentle);
@@ -171,7 +171,7 @@ Q.section("composer", (el) => {
   $("#demoFail").onclick = () => {
     if (!input.value.trim()) input.value = "@be2 #14 先保留 users_v1 一个版本，下个迭代再清理";
     failed = true; comp.classList.add("error"); sendBtn.classList.remove("ready"); sendBtn.classList.add("retry");
-    sendBtn.innerHTML = I("retry", 16); $("#demoErr").textContent = "没有送达，点这里重试";
+    sendBtn.innerHTML = I("retry", "row"); $("#demoErr").textContent = "没有送达，点这里重试";
     animate(comp, { x: [0, -4, 4, -2, 0] }, { duration: 0.34 }); update();
   };
   $("#demoPause").onclick = () => { $("#demoNotice").innerHTML = `<div class="composer-notice">成员之间的自动接力已暂停（30 次）。发一条消息就能继续。</div>`; animate($("#demoNotice .composer-notice"), { opacity: [0, 1], y: [6, 0] }, SPRING.pop); };

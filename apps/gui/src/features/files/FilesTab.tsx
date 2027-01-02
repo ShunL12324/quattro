@@ -288,7 +288,7 @@ function PathLine({
         )}
         {keys.length > 0 && (
           <>
-            <Icon name="chevron-right" size={13} />
+            <Icon name="chevron-right" size="inline" />
             {crumb(keys[keys.length - 1], at)}
           </>
         )}
@@ -368,7 +368,7 @@ function TreeBranch({
             onMenu({ entry: e, pos: anchorFromElement(ev.currentTarget), returnEl: ev.currentTarget });
           }}
         >
-          {e.dir ? <Icon name="chevron-right" size={12} /> : <span className="tree-gap" />}
+          {e.dir ? <Icon name="chevron-right" size="inline" /> : <span className="tree-gap" />}
           <KindIcon name={e.name} dir={e.dir} open={isOpen} />
           <span className="file-name">{e.name}</span>
           {!e.dir && <small>{size(e.size)}</small>}

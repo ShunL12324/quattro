@@ -81,12 +81,12 @@ export function RunLog({
       <div className="runlog-bar">
         {earlier && (
           <button type="button" className="btn mini ghost" disabled={earlier.busy} onClick={earlier.load}>
-            <Icon name="clock" size={14} />
+            <Icon name="clock" size="inline" />
             {t("runLog.earlier", { count: 400 })}
           </button>
         )}
         <button type="button" className="btn mini ghost runlog-view" onClick={() => setRaw((v) => !v)}>
-          <Icon name={raw ? "steps" : "terminal"} size={14} />
+          <Icon name={raw ? "steps" : "terminal"} size="inline" />
           {raw ? t("runLog.showSteps") : t("runLog.showRaw")}
         </button>
       </div>
@@ -96,7 +96,7 @@ export function RunLog({
         <ol className="runlog-steps">
           {steps.map((s) => (
             <li key={s.key} className={`runlog-step runlog-step--${s.kind} ${s.failed ? "is-failed" : ""}`}>
-              <Icon name={ICON[s.kind]} size={14} />
+              <Icon name={ICON[s.kind]} size="inline" />
               <div className="runlog-body">
                 <div className={`runlog-title ${s.kind === "cmd" ? "mono" : ""}`}>
                   {s.kind === "text" ? inlineCode(s.title) : s.title}

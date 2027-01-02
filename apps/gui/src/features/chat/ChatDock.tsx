@@ -33,7 +33,7 @@ export function JumpLatest({
     : t("latest.label");
   return (
     <button type="button" className="jump-latest" hidden={!show} aria-label={ariaLabel} onClick={onClick}>
-      <Icon name="end" size={16} />
+      <Icon name="end" />
       {unread > 0 ? <span>{t("latest.newCount", { count: unread })}</span> : t("latest.label")}
       {unread > 0 && mention && <span className="latest-mention">{t("latest.mention")}</span>}
     </button>
@@ -94,7 +94,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
               onClick={() => void actions.open(target.id)}
             >
               <span className="clip">{linkText}</span>
-              {merged && <Icon name="arrow-right" size={14} />}
+              {merged && <Icon name="arrow-right" size="inline" />}
             </button>
           </span>
         )}
@@ -117,7 +117,7 @@ function ClosedThread({ groupId, offline }: { groupId: number; offline: boolean 
           </button>
         )}
         <button type="button" className="btn mini" disabled={busy || offline} onClick={reopen}>
-          <Icon name="restore" size={14} />
+          <Icon name="restore" size="inline" />
           {t("closedThread.reopen")}
         </button>
       </span>

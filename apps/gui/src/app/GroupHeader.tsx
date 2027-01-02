@@ -138,7 +138,7 @@ export function PanelToggle() {
       aria-label={label}
       onClick={() => actions.togglePanel()}
     >
-      <Icon name="panel" size={18} />
+      <Icon name="panel" size="control" />
     </button>
   );
 }
@@ -216,9 +216,9 @@ function DecisionPin({ groupId }: { groupId: number }) {
         aria-label={label}
         onClick={() => void jumpTo(groupId, ask.id)}
       >
-        <Icon name="beacon" size={15} />
+        <Icon name="beacon" />
         <span className="clip">{needs}</span>
-        <Icon name="arrow-right" size={14} />
+        <Icon name="arrow-right" size="inline" />
       </button>
     );
   }
@@ -234,10 +234,10 @@ function DecisionPin({ groupId }: { groupId: number }) {
         aria-expanded={listOpen}
         popoverTarget={listId}
       >
-        <Icon name="beacon" size={15} />
+        <Icon name="beacon" />
         <span className="clip">{needs}</span>
         <b className="pill count">{waiting.length}</b>
-        <Icon name="chevron-down" size={14} />
+        <Icon name="chevron-down" size="inline" />
       </button>
       {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-element-interactions -- popover handles Escape and arrow-key roving focus across child decision buttons */}
       <div

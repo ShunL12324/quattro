@@ -146,7 +146,7 @@ export function Select({
         </span>
         {current?.tag && <span className="select-tag">{current.tag}</span>}
         <span className="select-chev">
-          <Icon name="chevron-down" size={16} />
+          <Icon name="chevron-down" />
         </span>
       </button>
       {open && (
@@ -342,7 +342,7 @@ function SelectListbox({
                 {it.desc && <div className="desc">{it.desc}</div>}
               </div>
               <span className="right">
-                <Icon name="check" size={16} />
+                <Icon name="check" />
               </span>
             </div>
           ))}

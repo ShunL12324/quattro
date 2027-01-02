@@ -89,7 +89,7 @@ function Event({ m, groupId, rowRef }: { m: Message; groupId: number; rowRef: Re
       }}
     >
       <button type="button" className="event-text" {...tip(full)}>
-        <Icon name={noticeIcon(notice)} size={15} />
+        <Icon name={noticeIcon(notice)} />
         <span className="clip">{text}</span>
       </button>
       {threadHere && (
@@ -130,9 +130,9 @@ export function EventGroup({
   return (
     <details className="event-group" id={`${chatMessageId(groupId, first)}-events`}>
       <summary className="event-text">
-        <Icon name="history" size={14} />
+        <Icon name="history" size="inline" />
         <span>{t("notice.events", { count })}</span>
-        <Icon name="chevron-right" size={12} />
+        <Icon name="chevron-right" size="inline" />
       </summary>
       <div className="event-lines stack">{children}</div>
     </details>

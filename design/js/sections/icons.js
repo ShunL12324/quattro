@@ -10,8 +10,8 @@ Q.sections.icons = (el) => {
     window: "窗口",
   };
   const list = Object.entries(QIcons.ICONS);
-  const tile = (name, size = 23) =>
-    `<button class="glyph" data-replay="${name}">${i(name, size)}<small>${name}</small></button>`;
+  const tile = (name) =>
+    `<button class="glyph" data-replay="${name}">${i(name, "large")}<small>${name}</small></button>`;
   const groups = [...new Set(list.map(([, g]) => g.group))]
     .map((key) =>
       sample(
@@ -31,14 +31,24 @@ Q.sections.icons = (el) => {
       `<div class="plate studio"><div class="proof center"></div><div class="stack"><select aria-label="选择图标">${list.map(([name]) => `<option value="${name}">${name}</option>`).join("")}</select><span class="dim timing"></span><div>${Q.btn("重播", "iconPlay", "play")}</div></div></div>`,
     ) +
     part(
-      "光学尺寸",
-      "描边随尺寸收细：16 px 及以下为基准的 1.02 倍，18 至 23 px 为 0.94 倍，更大为 0.87 倍。18 px 起显示细刻线。工具按钮的热区为 34 或 28 px。",
-      `<div class="plate spread wrap">${[14, 16, 18, 20, 24].map((s) => `<div class="stack center">${i("library", s)}${i("stage-active", s)}<small>${s} px</small></div>`).join("")}</div>`,
+      "四种大小",
+      "每枚图标只按用途选一种大小，没有别的数字。大小在 tokens.css 中命名，普通屏幕上线条对齐整像素。",
+      `<div class="plate spread wrap">${[
+        ["inline", "行内", "文字里的标记，带字的小按钮"],
+        ["row", "行首", "一行的第一个图标，只有图标的小按钮"],
+        ["control", "按钮", "只有图标的按钮，导航"],
+        ["large", "大图标", "空白页和醒目的提示"],
+      ]
+        .map(
+          ([size, label, use]) =>
+            `<div class="stack center"><span class="line">${i("library", size)}${i("stage-active", size)}${i("search", size)}</span><b>${label} · ${QIcons.SIZES[size]} px</b><small>${use}</small><small>--icon-${size}</small></div>`,
+        )
+        .join("")}</div>`,
     ) +
     part(
       "笔画如何动",
       "握住的姿态会在移出时从当前帧回位，例如回形针轻转。一次性动作自行结束，例如发送箭头穿过开口。阶梯表示一次运行的步骤，斜笔表示用量，唤醒与程序图标只随实际记录出现。",
-      `<div class="glyphs plate">${["attach", "send", "steps", "tokens", "wake", "process", "download", "beacon"].map((n) => tile(n, 36)).join("")}</div>`,
+      `<div class="glyphs plate">${["attach", "send", "steps", "tokens", "wake", "process", "download", "beacon"].map(tile).join("")}</div>`,
     ) +
     part(list.length + " 枚图标", "图标和动作按名称配对。图形回到原稿，状态另外通过文字、选中底和方向表达。", groups) +
     part(
@@ -73,7 +83,7 @@ Q.sections.icons = (el) => {
   function inspect() {
     const name = select.value;
     const preview = Q.$(".proof", el);
-    preview.innerHTML = i(name, 96);
+    preview.innerHTML = i(name, "large");
     Q.$(".timing", el).textContent = Q.iconTiming(name);
     const svg = Q.$("svg", preview);
     Q.iconMotion(svg, true);

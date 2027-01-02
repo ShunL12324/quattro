@@ -64,7 +64,7 @@ export function PauseRow() {
           setMenu({ x: Math.round(r.left), y: Math.round(r.top) });
         }}
       >
-        <Icon name={direct ? "play" : "pause"} size={18} />
+        <Icon name={direct ? "play" : "pause"} size="control" />
         <span className="wide pause-body">
           <span className="clip pause-text">{rowLabel}</span>
           {direct && <span className="pause-go">{t("pause.goOn")}</span>}

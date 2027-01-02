@@ -45,7 +45,7 @@ function FinishedList<T>({ find: hint, none, items, text, row, pinned }: Finishe
     <>
       {items.length > FEW && (
         <label className="finished-find">
-          <Icon name="search" size={16} />
+          <Icon name="search" />
           <input
             type="text"
             value={find}
