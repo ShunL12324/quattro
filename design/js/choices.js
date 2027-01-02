@@ -97,7 +97,7 @@
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const segment = e.target.closest(".seg button[aria-pressed]");
+    const segment = e.target.closest(":is(.seg, .tabs) button[aria-pressed]");
     if (segment && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
       const items = all("button:not(:disabled)", segment.parentElement);
       const index = items.indexOf(segment);

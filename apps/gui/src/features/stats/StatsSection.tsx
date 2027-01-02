@@ -11,8 +11,9 @@ import { roll } from "../../design/motion";
 import { currentLocale } from "../../i18n";
 import { ApiError, engineFacts, errorText, type StatsRange, type TokenStats, type Usage } from "../../lib/api";
 import { useStore } from "../../lib/store";
-import { Seg, type SegOption } from "../../ui/Seg";
+import { Seg } from "../../ui/Seg";
 import { ShowMore } from "../../ui/ShowMore";
+import type { TabOption } from "../../ui/TabList";
 import { tip } from "../../ui/tooltip";
 import { formatCompact, formatExact, isAllUnreported, totalTokens, USAGE_PARTS } from "./math";
 import { type StatsState } from "./types";
@@ -383,7 +384,7 @@ export function StatsSection() {
   const [range, setRange] = useState<StatsRange>("7d");
   const { state, retry } = useTokenStats(range);
 
-  const rangeOptions = useMemo<SegOption<StatsRange>[]>(
+  const rangeOptions = useMemo<TabOption<StatsRange>[]>(
     () => [
       { value: "today", label: t("stats.range.today") },
       { value: "7d", label: t("stats.range.7d") },

@@ -32,7 +32,7 @@
   font: var(--label);
 }
 
-.panel-tabs-measure > .panel-tab-label {
+.panel-tabs-measure > .tab-label {
   flex: none;
   padding-inline: var(--u4);
 }
