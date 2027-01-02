@@ -146,7 +146,8 @@ function mention(name: string) {
     const sep = d.text && !/\s$/.test(d.text) ? " " : "";
     return { text: `${d.text}${sep}@${name} ` };
   });
-  actions.closePlace();
+  // (where the panel lies over the conversation it covers the field)
+  if (getState().panelOver) actions.foldPanel(true);
   requestAnimationFrame(focusComposer);
 }
 

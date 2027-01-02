@@ -9,7 +9,7 @@ it("restores both axes after a hidden tab returns and resets them for a new Chan
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
-  const show = (mode: "visible" | "hidden", seq: number) =>
+  const show = (mode: "visible" | "hidden", seq: string) =>
     act(() =>
       root.render(
         <Activity mode={mode}>
@@ -20,7 +20,7 @@ it("restores both axes after a hidden tab returns and resets them for a new Chan
       ),
     );
   try {
-    show("visible", 1);
+    show("visible", "1");
     const pane = host.querySelector<HTMLDivElement>('[role="tabpanel"]')!;
     let height = 80;
     Object.defineProperty(pane, "clientHeight", { get: () => height });
@@ -28,17 +28,17 @@ it("restores both axes after a hidden tab returns and resets them for a new Chan
     pane.scrollTop = 140;
     pane.scrollLeft = 35;
     pane.dispatchEvent(new Event("scroll"));
-    show("hidden", 1);
+    show("hidden", "1");
     // Simulate Chromium clearing the offset while the tab has no layout box.
     height = 0;
     pane.scrollTop = pane.scrollLeft = 0;
     pane.dispatchEvent(new Event("scroll"));
     height = 80;
-    show("visible", 1);
+    show("visible", "1");
     expect(host.querySelector('[role="tabpanel"]')).toBe(pane);
     expect([pane.scrollTop, pane.scrollLeft]).toEqual([140, 35]);
     expect(pane.classList.contains("scrolled")).toBe(true);
-    show("visible", 2);
+    show("visible", "2");
     expect([pane.scrollTop, pane.scrollLeft]).toEqual([0, 0]);
     expect(pane.classList.contains("scrolled")).toBe(false);
     expect(pane.classList.contains("more")).toBe(true);

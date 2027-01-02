@@ -251,3 +251,35 @@
   text-align: right;
   color: var(--dim);
 }
+.file-image-wrap {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--surface-sunken);
+  box-shadow: var(--edge-code);
+  cursor: zoom-in;
+}
+.file-image-wrap > img {
+  display: block;
+  max-width: 100%;
+  max-height: 70dvh;
+  margin-inline: auto;
+  object-fit: contain;
+}
+
+/* code and changes: the name stays, and the text takes the rest of the page, so that both its bars are in reach */
+.page-body:has(.file-source, .diff-scroll) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--u6);
+  overflow: hidden;
+}
+.page-body:has(.file-source, .diff-scroll)
+  :is(.pdetail, .pdetail-body, .diff-view) {
+  min-height: 0;
+}
+.page-body :is(.file-source, .diff-scroll) {
+  min-height: 0;
+}

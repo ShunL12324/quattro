@@ -1,18 +1,17 @@
-// The side panel: whether it is open beside the chat. And the large windows over the chat: the thread's changed files,
-// and the project's members, documents and settings.
-import { type Place } from "../model/navigation";
+// The side panel: whether it is open beside the chat, and which of its pages shows.
+import { type PanelPage } from "../model/navigation";
 import { refreshChanges } from "./changes";
-import { hasTasks } from "./selectors";
 import { PANEL_FOLDS_KEY, set, state } from "./state";
 
-/** Opens one of the large windows, in place of the one that is open. */
-export function openPlace(place: Place) {
-  if (place === "changes" && state.active !== null) void refreshChanges(state.active);
-  set({ place, schedulesOpen: false });
+/** Goes to a page of the panel, and opens the panel for it. */
+export function showPage(panelPage: PanelPage) {
+  if (panelPage === "changes" && state.active !== null) void refreshChanges(state.active);
+  set({ panelPage, schedulesOpen: false, panelOpen: true });
 }
 
-export function closePlace() {
-  set({ place: null });
+/** A page over the chat needs the panel's place, or gives it back. */
+export function foldPanel(folded: boolean) {
+  set({ panelOpen: !folded });
 }
 
 /** Whether a thread opens with the panel: as the boss left it there, else folded once it is closed. */
@@ -42,7 +41,6 @@ function keepFolds(panelFolds: Record<number, boolean>) {
 
 /** The boss opens or folds the panel: it is so again when they come back to the thread. */
 export function togglePanel() {
-  if (!hasTasks(state, state.active)) return;
   const panelOpen = !state.panelOpen;
   set({ panelOpen });
   if (state.active !== null && !state.panelOver) keepFolds({ ...state.panelFolds, [state.active]: !panelOpen });

@@ -28,7 +28,6 @@ import { NO_THREAD_COLUMN, useMediaQuery } from "../ui/useMediaQuery";
 import { FinishedThreads } from "./FinishedThreads";
 import { folderActions } from "./folderActions";
 import { HeadquartersCard } from "./Headquarters";
-import { ProjectPlaces } from "./ProjectPlaces";
 import { useThreadActions } from "./threadActions";
 import { RenameThread, ThreadRow } from "./ThreadRow";
 
@@ -231,7 +230,6 @@ export function ThreadPane({ project }: { project: number }) {
         </h2>
         {threaded && <NewThreadButton project={project} />}
       </div>
-      <ProjectPlaces />
       <HeadquartersCard project={project} />
       <div className="thread-scroll">
         <ThreadList project={project} onFinished={() => setLooking(true)} />
@@ -352,7 +350,6 @@ function ThreadPopover({
             <span className="clip fill">{name}</span>
             {threaded && <NewThreadButton project={project} onBeforeOpen={onPick} />}
           </div>
-          <ProjectPlaces onPick={onPick} />
           <HeadquartersCard project={project} onPick={onPick} />
           <ThreadList
             project={project}

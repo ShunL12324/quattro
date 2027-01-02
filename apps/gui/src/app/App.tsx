@@ -1,6 +1,6 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
 // TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). What
-// changed, the members, the knowledge and the project's settings open in windows over them (PlaceWindows.tsx).
+// is open from the dock (a file, a diff, a document) lies as a page over the conversation (panel/DetailPage.tsx).
 import {
   type CSSProperties,
   memo,
@@ -19,6 +19,7 @@ import { iconMotion } from "../design/helpers";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
+import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
 import { Api, connect, errorText, groupRef, inTauri, type RemoteHost } from "../lib/api";
@@ -27,7 +28,7 @@ import { registerPageCloser } from "../lib/focus";
 import { PANEL_LIES_OVER } from "../lib/model/navigation";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, getState, hasTasks, useStore } from "../lib/store";
+import { actions, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -42,7 +43,6 @@ import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 import { NewGroup } from "./NewGroup";
 import { PaintWarmup } from "./PaintWarmup";
-import { PlaceWindows } from "./PlaceWindows";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
@@ -52,13 +52,6 @@ import { useTrafficLightInset } from "./trafficLights";
 
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
-
-/** Closes the window of one of the project's places. Returns whether one was open. */
-function closePlace() {
-  const open = getState().place !== null;
-  if (open) actions.closePlace();
-  return open;
-}
 
 const RAIL_KEY = "quattro.railCompact";
 
@@ -173,7 +166,7 @@ function useAppEffects(api: Api | null, groupsLoaded: boolean) {
   const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
   useEffect(() => void showWaiting(waiting), [waiting]);
   useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
-  useEffect(() => registerPageCloser(closePlace), []);
+  useEffect(() => registerPageCloser(closePages), []);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
@@ -243,15 +236,12 @@ function AppOverlays({
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
   const member = useStore((s) => s.member);
-  const place = useStore((s) => s.place);
-  const active = useStore((s) => s.active);
   const memberKey = useStore((s) => {
     if (!s.member) return null;
     const list = s.members[s.member.group];
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
-  // a member's window lies over whatever is shown, also over one of the project's
-  const activeHostId = useMemo(() => (active === null ? null : groupRef(active).host), [active]);
+  // a member's window lies over whatever is shown
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
@@ -259,13 +249,8 @@ function AppOverlays({
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
       {error && <ErrorToast error={error} />}
       {inboxOpen && <Inbox onClose={onCloseInbox} />}
-      {/* where the dialogs are drawn */}
+      {/* where the dialogs are drawn, and the pages while no conversation shows */}
       <div className="page-host" />
-      {showChat && place && active !== null && (
-        <MachineContext value={activeHostId}>
-          <PlaceWindows place={place} active={active} />
-        </MachineContext>
-      )}
       {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
@@ -331,6 +316,8 @@ function MainColumns(p: MainColumnsProps) {
           <GroupHeader />
           <section className="main-body">
             <GroupViews groupId={p.active!} view={CachedChat} />
+            {/* a page opened from the panel takes the conversation's place */}
+            <div className="chat-pages" />
           </section>
         </section>
       )}
@@ -365,9 +352,7 @@ export default function App() {
   const activeHost = useStore((s) =>
     activeGroup?.host === undefined ? undefined : s.hosts.find((h) => h.id === activeGroup.host),
   );
-  // (only a thread with tasks has one)
-  const hasPanel = useStore((s) => hasTasks(s, s.active));
-  const panelOpen = useStore((s) => s.panelOpen) && hasPanel;
+  const panelOpen = useStore((s) => s.panelOpen);
   const groupsLoaded = useStore((s) => s.groupsLoaded);
   const hasGroups = useStore((s) => s.groups.length > 0);
   const schedulesOpen = useStore((s) => s.schedulesOpen);
@@ -393,7 +378,7 @@ export default function App() {
       { translate: "0 0", opacity: 1 },
       { translate: "100% 0", opacity: 0 },
     ],
-    `${active} ${hasPanel}`,
+    `${active}`,
   );
 
   const [inboxOpen, setInboxOpen] = useState(false);
@@ -417,7 +402,7 @@ export default function App() {
       data-tauri-drag-region
     >
       <TitleBar railCompact={railCompact} onToggleRail={toggleRail} lights={lights} />
-      {showChat && hasPanel && <PanelToggle />}
+      {showChat && <PanelToggle />}
       {/* a paired computer's group sets up members with that computer's engines */}
       <MachineContext value={activeHostId}>
         <MainColumns

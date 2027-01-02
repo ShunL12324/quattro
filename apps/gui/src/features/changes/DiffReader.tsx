@@ -1,4 +1,4 @@
-// An open diff beside the list it was opened from, and the marks of a changed file.
+// An open diff over the place it was opened from, and the marks of a changed file.
 import type { TFunction } from "i18next";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,9 +9,10 @@ import { reveal } from "../../lib/reveal";
 import { actions } from "../../lib/store";
 import { type Action, Actions } from "../../ui/Actions";
 import { PaneState } from "../../ui/PaneState";
-import { Reader, type Step } from "../../ui/Reader";
 import { tip } from "../../ui/tooltip";
 import { type useLoadedDetail } from "../../ui/useLoadedDetail";
+import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailPage";
 import { Diff } from "./Diff";
 import { type OpenDiff, statusOf } from "./files";
 import { isOneSided, type ParsedDiff, parseDiff, type View, VIEWS } from "./parse";
@@ -111,9 +112,10 @@ function CommitLog({ commits }: { commits: Commit[] }) {
   );
 }
 
-/** A change or a commit: its name and how much changed, one line about it, then the lines. The name
+/** A change or a commit as a page: its name and how much changed, one line about it, then the lines. The name
  *  stands there while the lines are read, and when they cannot be. */
 function DiffPage({
+  back,
   detail,
   step,
   shows,
@@ -123,7 +125,8 @@ function DiffPage({
   oneFile = false,
   more = NO_MORE,
 }: {
-  detail: { shown: { value?: DiffText; error?: unknown } | null; retry: () => void };
+  back: string;
+  detail: { shown: { value?: DiffText; error?: unknown } | null; close: () => void; retry: () => void };
   step?: Step;
   shows: string;
   title: string;
@@ -146,7 +149,9 @@ function DiffPage({
   const items = buildDiffActions({ parsed, text, view, setView, copy, more, t });
 
   return (
-    <Reader
+    <Detail
+      back={back}
+      onBack={detail.close}
       step={step}
       shows={shows}
       className="diff-reader"
@@ -162,17 +167,19 @@ function DiffPage({
       ) : (
         <PaneState loading text={t("linesLoading")} />
       )}
-    </Reader>
+    </Detail>
   );
 }
 
 /** The diff `detail` shows. */
 export function DiffReader({
   groupId,
+  back,
   detail,
   step,
 }: {
   groupId: number;
+  back: string;
   detail: ReturnType<typeof useLoadedDetail<OpenDiff, DiffText>>;
   step?: Step;
 }) {
@@ -181,6 +188,7 @@ export function DiffReader({
   if (!open) return null;
   return (
     <DiffPage
+      back={back}
       detail={detail}
       step={step}
       shows={open.key}
