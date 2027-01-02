@@ -1,7 +1,6 @@
 // The one canvas of the app goes from thread to thread with whoever shows a map: a context and its shaders are dear.
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { usePrefs } from "../../../lib/prefs";
 import { openContext } from "./context";
 import type { GlassScene } from "./scene";
 import type { Stage } from "./stage";
@@ -44,6 +43,14 @@ export interface Glass {
   show(scene: GlassScene): void;
 }
 
+/** The theme the page shows: it changes a moment after the preference, and with the system without any preference. */
+const isDay = () => document.documentElement.dataset.theme === "paper";
+function onTheme(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+
 function usePixelRatio(): number {
   const [ratio, setRatio] = useState(devicePixelRatio);
   useEffect(() => {
@@ -65,7 +72,7 @@ export function useGlass(
   const [state, setState] = useState({ on: false, quick: false });
   const [here, setHere] = useState<Stage | null>(null);
   const waiting = useRef<GlassScene | null>(null);
-  const theme = usePrefs().theme;
+  const day = useSyncExternalStore(onTheme, isDay);
   const ratio = usePixelRatio();
 
   useEffect(() => {
@@ -110,9 +117,9 @@ export function useGlass(
 
   useLayoutEffect(() => {
     if (!here) return;
-    here.setLook(document.documentElement.dataset.theme === "paper", ratio, still);
+    here.setLook(day, ratio, still);
     if (waiting.current) here.show(waiting.current);
-  }, [here, theme, ratio, still]);
+  }, [here, day, ratio, still]);
 
   useEffect(() => {
     const el = scroller.current;
