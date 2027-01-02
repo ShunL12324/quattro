@@ -31,7 +31,7 @@
 
 /* what is read at once says nothing */
 .pane-state[data-state="loading"] {
-  animation: appear var(--fade) var(--ease) 300ms backwards;
+  animation: appear var(--fade) var(--ease) var(--shift) backwards;
 }
 
 /* on a page it stands on the title's edge */
