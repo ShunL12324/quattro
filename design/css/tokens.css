@@ -197,11 +197,7 @@
 }
 
 :root {
-  /* For the design/explore studies */
-  --surface-canvas: var(--surface-main);
-  --surface-frame: var(--surface-base);
   --danger-soft: color-mix(in srgb, var(--bad) 12%, transparent);
-  --scrim: var(--veil);
 
   /* Typography: bundled Noto Sans SC covers CJK; keep native Apple fonts first and Segoe for Latin on Windows. */
   --font-sans:
