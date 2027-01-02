@@ -1,12 +1,4 @@
 {
-  "apps/gui/src/app/shell.css": {
-    "84px in \"--tb-pad\" is not a design value": 1
-  },
-  "apps/gui/src/app/threads.css": {
-    "16px in \"height\" is not a design value": 1,
-    "24px in \"height\" is not a design value": 1,
-    "24px in \"min-height\" is not a design value": 1
-  },
   "apps/gui/src/features/schedules/schedules.css": {
     "2 in \"z-index\" is not a design value": 1
   },
@@ -20,7 +12,6 @@
   "design/css/base.css": {
     "dead class .chart": 1,
     "dead class .cover": 1,
-    "dead class .flex": 1,
     "dead class .panel-content": 1,
     "dead class .snippet": 1
   },
@@ -37,16 +28,11 @@
     "dead class .tools": 3
   },
   "design/css/controls.css": {
-    "1 in \"z-index\" is not a design value": 1,
-    "12px in \"height\" is not a design value": 1,
-    "dead class .cascade": 3,
     "dead class .err-msg": 2,
     "dead class .extra-info": 2,
-    "dead class .invalid": 2,
     "dead class .menu-hl": 1,
     "dead class .paper-flight": 1,
-    "dead class .pressed": 4,
-    "dead class .segment": 8
+    "dead class .pressed": 4
   },
   "design/css/files.css": {
     "--compact is retired": 1,
@@ -68,10 +54,6 @@
   },
   "design/css/group-settings.css": {
     "40px in \"--group-emblem\" is not a design value": 1
-  },
-  "design/css/identity.css": {
-    "dead class .q4": 1,
-    "dead class .typing": 1
   },
   "design/css/library.css": {
     "--compact is retired": 2
@@ -114,15 +96,6 @@
     "6px in \"height\" is not a design value": 1,
     "7px in \"height\" is not a design value": 2
   },
-  "design/css/side.css": {
-    "-6px in \"margin-left\" is not a design value": 1,
-    "16px in \"--s\" is not a design value": 1,
-    "18px in \"--s\" is not a design value": 2,
-    "1px in \"margin\" is not a design value": 1,
-    "1px in \"margin-top\" is not a design value": 1,
-    "30px in \"min-height\" is not a design value": 1,
-    "32px in \"min-height\" is not a design value": 1
-  },
   "design/css/tasks.css": {
     "dead class .collapsed": 2,
     "dead class .context-value": 2,
@@ -164,13 +137,6 @@
     "unread token --surface-tab": 1
   },
   "design/css/window.css": {
-    "--hit-l is retired": 4,
-    "1 in \"z-index\" is not a design value": 1,
-    "2 in \"z-index\" is not a design value": 2,
-    "4 in \"z-index\" is not a design value": 1,
-    "5 in \"z-index\" is not a design value": 2,
-    "6 in \"z-index\" is not a design value": 1,
-    "6px in \"height\" is not a design value": 3,
     "dead class .folder-link": 4,
     "dead class .inline-status": 1,
     "dead class .release-note": 2
