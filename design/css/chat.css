@@ -370,7 +370,7 @@
  * vertical-align: middle centres on the Latin x-height; --chip-lift raises a chip to the middle of
  * the Chinese glyphs beside it (measured: 0.1 em at chat sizes 13, 14 and 20). */
 :is(.text, .decision-body) {
-  --chip-h: calc(var(--text-chat) + 6px);
+  --chip-h: calc(var(--text-chat) + var(--u3));
   --chip-lift: calc(var(--text-chat) * -0.1);
 }
 :is(.md, .doc-text) {
@@ -531,7 +531,7 @@
   top: auto;
   max-width: none;
   vertical-align: baseline;
-  padding: 1px var(--u2);
+  padding: var(--u1) var(--u2);
   line-height: inherit;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -541,14 +541,14 @@
   max-width: 18em;
   height: auto;
   min-height: var(--u6);
-  padding-block: 1px;
+  padding-block: var(--u1);
   top: 0;
   vertical-align: -1px;
 }
 .md-table :is(th, td) .mention {
   height: auto;
   min-height: var(--u6);
-  padding-block: 1px;
+  padding-block: var(--u1);
   top: 0;
   vertical-align: -1px;
 }
@@ -624,63 +624,6 @@
 .event-actions {
   flex: none;
   gap: var(--u2);
-}
-/* a failed turn: whose, what the engine said, on which task, and what one can do */
-.turn-failure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-  width: 100%;
-  padding: var(--u4) var(--u5);
-  background: var(--surface-card);
-  box-shadow: var(--edge-chip);
-  border-radius: var(--r-card);
-}
-.turn-failure-head {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  min-width: 0;
-  color: var(--bad);
-  font: var(--label);
-}
-.turn-failure-head svg {
-  flex: none;
-}
-.turn-failure-head b {
-  font-weight: var(--strong);
-}
-.turn-failure-head time {
-  margin-left: auto;
-  flex: none;
-  color: var(--muted);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-}
-.turn-failure-error {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin: 0;
-  color: var(--ink);
-  font: var(--label);
-  overflow-wrap: anywhere;
-}
-.turn-failure-where {
-  display: flex;
-  gap: var(--u4);
-  min-width: 0;
-  color: var(--muted);
-}
-.turn-failure-where > * {
-  min-width: 0;
-}
-.turn-failure-where button {
-  color: var(--muted);
-}
-.turn-failure-where button:hover {
-  color: var(--ink);
 }
 .msg-file-chip {
   display: inline-flex;
@@ -790,8 +733,8 @@
   grid-area: 1 / 1;
   display: grid;
   place-items: center;
-  width: var(--hit-l);
-  height: var(--hit-l);
+  width: var(--hit);
+  height: var(--hit);
   border-radius: var(--radius-pill);
   color: var(--ink);
   background: var(--surface-small);
@@ -895,25 +838,6 @@
 }
 .rhythm {
   gap: var(--u2);
-}
-.rhythm .ln {
-  animation: pulse 2.4s var(--flow) infinite;
-}
-.rhythm .ln:nth-child(2) {
-  animation-delay: 0.16s;
-}
-.rhythm .ln:nth-child(3) {
-  animation-delay: 0.32s;
-}
-@keyframes pulse {
-  0%,
-  50%,
-  100% {
-    opacity: 1;
-  }
-  24% {
-    opacity: 0.28;
-  }
 }
 .quote {
   display: inline-flex;

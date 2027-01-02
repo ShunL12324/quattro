@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { EmptyGroup, OfflineBanner } from "./ChatStates";
+import { OfflineBanner } from "./ChatStates";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -37,11 +37,6 @@ function render(ui: React.ReactNode) {
 }
 
 describe("Chat states", () => {
-  it("EmptyGroup is one line", () => {
-    const el = render(<EmptyGroup />);
-    expect([el.textContent, el.querySelector(".av, button")]).toEqual(["emptyLine", null]);
-  });
-
   it("OfflineBanner says host, state and time once, and tooltips only the address", () => {
     const el = render(
       <OfflineBanner

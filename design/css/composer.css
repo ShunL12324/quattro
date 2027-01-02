@@ -416,7 +416,7 @@
 
 .picker-id {
   flex: none;
-  min-width: var(--compact);
+  min-width: var(--hit-s);
   font-variant-numeric: var(--numbers);
 }
 
