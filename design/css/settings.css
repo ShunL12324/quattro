@@ -437,29 +437,29 @@
 .theme-demo i:last-of-type::before {
   content: "";
   display: block;
-  height: 7px;
+  height: var(--u3);
   border-radius: var(--r-inline);
   background: var(--line-guide);
   /* stylelint-disable quattro/surface-roles -- text lines in a drawn window */
   box-shadow:
-    0 12px var(--edge),
-    0 24px var(--edge),
-    0 36px var(--edge);
+    0 var(--u5) var(--edge),
+    0 var(--u8) var(--edge),
+    0 calc(3 * var(--u5)) var(--edge);
   /* stylelint-enable quattro/surface-roles */
 }
 
 .theme-demo i:nth-child(2)::before {
   content: "";
   display: block;
-  height: 7px;
+  height: var(--u3);
   width: 49%;
   margin: var(--u2) 0 0 auto;
   border-radius: var(--r-inline);
   background: var(--surface-own);
   /* stylelint-disable quattro/surface-roles -- text lines in a drawn window */
   box-shadow:
-    -24px 13px var(--edge),
-    -24px 25px var(--edge);
+    calc(-1 * var(--u8)) var(--u5) var(--edge),
+    calc(-1 * var(--u8)) var(--u8) var(--edge);
   /* stylelint-enable quattro/surface-roles */
 }
 
@@ -467,8 +467,8 @@
   position: absolute;
   bottom: 14px;
   right: 30%;
-  height: 11px;
-  width: 11px;
+  height: var(--u5);
+  width: var(--u5);
   border-radius: var(--r-inline);
   background: var(--surface-key-flat);
   box-shadow: var(--depth-key);
@@ -518,8 +518,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: var(--icon-row);
+  height: var(--icon-row);
   border-radius: 50%;
   background: var(--surface-track);
   box-shadow: var(--edge-tick);
@@ -530,8 +530,8 @@
 
 .radio-dot::after {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: var(--u3);
+  height: var(--u3);
   border-radius: 50%;
   background: var(--dot-on-key);
   opacity: 0;
@@ -614,7 +614,7 @@
 .aset-notes {
   max-height: 160px;
   margin: 0;
-  padding: 0 0 0 calc(20px + var(--u5));
+  padding: 0 0 0 calc(var(--u7) + var(--u5));
   overflow: auto;
   font: var(--label);
   color: var(--muted);
@@ -631,7 +631,7 @@
 }
 
 .aset-notes :is(ul, ol) :is(ul, ol) {
-  padding-left: 1.25em;
+  padding-left: var(--u6);
 }
 
 .aset-notes li + li {
@@ -758,7 +758,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--u2);
-  height: var(--compact);
+  height: var(--hit-s);
   padding: 0 var(--u4);
   border-radius: var(--r-row);
   background: var(--surface-card);
@@ -832,7 +832,7 @@
   display: flex;
   align-items: center;
   gap: var(--u4);
-  min-height: var(--compact);
+  min-height: var(--hit);
   width: 100%;
 }
 
@@ -1070,7 +1070,7 @@
 .engine-error,
 .engine-note {
   margin: var(--u1) 0 0;
-  padding-left: calc(16px + var(--u3));
+  padding-left: calc(var(--icon-row) + var(--u3));
   font: var(--meta);
   overflow-wrap: anywhere;
 }
@@ -1143,7 +1143,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u2);
-  padding: var(--u2) 0 var(--u2) calc(16px + var(--u3));
+  padding: var(--u2) 0 var(--u2) calc(var(--icon-row) + var(--u3));
 }
 .quota-list {
   display: grid;
@@ -1237,7 +1237,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u4);
-  margin: var(--u2) 0 var(--u2) calc(16px + var(--u3));
+  margin: var(--u2) 0 var(--u2) calc(var(--icon-row) + var(--u3));
   padding: var(--u5);
   border-radius: var(--r-card);
   background: var(--surface-sunken);

@@ -6,11 +6,12 @@ import "./stats.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EngineMark, Icon } from "../../design";
+import { EngineMark } from "../../design";
 import { roll } from "../../design/motion";
 import { currentLocale } from "../../i18n";
 import { ApiError, engineFacts, errorText, type StatsRange, type TokenStats, type Usage } from "../../lib/api";
 import { useStore } from "../../lib/store";
+import { PaneState } from "../../ui/PaneState";
 import { Seg } from "../../ui/Seg";
 import { ShowMore } from "../../ui/ShowMore";
 import type { TabOption } from "../../ui/TabList";
@@ -350,18 +351,11 @@ function StatsBody({ data }: { data: TokenStats }) {
 
   // Empty state when no turns were recorded in this window (or ever).
   if (data.turns === 0) {
+    const never = data.first === null;
     return (
-      <div className="stats-empty" role="status">
-        <span className="stats-empty-icon" aria-hidden="true">
-          <Icon name="activity" size="large" />
-        </span>
-        <p className="stats-empty-title">
-          {data.first === null ? t("stats.emptyNeverTitle") : t("stats.emptyRangeTitle")}
-        </p>
-        <p className="stats-empty-copy">
-          {data.first === null ? t("stats.emptyNeverCopy") : t("stats.emptyRangeCopy")}
-        </p>
-      </div>
+      <PaneState text={never ? t("stats.emptyNeverTitle") : t("stats.emptyRangeTitle")}>
+        <small>{never ? t("stats.emptyNeverCopy") : t("stats.emptyRangeCopy")}</small>
+      </PaneState>
     );
   }
 
@@ -420,29 +414,13 @@ export function StatsSection() {
       )}
 
       {state.kind === "unsupported" && (
-        <div className="stats-empty" role="status">
-          <span className="stats-empty-icon" aria-hidden="true">
-            <Icon name="activity" size="large" />
-          </span>
-          <p className="stats-empty-title">{t("stats.unsupportedTitle")}</p>
-          <p className="stats-empty-copy">{t("stats.unsupportedCopy")}</p>
-        </div>
+        <PaneState text={t("stats.unsupportedTitle")}>
+          <small>{t("stats.unsupportedCopy")}</small>
+        </PaneState>
       )}
 
       {state.kind === "error" && (
-        <div className="stats-error" role="alert">
-          <span className="stats-error-icon" aria-hidden="true">
-            <Icon name="warning" size="control" />
-          </span>
-          <div className="stats-error-copy">
-            <p className="stats-error-title">{t("stats.errorTitle")}</p>
-            <p className="stats-error-detail">{state.message}</p>
-          </div>
-          <button type="button" className="btn mini" onClick={retry}>
-            <Icon name="retry" size="inline" />
-            {t("common:action.retry")}
-          </button>
-        </div>
+        <PaneState text={t("stats.errorTitle")} error={state.message} onRetry={retry} />
       )}
 
       {state.kind === "ready" && <StatsBody data={state.data} />}

@@ -1,8 +1,8 @@
 /* Group settings tab, group overview reader and new group dialog kit styles (「银雕」).
  * Owned by slice D9 (#card-558). */
 :root {
-  --group-emblem: 40px;
-  --group-emblem-lg: 48px;
+  --group-emblem: var(--avatar-lg);
+  --group-emblem-lg: var(--row-l);
   --group-budget-w: 72px;
   --group-overview-max: 740px;
   --roster-engine-w: 96px;

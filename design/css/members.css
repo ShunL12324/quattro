@@ -1,9 +1,8 @@
 /* Member list, expanded card, profile reader, run log and recruit dialog kit styles.
    Owned by slice D5 (#card-558). Overrides earlier member rules in tasks.css (loaded prior in kit.css). */
 :root {
-  --avatar-recruit: 56px;
   /* the lead's crown, a disc on its portrait's top-right corner */
-  --crown-badge: 14px;
+  --crown-badge: var(--icon-inline);
   --crown-badge-out: -5px;
 }
 
@@ -41,7 +40,7 @@
  * plate and rim keep it clear on any row state (hover, open, current) in both themes. */
 .member .crown-mark {
   position: absolute;
-  z-index: 1;
+  z-index: var(--z-sticky);
   top: var(--crown-badge-out);
   right: var(--crown-badge-out);
   display: grid;
@@ -552,7 +551,7 @@
   color: var(--muted);
 }
 .profile .run-row .run-error {
-  padding-left: calc(12px + 15px + 2 * var(--u3));
+  padding-left: calc(var(--icon-inline) + var(--icon-row) + 2 * var(--u3));
   font: var(--meta);
   color: var(--bad);
   overflow-wrap: anywhere;
@@ -658,7 +657,7 @@
   align-items: center;
 }
 .recruit-portrait .av {
-  --s: var(--avatar-recruit);
+  --s: var(--avatar-xl);
 }
 .recruit-figure {
   position: relative;
@@ -698,8 +697,8 @@
   border-radius: var(--r-row);
 }
 .figures img {
-  width: 40px;
-  height: 40px;
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
 }
 .figures .is-taken img {
   opacity: 0.45;
@@ -959,9 +958,6 @@
 }
 
 /* One small activity light in the time column. A single word carries the signal. */
-.team-list {
-  --member-size: 22px;
-}
 .team-list .member-doing .action > :is(svg, .svgbox) {
   display: none;
 }
