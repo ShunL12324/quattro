@@ -195,7 +195,7 @@
   function show(app, key, id) {
     if (!app || !$(".panel", app)) return;
     dismiss(app);
-    const seg = $(".panel .seg", app);
+    const seg = $(".panel .tabs", app);
     const active = $("[aria-pressed=true]", seg);
     const next = $('[data-key="' + Q.panelKey(key) + '"]', seg);
     const body = $(".panel-content", app);
@@ -415,7 +415,7 @@
       const picker = $(".picker:not([inert])", e.target.closest(".composer") || document);
       if (app && $(".shade", app)) dismiss(app);
       else if (picker) closePicker(picker);
-      else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .seg [aria-pressed=true]", app).dataset.key);
+      else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .tabs [aria-pressed=true]", app).dataset.key);
       else if (app) $(".member.open .member-summary", app)?.click();
     }
     if (e.target.matches(".composer textarea") && !e.isComposing) {
@@ -631,7 +631,7 @@
         break;
       case "back":
         if (!app) return;
-        show(app, Q.panelKey($(".panel .seg [aria-pressed=true]", app).dataset.key));
+        show(app, Q.panelKey($(".panel .tabs [aria-pressed=true]", app).dataset.key));
         break;
       case "tab":
         if (!app) return select(b);

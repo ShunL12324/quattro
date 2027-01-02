@@ -7,15 +7,6 @@
     "24px in \"height\" is not a design value": 1,
     "24px in \"min-height\" is not a design value": 1
   },
-  "apps/gui/src/features/glassmap/glassmap.css": {
-    "1px in \"height\" is not a design value": 1,
-    "26px in \"height\" is not a design value": 1,
-    "30px in \"height\" is not a design value": 1,
-    "32px in \"height\" is not a design value": 1,
-    "34px in \"height\" is not a design value": 1,
-    "4px in \"height\" is not a design value": 1,
-    "50px in \"height\" is not a design value": 1
-  },
   "apps/gui/src/features/schedules/schedules.css": {
     "2 in \"z-index\" is not a design value": 1
   },
