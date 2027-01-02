@@ -9,9 +9,9 @@ import { initI18n } from "../../i18n";
 import { set, state } from "../../lib/store/state";
 import { firstTasks } from "./flat-plan-helpers";
 import { FlatOverview } from "./FlatOverview";
-import { type Model, modelOf } from "./model";
+import { type Model, modelOf } from "../work/model";
 import { splitOverviewZones } from "./overview";
-import { many, SCENES } from "./scenes";
+import { many, SCENES } from "../work/scenes";
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),

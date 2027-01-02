@@ -12,7 +12,7 @@ import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { Detail } from "../panel/Detail";
 import { type Step } from "../panel/DetailPage";
-import { type useLoadedDetail } from "../panel/useLoadedDetail";
+import { type useLoadedDetail } from "../../ui/useLoadedDetail";
 import { Diff } from "./Diff";
 import { type OpenDiff, statusOf } from "./files";
 import { isOneSided, type ParsedDiff, parseDiff, type View, VIEWS } from "./parse";

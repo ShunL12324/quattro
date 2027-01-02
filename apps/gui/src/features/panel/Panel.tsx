@@ -8,7 +8,7 @@ import { Activity, memo, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ChatGroup, PANEL_VIEWS, type PanelView, useStore } from "../../lib/store";
-import { MembersTab } from "./MembersTab";
+import { MembersTab } from "../members/MembersTab";
 import { PanelSplit } from "./PanelSplit";
 import { PanelTabs } from "./PanelTabs";
 import { usePanelShares } from "./shares";

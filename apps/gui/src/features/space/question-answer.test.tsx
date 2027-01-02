@@ -7,7 +7,7 @@ import type { Card, Group, Member, Message } from "../../lib/api";
 import { actions, getState } from "../../lib/store";
 import { set } from "../../lib/store/state";
 import { refreshAsks } from "../../lib/store/tasks";
-import { modelOf, type Read } from "./model";
+import { modelOf, type Read } from "../work/model";
 import { SpaceView } from "./SpaceView";
 
 const mocks = vi.hoisted(() => ({

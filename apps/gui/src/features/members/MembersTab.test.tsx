@@ -6,8 +6,8 @@ import { beforeAll, expect, it, vi } from "vitest";
 
 import { initI18n } from "../../i18n";
 import type { Member } from "../../lib/api";
-import type { Read } from "../space/model";
-import { shop } from "../space/scenes";
+import type { Read } from "../work/model";
+import { shop } from "../work/scenes";
 import { MembersTab } from "./MembersTab";
 
 const store = vi.hoisted(() => ({

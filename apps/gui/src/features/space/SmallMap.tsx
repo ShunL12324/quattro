@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 
 import { jobKind, lineOrder } from "./flat-plan-helpers";
-import type { Job, Zone } from "./model";
+import type { Job, Zone } from "../work/model";
 import type { SmallTree } from "./small-tree";
 import type { TreeId } from "./task-graph";
 import type { TreeMap } from "./tree-map";

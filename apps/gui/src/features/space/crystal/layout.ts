@@ -1,7 +1,7 @@
 // Where everything of the crystal map stands: which tasks are drawn, their platforms, columns and rows, the lines
 // between them, the camera, and the places of the words over the picture. One unit is about 58 px. The platforms lie
 // behind each other (along z). Wide: the order runs along x, to the goal at the right. Narrow: along z, goal first.
-import type { Job } from "../model";
+import type { Job } from "../../work/model";
 import { isLive } from "../task-graph";
 import type { MapCamera, MapScene, MapState } from "./contract";
 import { blocksOf, choose, type CrystalInput, type Grid, stateOf } from "./grid";

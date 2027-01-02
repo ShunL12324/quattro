@@ -10,7 +10,7 @@ import { actions } from "../../../lib/store";
 import { tip } from "../../../ui/tooltip";
 import { useNow } from "../../chat/runs";
 import { checkpointCount, figureForName, type JobKind, jobKind, statusKey, stepHeading } from "../flat-plan-helpers";
-import type { Job, Zone } from "../model";
+import type { Job, Zone } from "../../work/model";
 import { isAnswerable } from "../tree-map";
 import type { Box, CrystalLayout, Hidden, TaskPlace, TierPlace } from "./layout";
 import { openJob } from "./open-job";

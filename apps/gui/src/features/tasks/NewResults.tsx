@@ -6,7 +6,7 @@ import { type Card } from "../../lib/api";
 import { shownName } from "../../lib/format";
 import { type Teammate } from "../../lib/store";
 import { TaskShell } from "./TaskShell";
-import { usePart } from "./usePart";
+import { usePart } from "../../ui/usePart";
 
 /** How many are listed at a time. */
 const SHOWN = 10;

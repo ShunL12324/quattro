@@ -1,11 +1,11 @@
 import { SETTINGS_SECTIONS, type SettingsSection } from "../model/navigation";
-import { showTab, showTasks } from "./panel";
+import { openPlace, showTasks } from "./panel";
 import { findCard } from "./selectors";
 import { set, type State, state, TASK_VIEWS_KEY, type TaskView, type ViewerImage } from "./state";
 
-/** The changes, from their list. */
+/** The changed files, from the first one. */
 export function showChanges() {
-  showTab("changes");
+  openPlace("changes");
   set((s) => ({ changesSeq: s.changesSeq + 1 }));
 }
 
@@ -24,7 +24,7 @@ export function openCard(id: number, from: number | null = null) {
   if (!findCard(state, id)) return;
   showTasks();
   setTaskView(state.groups.find((g) => g.id === state.active)?.project == null ? "main" : "thread", "list");
-  set({ member: null, taskDetail: id, taskFrom: from === id ? null : from, openCard: id });
+  set({ member: null, place: null, taskDetail: id, taskFrom: from === id ? null : from, openCard: id });
   setTimeout(() => {
     if (state.openCard === id) set({ openCard: null });
   }, MARK_MS);
@@ -36,7 +36,7 @@ export function toggleCard(id: number) {
 }
 
 export function openSettings() {
-  showTab("settings");
+  openPlace("settings");
 }
 
 export function appSettings(open: boolean | SettingsSection) {
@@ -47,9 +47,9 @@ export function newGroup(open: boolean) {
   set({ creating: open });
 }
 
-/** A library document in the 资料 tab (a `lib:` link). */
+/** A library document in the window of the project's knowledge (a `lib:` link). */
 export function openLibrary(name: string) {
-  showTab("library");
+  openPlace("library");
   set({ libraryOpen: name });
 }
 

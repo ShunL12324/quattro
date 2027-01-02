@@ -2,7 +2,7 @@
 // A task opens in its row, and the chat stays beside it.
 import { useTranslation } from "react-i18next";
 
-import { Pane } from "../panel/Pane";
+import { Pane } from "../../ui/Pane";
 import { TaskList } from "./TaskList";
 
 export function Tasks({ groupId }: { groupId: number }) {

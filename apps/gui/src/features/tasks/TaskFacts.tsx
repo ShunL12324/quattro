@@ -7,7 +7,7 @@ import { fullTime, namedWhen, shownName } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
 import { SHOW_TASK_FACTS, type TaskCheckpoint, type TaskResultFact } from "./facts";
-import { TaskRing } from "./TaskRing";
+import { TaskRing } from "../work/TaskRing";
 
 export function TaskResult({
   result,

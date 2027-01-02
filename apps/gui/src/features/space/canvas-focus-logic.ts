@@ -13,7 +13,7 @@ import {
   type ViewportTransform,
   zoomAtPoint,
 } from "./canvas-viewport-math";
-import type { Job } from "./model";
+import type { Job } from "../work/model";
 import type { TreeId } from "./task-graph";
 
 export interface CanvasFocusPill {

@@ -4,9 +4,9 @@ import { useTranslation } from "react-i18next";
 import { Avatar, Icon } from "../../design";
 import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
-import { QuestionLink } from "../tasks/ChatLink";
+import { QuestionLink } from "../work/ChatLink";
 import { checkpointCount, figureForName, jobKind, statusKey, stepHeading, waitingNames } from "./flat-plan-helpers";
-import type { Job, Now, Zone } from "./model";
+import type { Job, Now, Zone } from "../work/model";
 
 interface FlatPlanDetailProps {
   job: Job;

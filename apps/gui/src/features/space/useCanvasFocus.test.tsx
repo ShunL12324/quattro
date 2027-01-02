@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CanvasViewport, type CanvasViewportHandle } from "./CanvasViewport";
-import type { Job } from "./model";
+import type { Job } from "../work/model";
 import {
   type CanvasFocusController,
   type CanvasFocusPill,

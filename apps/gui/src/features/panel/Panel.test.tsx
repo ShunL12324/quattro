@@ -8,7 +8,7 @@ import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
 import type * as StoreModule from "../../lib/store";
 import type { PanelView } from "../../lib/store";
-import { shop } from "../space/scenes";
+import { shop } from "../work/scenes";
 import { Tasks } from "../tasks/Tasks";
 import { Panel } from "./Panel";
 import { DEFAULT, LEAST, saved } from "./shares";
@@ -47,7 +47,7 @@ vi.mock("../space/SpaceView", () => ({
   ),
 }));
 
-vi.mock("../space/Counts", () => ({
+vi.mock("../members/Counts", () => ({
   Counts: () => <span data-testid="members-counts" />,
 }));
 

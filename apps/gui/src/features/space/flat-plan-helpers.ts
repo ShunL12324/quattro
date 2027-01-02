@@ -1,6 +1,6 @@
 import { figureFor } from "../../design/figures";
 import type { Group } from "../../lib/api";
-import { type Job, type Now, personKey, type Zone } from "./model";
+import { type Job, type Now, personKey, type Zone } from "../work/model";
 
 export type JobKind = "ask" | "bad" | "question" | "run" | "handed" | "ready" | "wait" | "done";
 

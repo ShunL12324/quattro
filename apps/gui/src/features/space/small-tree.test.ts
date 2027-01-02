@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Job, Zone } from "./model";
+import type { Job, Zone } from "../work/model";
 import { smallTree } from "./small-tree";
 import { buildTreeMap } from "./tree-map";
 import { treeOf } from "./tree-maps";

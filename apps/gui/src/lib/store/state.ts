@@ -16,7 +16,7 @@ import type {
   Schedule,
   UsageSettings,
 } from "../api";
-import { PANEL_TABS, type PanelTab, type SettingsSection } from "../model/navigation";
+import { type Place, type SettingsSection } from "../model/navigation";
 import type { Closings, LastRead } from "../newResult";
 import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
 import { type Stay, stays } from "../threads";
@@ -39,10 +39,8 @@ export interface State {
   active: number | null;
   /** The member whose window is open, and the thread whose step and runs it shows. */
   member: { name: string; group: number } | null;
-  /** The side panel's open tab. */
-  panelTab: PanelTab;
-  /** Which views of the side panel are on (persisted, with the tab): one, or several under each other. */
-  panelViews: Record<PanelView, boolean>;
+  /** What is open in a large window over the chat: the thread's changed files, or one of the project's places. */
+  place: Place | null;
   /** The tasks as a list or as the map (persisted). */
   taskViews: Record<"main" | "thread", TaskView>;
   /** The card just pointed at: scrolled to and briefly marked in the list. */
@@ -63,8 +61,6 @@ export interface State {
   panelOver: boolean;
   /** Threads in which the boss folded the panel (true) or opened it (false), persisted. */
   panelFolds: Record<number, boolean>;
-  /** What the panel showed before one of the project's places took it, and whether it was open. */
-  wayBack: { panelViews: Record<PanelView, boolean>; panelTab: PanelTab; panelOpen: boolean } | null;
   /** The new-group dialog is open (one instance for the rail, palette, empty state and ⌘N). */
   creating: boolean;
   /** The app settings dialog is open. */
@@ -197,11 +193,6 @@ const parseObject = (raw: string | null): Record<string, unknown> => {
   }
 };
 
-/** The views of the side panel, from the top down: one at a time, or some of them together. */
-export const PANEL_VIEWS = ["tasks", "members", "project"] as const;
-export type PanelView = (typeof PANEL_VIEWS)[number];
-/** (under "quattro.panelViews" an older version kept which of its three were on: not taken over) */
-export const PANEL_KEY = "quattro.panel";
 /** Threads in which the boss folded the panel (true) or opened it (false). */
 export const PANEL_FOLDS_KEY = "quattro.panelFolds";
 const loadFolds = (): State["panelFolds"] =>
@@ -210,14 +201,6 @@ const loadFolds = (): State["panelFolds"] =>
       (e): e is [string, boolean] => typeof e[1] === "boolean",
     ),
   );
-const loadPanel = (): Pick<State, "panelViews" | "panelTab"> => {
-  const raw = parseObject(localStorage.getItem(PANEL_KEY));
-  const kept = { tasks: raw.tasks === true, members: raw.members === true, project: raw.project === true };
-  const panelTab = PANEL_TABS.find((tab) => tab === raw.tab) ?? "changes";
-  // (an older version kept the members or the documents alone; the panel begins with the thread's own)
-  const thread = kept.tasks || (kept.members ? kept.project : kept.project && panelTab !== "library");
-  return { panelViews: thread ? kept : { tasks: true, members: false, project: false }, panelTab };
-};
 
 /** How the tasks are shown: chosen for the overview and for the threads, each by itself. */
 export type TaskView = "list" | "map";
@@ -263,7 +246,7 @@ export let state: State = {
   groups: [],
   active: null,
   member: null,
-  ...loadPanel(),
+  place: null,
   taskViews: loadTaskViews(),
   openCard: null,
   taskDetail: null,
@@ -274,7 +257,6 @@ export let state: State = {
   panelOpen: true,
   panelOver: false,
   panelFolds: loadFolds(),
-  wayBack: null,
   creating: false,
   appSettings: null,
   members: {},

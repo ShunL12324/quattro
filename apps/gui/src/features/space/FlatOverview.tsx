@@ -10,7 +10,7 @@ import { projectLine } from "../../lib/projectLine";
 import { useStore } from "../../lib/store";
 import { QuietLine } from "../../ui/QuietLine";
 import { ZoomLine } from "./FlatPlanChrome";
-import type { Model, Now, Zone } from "./model";
+import type { Model, Now, Zone } from "../work/model";
 import { hasMap, splitOverviewZones } from "./overview";
 import { OverviewThread } from "./OverviewThread";
 import { treeOf } from "./tree-maps";

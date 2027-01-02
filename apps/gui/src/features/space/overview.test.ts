@@ -1,7 +1,7 @@
 // Pure data shaping for the flat 2D project overview and deduplicated Members panel.
 import { describe, expect, it } from "vitest";
 
-import type { Link, Model, One, Zone } from "./model";
+import type { Link, Model, One, Zone } from "../work/model";
 import {
   activeHeadsOf,
   hasMap,

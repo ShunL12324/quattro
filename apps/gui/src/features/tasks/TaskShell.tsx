@@ -11,7 +11,7 @@ import { Face } from "./Face";
 import { HostedContext } from "./hosted";
 import { OpenBody, OpenHead } from "./OpenTask";
 import { TaskFrame } from "./TaskFrame";
-import { TreeJoint } from "./TaskRing";
+import { TreeJoint } from "../work/TaskRing";
 import { useTaskRow } from "./useTaskRow";
 
 const NONE: ReadonlySet<number> = new Set();

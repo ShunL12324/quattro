@@ -2,8 +2,8 @@ import { beforeAll, expect, test } from "vitest";
 
 import { initI18n } from "../../i18n";
 import type { Card, Member } from "../../lib/api";
-import { actorActForJob } from "./actor-poses";
-import { firstTasks } from "./flat-plan-helpers";
+import { actorActForJob } from "../space/actor-poses";
+import { firstTasks } from "../space/flat-plan-helpers";
 import { type Model, modelOf, modelReader, nowReader, type Read, type Zone } from "./model";
 import { branches, many, quiet, type Scene, SCENES, shop, small } from "./scenes";
 

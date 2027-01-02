@@ -23,7 +23,7 @@ import { useAsked } from "../members/asked";
 import { useEngineLimited } from "../quota/limits";
 import { amount, currentAction, recentSteps, tokenSum, useLiveRun, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
-import { ChatLink } from "../tasks/ChatLink";
+import { ChatLink } from "../work/ChatLink";
 
 /** How long a hover rests on a working row before its peek opens (a pass over the list opens none). */
 const PEEK_DELAY = 300;

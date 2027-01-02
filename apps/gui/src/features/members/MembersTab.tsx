@@ -17,10 +17,10 @@ import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Recruit } from "../members/Recruit";
 import { floorThreads } from "../office/band/who";
-import { Counts } from "../space/Counts";
-import { personKey, stuckReader } from "../space/model";
+import { Counts } from "./Counts";
+import { personKey, stuckReader } from "../work/model";
 import { MemberRow } from "./MemberRow";
-import { Pane } from "./Pane";
+import { Pane } from "../../ui/Pane";
 import { projectRows, type Rows, threadRows } from "./rows";
 
 export function MembersTab({ project, active }: { project: number; active: number }) {

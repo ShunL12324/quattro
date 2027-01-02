@@ -24,9 +24,9 @@ import { taskPresentation } from "./presentation";
 import { SubtaskRow } from "./SubtaskRow";
 import { type TaskEdit, TaskEditor } from "./TaskEditor";
 import { TaskRecord, TaskRelated } from "./TaskHistory";
-import { CardLinks } from "./TaskLinks";
+import { CardLinks } from "../work/TaskLinks";
 import { TaskReader } from "./TaskReader";
-import { usePart } from "./usePart";
+import { usePart } from "../../ui/usePart";
 
 const changed = (e: TaskEdit) => e.title !== e.from.title || e.body !== e.from.body;
 

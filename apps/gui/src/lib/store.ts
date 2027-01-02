@@ -17,14 +17,10 @@ import {
 } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
 import {
-  choosePlace,
   closePlace,
-  foldPanel,
   layPanelOver,
   openPlace,
-  showTab,
   togglePanel,
-  toggleView,
 } from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
@@ -45,7 +41,6 @@ import {
 } from "./store/views";
 export { liveKey } from "./store/merge";
 export { threadToOpen } from "./store/navigation";
-export { placeAlone } from "./store/panel";
 export {
   EMPTY,
   findCard,
@@ -63,8 +58,6 @@ export {
   getState,
   InTaskContext,
   lastReadOf,
-  PANEL_VIEWS,
-  type PanelView,
   type State,
   type TaskView,
   type Upload,
@@ -94,11 +87,8 @@ export const actions = {
   loadProjectCards,
   loadAsks,
   loadClosedCards,
-  showTab,
   readChanges,
   showChanges,
-  toggleView,
-  choosePlace,
   openPlace,
   closePlace,
   setTaskView,
@@ -112,7 +102,6 @@ export const actions = {
   runShown,
   toggleCard,
   togglePanel,
-  foldPanel,
   layPanelOver,
   reply,
   draft: updateDraft,

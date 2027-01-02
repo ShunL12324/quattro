@@ -13,7 +13,7 @@ import { fitTransform, MIN_HOME_SCALE, overviewStep, type ViewportSpace } from "
 import { CanvasViewport, type CanvasViewportHandle } from "../CanvasViewport";
 import { threadOwnerState } from "../flat-plan-helpers";
 import { FocusPill, MapControls, ThreadNotice } from "../FlatPlanChrome";
-import type { Job, Zone } from "../model";
+import type { Job, Zone } from "../../work/model";
 import { goalOf } from "../tree-maps";
 import { useCanvasFocus, useCanvasFocusLayout } from "../useCanvasFocus";
 import { CrystalPicture } from "./CrystalPicture";

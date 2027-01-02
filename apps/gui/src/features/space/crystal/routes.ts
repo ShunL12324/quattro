@@ -1,5 +1,5 @@
 // The lines of the crystal map: from each task to those that wait for it, and the last ones to the goal.
-import type { Job } from "../model";
+import type { Job } from "../../work/model";
 import { isLive } from "../task-graph";
 import type { Cell, Grid } from "./grid";
 import { BLOCK, type Flat, FLOOR, lastOf, type Point, RAMP, type Route, type Tier, TOWER } from "./measures";

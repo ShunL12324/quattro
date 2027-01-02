@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { Icon } from "../design";
 import { useLastRun } from "../features/runs/format";
-import { questionOf } from "../features/space/model";
+import { questionOf } from "../features/work/model";
 import i18n from "../i18n";
 import { errorText, type Group } from "../lib/api";
 import { failureTitle, lostConnection } from "../lib/failed";

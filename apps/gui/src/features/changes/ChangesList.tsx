@@ -22,7 +22,7 @@ import { QuietLine } from "../../ui/QuietLine";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { type Step } from "../panel/DetailPage";
-import { useLoadedDetail } from "../panel/useLoadedDetail";
+import { useLoadedDetail } from "../../ui/useLoadedDetail";
 import { DiffReader, FileCounts } from "./DiffReader";
 import {
   aheadCount,

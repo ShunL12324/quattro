@@ -1,6 +1,6 @@
 // The tree of each thread, kept: a thread looks the same among the others and when it is opened, and it is laid out
 // again only when something changed that decides where a task stands.
-import type { Job, Zone } from "./model";
+import type { Job, Zone } from "../work/model";
 import { buildTreeMap, sameLayout, type TreeMap, type TreeWords } from "./tree-map";
 
 interface Kept {

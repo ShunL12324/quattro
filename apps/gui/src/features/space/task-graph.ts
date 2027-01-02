@@ -1,7 +1,7 @@
 // Which task leads to which, as a tree that ends at the goal: every unfinished task has one line, to the task after it
 // that is furthest from the goal. What else a task waits for is only counted here, and shown when somebody picks it.
 // Finished tasks are not in it: only the goal says how many they are.
-import type { Job } from "./model";
+import type { Job } from "../work/model";
 
 /** A task by its number, or the goal. */
 export type TreeId = number | "goal";

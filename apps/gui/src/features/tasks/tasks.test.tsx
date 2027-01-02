@@ -13,7 +13,7 @@ import { stripShownFacts } from "./facts";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { TaskRow } from "./TaskRow";
 import { TaskShell } from "./TaskShell";
-import { toneOf } from "./tone";
+import { toneOf } from "../work/tone";
 
 const createCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const updateCardSpy = vi.fn<(...args: unknown[]) => Promise<unknown>>();

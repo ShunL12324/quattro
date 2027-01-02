@@ -11,7 +11,7 @@ import {
   type ViewportTransform,
 } from "./canvas-viewport-math";
 import { nodeWords, stepHeading } from "./flat-plan-helpers";
-import type { Job } from "./model";
+import type { Job } from "../work/model";
 import { isLive, type TaskGraph, taskGraph, type TreeId, type TreeNode } from "./task-graph";
 import { layTree, TREE, type TreeBox, type TreeLine, type TreeSize } from "./tree-layout";
 

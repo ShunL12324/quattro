@@ -9,9 +9,9 @@ import { shownName } from "../../lib/format";
 import { actions } from "../../lib/store";
 import { tip } from "../../ui/tooltip";
 import { useLastRun } from "../runs/format";
-import { QuestionLink } from "../tasks/ChatLink";
+import { QuestionLink } from "../work/ChatLink";
 import { figureForName, firstTasks } from "./flat-plan-helpers";
-import { type Job, type Link, type Now, personKey, type Zone } from "./model";
+import { type Job, type Link, type Now, personKey, type Zone } from "../work/model";
 import {
   type ActiveHead,
   activeHeadsOf,

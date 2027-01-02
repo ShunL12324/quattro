@@ -8,9 +8,9 @@ import { type Card } from "../../lib/api";
 import { cardStanding, stageOf, subtasks } from "../../lib/cards";
 import { shownName } from "../../lib/format";
 import { tip } from "../../ui/tooltip";
-import { TaskFlags } from "./TaskFlags";
-import { TaskRing } from "./TaskRing";
-import { toneOf } from "./tone";
+import { TaskFlags } from "../work/TaskFlags";
+import { TaskRing } from "../work/TaskRing";
+import { toneOf } from "../work/tone";
 
 export interface RowFacts {
   card: Card;

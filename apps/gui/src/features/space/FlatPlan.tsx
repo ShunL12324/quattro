@@ -14,7 +14,7 @@ import { activityForJob, threadOwnerState } from "./flat-plan-helpers";
 import { EmptyThread, FocusPill, MapControls, ThreadNotice } from "./FlatPlanChrome";
 import { FlatPlanDetail } from "./FlatPlanDetail";
 import { FlatTaskNode, GoalNode } from "./FlatPlanNode";
-import { type Job, type Now, nowReader, type Zone } from "./model";
+import { type Job, type Now, nowReader, type Zone } from "../work/model";
 import type { TreeId } from "./task-graph";
 import { endsOf, traceOf, treeHome, type TreeMap, type TreeMapNode } from "./tree-map";
 import { goalOf, treeOf } from "./tree-maps";

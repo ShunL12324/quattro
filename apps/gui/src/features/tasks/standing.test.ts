@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import type { Card } from "../../lib/api";
 import { type CardStanding, cardStanding } from "../../lib/cards";
-import { modelOf, type Read } from "../space/model";
+import { modelOf, type Read } from "../work/model";
 import { taskPresentation } from "./presentation";
-import { toneOf } from "./tone";
+import { toneOf } from "../work/tone";
 
 const group = { name: "", created_at: "2026-01-01T00:00:00Z" };
 const make = (over: object) =>

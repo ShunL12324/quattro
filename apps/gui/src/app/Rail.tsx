@@ -52,8 +52,8 @@ function buildGroupMenuItems(opts: {
     label: t("header.groupSettings"),
     icon: "dial",
     onSelect: () => {
-      if (!inside) void actions.open(threadToOpen(group.id)).then(() => actions.showTab("settings"));
-      else actions.showTab("settings");
+      if (!inside) void actions.open(threadToOpen(group.id)).then(() => actions.openSettings());
+      else actions.openSettings();
     },
   });
   if (!away && group.threads) {

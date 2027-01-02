@@ -4,7 +4,7 @@ import { figureFor } from "../../design/figures";
 import type { Act } from "./figures";
 import { KNOWN } from "./figures-made";
 import { DOING } from "./figures-poses";
-import type { Job, Now, One } from "./model";
+import type { Job, Now, One } from "../work/model";
 
 export interface ActorFraming {
   /** Horizontal camera target offset in figure units (+x is viewer right). */

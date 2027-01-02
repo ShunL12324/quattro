@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Job } from "./model";
+import type { Job } from "../work/model";
 import { taskGraph, type TreeId } from "./task-graph";
 
 const job = (id: number, state: Job["state"], after: number[] = []): Job => ({

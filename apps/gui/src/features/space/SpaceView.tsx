@@ -8,7 +8,7 @@ import { useForms } from "../../lib/useForms";
 import { floorThreads } from "../office/band/who";
 import { ThreadMap } from "./crystal/ThreadMap";
 import { FlatOverview } from "./FlatOverview";
-import { modelReader, nowReader } from "./model";
+import { modelReader, nowReader } from "../work/model";
 
 export function SpaceView({ project, active }: { project: number; active: number }) {
   const { t } = useTranslation("app");

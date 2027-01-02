@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Job, Zone } from "../model";
+import type { Job, Zone } from "../../work/model";
 import { ThreadMap } from "./ThreadMap";
 
 const mocks = vi.hoisted(() => ({

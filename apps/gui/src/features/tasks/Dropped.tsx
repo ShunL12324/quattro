@@ -7,7 +7,7 @@ import { useForms } from "../../lib/useForms";
 import { QuietLine } from "../../ui/QuietLine";
 import { Unfold } from "../../ui/Unfold";
 import { TaskRow } from "./TaskRow";
-import { usePart } from "./usePart";
+import { usePart } from "../../ui/usePart";
 import { usePartOpen } from "./usePartOpen";
 
 /** How many are listed at a time. */

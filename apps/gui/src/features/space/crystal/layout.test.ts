@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { type Job, modelOf } from "../model";
-import { branches, many, type Scene, small } from "../scenes";
+import { type Job, modelOf } from "../../work/model";
+import { branches, many, type Scene, small } from "../../work/scenes";
 import type { CrystalInput } from "./grid";
 import { type Box, crystalLayout } from "./layout";
 

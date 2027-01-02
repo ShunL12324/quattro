@@ -13,7 +13,7 @@ import { type Teammate } from "../../lib/store";
 import { PaneState } from "../../ui/PaneState";
 import { tip } from "../../ui/tooltip";
 import { MarkdownBody } from "../chat/Markdown";
-import { ChatLink } from "./ChatLink";
+import { ChatLink } from "../work/ChatLink";
 import { type TaskPresentation } from "./presentation";
 import { TaskCheckpoints, TaskOutcome, TaskResult } from "./TaskFacts";
 

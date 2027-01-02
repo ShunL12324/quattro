@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Group } from "../../lib/api";
 import { FlatPlan } from "./FlatPlan";
-import type { Job, Zone } from "./model";
+import type { Job, Zone } from "../work/model";
 import * as treeLayout from "./tree-layout";
 
 const mocks = vi.hoisted(() => {

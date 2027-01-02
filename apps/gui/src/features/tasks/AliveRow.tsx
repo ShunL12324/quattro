@@ -12,13 +12,13 @@ import { Since } from "../../ui/Since";
 import { useNow } from "../chat/runs";
 import { currentAction, waitingText } from "../runs/format";
 import { ActionLine } from "../runs/RunParts";
-import { line } from "../space/model";
+import { line } from "../work/model";
 import { isNext } from "./arrange";
 import { useAtTask } from "./atTask";
-import { ChatLink } from "./ChatLink";
+import { ChatLink } from "../work/ChatLink";
 import { TaskShell } from "./TaskShell";
-import { usePart } from "./usePart";
-import { useWaits } from "./useWaits";
+import { usePart } from "../../ui/usePart";
+import { useWaits } from "../work/useWaits";
 
 /** A row lists this many open subtasks at a time. */
 const SUBTASKS = 20;

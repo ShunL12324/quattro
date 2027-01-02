@@ -1,5 +1,5 @@
 // Pure data shaping for the flat 2D project overview and deduplicated Members panel.
-import type { Link, Model, One, Zone } from "./model";
+import type { Link, Model, One, Zone } from "../work/model";
 
 export interface ActiveHead {
   one: One;

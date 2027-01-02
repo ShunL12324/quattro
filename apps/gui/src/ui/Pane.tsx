@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
-import { useStore } from "../../lib/store";
+import { useStore } from "../lib/store";
 
 /** A scroller that keeps its place while it is hidden; its edges fade only where there is more to scroll to. */
 export function Pane({
