@@ -46,7 +46,7 @@ body {
 
 /* No layout shift: scroll areas keep the scrollbar's room whether or not it is showing. */
 .history,
-.panel-tab,
+.pane,
 .runlog-steps,
 .log,
 .diff,

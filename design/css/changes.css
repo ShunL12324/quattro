@@ -152,12 +152,6 @@
   min-width: 0;
 }
 
-/* how much changed, behind the name */
-.pdetail-title > .change-counts {
-  gap: var(--u4);
-  margin-left: var(--u2);
-}
-
 .commit-log {
   font: var(--meta);
   color: var(--dim);

@@ -9,6 +9,7 @@
 @import "./identity.css";
 @import "./gauge.css";
 @import "./overlays.css";
+@import "./places.css";
 @import "../app/shell.css";
 @import "../app/threads.css";
 @import "../app/headquarters.css";
@@ -17,11 +18,8 @@
 @import "../features/chat/composer.css";
 @import "../features/panel/panel.css";
 @import "../features/panel/tabs.css";
-@import "../features/panel/detail.css";
-@import "../features/panel/pages.css";
 @import "../features/office/band/band.css";
 @import "../features/tasks/tasks.css";
-@import "../features/files/filetree.css";
 @import "../features/changes/changes.css";
 @import "../features/library/library.css";
 @import "../features/members/members.css";

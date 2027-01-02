@@ -93,9 +93,8 @@
     "chat": "对话",
     "schedules": "定时任务",
     "tasks": "任务",
-    "changes": "改动",
-    "commits": "提交",
-    "files": "文件",
+    "changes": "改过的文件",
+    "members": "成员",
     "library": "知识",
     "groupSettings": "项目设置",
     "categories": {
@@ -113,7 +112,7 @@
       "member": "成员",
       "task": "任务",
       "library": "知识",
-      "panel": "侧栏",
+      "panel": "窗口",
       "settings": "设置",
       "command": "命令"
     },
@@ -194,9 +193,18 @@
       "here": "这台电脑",
       "there": "另一台电脑",
       "tried": "已重试",
-      "signIn": { "title": "{{engine}} 未登录", "how": "在{{where}}上重新登录，然后重试。" },
-      "usage": { "title": "{{engine}} 已达到用量上限", "how": "等用量重置或充值后，再重试。" },
-      "missing": { "title": "找不到 {{engine}}", "how": "在{{where}}上安装它或把它加入 PATH，然后重试。" },
+      "signIn": {
+        "title": "{{engine}} 未登录",
+        "how": "在{{where}}上重新登录，然后重试。"
+      },
+      "usage": {
+        "title": "{{engine}} 已达到用量上限",
+        "how": "等用量重置或充值后，再重试。"
+      },
+      "missing": {
+        "title": "找不到 {{engine}}",
+        "how": "在{{where}}上安装它或把它加入 PATH，然后重试。"
+      },
       "certificate": {
         "title": "{{engine}} 不信任当前连接的证书",
         "how": "检查{{where}}上的代理或证书，然后重试。"

@@ -10,9 +10,9 @@
     "owner": "负责人",
     "stopped": "已停止",
     "resting": "休息中",
-    "here": "在这个 thread",
+    "here": "在这个话题",
     "elsewhere": "项目里的其他成员",
-    "nobody": "还没有人在这个 thread 工作。"
+    "nobody": "还没有人在这个话题工作。"
   },
   "waiting": {
     "card": "等 #{{card}}：{{what}}",

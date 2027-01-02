@@ -49,7 +49,7 @@ afterEach(() => {
 it("keeps the way back outside the scrollable document list", () => {
   const onBack = vi.fn();
   act(() => root.render(<Organizer groupId={2} docs={DOCS} onBack={onBack} />));
-  const list = host.querySelector('.panel-tab[role="group"]')!;
+  const list = host.querySelector('.pane[role="group"]')!;
   const back = host.querySelector<HTMLButtonElement>(".organizer-back")!;
   expect(list.querySelectorAll("[data-doc]")).toHaveLength(DOCS.length);
   expect(list.contains(back)).toBe(false);

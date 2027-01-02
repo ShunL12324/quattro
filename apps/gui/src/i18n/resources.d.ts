@@ -115,9 +115,8 @@ export interface Resources {
       "chat": "Chat";
       "schedules": "Schedules";
       "tasks": "Tasks";
-      "changes": "Changes";
-      "commits": "Commits";
-      "files": "Files";
+      "changes": "Changed files";
+      "members": "Members";
       "library": "Knowledge";
       "groupSettings": "Project settings";
       "categories": {
@@ -135,7 +134,7 @@ export interface Resources {
         "member": "Member";
         "task": "Task";
         "library": "Knowledge";
-        "panel": "Panel";
+        "panel": "Window";
         "settings": "Settings";
         "command": "Command";
       };
@@ -476,16 +475,15 @@ export interface Resources {
     };
   };
   "changes": {
+    "listLabel": "What changed";
     "loading": "Loading changes…";
     "listFailed": "The changes couldn't be read.";
-    "back": "Changes";
     "linesLoading": "Reading the changes…";
     "linesFailed": "These changes couldn't be read.";
     "allCommitted": "Everything is committed.";
     "noneInProject": "No changes in this project yet.";
     "thisThread": "This thread";
     "restOfProject": "Rest of the project";
-    "commits": "Commits";
     "waitingToMerge": "Waiting to be merged";
     "noChanges": "No changes";
     "noneInThread": "No changes in this thread yet.";
@@ -1400,11 +1398,8 @@ export interface Resources {
   };
   "panel": {
     "tabs": {
-      "label": "What the side panel shows";
       "tasks": "Tasks";
-      "changes": "Changes";
-      "graph": "Commits";
-      "files": "Files";
+      "changes": "Changed files";
       "library": "Knowledge";
       "settings": "Project settings";
       "members": "Members";
@@ -1430,9 +1425,6 @@ export interface Resources {
       "nameRequired": "Project name cannot be empty";
       "cwdRequired": "Working folder cannot be empty";
     };
-    "resizeViews": "Resize {{above}} and {{below}}";
-    "more": "More";
-    "together": "Show together";
     "taskView": {
       "label": "Tasks as";
       "list": "List";

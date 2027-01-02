@@ -1,4 +1,4 @@
-// The Members tab: in a thread who does something there and who rests, then the project's others behind one line; in
+// The Members window: in a thread who does something there and who rests, then the project's others behind one line; in
 // the project's main thread everybody.
 import { type TFunction } from "i18next";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -146,6 +146,7 @@ function mention(name: string) {
     const sep = d.text && !/\s$/.test(d.text) ? " " : "";
     return { text: `${d.text}${sep}@${name} ` };
   });
+  actions.closePlace();
   requestAnimationFrame(focusComposer);
 }
 

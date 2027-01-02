@@ -98,9 +98,8 @@
     "chat": "Chat",
     "schedules": "Schedules",
     "tasks": "Tasks",
-    "changes": "Changes",
-    "commits": "Commits",
-    "files": "Files",
+    "changes": "Changed files",
+    "members": "Members",
     "library": "Knowledge",
     "groupSettings": "Project settings",
     "categories": {
@@ -118,7 +117,7 @@
       "member": "Member",
       "task": "Task",
       "library": "Knowledge",
-      "panel": "Panel",
+      "panel": "Window",
       "settings": "Settings",
       "command": "Command"
     },
@@ -199,7 +198,10 @@
       "here": "this computer",
       "there": "the other computer",
       "tried": "Tried again",
-      "signIn": { "title": "{{engine}} is not signed in", "how": "Sign in on {{where}}, then retry." },
+      "signIn": {
+        "title": "{{engine}} is not signed in",
+        "how": "Sign in on {{where}}, then retry."
+      },
       "usage": {
         "title": "{{engine}} has reached its usage limit",
         "how": "Wait until the limit resets or add credit, then retry."

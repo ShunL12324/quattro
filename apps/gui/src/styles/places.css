@@ -1,0 +1,192 @@
+/* The windows of the project's places and of what changed (ui/PlaceWindow.tsx), what scrolls in them (ui/Pane.tsx),
+ * and what is open beside a list (ui/Reader.tsx). */
+.page-host {
+  display: contents;
+}
+
+/* What scrolls on its own (ui/Pane.tsx); an edge fades only while there is more beyond it. */
+.pane {
+  --row-pad: var(--panel-inset);
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--xs);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  animation: appear var(--fade) var(--ease);
+}
+
+.pane.scrolled {
+  --fade-top: var(--sm);
+}
+
+.pane.more {
+  --fade-bottom: var(--section);
+}
+
+/* as large as what it has to say: two columns take the window's room, one column its own width */
+.sheet-dialog.place-window {
+  gap: 0;
+  width: min(720px, 92vw);
+  height: min(720px, 86dvh);
+  max-height: 86dvh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.sheet-dialog.place-window:is([data-place="changes"], [data-place="library"]) {
+  width: min(1360px, 92vw);
+  height: 86dvh;
+}
+
+.sheet-dialog.place-window[data-place="settings"] {
+  width: min(600px, 92vw);
+  height: auto;
+}
+
+.place-window > .modal-title {
+  padding: var(--u5) var(--u5) var(--u4) var(--u8);
+}
+
+.place-window > :not(.modal-title) {
+  flex: 1;
+  min-height: 0;
+}
+
+/* in one column everything stands on the title's edge */
+.place-window > .pane {
+  --row-pad: var(--u8);
+
+  padding-bottom: var(--u6);
+}
+
+.place-columns {
+  display: grid;
+  grid-template-columns: clamp(280px, 30%, 380px) minmax(0, 1fr);
+  border-top: var(--divider-section);
+}
+
+.place-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--u4) var(--u4) 0;
+  border-right: var(--divider-column);
+  background: var(--surface-side);
+}
+
+.place-reader {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reader {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reader-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--u5);
+  padding: var(--u6) var(--u5) var(--u5) var(--u8);
+}
+
+.reader-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-title {
+  margin: 0;
+  color: var(--ink);
+  font: var(--title);
+  overflow-wrap: anywhere;
+}
+
+.reader-title > .change-counts {
+  gap: var(--u4);
+  margin-left: var(--u2);
+}
+
+.reader-sub {
+  display: block;
+  margin-top: var(--u1);
+  color: var(--dim);
+  font: var(--meta);
+  font-variant-numeric: var(--numbers);
+  overflow-wrap: anywhere;
+}
+
+.reader-tools {
+  flex: none;
+  gap: var(--u2);
+}
+
+.reader-body {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--u5);
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--u8) var(--u8);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  color: var(--muted);
+  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+}
+
+.reader-body > * {
+  flex: none;
+}
+
+.reader-body.scrolled {
+  --fade-top: var(--sm);
+}
+
+.reader-body.more {
+  --fade-bottom: var(--section);
+}
+
+/* lines of code: the text takes the rest of the window, so that both its bars are in reach */
+.reader-body:has(.diff-scroll) {
+  padding-bottom: var(--u6);
+  overflow: hidden;
+}
+
+.reader-body:has(.diff-scroll) .diff-view {
+  flex: 1;
+  min-height: 0;
+}
+
+.reader-body .diff-scroll {
+  min-height: 0;
+}
+
+.reader-body .pane-state {
+  padding-inline: 0;
+}
+
+/* a value that cannot be changed here (a paired computer's folder): read-only, selectable to copy */
+.pset-static {
+  user-select: text;
+  font: var(--code);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}

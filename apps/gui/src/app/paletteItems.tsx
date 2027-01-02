@@ -144,7 +144,7 @@ function buildGoItems(opts: {
             : []),
           {
             key: "members",
-            icon: icon("members"),
+            icon: icon("people"),
             label: t("palette.members"),
             badge: kind.panel,
             run: () => actions.openPlace("members"),

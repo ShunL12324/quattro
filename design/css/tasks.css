@@ -58,7 +58,7 @@
   min-width: 0;
   min-height: 0;
 }
-.tasks-view > .panel-tab {
+.tasks-view > .pane {
   padding-inline: var(--panel-pad);
   container-type: inline-size;
 }

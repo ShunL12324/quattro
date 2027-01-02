@@ -1,6 +1,6 @@
 // Desktop application shell (Silver 40926a7, slice D1 #card-567):
-// TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). Every
-// detail (task, member, file, diff, document, project overview) opens as a page in the place of the chat (#card-1095).
+// TitleBar + dock-edge PanelToggle + `.columns` (Rail, Conversation, resizable right Dock). What
+// changed, the members, the knowledge and the project's settings open in windows over them (PlaceWindows.tsx).
 import {
   type CSSProperties,
   memo,
@@ -19,7 +19,6 @@ import { iconMotion } from "../design/helpers";
 import { ChatView } from "../features/chat/ChatView";
 import { MemberWindow } from "../features/members/MemberWindow";
 import { MachineContext, prefetchModels } from "../features/members/models";
-import { closePages } from "../features/panel/pages";
 import { Panel } from "../features/panel/Panel";
 import { SchedulesView } from "../features/schedules/SchedulesView";
 import { Tasks } from "../features/tasks/Tasks";
@@ -29,7 +28,7 @@ import { registerPageCloser } from "../lib/focus";
 import { PANEL_LIES_OVER } from "../lib/model/navigation";
 import { isMac } from "../lib/platform";
 import { memberWindowKey } from "../lib/rename";
-import { actions, useStore } from "../lib/store";
+import { actions, getState, useStore } from "../lib/store";
 import { mainOf, projectOf } from "../lib/threads";
 import { ConfirmHost } from "../ui/Confirm";
 import { NativeMenuGuard } from "../ui/nativeMenu";
@@ -44,6 +43,7 @@ import { Inbox } from "./Inbox";
 import { BootFailure, FirstGroup, LoadingGroups } from "./Launch";
 import { NewGroup } from "./NewGroup";
 import { PaintWarmup } from "./PaintWarmup";
+import { PlaceWindows } from "./PlaceWindows";
 import { Rail } from "./Rail";
 import { RemoteRequests } from "./Remote";
 import { Settings } from "./Settings";
@@ -54,6 +54,13 @@ import { useTrafficLightInset } from "./trafficLights";
 // Preparing another group must not redraw the visible conversation or panel.
 const CachedChat = memo(ChatView);
 const CachedTasks = memo(Tasks);
+
+/** Closes the window of one of the project's places. Returns whether one was open. */
+function closePlace() {
+  const open = getState().place !== null;
+  if (open) actions.closePlace();
+  return open;
+}
 
 const RAIL_KEY = "quattro.railCompact";
 
@@ -168,7 +175,7 @@ function useAppEffects(api: Api | null, groupsLoaded: boolean) {
   const waiting = useStore((s) => Object.values(s.attention).reduce((a, b) => a + b, 0));
   useEffect(() => void showWaiting(waiting), [waiting]);
   useEffect(() => (groupsLoaded ? followClicks() : undefined), [groupsLoaded]);
-  useEffect(() => registerPageCloser(closePages), []);
+  useEffect(() => registerPageCloser(closePlace), []);
 
   useEffect(() => {
     const blockFileNav = (e: DragEvent) => {
@@ -238,13 +245,14 @@ function AppOverlays({
   const creating = useStore((s) => s.creating);
   const appSettings = useStore((s) => s.appSettings);
   const member = useStore((s) => s.member);
+  const place = useStore((s) => s.place);
+  const active = useStore((s) => s.active);
   const memberKey = useStore((s) => {
     if (!s.member) return null;
     const list = s.members[s.member.group];
     return memberWindowKey(s.member, list?.length ? list : s.members[mainOf(s.groups, s.member.group)]);
   });
-  // a file, a diff, a document and the project overview are pages, from their tab. A member's is a window over whatever
-  // is shown
+  // a member's window lies over whatever is shown, also over one of the project's
   const memberHostId = useMemo(() => (member ? groupRef(member.group).host : null), [member]);
 
   return (
@@ -252,8 +260,13 @@ function AppOverlays({
       {/* a failure stays until it is closed (or the next one replaces it): it is there to be read */}
       {error && <ErrorToast error={error} />}
       {inboxOpen && <Inbox onClose={onCloseInbox} />}
-      {/* the open detail pages */}
+      {/* where the dialogs are drawn */}
       <div className="page-host" />
+      {showChat && place && active !== null && (
+        <MachineContext value={groupRef(active).host}>
+          <PlaceWindows place={place} active={active} />
+        </MachineContext>
+      )}
       {showChat && member && (
         <MachineContext value={memberHostId}>
           <MemberWindow key={memberKey} groupId={member.group} name={member.name} />
@@ -320,7 +333,6 @@ function MainColumns(p: MainColumnsProps) {
           <section className="main-body">
             <GroupViews groupId={p.active!} view={CachedChat} />
             {/* (the detail pages: features/panel/DetailPage.tsx) */}
-            <div className="chat-pages" />
           </section>
         </section>
       )}

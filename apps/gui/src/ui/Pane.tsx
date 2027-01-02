@@ -66,7 +66,7 @@ export function Pane({
     };
   }, []);
   return (
-    <div ref={body} className="panel-tab" role={role} aria-label={label} onScroll={onScroll}>
+    <div ref={body} className="pane" role={role} aria-label={label} onScroll={onScroll}>
       {children}
     </div>
   );

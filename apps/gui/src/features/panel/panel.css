@@ -1,15 +1,8 @@
-/* Side panel: one column on the window's plane, split from the conversation and between tasks and
- * tabs by hairlines (design/css/tasks.css); group settings. */
+/* Side panel: one column on the window's plane, split from the conversation by a hairline (design/css/tasks.css). */
 .panel {
   position: relative;
   background: transparent;
   box-shadow: none;
-}
-
-.work-list {
-  min-height: 0;
-  padding: 0 var(--panel-pad) var(--panel-pad);
-  container-type: inline-size;
 }
 
 .panel-quiet {
@@ -25,90 +18,4 @@
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: var(--touch);
-}
-
-/* the open tab: it scrolls on its own; an edge fades only while there is more beyond it. It fades in
-   on a switch (Activity shows it from display:none, which restarts the animation). */
-.panel-tab {
-  --row-pad: var(--panel-inset);
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-
-  flex: 1;
-  min-height: 0;
-  padding-bottom: var(--xs);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
-  animation: appear var(--fade) var(--ease);
-}
-
-.panel-tab.scrolled {
-  --fade-top: var(--sm);
-}
-
-.panel-tab.more {
-  --fade-bottom: var(--section);
-}
-
-.ptab-body {
-  display: grid;
-  align-content: start;
-  padding-bottom: var(--section);
-}
-
-.ptab-body.task-tab {
-  padding-bottom: var(--u2);
-}
-
-/* the retry of a failed member sits at the row's end */
-.member > .btn {
-  margin-right: var(--row-pad);
-}
-
-/* the summary is a button: reset it; the kit paints the row (.member) on hover and press */
-.member-summary {
-  min-width: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.portrait {
-  position: relative;
-  flex: none;
-}
-
-/* drawn portraits sit on the surface without a tile (design/css/controls.css .av) */
-.portrait .av {
-  --s: var(--member-size);
-
-  background: transparent;
-  box-shadow: none;
-}
-
-/* the usage toggle is a button: reset it; the kit sets its type and colour (.member-tools .run-stats) */
-.run-stats {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-/* the icon box is display: contents; the chevron itself turns */
-.run-stats > .svgbox > svg {
-  transition: rotate var(--step) var(--ease);
-}
-
-.run-stats[aria-expanded="true"] > .svgbox > svg {
-  rotate: 90deg;
-}
-
-/* a value that cannot be changed here (a paired computer's folder): read-only, selectable to copy */
-.pset-static {
-  user-select: text;
-  font: var(--code);
-  color: var(--text-2);
-  overflow-wrap: anywhere;
 }
