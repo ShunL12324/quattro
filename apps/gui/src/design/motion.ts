@@ -2,12 +2,11 @@
 // the app. Native Web Animations timed by the CSS motion tokens of design/css/tokens.css:
 //   durations  --touch 80 · --fade 140 · --step 200 · --shift 240 · --beat 42 (stagger)
 //   easings    --ease (comes to rest) · --flow (goes from one place to another) · --exit (leaves)
-//              (--settle and --cross are older names of --ease and --flow)
 // Nothing springs back past its end: no overshoot curves anywhere.
 // Reduced motion is the app's motion setting (<html data-motion>, "full" by default), not the OS.
 
 export type Duration = "touch" | "fade" | "step" | "shift" | number;
-export type Easing = "ease" | "flow" | "exit" | "settle" | "cross";
+export type Easing = "ease" | "flow" | "exit";
 
 const root = () => document.documentElement;
 
@@ -210,7 +209,7 @@ export function reshapeFrom(el: HTMLElement | null | undefined): (() => void) | 
       zIndex: "1",
     });
     el.append(copy);
-    const fade = animate(copy, [{ opacity: 1 }, { opacity: 0 }], "step", "cross");
+    const fade = animate(copy, [{ opacity: 1 }, { opacity: 0 }], "step", "flow");
     if (fade) fade.onfinish = fade.oncancel = () => copy.remove();
     else copy.remove();
   };

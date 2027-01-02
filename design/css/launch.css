@@ -110,7 +110,7 @@
   background: transparent;
   border-radius: 0;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -201,7 +201,7 @@
   align-items: center;
   gap: var(--u4);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .blank--loading .ic-loading,
@@ -243,7 +243,7 @@
   position: relative;
   overflow: hidden;
   background: var(--surface-skeleton);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
 }
 
 .skeleton-avatar {
@@ -349,6 +349,6 @@
 }
 
 .composer[data-compose="disabled"] textarea:disabled {
-  color: var(--dim);
+  color: var(--muted);
   cursor: default;
 }

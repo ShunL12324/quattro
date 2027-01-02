@@ -1,7 +1,7 @@
 /* Organizing the documents: where to, what is picked, the documents to pick (apps/gui Organizer.tsx). */
 :where(.organizer) .slot {
   position: relative;
-  height: var(--panel-row);
+  height: var(--hit);
   transition: height var(--shift) var(--flow);
 }
 :where(.organizer) .slot .candidate:focus-visible {
@@ -10,14 +10,14 @@
 .candidate {
   position: absolute;
   top: 0;
-  color: var(--text-2);
+  color: var(--muted);
   transition:
     background var(--fade),
     opacity var(--fade) var(--ease);
 }
 .candidate[aria-checked="true"] {
   background: var(--surface-inset);
-  color: var(--text-1);
+  color: var(--ink);
 }
 :where(.organizer)
   .slot:has(+ .slot:not(.packed) [aria-checked="true"])
@@ -46,7 +46,7 @@
   background: var(--surface-control-flat);
   color: var(--ink);
   padding: 0 var(--u4) 0 var(--u5);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
 }
 .batch-undo .btn.ghost {
   color: var(--ink);

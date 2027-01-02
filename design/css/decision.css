@@ -16,7 +16,7 @@
   max-width: var(--decision-max);
   margin-top: var(--u4);
   padding: var(--u5) var(--u6);
-  border-radius: var(--decision-radius);
+  border-radius: var(--r-modal);
   background:
     var(--surface-decision);
   box-shadow: var(--edge-decision);
@@ -48,9 +48,9 @@
   min-height: var(--hit-s);
   padding: var(--u2) var(--u3);
   margin-right: calc(-1 * var(--u3));
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .decision-explain:hover {
@@ -83,7 +83,7 @@
 .decision-text {
   margin-top: var(--u3);
   font: var(--chat);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 /* what is compared for a decision takes the question's full width */
@@ -122,7 +122,7 @@
   gap: var(--u4);
   min-height: var(--decision-option-h);
   padding: var(--u3) var(--u5);
-  border-radius: var(--r-choice);
+  border-radius: var(--r-row);
   background: var(--surface-answer);
   box-shadow: var(--edge-choice);
   font: var(--label);
@@ -152,8 +152,8 @@
 .choice-letter {
   flex: none;
   min-width: 1em;
-  font: var(--micro);
-  color: var(--dim);
+  font: var(--meta);
+  color: var(--muted);
 }
 
 .choices
@@ -175,7 +175,7 @@
 
 .choices .choice small {
   flex: none;
-  font: var(--micro);
+  font: var(--meta);
   color: var(--muted);
 }
 
@@ -205,11 +205,11 @@
   min-height: var(--decision-option-h);
   gap: var(--u3);
   padding: 0 var(--u5);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   cursor: text;
-  color: var(--dim);
+  color: var(--muted);
   transition: box-shadow var(--fade) var(--ease);
 }
 
@@ -253,7 +253,7 @@
 
 @media (forced-colors: active) {
   .decision-entry:focus-within {
-    outline: var(--hair) solid Highlight;
+    outline: var(--u1) solid Highlight;
   }
 }
 
@@ -294,7 +294,7 @@
   background: var(--surface-hover);
   font: var(--meta);
   line-height: var(--line-label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 .decision-stack .decision-foot {
@@ -328,7 +328,7 @@
 .decision.answered {
   display: block;
   padding: var(--u4) var(--u5);
-  border-radius: var(--decision-answered-radius);
+  border-radius: var(--r-card);
   background: var(--surface-card);
   box-shadow: var(--edge-card);
   font: var(--label);
@@ -467,7 +467,7 @@ li.answer-given {
 div.answer-given > small {
   display: block;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 @container (max-width: 610px) {
@@ -533,16 +533,16 @@ div.answer-given > small {
 }
 
 .inbox-host {
-  font: var(--micro);
+  font: var(--meta);
   font-weight: var(--weight-regular);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .inbox-meta {
   margin-left: auto;
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -603,7 +603,7 @@ div.answer-given > small {
 }
 
 .inbox-source .inbox-separator {
-  color: var(--dim);
+  color: var(--muted);
   font-weight: var(--weight-regular);
 }
 
@@ -697,5 +697,5 @@ div.answer-given > small {
 .inbox-empty p {
   margin: 0;
   font: var(--label);
-  color: var(--dim);
+  color: var(--muted);
 }

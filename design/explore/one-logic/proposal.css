@@ -187,8 +187,8 @@
 .chat-pane:has(.ol-goal) .history {
   mask-image: linear-gradient(
     transparent var(--under-head),
-    black calc(var(--under-head) + var(--lg)),
-    black calc(100% - var(--lg)),
+    black calc(var(--under-head) + var(--u6)),
+    black calc(100% - var(--u6)),
     transparent
   );
 }
@@ -214,7 +214,7 @@
   vertical-align: 1px;
 }
 .task-copy .ol-source {
-  color: var(--dim);
+  color: var(--muted);
 }
 .task-copy:has(.ol-source) .task-now {
   color: var(--ink);
@@ -236,7 +236,7 @@
 }
 .ol-member-link {
   flex: none;
-  min-height: var(--panel-row);
+  min-height: var(--hit);
   padding-inline: var(--row-pad);
   color: var(--warn);
 }

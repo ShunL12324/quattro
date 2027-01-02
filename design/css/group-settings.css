@@ -29,7 +29,7 @@
   align-items: center;
   gap: var(--u2);
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 .group-settings .input,
@@ -45,7 +45,7 @@
 .group-settings .input-wrap {
   height: var(--hit);
   min-height: var(--hit);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
 }
@@ -67,7 +67,7 @@
 
 .group-settings .help {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .group-settings .pset-static {
@@ -86,7 +86,7 @@
 
 .group-settings .danger-zone small {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .group-settings .danger-zone .btn {
@@ -143,7 +143,7 @@
 .sheet-dialog[data-dialog="new"] .new-name-row .group-emblem {
   width: var(--hit);
   height: var(--hit);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
 }
 
 .sheet-dialog[data-dialog="new"] .field {
@@ -154,7 +154,7 @@
 .sheet-dialog[data-dialog="new"] .field .lbl {
   justify-content: flex-start;
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 .sheet-dialog[data-dialog="new"] .field .help {

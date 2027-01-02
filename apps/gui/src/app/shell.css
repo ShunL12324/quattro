@@ -89,7 +89,7 @@
     min-width: 0;
     min-height: var(--hit);
     padding: 0 var(--u1) 0 var(--u3);
-    border-radius: var(--r-field);
+    border-radius: var(--r-row);
     background: var(--surface-field);
     box-shadow: var(--edge-field);
     transition: box-shadow var(--touch) var(--ease);
@@ -140,7 +140,7 @@
     min-height: var(--hit-s);
     padding: var(--u2) var(--u4);
     border: 0;
-    border-radius: var(--r-button);
+    border-radius: var(--r-row);
     background: var(--surface-signal);
     color: var(--signal);
     font: var(--meta);
@@ -213,12 +213,12 @@
     flex: none;
     font: var(--meta);
     font-variant-numeric: var(--numbers);
-    color: var(--dim);
+    color: var(--muted);
   }
 
   /* React <Icon> wraps <svg> in .svgbox; match design/css/find.css's `.input-wrap > svg` tint */
   .chat-find .input-wrap > .svgbox {
-    color: var(--dim);
+    color: var(--muted);
   }
 
   @container (max-width: 398px) {

@@ -20,7 +20,7 @@
   --dock-edge: var(--u6);
   --frame-inset: 0px;
   --top-inset: var(--frame-inset);
-  --nav-height: var(--panel-row);
+  --nav-height: var(--hit);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -29,7 +29,7 @@
   background: var(--surface-window-lit);
   box-shadow: var(--edge-window);
   color: var(--ink);
-  font: var(--control);
+  font: var(--label);
 }
 
 /* Windows: no caption band of its own. The window buttons share the column headers' one row, after a
@@ -129,7 +129,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0;
-  padding: 0 var(--md) 0 var(--xl);
+  padding: 0 var(--u5) 0 var(--u7);
 }
 
 .desktop > .titlebar {
@@ -165,7 +165,7 @@
 
 .brand .rail-toggle {
   margin-left: auto;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .desktop.compact .brand {
@@ -195,7 +195,7 @@
   min-height: var(--u8);
   width: var(--hit-l);
   border-radius: 0;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .desktop .windows .ib:last-child:hover {
@@ -222,7 +222,7 @@
   width: var(--caption-key);
   height: var(--hit);
   min-height: var(--hit);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   color: var(--muted);
   pointer-events: auto;
 }
@@ -264,15 +264,15 @@
 
 .release-note {
   min-width: 10em;
-  height: var(--section);
-  padding-inline: var(--md);
+  height: var(--u8);
+  padding-inline: var(--u5);
   margin-right: var(--row-pad);
   border-radius: var(--radius-pill);
   font: var(--meta);
   font-variant-numeric: tabular-nums;
   justify-content: center;
   background: var(--surface-hover);
-  color: var(--text-2);
+  color: var(--muted);
   white-space: nowrap;
   box-shadow: var(--edge-chip-hover);
 }
@@ -365,7 +365,7 @@
   background: var(--surface-hover);
   box-shadow:
     var(--edge-search);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .search-trigger:hover {
@@ -376,7 +376,7 @@
 .search-keys {
   flex: none;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .rail .inbox {
@@ -399,7 +399,7 @@
   min-width: var(--mark);
   height: var(--mark);
   padding: 0 var(--u2);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-row);
   background: var(--surface-current);
   color: var(--muted);
 }
@@ -448,7 +448,7 @@
   padding: var(--u2) var(--u8) var(--u2) var(--nav-pad);
   text-align: left;
   outline-offset: var(--focus-inside);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .machine-caret {
@@ -456,7 +456,7 @@
   right: var(--u2);
   width: var(--mark);
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   opacity: 0;
   transition: opacity var(--fade) var(--ease);
 }
@@ -483,7 +483,7 @@
 
 .machine-name {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .machine-status {
@@ -509,7 +509,7 @@
 }
 
 .machine-bar .machine-add {
-  color: var(--dim);
+  color: var(--muted);
   margin-right: var(--u1);
 }
 
@@ -522,18 +522,18 @@
 
 .machine-empty {
   padding: var(--u2) var(--nav-pad);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* Group rows inside machine sections */
 .group-row {
-  color: var(--body-ink);
+  color: var(--ink);
   font: var(--label);
   border-radius: var(--r-row);
 }
 
 .group-row:not(.selected) .clip {
-  font-weight: var(--weight-label);
+  font-weight: var(--weight-regular);
 }
 
 .group-row.selected,
@@ -595,7 +595,7 @@
   height: var(--hit);
   min-height: var(--hit);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .rail-util:is(:hover, :focus-visible) {
@@ -711,7 +711,7 @@
 }
 
 .desktop.compact .machine-add-compact {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .desktop.compact .machine-add-compact:hover {
@@ -945,7 +945,7 @@
   width: max-content;
   max-width: min(480px, calc(100vw - 2 * var(--u4)));
   margin: 0;
-  padding: var(--u5) var(--lg);
+  padding: var(--u5) var(--u6);
   overflow: auto;
   border: 0;
   border-radius: var(--r-menu);
@@ -971,9 +971,9 @@
   min-width: 0;
   min-height: var(--hit-s);
   padding: var(--u2) var(--u4);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .folder-link {
@@ -1020,7 +1020,7 @@
 
 .host-status {
   white-space: nowrap;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .host-status.connected {
@@ -1098,7 +1098,7 @@
 
 /* ------------------------------------------------------------------ inline status */
 .inline-status {
-  color: var(--text-3);
+  color: var(--muted);
   font: var(--meta);
 }
 

@@ -65,7 +65,7 @@ Q.sections.icons = (el) => {
       ]
         .map(
           ([id, label]) =>
-            `<div class="line type-row">${QEngines.engineMark(id, { size: 24, mode: "color" })}${label}<span class="fill"></span><span style="color:var(--text-2)">${QEngines.engineMark(id, { size: 14, mode: "color" })}</span></div>`,
+            `<div class="line type-row">${QEngines.engineMark(id, { size: 24, mode: "color" })}${label}<span class="fill"></span><span style="color:var(--muted)">${QEngines.engineMark(id, { size: 14, mode: "color" })}</span></div>`,
         )
         .join("")}</div>`,
     );

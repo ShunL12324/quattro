@@ -33,7 +33,7 @@ a {
     box-shadow var(--fade) var(--ease);
 }
 button {
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 button:not(:disabled):hover,
 summary:hover,
@@ -74,7 +74,7 @@ summary:active {
   gap: var(--u3);
   vertical-align: middle;
   white-space: nowrap;
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   flex: none;
 }
 .btn,
@@ -117,7 +117,7 @@ summary:active {
 .ib.mini {
   height: var(--hit-s);
   font: var(--meta);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 .tool.mini,
 .ib.mini {
@@ -243,7 +243,7 @@ summary:active {
 .btn[data-status="busy"] span {
   color: transparent;
   /* stylelint-disable-next-line quattro/surface-roles -- the light that runs through the words */
-  background: linear-gradient(105deg, var(--dim) 28%, var(--ink) 48%, var(--dim) 66%) 100% 0 / 300% 100% text;
+  background: linear-gradient(105deg, var(--muted) 28%, var(--ink) 48%, var(--muted) 66%) 100% 0 / 300% 100% text;
   animation: sweep var(--spin) var(--flow) both;
 }
 .btn[data-status="success"] {
@@ -296,7 +296,7 @@ summary:active {
   color: var(--info);
 }
 .pill {
-  color: var(--dim);
+  color: var(--muted);
   border-radius: var(--radius-pill);
   font-weight: var(--weight-medium);
 }
@@ -312,7 +312,7 @@ summary:active {
   padding-inline: var(--u3);
 }
 .tag.bad {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* ------------------------------------------------------------------ segmented control */
@@ -324,7 +324,7 @@ summary:active {
   align-items: center;
   gap: 0;
   padding: var(--u1);
-  border-radius: var(--r-track);
+  border-radius: var(--r-menu);
   background: transparent;
 }
 /* Group mutually exclusive values in one sunken track. Page tabs (.panel-tabs) stay on the pane. */
@@ -332,13 +332,13 @@ summary:active {
 .segment {
   min-height: var(--hit);
   padding: var(--bevel);
-  border-radius: var(--r-track);
+  border-radius: var(--r-menu);
   box-shadow: var(--depth-track);
   background: var(--surface-track);
 }
 .seg:not(.panel-tabs) :is(button, .thumb),
 .segment button {
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 .seg:not(.panel-tabs) :is(button[aria-pressed="true"]:not(:active), .thumb),
 .segment button[aria-pressed="true"]:not(:active) {
@@ -356,7 +356,7 @@ summary:active {
 .seg button,
 .segment button {
   height: calc(var(--hit) - 2 * var(--bevel));
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   padding: var(--u1) var(--u4);
   flex: 1;
   color: var(--muted);
@@ -445,7 +445,7 @@ summary:active {
   place-items: center;
   width: var(--u6);
   height: var(--u6);
-  border-radius: var(--r-tick);
+  border-radius: var(--r-inline);
   background: var(--surface-track);
   box-shadow: var(--edge-tick);
   color: transparent;
@@ -467,7 +467,7 @@ summary:active {
 .input,
 .input-wrap,
 select {
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   padding: var(--u3) var(--u4);
   color: var(--ink);
   background-color: var(--surface-field);
@@ -505,7 +505,7 @@ select {
   margin-right: calc(-1 * var(--u3));
 }
 .input-wrap:has(input[type="search"]) {
-  border-radius: var(--r-search);
+  border-radius: var(--r-menu);
 }
 input[type="search"]::-webkit-search-cancel-button {
   display: none;
@@ -577,11 +577,11 @@ summary .ic-chevron-right {
 }
 .field > .lbl {
   font: var(--label);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 .field > .help {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .field .input {
   width: 100%;
@@ -604,7 +604,7 @@ summary .ic-chevron-right {
   place-items: center;
   border-radius: var(--r-inline);
   /* Key legends align with the fixed 12px grid of the drawn shortcut glyphs. */
-  font: var(--micro);
+  font: var(--meta);
   line-height: 1;
   color: var(--muted);
   background: var(--surface-hover);
@@ -629,7 +629,7 @@ summary .ic-chevron-right {
   align-items: center;
   gap: var(--u3);
   padding: 0 var(--u5);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-row);
   background: var(--surface-chip);
   box-shadow: var(--edge-chip);
   font: var(--meta);
@@ -700,14 +700,14 @@ summary .ic-chevron-right {
 }
 .menu-item .desc {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .menu-item .right {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
 }
 .menu-item:hover:not(:disabled, [aria-disabled="true"]),
 .menu-item[aria-expanded="true"],
@@ -733,7 +733,7 @@ summary .ic-chevron-right {
   margin-top: var(--u2);
   border-top: var(--divider-bar);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
 }
 .menu-foot > span {
   display: inline-flex;
@@ -773,7 +773,7 @@ summary .ic-chevron-right {
   background: var(--surface-hover);
 }
 .action-pop .menu-sub-chev {
-  color: var(--dim);
+  color: var(--off);
 }
 .action-pop .menu-check {
   flex: none;
@@ -784,7 +784,7 @@ summary .ic-chevron-right {
   align-items: center;
   gap: var(--u2);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--off);
 }
 /* The name comes first: a long note beside it is the one that is cut. */
 .action-pop .menu-item:has(.menu-note) {
@@ -801,7 +801,7 @@ summary .ic-chevron-right {
   white-space: nowrap;
 }
 .action-pop .kbd {
-  color: var(--dim);
+  color: var(--off);
   font-family: var(--font-sans);
   background: var(--surface-hover);
 }
@@ -846,7 +846,7 @@ summary .ic-chevron-right {
   gap: var(--u3);
   justify-content: space-between;
   padding: 0 var(--u4);
-  border-radius: var(--r-field);
+  border-radius: var(--r-row);
   font: var(--label);
   color: var(--ink);
   text-align: left;
@@ -907,7 +907,7 @@ summary .ic-chevron-right {
   font: var(--meta);
   font-weight: var(--weight-medium);
   line-height: 1;
-  color: var(--dim);
+  color: var(--muted);
 }
 .select-pop {
   position: absolute;
@@ -1006,7 +1006,7 @@ summary .ic-chevron-right {
   gap: var(--u4);
   padding: var(--u5) var(--row-pad);
   font: var(--label);
-  color: var(--dim);
+  color: var(--muted);
 }
 .select-busy .ic {
   animation: turn var(--spin) linear infinite;
@@ -1026,7 +1026,7 @@ summary .ic-chevron-right {
   display: flex;
   align-items: center;
   gap: var(--u4);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   box-shadow: var(--edge-note);
   background: var(--surface-note);
   padding: var(--u3) var(--u4) var(--u3) var(--u5);
@@ -1043,7 +1043,7 @@ summary .ic-chevron-right {
   color: var(--bad);
 }
 .notice:not(.day) > span {
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 /* Floating failure toast surface (positioned by overlays.css / window.css) */
@@ -1052,7 +1052,7 @@ summary .ic-chevron-right {
   align-items: start;
   gap: var(--u4);
   padding: var(--u5);
-  border-radius: var(--r-notice);
+  border-radius: var(--r-menu);
   color: var(--ink);
   background: var(--surface-notice);
   box-shadow:
@@ -1071,7 +1071,7 @@ summary .ic-chevron-right {
   width: var(--u8);
   height: var(--u8);
   border-radius: 50%;
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
 }
 .field-help span {
@@ -1083,7 +1083,7 @@ summary .ic-chevron-right {
 }
 .info-tip,
 .tooltip {
-  border-radius: var(--r-tip);
+  border-radius: var(--r-row);
   padding: var(--u3) var(--u4);
   color: var(--ink);
   background: var(--surface-tip);
@@ -1131,7 +1131,7 @@ summary .ic-chevron-right {
   min-height: var(--hit-s);
   gap: var(--u2);
   font: var(--label);
-  color: var(--dim);
+  color: var(--muted);
   padding-inline: var(--u2);
   margin-left: calc(-1 * var(--u2));
 }
@@ -1152,7 +1152,7 @@ summary .ic-chevron-right {
   }
   :is(.input, select):not(:disabled):focus-visible,
   .input-wrap:focus-within {
-    outline: var(--hair) solid Highlight;
+    outline: var(--u1) solid Highlight;
     outline-offset: var(--focus-gap);
   }
 }

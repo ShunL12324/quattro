@@ -10,7 +10,7 @@
   position: absolute;
   transform-origin: 0 50%;
   z-index: -1;
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   background: var(--surface-selected);
 }
 /* Only the moving thumb paints the selection, even under a held pointer.

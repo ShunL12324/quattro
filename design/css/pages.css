@@ -1,19 +1,19 @@
 /* Shared detail/reader frame, listing glue and modal dialog shell (.sheet-dialog, .modal-title,
  * .form-foot, .confirm). Per-area styles live in their own area sheets imported by kit.css. */
 .detail {
-  --setting-gap: var(--md);
+  --setting-gap: var(--u5);
   gap: var(--setting-gap);
-  padding: var(--sm) var(--row-pad) var(--md);
-  color: var(--text-2);
+  padding: var(--u4) var(--row-pad) var(--u5);
+  color: var(--muted);
 }
 .detail h2 {
   font: var(--item);
-  color: var(--text-1);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .detail p,
 .md {
-  color: var(--text-1);
+  color: var(--ink);
   line-height: var(--line-reading);
   overflow-wrap: anywhere;
 }
@@ -30,7 +30,7 @@
 .detail > .back,
 .detail > .spread > .back,
 .organizer > .spread > .back {
-  margin-left: calc(-1 * var(--sm));
+  margin-left: calc(-1 * var(--u4));
 }
 .listing {
   gap: 0;
@@ -39,29 +39,29 @@
 .listing summary,
 .file {
   width: 100%;
-  min-height: var(--panel-row);
+  min-height: var(--hit);
   text-align: left;
-  padding: var(--tight) var(--row-pad);
+  padding: var(--u3) var(--row-pad);
 }
 .panel-content .file,
 .listing summary {
-  color: var(--text-1);
+  color: var(--ink);
   font: var(--item);
 }
 .panel-content .file > svg,
 .listing summary > svg,
 .document > svg {
-  color: var(--text-3);
+  color: var(--muted);
 }
 .listing .listing {
-  padding-left: var(--section);
+  padding-left: var(--u8);
 }
 
 /* A form has one edge: each label stands over its field. */
 :is(.group-fields, .sheet-dialog) .field .lbl {
   display: flex;
   align-items: center;
-  gap: var(--xs);
+  gap: var(--u2);
 }
 :is(.group-fields, .sheet-dialog) .field .help {
   justify-content: space-between;
@@ -90,7 +90,7 @@
   margin-left: var(--u2);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 .detail-pager-at {
   min-width: 4em;
@@ -107,7 +107,7 @@
   min-height: 0;
   max-height: calc(100% - 2 * var(--u8));
   border-radius: var(--r-modal);
-  padding: var(--dialog-pad);
+  padding: var(--u7);
   box-shadow: var(--depth-dialog);
   background: var(--surface-dialog);
   color: var(--ink);
@@ -129,7 +129,7 @@
 .modal-title .tool,
 .modal-title .ib {
   margin-right: 0;
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 .sheet-dialog > .spread h2 {
   font: var(--title);
@@ -159,10 +159,10 @@
   overscroll-behavior: contain;
 }
 .sheet-dialog > .stack.more {
-  --fade-bottom: calc(var(--row) + var(--md));
+  --fade-bottom: calc(var(--row) + var(--u5));
 }
 .sheet-dialog > .stack.scrolled {
-  --fade-top: var(--section);
+  --fade-top: var(--u8);
 }
 .sheet-dialog :is(.row-setting > .fill, .field > .lbl) {
   font: var(--label);

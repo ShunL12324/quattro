@@ -17,7 +17,7 @@
 .stats-span {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -71,7 +71,7 @@
 .stats-footnote {
   margin: calc(-1 * var(--u3)) 0 0;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .stats-group .stats-footnote {
@@ -142,9 +142,9 @@
   position: absolute;
   top: var(--u3);
   right: var(--u4);
-  font: var(--micro);
+  font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   pointer-events: none;
 }
 
@@ -154,15 +154,15 @@
   display: grid;
   place-items: center;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   pointer-events: none;
 }
 
 .stats-wave-ticks {
   padding-inline: var(--u4);
-  font: var(--micro);
+  font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .stats-wave-ticks-inner {
@@ -364,7 +364,7 @@
   display: block;
   width: 100%;
   height: var(--u3);
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
   background: var(--surface-track);
   overflow: hidden;
 }
@@ -373,7 +373,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: var(--r-bar);
+  border-radius: var(--r-inline);
   background: currentcolor;
   transform-origin: left center;
   transition: transform var(--shift) var(--ease);
@@ -392,7 +392,7 @@
   grid-column: 2 / -1;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   text-align: right;
   white-space: nowrap;
 }
@@ -410,7 +410,7 @@
 .stats-thread-project {
   max-width: 120px;
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
   text-align: left;
 }
 
@@ -434,7 +434,7 @@
 }
 
 .stats-empty-icon {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .stats-empty-title {

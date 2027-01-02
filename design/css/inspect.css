@@ -9,12 +9,12 @@
 }
 .snippet pre[data-empty]::before {
   content: "新增文件，原来为空";
-  color: var(--text-3);
+  color: var(--muted);
 }
 .chart {
   --x: 100%;
   --y: 5.26%;
-  gap: var(--md);
+  gap: var(--u5);
 }
 .chart .seg {
   width: min(100%, 208px);
@@ -22,7 +22,7 @@
 .plot {
   position: relative;
   height: 76px;
-  margin: var(--md) var(--sm) var(--margin);
+  margin: var(--u5) var(--u4) var(--u9);
 }
 .plot :is(input, svg) {
   position: absolute;
@@ -32,7 +32,7 @@
   margin: 0;
 }
 .plot path {
-  stroke: var(--text-2);
+  stroke: var(--muted);
   fill: none;
   vector-effect: non-scaling-stroke;
   stroke-width: 2;
@@ -59,14 +59,14 @@
 .plot:focus-within {
   outline: 1px solid var(--line-strong);
   outline-offset: 5px;
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
 }
 .plot .marker {
   position: absolute;
   top: var(--y);
   left: clamp(5px, var(--x), 100% - 5px);
   translate: -50% -50%;
-  background: var(--text-1);
+  background: var(--ink);
   box-shadow: 0 0 0 3px var(--surface-raised);
   border-radius: 100%;
   width: 10px;
@@ -80,10 +80,10 @@
   left: clamp(26px, var(--x), 100% - 26px);
   top: calc(100% + 6px);
   translate: -50% 0;
-  padding: var(--xs) var(--tight);
+  padding: var(--u2) var(--u3);
   border-radius: var(--r-inline);
   font: var(--meta);
-  background: var(--text-1);
+  background: var(--ink);
   color: var(--surface-base);
   transition: left var(--fade);
 }

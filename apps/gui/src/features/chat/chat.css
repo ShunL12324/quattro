@@ -36,15 +36,15 @@
   overflow: hidden auto;
   contain: content;
   scroll-padding-block: var(--under-head) var(--under-dock);
-  mask-image: linear-gradient(transparent, black var(--lg), black calc(100% - var(--lg)), transparent);
+  mask-image: linear-gradient(transparent, black var(--u6), black calc(100% - var(--u6)), transparent);
 }
 
 /* under a second line in the heading the messages end before they reach it */
 .chat-pane:has(.heading-line-two) .history {
   mask-image: linear-gradient(
     transparent var(--under-head),
-    black calc(var(--under-head) + var(--lg)),
-    black calc(100% - var(--lg)),
+    black calc(var(--under-head) + var(--u6)),
+    black calc(100% - var(--u6)),
     transparent
   );
 }
@@ -63,7 +63,7 @@
   flex: none;
   min-height: 100%;
   gap: 0;
-  padding-block: var(--under-head) calc(var(--under-dock) + var(--lg));
+  padding-block: var(--under-head) calc(var(--under-dock) + var(--u6));
 }
 
 /* A row of the list: the kit's space between rows (.stream --row-gap) is its top padding, so it is part of
@@ -170,7 +170,7 @@
 .moved.where > button {
   min-height: var(--hit-s);
   padding: var(--u1) var(--u3);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   background: var(--surface-tint);
   color: var(--muted);
   transition:
@@ -250,7 +250,7 @@
   /* .message's own gap */
   --column-gap: var(--u5);
 
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
   outline: 0;
 }
@@ -287,7 +287,7 @@
 .asides > summary > small {
   flex: none;
   color: var(--off);
-  font: var(--micro);
+  font: var(--meta);
 }
 
 .asides > summary > .svgbox {
@@ -377,7 +377,7 @@
   margin-left: calc(-1 * var(--u3));
   padding: var(--u1) var(--u3);
   border-radius: var(--r-inline);
-  color: var(--dim);
+  color: var(--muted);
   font: var(--meta);
 }
 
@@ -396,7 +396,7 @@
   max-width: 460px;
   margin: auto;
   padding: var(--u8) 0;
-  color: var(--dim);
+  color: var(--muted);
   font: var(--body);
   text-align: center;
 }
@@ -417,7 +417,7 @@
   gap: var(--u4);
   max-width: 100%;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   background: var(--surface-tint);
   color: var(--muted);
   font: var(--label);
@@ -456,7 +456,7 @@
   max-width: min(100%, 460px);
   min-height: var(--hit-s);
   padding: var(--u2) var(--u4);
-  border-radius: var(--r-block-small);
+  border-radius: var(--r-row);
   background: var(--surface-tint);
   color: var(--muted);
   font: var(--meta);
@@ -465,8 +465,8 @@
 
 .fork-link small {
   flex: none;
-  color: var(--dim);
-  font: var(--micro);
+  color: var(--muted);
+  font: var(--meta);
 }
 
 .fork-link.needs small {
@@ -589,7 +589,7 @@ summary.steps-head {
 
 .steps-trace .command {
   font: var(--code);
-  color: var(--body-ink);
+  color: var(--ink);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -687,7 +687,7 @@ summary.steps-head {
   max-width: 100%;
   max-height: 100%;
   margin: 0;
-  border-radius: var(--r-picture);
+  border-radius: var(--r-inline);
   object-fit: contain;
 }
 
@@ -698,7 +698,7 @@ summary.steps-head {
   min-width: 0;
   padding: var(--u3) var(--u3) var(--u2);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .sheet-name {
@@ -790,7 +790,7 @@ summary.steps-head {
   min-width: 0;
   overflow-wrap: anywhere;
   font: var(--body);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 /* none of the browser's own margins; the gaps between blocks are set just below */
@@ -844,7 +844,7 @@ summary.steps-head {
 }
 
 :is(.text, .md, .doc-text, .decision-body) li::marker {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 :is(.text, .md, .doc-text, .decision-body) :is(strong, b) {

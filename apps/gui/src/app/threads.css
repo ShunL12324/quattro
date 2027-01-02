@@ -87,7 +87,7 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    color: var(--dim);
+    color: var(--muted);
   }
 
   /* only main is there yet: what a thread is for, under it */
@@ -101,7 +101,7 @@
 
   .thread-first p {
     margin: 0;
-    color: var(--dim);
+    color: var(--muted);
     font: var(--label);
     text-wrap: pretty;
   }
@@ -131,7 +131,7 @@
   }
 
   .thread-entry[data-state="stopped"] .thread-indicator {
-    color: var(--dim);
+    color: var(--muted);
   }
 
   .thread-entry[data-draft] .thread-preview {
@@ -158,7 +158,7 @@
     border-radius: var(--radius-pill);
     background: var(--surface-current);
     color: var(--ink);
-    font: var(--micro);
+    font: var(--meta);
   }
 
   .desktop.compact .nav-row.thread-row {
@@ -198,13 +198,13 @@
     min-height: 24px;
     margin-inline: calc(-1 * var(--u3));
     padding: 0 var(--u3);
-    border-radius: var(--r-field);
+    border-radius: var(--r-row);
     background: var(--surface-field);
     box-shadow: var(--edge-field-focus);
   }
 
   .thread-list .rename .thread-preview {
-    color: var(--dim);
+    color: var(--muted);
     font: var(--meta);
   }
 
@@ -350,7 +350,7 @@
     gap: var(--u3);
     min-height: var(--hit-s);
     padding: 0 var(--u1) var(--u2) var(--nav-pad);
-    color: var(--dim);
+    color: var(--muted);
     font: var(--meta);
     font-weight: var(--weight-medium);
   }

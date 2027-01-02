@@ -6,7 +6,7 @@
 /* the first column's icons are drawn on the panel's text edge, like the files' (their glyphs start 2 px into
  * the box); layout is untouched */
 .library-folder > summary > .svgbox:first-child > svg {
-  translate: calc(-1 * var(--hair)) 0;
+  translate: calc(-1 * var(--u1)) 0;
 }
 
 /* a document's glyph by its ink, like the file rows' (the kit's --glyph-inset) */
@@ -17,11 +17,11 @@
 /* an icon renders in a display: contents box, so its svg is the row's grid item */
 .library-list .document > .kind svg {
   justify-self: center;
-  margin-top: var(--hair);
+  margin-top: var(--u1);
 }
 
 .library-folder > summary > .svgbox > svg {
-  color: var(--text-3);
+  color: var(--muted);
 }
 
 .library-folder > summary::-webkit-details-marker {
@@ -52,8 +52,8 @@
 }
 
 .library-empty > .svgbox > svg {
-  margin-bottom: var(--sm);
-  color: var(--text-3);
+  margin-bottom: var(--u4);
+  color: var(--muted);
 }
 
 /* the byline (the kit's .doc-byline) lays out as a row */
@@ -72,14 +72,14 @@
 
 /* in the lowest panel one document still shows */
 .organizer > .pane {
-  min-height: var(--panel-row);
+  min-height: var(--hit);
 }
 
 .organizer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sm);
+  gap: var(--u4);
   min-height: var(--hit);
 }
 
@@ -107,7 +107,7 @@
   height: var(--hit-s);
   gap: var(--u2);
   padding: 0 var(--u4);
-  border-radius: var(--r-button);
+  border-radius: var(--r-row);
   background: var(--surface-field);
   box-shadow: var(--edge-field);
   font: var(--meta);
@@ -119,7 +119,7 @@
 
 .collection > :is(svg, .svgbox) {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .collection:hover,
@@ -143,14 +143,14 @@
 
 .collection-menu {
   position: absolute;
-  top: calc(100% + var(--tight));
+  top: calc(100% + var(--u3));
   left: 0;
   right: 0;
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  gap: var(--hair);
-  padding: var(--tight);
+  gap: var(--u1);
+  padding: var(--u3);
   border-radius: var(--r-row);
 
   /* solid: the panel fades by a mask, and no blur works in one */
@@ -171,15 +171,15 @@
 .collection-item {
   display: flex;
   align-items: center;
-  gap: var(--sm);
-  min-height: var(--regular);
-  padding: 0 var(--sm);
+  gap: var(--u4);
+  min-height: var(--hit);
+  padding: 0 var(--u4);
   border: 0;
-  border-radius: var(--r-button);
-  font: var(--control);
+  border-radius: var(--r-row);
+  font: var(--label);
   font-weight: 400;
   text-align: start;
-  color: var(--text-2);
+  color: var(--muted);
   background: none;
   cursor: pointer;
 }
@@ -187,11 +187,11 @@
 .collection-item:hover,
 .collection-item[aria-checked="true"] {
   background: var(--surface-hover);
-  color: var(--text-1);
+  color: var(--ink);
 }
 
 .collection-input {
-  margin: var(--hair);
+  margin: var(--u1);
 }
 
 /* target folder, Move, and quiet Remove on one row */
@@ -221,7 +221,7 @@
   padding-right: var(--u2);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-2);
+  color: var(--muted);
   transition: opacity var(--fade) var(--ease);
 }
 
@@ -237,12 +237,12 @@
 
 .slot {
   position: relative;
-  height: var(--panel-row);
+  height: var(--hit);
   transition: height var(--shift) var(--flow);
 }
 
 .candidate {
-  gap: var(--sm);
+  gap: var(--u4);
   height: 100%;
   padding: 0 var(--row-pad);
   border-radius: var(--r-row);
@@ -260,7 +260,7 @@
 .candidate small {
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--text-3);
+  color: var(--muted);
 }
 
 .candidate > .file-name {
@@ -279,15 +279,15 @@
 .batch-undo {
   display: flex;
   align-items: center;
-  gap: var(--sm);
-  font: var(--control);
+  gap: var(--u4);
+  font: var(--label);
   animation: arrive var(--fade) var(--ease) backwards;
 }
 
 .organizer-hint {
   padding: 0 var(--row-pad) var(--u2);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* A document's own headings: a step below the page's title, and above its text. */

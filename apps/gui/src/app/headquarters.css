@@ -54,7 +54,7 @@
   }
 
   .hq-text > span {
-    color: var(--dim);
+    color: var(--muted);
     font: var(--meta);
     font-variant-numeric: var(--numbers);
   }
@@ -135,7 +135,7 @@
 
   .rail .pause-go {
     flex: none;
-    color: var(--dim);
+    color: var(--muted);
     transition: color var(--touch) var(--ease);
   }
 

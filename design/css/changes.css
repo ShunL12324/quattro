@@ -48,7 +48,7 @@
 
 .change-counts .chg-word {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .change-counts .chg-word.is-bad {
@@ -68,7 +68,7 @@
 .changes-list .change-row {
   gap: var(--u4);
   padding-inline: var(--row-pad);
-  color: var(--body-ink);
+  color: var(--ink);
   font: var(--label);
 }
 
@@ -82,7 +82,7 @@
   width: var(--diff-status-w);
   font: var(--code);
   font-weight: var(--weight-medium);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .change-status[data-kind="A"] {
@@ -106,7 +106,7 @@
   padding: var(--u2) var(--row-pad);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 
@@ -123,7 +123,7 @@
 .change-dir,
 .change-when {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .change-when {
@@ -142,7 +142,7 @@
 
 .commit-log {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .commit-log summary {
@@ -160,13 +160,13 @@
   align-items: center;
   gap: var(--u3);
   padding-block: var(--u2);
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 .commit-log .commit-sha {
   flex: none;
   font: var(--code);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .commit-log .commit-subject {
@@ -177,7 +177,7 @@
 .diff-scroll {
   background: var(--surface-sunken);
   overflow: auto;
-  border-radius: var(--r-code);
+  border-radius: var(--r-row);
   box-shadow: var(--edge-code);
 }
 
@@ -203,7 +203,7 @@
 .diff-hunk {
   padding: var(--u2) var(--u5);
   font: var(--code);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* a gap in the file: what the next lines belong to, or only space */
@@ -227,7 +227,7 @@
 .diff-line {
   display: flex;
   align-items: baseline;
-  color: var(--body-ink);
+  color: var(--ink);
 }
 
 .diff-line > span {
@@ -238,7 +238,7 @@
   border-right: var(--divider-gutter);
   text-align: right;
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   user-select: none;
 }
 
@@ -278,7 +278,7 @@
 
 .diff-truncated {
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .diff-line.del {
@@ -298,7 +298,7 @@
 .diff-placeholder-empty {
   padding: var(--u5);
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 
 /* One place with changes: the task it belongs to; its arrow's ink stands on the edge. */
@@ -308,7 +308,7 @@
 
 .change-head > .svgbox:first-child > svg {
   flex: none;
-  color: var(--dim);
+  color: var(--muted);
   translate: calc(-1 * var(--inset-arrow)) 0;
   transition:
     rotate var(--step) var(--ease),

@@ -49,7 +49,7 @@
   min-width: 0;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -57,7 +57,7 @@
 .rp-chev {
   display: grid;
   margin-left: auto;
-  color: var(--dim);
+  color: var(--muted);
 }
 .rp-chev svg {
   transition: rotate var(--step) var(--ease);
@@ -72,7 +72,7 @@
   min-height: 30px;
   margin-inline: calc(-1 * var(--u4));
   font: var(--meta);
-  color: var(--dim);
+  color: var(--muted);
 }
 .rp-talk .rp-stack .av {
   --s: 18px;
@@ -87,7 +87,7 @@
   flex: none;
   font: var(--meta);
   font-variant-numeric: var(--numbers);
-  color: var(--dim);
+  color: var(--muted);
 }
 .rp-talk .rp-chev {
   margin-left: 0;
@@ -102,7 +102,7 @@
   margin: 0 0 var(--u2);
   font: var(--meta);
   font-weight: var(--weight-medium);
-  color: var(--dim);
+  color: var(--muted);
 }
 .rp-between {
   display: flex;
@@ -130,7 +130,7 @@
 .rp-between i {
   font: var(--meta);
   font-style: normal;
-  color: var(--dim);
+  color: var(--muted);
 }
 .rp-between time {
   margin-left: auto;
