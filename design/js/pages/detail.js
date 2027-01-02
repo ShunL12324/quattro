@@ -100,7 +100,7 @@
   }
   function groupSettings() {
     return `<div class="stack listing group-settings">
-      <div class="stack group-fields">
+      <div class="stack">
         <label class="field"><span class="lbl">项目名</span><input class="input" name="name" required></label>
         <div class="field">
           <span class="lbl line">工作目录${Q.help("工作目录", "成员在此开始工作，也能读写本机其他目录。")}</span>
@@ -126,7 +126,7 @@
   }
   // The specimen stores changes only while navigating this preview.
   function bindGroup(app) {
-    const fields = $(".group-fields", app);
+    const fields = $(".group-settings", app);
     if (!fields) return;
     const remote = !!$(".group-head .host-label", app);
     const key = app.groupKey;
@@ -171,7 +171,6 @@
         app.groupPrefs.set(key, values);
         if (field === "cwd") {
           input.title = value;
-          Q.refreshFolder(app);
         }
         if (field === "name") Q.refreshGroupNames(app);
       };
@@ -217,16 +216,25 @@
       group: groupSettings,
       groupRemote: groupSettings,
     })[key]?.();
-  function runLog(title, run, current = false) {
-    const raw = run.recent.map(([kind, action, target]) => [kind, action, target].filter(Boolean).join("  ")).join("\n");
-    return `<details class="extra-info profile-log"${current ? " open" : ""}>
-      <summary class="line">${i("chevron-right", "inline")}${title}${current ? metrics(run) : ""}</summary>
-      <div class="stack">
-        ${Q.seg([["steps", "步骤"], ["raw", "原文"]], "steps", "logView", "日志视图")}
-        <div data-log="steps">${usage(run)}</div>
-        <pre data-log="raw" hidden>${Q.esc(raw)}</pre>
-      </div>
-    </details>`;
+  // One run in the member window (apps/gui MemberRunList.tsx, RunLog.tsx): a row that unfolds its steps.
+  function runLog(when, run, status = "ok", open = false) {
+    const glyph = { running: "stage-active", ok: "stage-done", failed: "stage-blocked", stopped: "stop" }[status];
+    const kind = { terminal: "cmd", edit: "edit", search: "read", warning: "error", stop: "done" };
+    const total = (run.tokens || []).reduce((sum, n) => sum + n, 0);
+    const meta = [total ? `${(total / 1000).toFixed(1)}k tokens` : "", run.time || ""].filter(Boolean).join(" · ");
+    const raw = run.recent.map(([k, action, target]) => [k, action, target].filter(Boolean).join("  ")).join("\n");
+    return `<div class="turn"><button class="run-row run-${status}" aria-expanded="${open}" data-act="runRow">
+        <span class="run-row-main"><span class="run-chevron" aria-hidden="true">${i("next", "inline")}</span>
+          <span class="run-glyph" aria-hidden="true">${i(glyph)}</span><time class="run-when">${when}</time>
+          <b class="run-steps clip fill">${run.steps} 步</b>${meta ? `<span class="run-meta">${meta}</span>` : ""}</span>
+      </button>
+      <div class="unfold${open ? " is-open" : ""}"${open ? "" : " inert"}><div><div class="runlog">
+        <div class="runlog-bar"><button class="btn mini ghost runlog-view" data-act="runlogView">${i("terminal", "inline")}<span>原始日志</span></button></div>
+        <ol class="runlog-steps">${run.recent
+          .map(([k, action, target]) => `<li class="runlog-step runlog-step--${kind[k] || "text"}">${i(k, "inline")}<div class="runlog-body"><div class="runlog-title${k === "terminal" ? " mono" : ""}">${Q.esc([action, target].filter(Boolean).join(" "))}</div></div></li>`)
+          .join("")}</ol>
+        <pre class="log" hidden>${Q.esc(raw)}</pre>
+      </div></div></div></div>`;
   }
   function profile(n, page, active) {
     const failed = page === "memberError" || page === "error", stopped = page === "memberStopped" || page === "stopped";
@@ -248,14 +256,16 @@
         <span class="line ${failed ? "alert" : "dim"}" role="status">${i(failed ? "warning" : "stop")}${failed ? "上一轮出错" : "已停止"}</span>
         ${btn("重试", "retryRun", "retry", "mini retry-run")}</div>` : ""}
       ${run ? `<div class="line block">${Q.currentActivity(run.recent.at(-1))}${btn("停止本轮", "stop", "stop", "mini")}</div>` : ""}
-      <div class="stack block"><h3>运行日志</h3>
-        ${run ? runLog("本轮", run, true) : ""}
-        ${failed || stopped ? runLog(failed ? "今天 14:24　连接中断" : "今天 14:24　已停止", {
+      <section class="panel-card stack runs"><div class="spread"><h2>最近运行</h2></div>
+        <div class="turn-list stack">
+        ${run ? runLog("今天 14:26", run, "running", true) : ""}
+        ${failed || stopped ? runLog("今天 14:24", {
           recent: [["terminal", "运行", "pnpm test"], [failed ? "warning" : "stop", failed ? "连接中断" : "已停止", ""]],
-          files: [], steps: 2,
-        }) : ""}
-        ${runLog("今天 13:42　6 分 12 秒 · 18 步", previous)}
-      </div>
+          files: [], steps: 2, time: "1 分 05 秒",
+        }, failed ? "failed" : "stopped") : ""}
+        ${runLog("今天 13:42", { ...previous, time: "6 分 12 秒" })}
+        </div>
+      </section>
       ${Q.memberSettings(n)}
     </div>`;
     return [name, body, "", intro];
@@ -266,7 +276,7 @@
     if (page === "bootFailed")
       return `<div class="blank stack" role="alert">${QLogo.mark({ size: 48 })}<h1>没能启动后台</h1>
         <p class="dim">请退出 Quattro 后重新打开。</p>
-        <details class="extra-info"><summary class="line">${i("chevron-right", "inline")}错误详情</summary><div class="boot-reason"><pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
+        <div class="boot-reason"><pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div>
       </div>`;
     return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>还没有项目</h1>
       ${btn("新建项目", "new", "plus", "primary")}</div>`;

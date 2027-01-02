@@ -698,8 +698,7 @@
   height: var(--settings-qr);
   padding: var(--u4);
   border-radius: var(--r-card);
-  /* stylelint-disable-next-line quattro/surface-roles -- a QR code is read on white */
-  background: #fff;
+  background: var(--surface-qr);
   box-shadow: var(--depth-plate);
 }
 

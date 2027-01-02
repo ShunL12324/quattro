@@ -6,8 +6,6 @@ Q.sections.components = (el) => {
     member,
     paneState,
     waits,
-    card,
-    cards,
     groupRow,
     groups,
     i,
@@ -59,24 +57,21 @@ Q.sections.components = (el) => {
       ),
     ) +
     part(
-      "展开成员",
-      "姓名下方突出当前动作。步数和本轮 token 合计随动作更新，悬停或聚焦可看精确值，尚未上报时只显示步数。当前模型与上下文始终可见，时间、计数、上下文数值和停止本轮的右边对齐。短窗口只滚动中间的历史。成员详情打开含有运行日志、用量明细和设置的页面。",
+      "工作中的成员",
+      "职责放在姓名旁，后面是当前动作，行尾是已工作多久。悬停或聚焦看本轮的步骤和用量，点开进入成员详情。",
       pair(
-        side("有本轮用量", member("mira", "live", { open: true, run })),
-        side("只上报上下文", member("iris", "live", { open: true })),
+        side("工作中", member("mira", "live", { run }) + member("kai", "live")),
+        side("准备本轮 · 上一轮出错 · 已停止", member("otto", "busy") + member("iris", "error") + member("vic", "stopped")),
       ),
     ) +
     part(
-      "空闲与等待",
-      "职责放在姓名旁。第二行写空闲时长或等待原因。没有上次结束时间时只写空闲。上下文取同一会话的上一轮，未上报时用短横线，上限未知时只显示已用量。聚焦模型行看全称和精确值。",
-      pair(
-        side("空闲", member("otto", "idle", { open: true })),
-        side("等任务", member("iris", "idle", { open: true, waiting: waits.card })),
-      ),
+      "休息中的成员",
+      "没在工作也没在等的成员收在列表末尾的一行后。点开只列头像和姓名，负责人标出「负责人」。",
+      sample("休息中 · 已展开", `<div class="team-list">${Q.quietLine("休息中", 2, "rest", true)}<div class="team-rest">${Q.resting("lead")}${Q.resting("otto")}</div></div>`),
     ) +
     part(
       "成员等待中",
-      "时钟旁显示已等多久。定时唤醒显示「8 分钟后」等剩余时间。需要你决定时，时钟和时间一起用琥珀色。悬停、聚焦或展开看原因，从展开区进入成员详情。",
+      "行里写在等什么，行尾写已等多久。定时唤醒和待你决定不写时长。悬停或聚焦看原因，点开进入成员详情。",
       pair(
         side(
           "等待程序、任务或定时唤醒",
@@ -89,30 +84,6 @@ Q.sections.components = (el) => {
           member("mira", "idle", { waiting: waits.review }) +
             member("lead", "idle", { waiting: waits.boss }),
         ),
-      ),
-    ) +
-    part(
-      "任务卡",
-      "每行 32 px，标题单行截尾，进度、依赖和负责人头像靠右。仅列出未完成子任务，左侧对齐父任务标题。分组标题只留本组数量和箭头，悬停或聚焦显示全组任务的总进度。待决定属于负责人发出的请求，受阻只说明任务状态。悬停或聚焦看编号与完整标题，点开查看正文与全部子任务。",
-      pair(
-        side(
-          "待开始 · 进行中 · 已完成",
-          `<div class="stack">${[cards[0], cards[1], cards[4]].map(card).join("")}</div>`,
-        ),
-        side(
-          "受阻 · 待你决定 · 长标题",
-          `<div class="stack">${card(cards[3])}${card([111, "同名附件的处理方式", "lead", 1, "待你决定"])}${card([112, "在离线电脑恢复连接之后重新读取本机、远端与知识库的文件修改时间，并提示用户选择需要保留的内容", "otto", 0])}</div>`,
-        ),
-      ),
-    ) +
-    part(
-      "任务进度",
-      "分组行不放进度环，全部完成时就地画出对勾。独立展示进度时，任务少则分段显示。超过 11 项后用平头留出间隙，超过 24 项后按比例画一段连续弧。",
-      sample(
-        "圆头分段 · 平头分段 · 连续弧",
-        `<div class="spread wrap">${[[6, 2], [12, 5], [24, 16], [87, 63]]
-          .map(([total, done]) => `<div class="line">${Q.ring(total, done)}<small>${done} / ${total}</small></div>`)
-          .join("")}</div>`,
       ),
     ) +
     part(
@@ -187,8 +158,8 @@ Q.sections.components = (el) => {
       "基础控件",
       "用底色区分按钮与输入框。按下只改变色调，按钮、图标和列表行保持原位和原尺寸。键盘焦点沿控件画出轮廓。",
       sample(
-        "32 px · 默认、悬停、按下、禁用、主要、幽灵、危险",
-        `<div class="line wrap">${["", "hover", "pressed", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 3 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}${btn("取消", "sample", "", "ghost")}${btn("删除", "sample", "trash", "danger")}</div>`,
+        "32 px · 默认、悬停、禁用、主要、幽灵、危险",
+        `<div class="line wrap">${["", "hover", ""].map((c, j) => btn("新建", "sample", "plus", c, j === 2 ? "disabled" : "")).join("")}${btn("保存", "sample", "check", "primary")}${btn("取消", "sample", "", "ghost")}${btn("删除", "sample", "trash", "danger")}</div>`,
       ) +
         sample(
           "26 px · 紧凑工具",
@@ -200,7 +171,7 @@ Q.sections.components = (el) => {
             <input class="input" aria-label="重复的名称" value="已存在的名称" aria-invalid="true">
             <textarea class="input" aria-label="自定义提示" rows="2" placeholder="自定义提示"></textarea></div>`,
         ) +
-        side("右栏页签 · 线滑到选中项下，左右键切换", `<div class="work-list">${Q.tabs("board")}</div>`) +
+        side("右栏页签 · 线滑到选中项下，左右键切换", `<div class="panel-tabs-row">${Q.tabs("members")}</div>`) +
         pair(
           sample("分段 · 左右键切换", Q.seg([["a", "对比"], ["b", "修改前"], ["c", "修改后"]], "a", "select", "内容")),
           sample("下拉 · 方向键定位，回车确认", Q.choice("语言", [

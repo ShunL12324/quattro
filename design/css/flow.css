@@ -51,14 +51,6 @@
 }
 /* The grid clips the last lines on close. Do not fade a still-open card to
    an empty surface or slide its content separately from the surrounding rows. */
-.member-body {
-  opacity: 0.5;
-  transition: opacity var(--touch) var(--ease);
-}
-.member.open .member-body {
-  opacity: 1;
-  transition-duration: var(--fade);
-}
 @supports (interpolate-size: allow-keywords) {
   details::details-content {
     interpolate-size: allow-keywords;
@@ -76,10 +68,5 @@
   }
   [data-motion="reduce"] details::details-content {
     transition: none !important;
-  }
-}
-@container viewport (max-width: 760px) {
-  .collapsed .panel {
-    display: flex;
   }
 }

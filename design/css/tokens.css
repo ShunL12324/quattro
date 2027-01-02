@@ -72,7 +72,6 @@
   --danger-down: #942024;
 
   /* Semantic aliases mapped onto */
-  --surface-base: var(--base);
   --surface-sunken: var(--well);
   --surface-main: var(--paper);
   --surface-panel: var(--layer);
@@ -171,7 +170,6 @@
   --danger-down: #8a1d22;
 
   /* Semantic aliases mapped onto */
-  --surface-base: var(--base);
   --surface-sunken: var(--well);
   --surface-main: var(--paper);
   --surface-panel: var(--layer);
@@ -465,6 +463,8 @@
   --surface-column: var(--paper);
   --surface-side: var(--well);
   --surface-empty: var(--paper);
+  /* a QR code is read on white in either theme, so a phone camera finds it */
+  --surface-qr: #fff;
   --surface-card: var(--layer);
   --surface-inner: var(--paper);
   --surface-decision: var(--well);
@@ -653,8 +653,6 @@
   --depth-plate: var(--plane);
   --depth-raised: var(--raised);
   --depth-sunken: var(--sunken);
-  --depth-small: var(--drop-small);
-  --depth-mark: var(--drop-small);
   --depth-dot: inset 0 1px 1px var(--bright-rim);
   --depth-breath:
     0 0 4px color-mix(in srgb, var(--working) 75%, transparent),

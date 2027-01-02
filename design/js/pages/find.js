@@ -4,7 +4,6 @@
   const { $, all, i, tool, message, choice } = Q;
   const findPages = {
     chatHeader: "对话 · 顶栏",
-    folderMenu: "对话 · 工作目录操作",
     find: "搜索当前对话 · 定位原文",
     findSender: "搜索当前对话 · 发言人",
     findEmpty: "搜索当前对话 · 未输入",
@@ -14,22 +13,6 @@
     latestNew: "回到最新 · 新消息",
     latestMention: "回到最新 · 新消息与提及",
   };
-  const folderActions = (remote) => `<div class="folder-actions">
-    <button class="folder-link" data-act="folderFiles" aria-label="在文件中查看工作目录">${i("folder", "row")}<span class="clip"></span></button>
-    ${Q.actions("工作目录操作", [
-      ...(remote ? [] : [["打开工作目录", "openFolder", "folder-open", "O"]]),
-      ["复制路径", "copyFolder", "copy", "C"],
-    ], true, "chevron-down")}
-  </div>`;
-  function refreshFolder(app) {
-    const link = $(".folder-actions .folder-link", app);
-    if (!link) return;
-    const root = $(".group-head .host-label", app) ? "/Users/demo/Projects/" : "C:\\Projects\\";
-    const path = app.groupPrefs.get(app.groupKey)?.cwd ?? root + (app.groupKey === "Quattro" ? "quattro" : app.groupKey);
-    link.title = path;
-    const parts = path.split(/[\\/]/).filter(Boolean);
-    $(".clip", link).textContent = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : path;
-  }
   const findTrigger = () => `<button class="ib find-trigger" aria-label="搜索当前对话"
     aria-keyshortcuts="${Q.modifier}+F" title="搜索当前对话 (${Q.modifier === "Meta" ? "⌘" : "Ctrl+"}F)">${i("search", "control")}</button>`;
 
@@ -91,18 +74,6 @@
 
   function bindFind(app, page) {
     const history = $(".history", app), head = $(".heading-in", app), trigger = $(".find-trigger", head);
-    refreshFolder(app);
-    const folder = $(".folder-actions", head);
-    folder.oncontextmenu = (e) => {
-      e.preventDefault();
-      $(".tool", folder).click();
-    };
-    folder.onkeydown = (e) => {
-      if (e.shiftKey && e.key === "F10") {
-        e.preventDefault();
-        $(".tool", folder).click();
-      }
-    };
 
     // New = incoming chat messages since detaching, not the distance to the
     // last row. Visiting history must never manufacture an unread count.
@@ -254,7 +225,6 @@
       return true;
     };
 
-    if (page === "folderMenu") $(".tool", folder).click();
     if (page.startsWith("latest")) {
       all(".message", history)[5].scrollIntoView({ block: "center" });
       updateLatest();
@@ -268,5 +238,5 @@
       if (page === "findSender") sender.click();
     }
   }
-  Object.assign(Q, { findPages, findTrigger, findHistory, folderActions, refreshFolder, bindFind });
+  Object.assign(Q, { findPages, findTrigger, findHistory, bindFind });
 })();

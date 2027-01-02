@@ -258,28 +258,6 @@
 .desktop.has-caption.no-panel {
   --head-reserve: calc(var(--caption-offset) + var(--row));
 }
-
-
-
-.release-note {
-  min-width: 10em;
-  height: var(--u8);
-  padding-inline: var(--u5);
-  margin-right: var(--u5);
-  border-radius: var(--radius-pill);
-  font: var(--meta);
-  font-variant-numeric: tabular-nums;
-  justify-content: center;
-  background: var(--surface-hover);
-  color: var(--muted);
-  white-space: nowrap;
-  box-shadow: var(--edge-chip-hover);
-}
-.release-note:disabled {
-  opacity: 1;
-  cursor: default;
-  background: transparent;
-}
 .update-dot {
   width: var(--u3);
   height: var(--u3);
@@ -961,7 +939,7 @@
   margin: 0 var(--u2) 0 0;
 }
 
-.folder-link,
+
 .host-button {
   display: inline-flex;
   align-items: center;
@@ -974,15 +952,11 @@
   color: var(--muted);
 }
 
-.folder-link {
-  max-width: 40%;
-}
-
 .host-button {
   max-width: 44%;
 }
 
-.folder-link:hover,
+
 .host-button:hover {
   background: var(--surface-hover);
   color: var(--ink);
@@ -1095,11 +1069,6 @@
 }
 
 /* ------------------------------------------------------------------ inline status */
-.inline-status {
-  color: var(--muted);
-  font: var(--meta);
-}
-
 /* ------------------------------------------------------------------ responsive breakpoints */
 @container viewport (max-width: 1359px) {
   .desktop {
@@ -1112,9 +1081,6 @@
     --rail: 176px;
     --page-pad: var(--u6);
     --rail-pad: var(--u4);
-  }
-  .folder-link {
-    max-width: 28%;
   }
 }
 

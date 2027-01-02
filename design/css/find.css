@@ -1,35 +1,7 @@
-/* The project path is still a direct link to Files. Its own disclosure
-   carries only directory actions. Keep a hit target even on narrow panes. */
 .chat-pane > .group-head > .heading-in:has(.find-trigger) {
   /* Keep search next to the panel toggle even when the text column
      reaches its maximum width or the side panel is folded. */
   width: calc((100% + var(--column)) / 2 - var(--head-reserve, var(--row-xl)));
-}
-.folder-actions {
-  display: flex;
-  align-items: center;
-  min-width: calc(var(--hit) + var(--hit-s) + var(--u1));
-  max-width: 42%;
-  gap: var(--u1);
-}
-.folder-actions .folder-link {
-  max-width: none;
-  padding-right: var(--u2);
-}
-.folder-actions > .tool {
-  color: var(--muted);
-}
-.folder-actions > .tool[aria-expanded="true"] {
-  color: var(--ink);
-  background: var(--surface-current);
-}
-@container (max-width: 540px) {
-  .folder-actions .folder-link .clip {
-    display: none;
-  }
-  .folder-actions .folder-link {
-    padding-right: var(--u4);
-  }
 }
 
 /* .finding is a class: with `:has(.chat-find) > :not(…)` every change in the page restyled all of

@@ -97,28 +97,14 @@
     context: [33724, 258400],
     recent: [...Q.runs.kai.recent.slice(1), ["search", "查看", "restore.log"]],
   };
+  // The row says the new step; the counts stay in the member's window.
   function updateRun(host) {
-    const total = Q.tokenSum(latest.tokens);
-    for (const step of all('[data-name="kai"] [data-steps]', host)) Q.roll(step, latest.steps);
-    for (const count of all('[data-name="kai"] [data-tokens]', host)) {
-      Q.roll(count, Q.amount(total));
-      count.setAttribute("aria-label", total.toLocaleString("en-US") + " tokens");
-    }
-    // Keep the rolling digits, keyboard focus and open controls mounted during this update.
     for (const member of all('.member[data-name="kai"][data-status="live"]', host)) {
-      const next = document.createElement("template");
       member.liveRun = latest;
-      next.innerHTML = Q.progress(latest) + Q.memberModel("kai", latest.context, true);
-      for (const part of [".progress-now .action", ".recent", ".member-model"]) {
-        $(part, member).innerHTML = $(part, next.content).innerHTML;
-      }
-      Q.updateTip($(".member-model", member), $(".member-model", next.content).getAttribute("aria-description"));
-      const action = $(".progress-now .action", member);
-      Q.updateTip(action, $(".progress-now .action", next.content).getAttribute("aria-description"));
-      Q.updateTip($(".progress-now .run-counts", member), Q.countHint(latest));
+      const doing = $(".member-doing", member);
+      doing.innerHTML = Q.currentActivity(latest.recent.at(-1), true);
       Q.updateTip($(".member-summary", member), Q.liveHint("kai", latest));
-      if (member.classList.contains("open")) Q.fitMember(member);
-      reveal(action);
+      reveal($(".action", doing));
     }
   }
 
@@ -148,21 +134,17 @@
     if (!(await wait(1330))) return;
     updateRun(app);
     append(Q.message("kai", "恢复成功，两台电脑都收到了新版本。", "14:25", Q.steps(latest, false)));
-    // kai's turn ends: its row goes back to one line (name and role)
+    // kai's turn ends: the row leaves the working ones, and one more is at rest
     for (const row of all('.team-list .member[data-name="kai"]', app)) {
-      Q.reshape(row, () => {
-        const next = document.createElement("template");
-        next.innerHTML = Q.member("kai", "idle");
-        const idle = next.content.firstElementChild;
-        row.className = idle.className;
-        row.dataset.status = idle.dataset.status;
-        row.replaceChildren(...idle.childNodes);
+      const list = row.closest(".team-list");
+      Q.reshape(list, () => {
+        row.remove();
+        const count = $(":scope > .quiet-line .board-count", list);
+        if (count) Q.roll(count, Number(count.textContent) + 1);
+        $(":scope > .team-rest", list)?.insertAdjacentHTML("beforeend", Q.resting("kai"));
       });
     }
     if (!(await wait(1180))) return;
-    const finish = $(".subtasks [data-act=complete]", app);
-    if (finish) await Q.complete(finish);
-    if (!(await wait(920))) return;
     const question = append(Q.message("lead", Q.decision(), "14:28"));
     if (!(await wait(1150))) return;
     $("[data-choice]", question)?.click();

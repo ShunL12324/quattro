@@ -133,6 +133,11 @@ window.Q = (() => {
     `<div class="pane-state" data-state="${state}" role="${state === "failed" ? "alert" : "status"}">
       <p>${esc(text)}</p>${detail ? `<small>${esc(detail)}</small>` : ""}${actions}
     </div>`;
+  // What is out of the way, behind one line at the end of its list (ui/QuietLine.tsx).
+  // `open` is undefined where the line opens a window instead of unfolding in place.
+  const quietLine = (text, count, act, open, detail = "") =>
+    `<button class="quiet-line" data-act="${act}" ${open === undefined ? 'aria-haspopup="dialog"' : `aria-expanded="${open}"`}>
+      <span class="clip">${esc(text)}</span>${count === undefined ? "" : `<span class="board-count">${count}</span>`}${detail ? `<span class="quiet-detail clip">${esc(detail)}</span>` : ""}${i("chevron-right")}</button>`;
   const sections = {};
   return {
     $,
@@ -164,6 +169,7 @@ window.Q = (() => {
     roll,
     shownName,
     paneState,
+    quietLine,
     sections,
   };
 })();

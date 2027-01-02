@@ -164,7 +164,6 @@
     if (!applyPaths(data.docs, changes)) return hint(host, "目标位置有同名资料，请改名或选择其他文件夹。", true);
     if (move) data.last = dir;
     const positions = items.map((el) => el.getBoundingClientRect());
-    const target = folder.getBoundingClientRect();
     const undo = document.createElement("div");
     undo.className = "batch-undo spread";
     undo.innerHTML = `<span class="line" role="status">${i(move ? "folder" : "trash")}已${move ? "移入" : "移除"} ${items.length} 项</span>${btn("撤销", "unpack", "retry", "mini ghost")}`;
@@ -173,30 +172,11 @@
     undo.distances = positions.map((r) => r.top - positions[0].top);
     first.append(undo);
     layers(first, undo.distances, false);
-    items.forEach((item, j) => {
+    items.forEach((item) => {
       const slot = item.parentElement;
       slot.classList.add("packed");
       item.inert = true;
       item.setAttribute("aria-checked", "false");
-      if (!move || Q.reduced()) return;
-      const here = positions[j];
-      const card = document.createElement("span");
-      card.className = "paper-flight";
-      card.innerHTML = i("file", "control");
-      card.style.cssText = `left:${here.x + 30}px;top:${here.y + 6}px`;
-      document.body.append(card);
-      const run = animate(
-        card,
-        [
-          { transform: "none" },
-          { transform: `translate(23px,${positions[0].y - here.y - 6}px) rotate(${(j - 1) * 8}deg)`, offset: 0.42 },
-          { transform: `translate(-18px,${target.y - here.y + 5}px) scale(.3)` },
-        ],
-        "shift",
-        "flow",
-        j * 18,
-      );
-      run.onfinish = run.oncancel = () => card.remove();
     });
     animate(
       undo,
@@ -229,7 +209,6 @@
     }
     undo.items[0].focus({ preventScroll: true });
     undo.inert = true;
-    undo.classList.add("departed");
     const run = animate(
       undo,
       [
@@ -293,7 +272,7 @@
     dragging = null;
   });
   function docMenu(app) {
-    const id = $(".panel-content [data-doc]", app).dataset.doc;
+    const id = $(".panel .pane [data-doc]", app).dataset.doc;
     const { path } = dataFor(app).docs.find((d) => d.id === id);
     return `<form class="doc-move line" data-id="${esc(id)}">
       <label class="stack fill">移动或改名
@@ -330,7 +309,7 @@
       $("input", form).focus();
       return;
     }
-    const title = $(".panel-content [data-doc] h2", app);
+    const title = $(".panel .pane [data-doc] h2", app);
     title.textContent = path;
     Q.dismiss(app);
     Q.feedback(app, "已更新", $(".doc-actions", app));

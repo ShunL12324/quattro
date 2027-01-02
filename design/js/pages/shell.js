@@ -1,5 +1,5 @@
 (() => {
-  const { $, i, tool, chat, composer, members, tabs, board, pin } = Q;
+  const { $, i, tool, chat, composer, members, tabs, pin } = Q;
   const groups = [
     ["Quattro", ""],
     ["海报与插画", "3"],
@@ -51,7 +51,7 @@
       ${remote ? "" : `<button class="nav-row compact-only machine-add-compact" data-act="new" aria-label="新建项目" ${Q.tip("新建项目")}>${i("plus", "row")}</button>`}
       </div></div>`;
   }
-  const rail = (active, empty, offline, waiting) => `<aside class="rail stack">
+  const rail = (active, empty, offline, waiting, update = false) => `<aside class="rail stack">
     <button class="search search-trigger nav-row" data-act="palette" aria-label="搜索" aria-keyshortcuts="${Q.modifier}+K">${i("search", "control")}<span class="wide fill">搜索</span><span class="wide search-keys">${Q.modifier === "Meta" ? "⌘" : "Ctrl"} K</span></button>
     <button class="inbox nav-row${waiting ? " has-pending" : ""}" data-act="decision" aria-label="待我决定">
       ${i("inbox", "control")}<span class="wide fill">待我决定</span>
@@ -61,11 +61,10 @@
       ${machine(empty ? [] : groups.slice(0, 4), active, waiting)}
       ${empty ? "" : machine(groups.slice(4), active, waiting, offline ? "offline" : "connected")}
     </div>
-    <div class="rail-foot"><button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
-    <div class="user-row"><span class="user-id wide">${Q.av("you", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
+    <div class="rail-foot">${update ? `<button class="nav-row rail-util update-row" data-act="previewUpdate" aria-label="有新版本 0.1.21">${i("update", "control")}<span class="wide clip fill">有新版本 0.1.21</span><span class="wide">${i("chevron-right", "inline")}</span></button>` : ""}<button class="nav-row rail-util" data-act="remote" aria-label="远程控制">${i("remote")}<span class="wide">远程控制</span></button>
+    <div class="user-row"><span class="user-id wide">${Q.av("you", 20)}我</span>${tool("theme", "切换主题", "theme", "mini wide")}${update ? tool("dial", "设置", "settings", "mini").replace("</button>", '<span class="update-dot" aria-hidden="true"></span></button>') : tool("dial", "设置", "settings", "mini")}</div></div></aside>`;
   const chrome = (page) => `<div class="chrome titlebar"><div class="brand"><span class="brand-mark wide">${QLogo.mark({ size: 20 })}${QWordmark.wordmark({ height: 9 })}</span>${tool("sidebar", "切换项目列表", "rail", "mini rail-toggle")}</div><span class="fill"></span>
     ${page === "reconnecting" ? `<div class="connection-status line" role="status">${i("link", "row")}<span class="clip">正在重连…</span></div>` : ""}
-    ${page === "update" ? '<button class="release-note line" data-act="previewUpdate" title="预览更新和重启"><span class="update-dot"></span>新版本 0.1.21</button>' : ""}
     <div class="windows">${["min", "max", "close"].map((key, j) => tool("win-" + key, ["最小化", "最大化", "关闭"][j], "window", "ib")).join("")}</div></div>`;
   const pages = {
     ...Q.conversationPages,
@@ -75,20 +74,9 @@
     activity: "任务引用与项目动态",
     relay: "来自其他项目的消息",
     story: "连续演示",
-    expanded: "展开成员",
-    idleMember: "展开成员 · 空闲",
-    waitingMember: "展开成员 · 等待",
-    expandedNine: "展开成员 · 9 人",
-    thinking: "展开成员 · 思考",
-    started: "展开成员 · 刚刚开始",
-    liveCounts: "成员列表 · 常显步数与用量",
     member: "成员详情",
     memberError: "成员 · 上一轮出错",
     memberStopped: "成员 · 已停止",
-    board: "任务看板",
-    emptyBoard: "任务看板 · 暂无任务",
-    historyBoard: "任务看板 · 长列表",
-    task: "任务详情",
     decision: "待你决定",
     decisionQueue: "待你决定 · 多条",
     answered: "已经答复",
@@ -106,7 +94,6 @@
     libraryText: "知识 · 阅读文档",
     organize: "整理知识",
     pair: "连接其他电脑",
-    finish: "最后一项任务",
     libraryDoc: "资料详情",
     group: "项目设置",
     groupRemote: "项目设置 · 远程电脑",
@@ -124,28 +111,28 @@
     operationError: "操作失败提示",
     collapsed: "收起侧栏",
   };
-  function panelContent(page, id, finished, library) {
+  // What one tab of the panel shows: the members tab and the tasks tab stand on their own, the rest scroll in a .pane.
+  function panelContent(page, id, library) {
     if (page === "videoFile") return Q.browser();
-    if (page === "emptyBoard")
-      return `<div class="listing">${Q.paneState("暂无任务")}</div>`;
-    if (page === "finish") return board(true, Q.lastSet());
-    if (page === "historyBoard") return board(true, finished, true);
-    if (page === "task") return Q.taskDetail(id, finished);
-    return Q.content(page, id, library) || board(page === "board", finished);
+    if (page === "tasks") return Q.tasksPane();
+    return Q.content(page, id, library);
   }
+  // The handbook opens on the members, as the map is not drawn here.
   const panelKey = (page) =>
     page === "videoFile" ? "files" :
     ({ libraryFlat: "library", libraryEmpty: "library", libraryText: "library", groupRemote: "group", organize: "library", operationError: "library", diff: "changes", changesClean: "changes", preview: "files", libraryDoc: "library" })[page] ||
-    (["changes", "graph", "files", "library", "group"].includes(page) ? page : "board");
+    (["tasks", "changes", "files", "library", "group"].includes(page) ? page : "members");
   const wide = (key) => ["preview", "diff", "libraryDoc", "libraryText", "organize"].includes(key);
   function panel(page, library) {
-    const content = page === "libraryText" ? panelContent("libraryDoc", "协作约定.md")
-      : library ? panelContent("library", undefined, undefined, library)
+    const key = panelKey(page);
+    const content = key === "members" ? "" : page === "libraryText" ? panelContent("libraryDoc", "协作约定.md")
+      : library ? panelContent("library", undefined, library)
       : panelContent(page === "operationError" ? "library" : page);
+    // The members tab stands on its own; the other tabs scroll in one .pane (features/panel/Panel.tsx).
     return `<aside class="side-dock"><div class="panel" ${page === "collapsed" ? "inert" : ""}>
-      <div class="team-surface">${members(page)}</div>
-      <div class="work-list">${tabs(panelKey(page))}
-      <div class="panel-content">${content}</div></div></div></aside>`;
+      <div class="panel-top"><div class="panel-tabs-row">${tabs(key)}</div></div>
+      ${members().replace("<section", `<section${key === "members" ? "" : " hidden"}`)}
+      <section class="work-list"${key === "members" ? " hidden" : ""}><div class="pane" role="tabpanel">${content}</div></section></div></aside>`;
   }
   const pageName = (key) => (Object.hasOwn(pages, key) ? key : "chat");
   function shell(key, group, inbox, library) {
@@ -156,19 +143,18 @@
     const remote = groups.slice(4).some((g) => g[0] === group);
     const waiting = inbox ? (inbox.page === "decisionQueue" ? 2 : 1) - inbox.answers.size : 0;
     const head = `<header class="group-head"><div class="heading-in">
-      <h2 class="clip" title="${Q.esc(group)}">${Q.esc(group)}</h2>
+      <h2 class="conversation-title clip" title="${Q.esc(group)}">${Q.esc(group)}</h2>
       ${remote ? `<span class="line meta host-label" role="status">${hostLabel(offline)}</span>` : ""}
-      ${Q.folderActions(remote)}
       <span class="fill"></span>${page === "decision" || page === "decisionQueue" ? pin() : ""}
       ${Q.findTrigger()}
     </div></header>`;
     const body = empty
       ? Q.empty(page)
       : `<div class="conversation">${Object.hasOwn(Q.findPages, page) ? Q.findHistory() : chat(page, group, inbox?.answers)}<div class="dock">${composer(page)}</div></div>`;
-    return `<div class="desktop has-caption ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "collapsed no-panel" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
+    return `<div class="desktop has-caption ${page === "reconnecting" ? "reconnecting" : ""} ${wide(page) ? "wide" : ""} ${page === "collapsed" ? "no-panel" : ""}" data-page="${page}" ${offline && remote ? "data-away" : ""}>
       ${chrome(page)}${empty ? "" : tool("panel", "切换侧栏", "panel", "ib dock-toggle panel-toggle")}
       <div class="canvas columns ${empty ? "single" : ""}">
-        ${rail(group, empty, offline, waiting)}
+        ${rail(group, empty, offline, waiting, page === "update")}
         <div class="main-card plane${empty ? " blank-card" : " chat-pane"}">
           ${empty ? "" : head}<section class="main-body">${body}</section>
         </div>
@@ -210,7 +196,6 @@
     Q.bindGroup(app);
     if (forgotten) app.setAttribute("data-forgotten", "");
     if (error) app.append(error);
-    if (key === "finish") app.finishedTasks = Q.lastSet();
     if (key === "operationError") Q.failure(app, "知识库文件上限为 64 MiB。请缩小文件后再试。");
     if (key === "reconnecting") Q.iconMotion($(".connection-status svg", app), true);
     if (history) {
@@ -245,13 +230,13 @@
     }
     const fades = new ResizeObserver(() => {
       if (!app.isConnected) return fades.disconnect();
-      for (const list of Q.all(".panel-content", app)) setEdges(list);
+      for (const list of Q.all(".panel .pane", app)) setEdges(list);
     });
     function setEdges(list) {
       list.classList.toggle("scrolled", list.scrollTop > 1);
       list.classList.toggle("more", list.scrollTop + list.clientHeight < list.scrollHeight - 1);
     }
-    for (const list of Q.all(".panel-content", app)) {
+    for (const list of Q.all(".panel .pane", app)) {
       list.addEventListener("scroll", () => setEdges(list));
       fades.observe(list);
       let observed;
@@ -266,9 +251,6 @@
     Q.bindDecisions(app);
     if (key === "chat") Q.enter(app, previous);
     if (key === "story") Q.story(app);
-    const openMember = $(".member.open", app);
-    if (openMember) Q.fitMember(openMember);
-    if (key === "task") Q.related(app);
     if (["member", "memberError", "memberStopped"].includes(key)) Q.modal(app, "member", { name: name || "mira", status: key });
     if (["new", "settings", "pair", "remote", "palette", "recruit"].includes(key)) Q.modal(app, key);
     if (Object.hasOwn(Q.mediaPages, key)) Q.bindMedia(app, key);

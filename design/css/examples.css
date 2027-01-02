@@ -1,6 +1,11 @@
 /* Both local previews use the same CJK subset as the desktop build.
    The standalone kit stays independent of the app's asset paths. */
 @import "../../apps/gui/src/styles/fonts.css";
+/* The side panel's frame is the app's own (places, panel, tabs, members): the handbook draws the app's markup. */
+@import "../../apps/gui/src/styles/places.css";
+@import "../../apps/gui/src/features/panel/panel.css";
+@import "../../apps/gui/src/features/panel/tabs.css";
+@import "../../apps/gui/src/features/members/members.css";
 @import "./conversation-examples.css";
 
 #preview {
@@ -260,6 +265,38 @@
   opacity: 1;
   visibility: visible;
 }
+/* The sample picture in a chat sheet: the cast, not a real image */
+.sheet-preview > .line {
+  justify-content: space-evenly;
+  width: 100%;
+}
+.sheet-preview > .line > .av {
+  max-width: 20%;
+  overflow: visible;
+}
+.sheet-preview > .line > .av:nth-child(1) {
+  transform: translateY(6px) rotate(-9deg);
+}
+.sheet-preview > .line > .av:nth-child(2) {
+  transform: translateY(-7px) rotate(6deg);
+}
+.sheet-preview > .line > .av:nth-child(3) {
+  transform: translateY(6px) rotate(-5deg);
+}
+.sheet-preview > .line > .av:nth-child(4) {
+  transform: translateY(-9px) rotate(8deg);
+}
+.sheet-preview > .line > .av:nth-child(5) {
+  transform: translateY(8px) rotate(6deg);
+}
+.sheet-preview:has(> .loading-art) {
+  position: relative;
+}
+/* The handbook's own word that a sample action happened (interactions.js feedback): not app UI */
+.preview-note {
+  color: var(--muted);
+  font: var(--meta);
+}
 .sheet .loading-art {
   position: absolute;
   inset: 0;
@@ -326,6 +363,8 @@
 
 /* Offline media fixtures, mirroring the attachment and file-detail shells. */
 .media-demo {
+  position: absolute;
+  inset: 0;
   z-index: var(--z-dialog);
   background: var(--photo-shroud);
   outline: none;

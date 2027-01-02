@@ -10,17 +10,7 @@
     translate var(--shift) var(--flow),
     visibility var(--shift);
 }
-.collapsed .panel {
-  opacity: 0;
-  visibility: hidden;
-  translate: 48px 0;
-  pointer-events: none;
-}
-.collapsed .panel {
-  overflow: clip;
-  border: 0;
-}
-.team-surface,
+
 .work-list {
   min-width: 0;
 }
@@ -29,13 +19,6 @@
   padding: var(--u5);
   container-type: inline-size;
   min-height: 0;
-}
-.team-surface {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
 }
 .team-list {
   position: relative;
@@ -52,30 +35,6 @@
   flex: 1 1 0;
   gap: var(--u2);
   padding-top: var(--u2);
-}
-.panel-content {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0 0 var(--u2);
-  scrollbar-width: none;
-  flex: 1;
-}
-.section-title {
-  min-height: var(--u10);
-  padding: 0 var(--panel-inset);
-  color: var(--muted);
-  gap: var(--u4);
-}
-.section-title h3 {
-  margin: 0;
-  font: var(--item);
-  color: var(--ink);
-}
-.section-caption {
-  flex: 1;
-  align-items: center;
-  gap: var(--u4);
 }
 .member .portrait .av {
   width: var(--member-size);
@@ -139,12 +98,6 @@
   margin-right: var(--u4);
 }
 /* Match the text edge of the mini stop button. Its hit area extends one inset further. */
-.progress-now > :last-child,
-.member-model .context-value {
-  margin-right: var(--u4);
-  flex: none;
-  text-align: right;
-}
 /* Hand the count to the pinned action on expand. Restore it after the fold closes. */
 .run-counts {
   display: inline-flex;
@@ -154,38 +107,7 @@
   font-variant-numeric: var(--numbers);
   white-space: nowrap;
 }
-.progress-now .run-counts {
-  color: var(--muted);
-}
-.waiting-for:has(.ic-beacon) {
-  color: var(--signal);
-}
 /* Centre the action icon under the portrait. Text starts under the name. */
-.progress-now,
-.waiting-for {
-  white-space: nowrap;
-  color: var(--muted);
-  font: var(--meta);
-}
-.progress-now .action,
-.waiting-for {
-  gap: var(--u4);
-  font: var(--item);
-  color: var(--ink);
-}
-.progress-now .action > svg,
-.waiting-for > svg,
-.member-model > svg {
-  margin-inline: calc((var(--member-size) - var(--icon-inline)) / 2);
-}
-.waiting-for {
-  align-items: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.waiting-for svg {
-  margin-top: var(--u2);
-}
 .metrics {
   display: flex;
   align-items: center;
@@ -255,28 +177,8 @@
 .unfold.is-open {
   grid-template-rows: 1fr;
 }
-.member-body {
-  padding: 0 var(--panel-inset) var(--panel-inset);
-  gap: var(--u3);
-}
-.member-body .progress {
-  font: var(--meta);
-  color: var(--muted);
-  gap: var(--u4);
-  overflow-y: auto;
-  /* An optional scrollbar must not move the end column on short screens. */
-  scrollbar-width: none;
-  font-variant-numeric: var(--numbers);
-}
 .progress > * {
   flex: none;
-}
-.member-body .progress > :is(.changed, .recent) {
-  margin-inline: calc(var(--member-size) + var(--u4)) var(--u4);
-}
-.member-body .changed {
-  align-self: start;
-  color: var(--muted);
 }
 .recent .line {
   gap: var(--u4);
@@ -284,45 +186,9 @@
 .progress .recent {
   gap: var(--u2);
 }
-.member-idle {
-  margin-inline: calc(var(--member-size) + var(--u4)) var(--u4);
-  font: var(--item);
-  color: var(--muted);
-}
 /* Keep the model, context and controls pinned below the scrollable history. */
-.member-model {
-  border-top: var(--divider-block);
-  padding-top: var(--u4);
-  color: var(--muted);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-}
-.member-model .context-bar {
-  flex: none;
-  width: 4em;
-  overflow: hidden;
-}
-.member-model .context-value {
-  color: var(--muted);
-}
-.member-tools {
-  gap: var(--u2);
-}
-.member-tools .btn {
-  font: var(--meta);
-  color: var(--muted);
-}
 /* The button keeps its own padding on both sides of its fill (lib button-padding). It shifts out
    instead, so its 14px icon centres under the portrait and its label starts under the name. */
-.member-tools .member-details {
-  margin-left: calc((var(--member-size) - var(--icon-inline)) / 2 - var(--u4));
-  gap: calc((var(--member-size) - var(--icon-inline)) / 2 + var(--u4));
-}
-.member-model:focus-visible,
-.member-tools > button:focus-visible {
-  outline-offset: var(--focus-inside);
-}
 .usage {
   gap: var(--u4);
   padding-block: var(--u2);
@@ -405,7 +271,7 @@
   text-align: left;
 }
 /* in the panel: on its one text edge, the hover bleeds into the padding around it */
-:is(.pane, .panel-content, .team-list) :is(.line-head, .quiet-line, .pane-state) {
+:is(.pane, .team-list) :is(.line-head, .quiet-line, .pane-state) {
   padding-inline: var(--panel-inset);
 }
 .quiet-line:hover {
@@ -453,11 +319,6 @@
 }
 
 /* under the subtasks it adds to */
-.task-card > .task-more {
-  --list-inset: calc(
-    var(--panel-inset) + var(--avatar-md) / 2 + var(--u3) + var(--panel-inset)
-  );
-}
 
 /* What is finished, with its search: tasks in their list, threads in a window (ui/Finished.tsx) */
 .finished-find {
@@ -548,12 +409,6 @@
 }
 
 /* Task rows */
-.task-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border-radius: var(--r-row);
-}
 .task-body {
   display: flex;
   align-items: center;
@@ -745,12 +600,6 @@
 
 /* A task unfolded in its row: one surface holds its name and all of it. Face and menu stand on the name's first line,
    however many lines it takes. */
-.task-card.is-open {
-  margin-block: var(--u1);
-  padding-block: var(--u4);
-  background: var(--surface-active-row);
-  box-shadow: var(--depth-active-row);
-}
 /* how it stands: a word in its colour, the same on every page */
 .state-word {
   font: var(--meta);
@@ -770,113 +619,10 @@
   color: var(--bad);
 }
 /* what its member does at it right now: one line, whatever the step */
-.task-step {
-  display: flex;
-  min-width: 0;
-  margin: 0;
-  font: var(--label);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.task-step > .action {
-  min-width: 0;
-}
 
 /* Why the task stands still: open question, problem/sent back, failed turn, unmet prerequisites. */
-.task-holds {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-}
 /* The task header above already states "Waiting for you"; keep the optional Details toggle when long context folds. */
-.task-hold-text {
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  overflow-wrap: anywhere;
-}
-.task-hold-quiet {
-  margin: 0;
-  font: var(--label);
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.task-hold-sep {
-  margin-inline: var(--u2);
-  color: var(--muted);
-}
-.task-hold-quiet-meta {
-  font: var(--meta);
-  color: var(--muted);
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-}
-.task-hold-link {
-  display: inline;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--muted);
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
-  background: none;
-  color: var(--ink);
-  text-decoration-color: currentColor;
-}
-.task-time {
-  border-radius: var(--r-inline);
-}
-.task-waits {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u1);
-}
 /* (a name of two lines: clock and "Waits for" stand at its first line) */
-.waiting-chip {
-  display: flex;
-  align-items: baseline;
-  gap: var(--u3);
-  width: calc(100% + 2 * var(--panel-inset));
-  min-width: 0;
-  min-height: var(--hit);
-  padding: calc((var(--hit) - var(--line-label)) / 2) var(--panel-inset);
-  margin-inline: calc(-1 * var(--panel-inset));
-  border-radius: var(--r-row);
-  color: var(--ink);
-  font: var(--label);
-  text-align: left;
-}
-.waiting-chip > :is(svg, .svgbox) {
-  flex: none;
-  color: var(--muted);
-}
-.waiting-chip svg {
-  align-self: flex-start;
-  margin-top: calc((var(--line-label) - var(--icon-inline)) / 2);
-}
-.waiting-label {
-  flex: none;
-  font: var(--meta);
-  color: var(--muted);
-}
-.waiting-chip .task-id {
-  flex: none;
-  font: var(--meta);
-  color: var(--muted);
-  font-variant-numeric: var(--numbers);
-}
-.waiting-chip:is(:hover, :focus-visible) {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.waiting-chip:active {
-  background: var(--surface-press);
-}
 
 /* Task links */
 .task-links {
@@ -884,8 +630,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   flex-direction: column;
   gap: var(--u1);
 }
-.task-link,
-.task-msg {
+.task-link {
   display: flex;
   align-items: center;
   gap: var(--u3);
@@ -898,13 +643,11 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   color: var(--ink);
   text-align: left;
 }
-.task-link:not(:disabled):hover,
-.task-msg:hover {
+.task-link:not(:disabled):hover {
   background: var(--surface-hover);
   color: var(--ink);
 }
-.task-link:not(:disabled):active,
-.task-msg:active {
+.task-link:not(:disabled):active {
   background: var(--surface-press);
 }
 .task-link-kind {
@@ -923,51 +666,10 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   color: var(--muted);
   font-variant-numeric: var(--numbers);
 }
-.task-msg time {
-  flex: none;
-  font: var(--meta);
-  color: var(--muted);
-  font-variant-numeric: var(--numbers);
-}
-.task-usage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u1);
-  font: var(--label);
-  color: var(--ink);
-  font-variant-numeric: var(--numbers);
-}
-.task-usage small {
-  font: var(--meta);
-  color: var(--muted);
-}
-.task-facts-line {
-  font: var(--meta);
-  color: var(--muted);
-  font-variant-numeric: var(--numbers);
-}
 
 /* Folded long markdown body */
 .fold {
   display: grid;
   gap: var(--u2);
   min-width: 0;
-}
-
-.panel-content {
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-  --edge-fade: calc(var(--u8) + var(--u2));
-  mask-image: linear-gradient(
-    transparent,
-    #000 var(--fade-top),
-    #000 calc(100% - var(--fade-bottom)),
-    transparent 100%
-  );
-}
-.panel-content.scrolled {
-  --fade-top: var(--edge-fade);
-}
-.panel-content.more {
-  --fade-bottom: var(--u8);
 }

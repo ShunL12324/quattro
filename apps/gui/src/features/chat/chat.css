@@ -671,45 +671,6 @@ summary.steps-head {
   margin: var(--u4) 0;
 }
 
-/* Reserve the image track before lazy decoding, including for inline and uploaded images. */
-.sheet-preview {
-  display: grid;
-  grid-template-rows: 224px;
-  place-items: center;
-  padding: var(--u2);
-  border-radius: var(--r-menu-item);
-  overflow: hidden;
-  background-color: var(--surface-sunken);
-}
-
-.sheet-preview img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  margin: 0;
-  border-radius: var(--r-inline);
-  object-fit: contain;
-}
-
-.sheet-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--u3);
-  min-width: 0;
-  padding: var(--u3) var(--u3) var(--u2);
-  font: var(--meta);
-  color: var(--muted);
-}
-
-.sheet-name {
-  min-width: 0;
-  overflow: hidden;
-  font: var(--label);
-  color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* a task, a library document or a file in the text: 「银雕」 inline link (design .text .ref) */
 .btn.ref {
   display: inline;

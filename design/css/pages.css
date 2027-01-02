@@ -23,10 +23,6 @@
 .detail .sheet {
   margin: 0;
 }
-.detail-tasks {
-  /* Task rows already include the shared inset on both sides. */
-  margin-inline: calc(-1 * var(--panel-inset));
-}
 .detail > .back,
 .detail > .spread > .back,
 .organizer > .spread > .back {
@@ -43,12 +39,12 @@
   text-align: left;
   padding: var(--u3) var(--panel-inset);
 }
-.panel-content .file,
+
 .listing summary {
   color: var(--ink);
   font: var(--item);
 }
-.panel-content .file > svg,
+
 .listing summary > svg,
 .document > svg {
   color: var(--muted);
@@ -58,12 +54,12 @@
 }
 
 /* A form has one edge: each label stands over its field. */
-:is(.group-fields, .sheet-dialog) .field .lbl {
+:is(.group-settings, .sheet-dialog) .field .lbl {
   display: flex;
   align-items: center;
   gap: var(--u2);
 }
-:is(.group-fields, .sheet-dialog) .field .help {
+:is(.group-settings, .sheet-dialog) .field .help {
   justify-content: space-between;
   flex-wrap: wrap;
 }
@@ -215,10 +211,6 @@
 .sheet-dialog .sheet {
   align-self: center;
   width: 100%;
-}
-.sheet-dialog .cast {
-  height: 180px;
-  align-items: center;
 }
 .sheet-dialog .av.big {
   --s: var(--avatar-2xl);

@@ -8,7 +8,7 @@ Q.sections.motion = (el) => {
       "14:21",
       Q.steps(Q.runs.mira, false),
     );
-  const tab = () => '<div class="work-list">' + Q.tabs("board") + '<div class="destination">' + Q.card(Q.cards[1]) + "</div></div>";
+  const tab = () => `<div class="panel-tabs-row">${Q.tabs("changes")}</div><div class="destination">${Q.content("changes")}</div>`;
   const attachment = () => `<div class="handoff">${Q.sheet()}<span class="doc-preview">${Q.av("fox", 24)}</span></div>`;
   const scenes = [
     frame("多选、移除与撤销", "勾选三行，移除后在原处撤销。也可以先选目标，再把资料拖到上方的文件夹。", "batch", Q.organizer, [
@@ -18,13 +18,6 @@ Q.sections.motion = (el) => {
       [1260, (s) => $("[data-act=discard]", s).click()],
       [2400, (s) => $("[data-act=unpack]", s)?.click()],
     ]),
-    frame(
-      "验证最后一项",
-      "按钮在原位伸缩。验证通过后，勾落在环上，六段连成整圆。",
-      "tasks",
-      () => Q.board(true, Q.lastSet()),
-      [[320, (s) => $("[data-act=verifyTask]", s).click()]],
-    ),
     frame("连接码", "输入 12 位字母数字。错误时从右向左清空，点「填入示例」看通过后的状态。", "pair", Q.pairing, [
       [270, (s) => Q.fill($("input", s), "J8K2")],
       [540, (s) => Q.fill($("input", s), "J8K2M5Q9")],
@@ -40,30 +33,6 @@ Q.sections.motion = (el) => {
         [1570, (s) => $('[data-act=devices]', s)?.click()],
         [2450, (s) => $('[data-id=studio]', s)?.click()],
       ],
-    ),
-    frame(
-      "曲线联动示例",
-      "拖动曲线，数字跟着时间点变化。这里只用模拟数据演示动效。成员页展开运行详情查看本轮用量。",
-      "chart",
-      () => Q.usageChart(Q.runs.mira),
-      [
-        [260, (s) => $('[data-key="1"]', s).click()],
-        [
-          980,
-          (s) => {
-            const input = $("input", s);
-            input.value = 4;
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-          },
-        ],
-      ],
-    ),
-    frame(
-      "任务完成",
-      "点最后一项的圆环。勾选后任务从列表退出，其他行补位。进度和两个分组的计数就地更新。",
-      "tasks",
-      () => Q.board(),
-      [[400, (s) => $(".subtasks [data-act=complete]", s)?.click()]],
     ),
     frame(
       "提交答复",
@@ -101,20 +70,10 @@ Q.sections.motion = (el) => {
     ),
     frame(
       "成员工作中",
-      "收到新记录时，当前动作和累计数字一同更新。只滚动有变化的数位，减少动效时直接换值。",
+      "收到新记录时，行里的当前动作就地换成新的一步。步数和用量在悬停时的小窗和成员详情里。",
       "counter",
-      () => member("kai", "live", { open: true }),
+      () => member("kai", "live"),
       [[520, Q.updateRun]],
-    ),
-    frame(
-      "展开与收起",
-      "成员区最多占侧栏六成，按收起时的行数定高，至少留六行，页签留在原位。先量好内容再展开，短窗口只滚动列表和卡内历史，当前动作、模型与操作留在视野内。收起时文字随卡片裁去，避免留空。",
-      "expand",
-      () => member("mira", "live") + member("kai"),
-      [
-        [220, (s) => $(".member-summary", s).click()],
-        [2480, (s) => $(".member-summary", s).click()],
-      ],
     ),
     frame("发送消息", "新消息整行上移 12 px，同时显现。之前的消息保持原位。", "compose", () => Q.composer("typing"), [
       [160, (s) => Q.iconMotion($(".ic-send", s), true)],

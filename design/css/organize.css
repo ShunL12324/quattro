@@ -32,7 +32,7 @@
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
-:where(.organizer) .slot.packed:not(:has(.batch-undo:not(.departed))) {
+:where(.organizer) .slot.packed:not(:has(.batch-undo)) {
   height: 0;
 }
 .packed .candidate {
