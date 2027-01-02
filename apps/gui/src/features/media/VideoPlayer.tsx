@@ -93,7 +93,7 @@ export function VideoPlayer({
         )}
         {!playback.failed && (!playback.ready || playback.buffering) && (
           <div className="media-status" role="status">
-            <Icon name="loading" size={18} />
+            <Icon name="loading" size="control" />
             {!playback.ready ? t("viewer.loadingVideo") : t("viewer.buffering")}
           </div>
         )}
@@ -361,12 +361,12 @@ function VideoUnsupported({ openLabel, onOpenExternal }: { openLabel?: string; o
   const { t } = useTranslation("app");
   return (
     <div className="media-error" role="alert">
-      <Icon name="video" size={36} />
+      <Icon name="video" size="large" />
       <h3>{t("viewer.videoUnsupportedTitle")}</h3>
       <p>{t("viewer.videoUnsupportedBody")}</p>
       {onOpenExternal && (
         <button type="button" className="btn" onClick={onOpenExternal}>
-          <Icon name="external" size={16} />
+          <Icon name="external" />
           {openLabel ?? t("viewer.openPlayer")}
         </button>
       )}
@@ -530,7 +530,7 @@ function VideoControls({
   return (
     <div className="viewer-tools media-controls" role="group" aria-label={t("viewer.playbackControls")}>
       <button type="button" className="tool" aria-label={playLabel} {...tip(playLabel)} onClick={onTogglePlay}>
-        <Icon name={playing ? "pause" : "play"} size={18} />
+        <Icon name={playing ? "pause" : "play"} size="control" />
       </button>
       <span className="line media-time">
         <span className="media-elapsed">{formatMediaClock(currentTime)}</span>
@@ -562,7 +562,7 @@ function VideoControls({
         </span>
       </div>
       <button type="button" className="tool" aria-label={muteLabel} {...tip(muteLabel)} onClick={onToggleMute}>
-        <Icon name={muted || volume === 0 ? "volumeOff" : "volume"} size={18} />
+        <Icon name={muted || volume === 0 ? "volumeOff" : "volume"} size="control" />
       </button>
       <div className="media-slider media-volume" style={{ "--played": `${muted ? 0 : volume}%` } as CSSProperties}>
         <input
@@ -585,7 +585,7 @@ function VideoControls({
         {rate}×
       </button>
       <button type="button" className="tool" aria-label={fullLabel} {...tip(fullLabel)} onClick={onToggleFullscreen}>
-        <Icon name={isFullscreen ? "contract" : "expand"} size={18} />
+        <Icon name={isFullscreen ? "contract" : "expand"} size="control" />
       </button>
     </div>
   );

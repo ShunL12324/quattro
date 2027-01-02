@@ -62,11 +62,11 @@ export function Steps({ run }: { run: Run }) {
       <summary className="steps-head" {...tip(t("run.recent"))}>
         {live ? (
           <span className="rhythm">
-            <Icon name="steps" size={15} />
+            <Icon name="steps" />
             {t("run.live")}
           </span>
         ) : (
-          <Icon name="steps" size={15} />
+          <Icon name="steps" />
         )}
         <span>
           <Roll as="span" value={run.steps} /> {t("run.stepUnit", { count: run.steps })}
@@ -75,13 +75,13 @@ export function Steps({ run }: { run: Run }) {
           ·
         </span>
         <time>{elapsed}</time>
-        <Icon name="chevron-right" size={12} />
+        <Icon name="chevron-right" size="inline" />
       </summary>
       <div className="steps-list">
         <div className="between">
           <span className="steps-status line">
             <span className="good">
-              <Icon name={live ? "activity" : "done"} size={15} />
+              <Icon name={live ? "activity" : "done"} />
             </span>
             {live ? t("run.live") : t("run.done")}
           </span>

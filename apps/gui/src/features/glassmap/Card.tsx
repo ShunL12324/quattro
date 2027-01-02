@@ -34,7 +34,7 @@ export const TaskCard = memo(function TaskCard(props: TaskCardProps) {
       <div className="gm-face">
         <div ref={words} className="gm-words" data-node={task.id}>
           <button type="button" className="gm-title">
-            {task.state === "done" && <Icon name="check" size={14} />}
+            {task.state === "done" && <Icon name="check" size="inline" />}
             <span>{task.title}</span>
             {quiet && (
               <span className="gm-said">{t(task.state === "done" ? "glassmap.isDone" : "glassmap.isLater")}</span>

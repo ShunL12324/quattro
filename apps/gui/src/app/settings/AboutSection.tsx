@@ -58,7 +58,7 @@ export function AboutSection({
                 aria-label={copiedAddr ? t("about.copied") : t("common:action.copy")}
                 {...tip(copiedAddr ? t("about.copied") : t("common:action.copy"))}
               >
-                <Icon name={copiedAddr ? "check" : "copy"} size={14} />
+                <Icon name={copiedAddr ? "check" : "copy"} />
               </button>
               <span className="about-value">{hostAddr}</span>
             </div>

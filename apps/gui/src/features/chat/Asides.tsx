@@ -49,7 +49,7 @@ export function Asides({
         </span>
         <span className="clip aside-count">{t("aside.said", { count: items.length })}</span>
         {items.length > 1 && <small>{t("aside.earlier", { count: items.length - 1 })}</small>}
-        <Icon name="chevron-right" size={12} />
+        <Icon name="chevron-right" size="inline" />
       </summary>
       {open && (
         <ol>

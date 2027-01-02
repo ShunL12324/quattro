@@ -207,14 +207,18 @@ async function elsewhere(w) {
 const doc = (w, text) => at(w, ".document", text);
 const reader = (w) => w.page.locator(".detail-page:visible:not(.leaving)").last();
 const row = (w, text) => at(w, ".tree-row", text);
-/** The first changed file, in its page. */
-async function firstChange(w) {
+/** The changes with the first card's rows in sight: in the panel they start folded. */
+async function openChanges(w) {
   await open(w, "changes");
   await w.run(0.6);
   if (!(await w.page.locator(".change-row:visible").count())) {
     await w.click(w.page.locator(".change-head:visible").first());
     await w.run(0.4);
   }
+}
+/** The first changed file, in its page. */
+async function firstChange(w) {
+  await openChanges(w);
   await w.click(w.page.locator(".change-row:visible").first());
 }
 const file = (name, state, text) =>
@@ -243,7 +247,7 @@ export const FILES_SCREENS = [
     await choose(w, reader(w).locator(".page-tools button").last(), 1);
   }),
   screen("changes of a branch", {}, async (w) => {
-    await open(w, "changes");
+    await openChanges(w);
     await w.click(w.page.locator(".change-row:visible", { hasText: /not yet merged|未合并|尚未合/ }).first());
   }),
   screen("changes diff loading", { "/diff": "wait" }, firstChange),

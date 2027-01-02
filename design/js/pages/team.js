@@ -75,7 +75,7 @@
     const words = target.split(/\s+/);
     const tail = words.pop();
     const first = words.shift();
-    return `<span class="line action" title="${esc(label + " " + target)}">${i(icon, 14)}<span class="verb">${label}</span>
+    return `<span class="line action" title="${esc(label + " " + target)}">${i(icon, "inline")}<span class="verb">${label}</span>
       <span class="command">${first ? `<span>${esc(first)} </span>` : ""}${words.length ? `<span class="clip">${esc(words.join(" "))} </span>` : ""}<span class="clip">${esc(tail)}</span></span></span>`;
   }
   // Keep the program and the distinguishing end of a step, not the shell's install path.
@@ -92,7 +92,7 @@
   }
   function currentActivity([icon, label, target], compact = false) {
     const verb = compact && icon === "lamp" ? "思考中" : compact && icon === "edit" ? "在改" : "正在" + label;
-    return `<span class="line action fill" ${Q.tip((label + " " + target).trim())}>${i(icon, 14)}<span class="clip">${esc(verb)}${target ? " " + subject(icon, target, false) : ""}</span></span>`;
+    return `<span class="line action fill" ${Q.tip((label + " " + target).trim())}>${i(icon, "inline")}<span class="clip">${esc(verb)}${target ? " " + subject(icon, target, false) : ""}</span></span>`;
   }
   const elapsed = (seconds) => seconds < 60 ? "刚刚" : seconds < 3600
     ? `${Math.floor(seconds / 60)} 分钟` : `${Math.floor(seconds / 3600)} 小时`;
@@ -184,18 +184,18 @@
     const idle = last?.idle == null ? "空闲" : last.idle < 60 ? "刚刚空闲" : `已空闲 ${elapsed(last.idle)}`;
     const note = busy ? "正在准备本轮" : status === "error" ? "上一轮出错" : status === "stopped" ? "已停止" : idle;
     const detail = live ? progress(run) : `<div class="progress stack">
-      ${wait ? `<div class="line waiting-for">${i(wait.icon, 14)}<span>${esc(wait.label)}</span></div>`
+      ${wait ? `<div class="line waiting-for">${i(wait.icon, "inline")}<span>${esc(wait.label)}</span></div>`
         : `<span class="member-idle">${note}</span>`}</div>`;
     const value = state ? `<span class="member-stamp${wait?.icon === "beacon" ? " attention" : ""}" data-pulse="${QAvatars.pulsePhase(name)}">
         ${working ? Q.statusMark(state) : ""}${time}</span>`
-      : status === "error" || status === "stopped" ? `<span class="line member-outcome${status === "error" ? " alert" : ""}">${i(status === "error" ? "warning" : "stop", 14)}${note}</span>` : "";
+      : status === "error" || status === "stopped" ? `<span class="line member-outcome${status === "error" ? " alert" : ""}">${i(status === "error" ? "warning" : "stop", "inline")}${note}</span>` : "";
     return `<article class="member ${state || status} ${open ? "open" : ""}" data-name="${name}" data-status="${status}">
       <button class="member-summary" data-act="expand" aria-expanded="${open}" ${Q.tip(title)}>
-        <span class="portrait" data-keep="portrait">${av(name, 28)}${name === "lead" ? `<span class="crown-mark" title="组长">${i("crown", 10)}</span>` : ""}</span>
+        <span class="portrait" data-keep="portrait">${av(name, 28)}${name === "lead" ? `<span class="crown-mark" title="组长">${i("crown", "inline")}</span>` : ""}</span>
         <span class="member-copy"><span class="member-line"><b class="clip" data-keep="name">${esc(Q.shownName(name))}</b>
           <small class="member-role clip">${esc(role)}</small>
           ${live ? `<span class="member-doing">${currentActivity(run.recent.at(-1), true)}</span>`
-            : wait ? `<span class="member-why">${i(wait.icon, 14)}<span class="clip">${esc(wait.label)}</span></span>` : ""}
+            : wait ? `<span class="member-why">${i(wait.icon, "inline")}<span class="clip">${esc(wait.label)}</span></span>` : ""}
           <span class="fill"></span>${value}</span>
           ${live ? `<span class="member-counts">${runCounts(run, true)}${run.tokens ? " tokens" : ""}</span>` : ""}
         </span>

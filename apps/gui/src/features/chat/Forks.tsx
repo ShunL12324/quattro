@@ -26,7 +26,7 @@ export function NewThread({ groupId }: { groupId: number }) {
   const thread = threadTitle(from);
   return (
     <div className="new-thread">
-      <Icon name="branch" size={24} />
+      <Icon name="branch" size="large" />
       <h2>{t("newThread.split", { thread })}</h2>
       {said && (
         <button type="button" className="fork-said" onClick={() => void goTo(from.id, said.id)}>
@@ -87,10 +87,10 @@ function Fork({ id }: { id: number }) {
       {...tip(g.result ?? (g.last_line ? plain(g.last_line.text) : ""))}
       onClick={() => void goTo(id)}
     >
-      <Icon name={g.closed_at ? "done" : "branch"} size={14} />
+      <Icon name={g.closed_at ? "done" : "branch"} size="inline" />
       <span className="clip">{threadTitle(g)}</span>
       <small>{state}</small>
-      <Icon name="chevron-right" size={12} />
+      <Icon name="chevron-right" size="inline" />
     </button>
   );
 }

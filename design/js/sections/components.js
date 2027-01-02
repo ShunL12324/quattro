@@ -128,7 +128,7 @@ Q.sections.components = (el) => {
         ),
         side(
           "远程与待决定",
-          `<div class="line meta">${i("link", 14)}工作室的 MacBook</div>${groupRow(["周末读书会", "决定"])}${groupRow(["周会资料与版本发布记录", "决定 2"])}`,
+          `<div class="line meta">${i("link", "inline")}工作室的 MacBook</div>${groupRow(["周末读书会", "决定"])}${groupRow(["周会资料与版本发布记录", "决定 2"])}`,
         ),
       ),
     ) +
@@ -212,14 +212,14 @@ Q.sections.components = (el) => {
         pair(
           sample("即时偏好", `<div class="spread">减少动效 ${toggle("减少动效", false)}</div>`),
           sample("多选 · 勾选后再操作", `<button class="line" role="checkbox" aria-checked="true" data-act="toggle">
-            <span class="tick" aria-hidden="true">${i("check", 14)}</span>协作约定.md</button>`),
+            <span class="tick" aria-hidden="true">${i("check", "inline")}</span>协作约定.md</button>`),
         ) +
         pair(
           sample("危险确认", `<div class="confirm stack"><h2>移出成员？</h2><p>成员将停止接收新消息，已有记录保留。</p><div class="form-foot">${btn("取消", "sample", "", "ghost")}${btn("移出", "sample", "", "danger")}</div></div>`),
           sample("通知与提示", `<div class="stack">
-            <div class="notice good" role="status">${i("done", 16)}<span class="fill">已保存更改</span></div>
-            <div class="notice warn" role="status">${i("warning", 16)}<span class="fill">连接不稳定，已保留草稿</span></div>
-            <div class="notice bad" role="status">${i("error", 16)}<span class="fill">无法打开文件</span></div>
+            <div class="notice good" role="status">${i("done", "row")}<span class="fill">已保存更改</span></div>
+            <div class="notice warn" role="status">${i("warning", "row")}<span class="fill">连接不稳定，已保留草稿</span></div>
+            <div class="notice bad" role="status">${i("error", "row")}<span class="fill">无法打开文件</span></div>
             <div class="line wrap"><span class="tooltip">搜索${Q.keycap("K", true)}</span><span class="line">接力上限${Q.help("接力上限", "你不在时，成员之间连续唤醒的次数。")}</span></div>
           </div>`),
         ) +

@@ -126,7 +126,7 @@ export function NewGroup({ onClose }: { onClose: () => void }) {
             />
             {inTauri && (
               <button type="button" className="btn" onClick={() => void pick()}>
-                <Icon name="folder" size={16} />
+                <Icon name="folder" />
                 {t("newGroup.dir.pick")}
               </button>
             )}

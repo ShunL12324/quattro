@@ -103,7 +103,7 @@ function AnsweredDecision({
       <summary>
         <span className="decision-done">
           <span className="decision-done-icon">
-            <Icon name="done" size={16} />
+            <Icon name="done" />
           </span>
           {summaryQuestion ? (
             <span className="decision-done-copy">
@@ -119,7 +119,7 @@ function AnsweredDecision({
             </span>
           )}
         </span>
-        <Icon name="chevron-right" size={14} />
+        <Icon name="chevron-right" size="inline" />
       </summary>
       <div className="decision-body answer-body">
         {body && <MarkdownBody text={body} names={names} />}
@@ -193,7 +193,7 @@ function DecisionFooter({
         onClick={onConfirm}
         {...tip(t("decision.confirmKey", { key: isMac ? "⌘" : "Ctrl" }))}
       >
-        {busy && <Icon name="stage-active" size={15} />}
+        {busy && <Icon name="stage-active" />}
         {busy ? t("decision.sending") : t("decision.confirm")}
       </button>
     </div>
@@ -336,7 +336,7 @@ function OpenDecision({
     <section className="decision open decision-stack" ref={cardRef} aria-busy={busy} aria-label={t("decision.label")}>
       <div className="decision-heading">
         <span className="decision-status">
-          <Icon name="beacon" size={16} />
+          <Icon name="beacon" />
           {t("decision.waiting")}
         </span>
         {canFold && (
@@ -347,7 +347,7 @@ function OpenDecision({
             onClick={() => setShowContext((v) => !v)}
           >
             {t("decision.more")}
-            <Icon name="chevron-down" size={12} />
+            <Icon name="chevron-down" size="inline" />
           </button>
         )}
       </div>

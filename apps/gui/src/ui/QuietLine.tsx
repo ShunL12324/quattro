@@ -28,7 +28,7 @@ export function QuietLine({
       <span className="clip">{children}</span>
       {count !== undefined && <span className="board-count">{count}</span>}
       {detail != null && detail !== "" && <span className="quiet-detail clip">{detail}</span>}
-      <Icon name="chevron-right" size={16} />
+      <Icon name="chevron-right" />
     </button>
   );
 }

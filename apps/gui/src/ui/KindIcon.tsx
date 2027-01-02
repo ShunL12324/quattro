@@ -1,20 +1,20 @@
 // A file's glyph in its kind's tone (design/css/files.css .kind, tokens --kind-*): folders, source code,
 // documents, configuration, pictures, archives and the rest each read at a glance, as in 「银雕」.
-import { Icon } from "../design";
+import { Icon, type IconSize } from "../design";
 import { type FileKind, fileKind, kindIcon } from "../lib/fileKind";
 
 export function KindIcon({
   name,
   dir = false,
   open = false,
-  size = 16,
+  size,
   kind,
 }: {
   name: string;
   dir?: boolean;
   /** A folder shown open. */
   open?: boolean;
-  size?: number;
+  size?: IconSize;
   /** The kind when it is known otherwise (a library document); else from the name. */
   kind?: FileKind;
 }) {

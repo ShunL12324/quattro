@@ -78,7 +78,7 @@ export function Talk({
         </span>
         <time>{hhmm(last.created_at)}</time>
         <span className="rp-chev">
-          <Icon name="chevron-right" size={14} />
+          <Icon name="chevron-right" size="inline" />
         </span>
       </button>
       {open && (

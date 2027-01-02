@@ -2,9 +2,9 @@
 (() => {
   const { $, I, animate, SPRING } = Q;
   const bar = () => `<div class="msg-actions" role="toolbar" aria-label="消息操作">
-    <button class="icon-btn" data-act="reply" title="回复这条（R）">${I("reply", 14)}</button>
-    <button class="icon-btn" data-act="copy" title="复制">${I("copy", 14)}</button>
-    <button class="icon-btn" data-act="more" title="更多：复制链接 · 转成任务">${I("more", 14)}</button>
+    <button class="icon-btn" data-act="reply" title="回复这条（R）">${I("reply", "inline")}</button>
+    <button class="icon-btn" data-act="copy" title="复制">${I("copy", "inline")}</button>
+    <button class="icon-btn" data-act="more" title="更多：复制链接 · 转成任务">${I("more", "inline")}</button>
   </div>`;
 
   // Toolbars are added lazily, so messages inserted later (live answers) get one too.
@@ -27,16 +27,16 @@
     const msg = btn.closest(".msg");
     if (btn.dataset.act === "copy") {
       try { await navigator.clipboard.writeText(textOf(msg)); } catch { /* clipboard may be blocked on file:// */ }
-      btn.innerHTML = I("check", 14);
+      btn.innerHTML = I("check", "inline");
       btn.classList.add("done");
-      setTimeout(() => { btn.innerHTML = I("copy", 14); btn.classList.remove("done"); }, 1200);
+      setTimeout(() => { btn.innerHTML = I("copy", "inline"); btn.classList.remove("done"); }, 1200);
     } else if (btn.dataset.act === "reply") {
       // The nearest composer opens its reply bar quoting this message; its author is the recipient.
       const win = msg.closest(".win, .board-spec, section");
       const ctx = win && $(".reply-ctx-wrap", win);
       if (!ctx) return;
       const quote = textOf(msg).slice(0, 60);
-      ctx.innerHTML = `<div class="reply-ctx"><span class="grow">回复 <b>${authorOf(msg)}</b><span class="q">${quote}</span></span><button class="icon-btn icon-btn--sm" data-act="unreply">${I("close", 12)}</button></div>`;
+      ctx.innerHTML = `<div class="reply-ctx"><span class="grow">回复 <b>${authorOf(msg)}</b><span class="q">${quote}</span></span><button class="icon-btn icon-btn--sm" data-act="unreply">${I("close", "inline")}</button></div>`;
       animate(ctx, { height: [ctx.offsetHeight, $(".reply-ctx", ctx).offsetHeight + 8] }, SPRING.gentle);
       animate(msg, { backgroundColor: ["var(--surface-hover)", "rgba(0,0,0,0)"] }, { duration: 0.9 });
     }

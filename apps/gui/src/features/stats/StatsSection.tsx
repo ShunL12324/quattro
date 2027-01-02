@@ -352,7 +352,7 @@ function StatsBody({ data }: { data: TokenStats }) {
     return (
       <div className="stats-empty" role="status">
         <span className="stats-empty-icon" aria-hidden="true">
-          <Icon name="activity" size={24} />
+          <Icon name="activity" size="large" />
         </span>
         <p className="stats-empty-title">
           {data.first === null ? t("stats.emptyNeverTitle") : t("stats.emptyRangeTitle")}
@@ -421,7 +421,7 @@ export function StatsSection() {
       {state.kind === "unsupported" && (
         <div className="stats-empty" role="status">
           <span className="stats-empty-icon" aria-hidden="true">
-            <Icon name="activity" size={24} />
+            <Icon name="activity" size="large" />
           </span>
           <p className="stats-empty-title">{t("stats.unsupportedTitle")}</p>
           <p className="stats-empty-copy">{t("stats.unsupportedCopy")}</p>
@@ -431,14 +431,14 @@ export function StatsSection() {
       {state.kind === "error" && (
         <div className="stats-error" role="alert">
           <span className="stats-error-icon" aria-hidden="true">
-            <Icon name="warning" size={18} />
+            <Icon name="warning" size="control" />
           </span>
           <div className="stats-error-copy">
             <p className="stats-error-title">{t("stats.errorTitle")}</p>
             <p className="stats-error-detail">{state.message}</p>
           </div>
           <button type="button" className="btn mini" onClick={retry}>
-            <Icon name="retry" size={14} />
+            <Icon name="retry" size="inline" />
             {t("common:action.retry")}
           </button>
         </div>

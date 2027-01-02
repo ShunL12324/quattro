@@ -174,7 +174,7 @@ export function Inbox({ onClose }: { onClose: () => void }) {
         ) : rows.length === 0 ? (
           <div className="inbox-empty">
             <span className="inbox-done-mark" aria-hidden="true">
-              <Icon name="done" size={24} />
+              <Icon name="done" size="large" />
             </span>
             <h3>{t("inbox.emptyTitle")}</h3>
             <p>{t("inbox.emptyBody")}</p>

@@ -68,7 +68,7 @@ function ImageAttachment({
           <img key={epoch} src={url} alt={fileName(path)} loading="lazy" />
         </span>
         <span className="sheet-meta">
-          <Icon name="image" size={16} />
+          <Icon name="image" />
           <span className="sheet-name">{fileName(path)}</span>
         </span>
       </button>
@@ -110,11 +110,11 @@ function VideoAttachment({
             aria-hidden="true"
           />
           <span className="sheet-play" aria-hidden="true" data-layout-ignore>
-            <Icon name="play" size={18} />
+            <Icon name="play" size="control" />
           </span>
         </span>
         <span className="sheet-meta">
-          <KindIcon name={path} size={16} />
+          <KindIcon name={path} />
           <span className="sheet-name">{fileName(path)}</span>
         </span>
       </button>
@@ -140,10 +140,10 @@ function OtherFileChip({
       onClick={onOpen}
       {...menuEvents(path, null, onMenu)}
     >
-      <KindIcon name={path} size={16} />
+      <KindIcon name={path} />
       <span className="msg-file-name clip">{fileName(path)}</span>
       <span className="msg-file-open">
-        <Icon name="external" size={14} />
+        <Icon name="external" size="inline" />
       </span>
     </button>
   );

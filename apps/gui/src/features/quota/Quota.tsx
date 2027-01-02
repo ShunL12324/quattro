@@ -85,13 +85,13 @@ export function QuotaBars({ snapshot }: { snapshot: QuotaSnapshot | undefined })
     <div className="quota" data-limited={snapshot.limited || undefined}>
       {snapshot.limited && (
         <div className="quota-limited">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           {limitedUntil ? t("quota.limitedUntil", { when: limitedUntil }) : t("quota.limited")}
         </div>
       )}
       {snapshot.error && (
         <div className="quota-error">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           <span>{t("quota.scriptFailed", { error: daemonErrorText(snapshot.error) })}</span>
         </div>
       )}
@@ -173,7 +173,7 @@ export function QuotaChip() {
       {...tip(alert.text)}
       onClick={() => actions.appSettings("engines")}
     >
-      <Icon name={alert.limited ? "warning" : "activity"} size={18} />
+      <Icon name={alert.limited ? "warning" : "activity"} size="control" />
       {/* short words in the rail; the reset time is in the tip */}
       <span className="wide clip fill">{alert.short}</span>
     </button>

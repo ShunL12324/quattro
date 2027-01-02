@@ -6,7 +6,7 @@ import { Icon } from "../design";
 export function StatusMark({ state }: { state: "working" | "waiting" }) {
   return (
     <span data-state={state} aria-hidden="true">
-      <Icon name={state === "working" ? "stage-active" : "clock"} size={16} />
+      <Icon name={state === "working" ? "stage-active" : "clock"} />
     </span>
   );
 }

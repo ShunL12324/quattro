@@ -51,7 +51,7 @@ function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; c
         aria-label={t("message.reply")}
         onClick={() => actions.reply(groupId, m.id)}
       >
-        <Icon name="reply" size={15} />
+        <Icon name="reply" />
       </button>
       {threads && (
         <button
@@ -61,7 +61,7 @@ function MessageActions({ m, groupId, copied }: { m: Message; groupId: number; c
           aria-label={t("message.fork")}
           onClick={() => actions.fork(groupId, m.id)}
         >
-          <Icon name="branch" size={15} />
+          <Icon name="branch" />
         </button>
       )}
     </span>
@@ -89,7 +89,7 @@ function ReadMark({ r, forms, groupId }: { r: Receipt; forms: Record<string, str
           .join(" · "),
       )}
     >
-      {read.length > 0 && <Icon name="seen" size={14} />}
+      {read.length > 0 && <Icon name="seen" size="inline" />}
       {read.length > 0 && (
         <span className="read-avs faces">
           {read.slice(0, 4).map((n) => (
@@ -114,7 +114,7 @@ export function Quote({ quoted, groupId }: { quoted: Message; groupId: number })
   const who = quoted.sender === "boss" ? t("role.you") : shownName(quoted.sender);
   return (
     <button type="button" className="quote" onClick={() => void focusChatMessage(groupId, quoted.id, "smooth")}>
-      <Icon name="reply" size={14} />
+      <Icon name="reply" size="inline" />
       <span className="clip">
         {who}
         {text ? ` · ${text}` : ""}

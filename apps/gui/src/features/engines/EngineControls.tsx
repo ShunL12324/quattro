@@ -45,7 +45,7 @@ export function EngineControls({
             onOpen(open ? null : shown);
           }}
         >
-          <Icon name={ICON[shown]} size={14} />
+          <Icon name={ICON[shown]} size="inline" />
           {expanded ? t("engines.hideEditor") : t(`${shown}.edit`)}
         </button>
       )}

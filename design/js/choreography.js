@@ -32,10 +32,10 @@
   async function verify(button, loading, result) {
     if (button.dataset.status) return;
     button.setAttribute("aria-disabled", "true");
-    status(button, `${i("stage-active", 16)}<span>${loading}</span>`, "busy");
+    status(button, `${i("stage-active", "row")}<span>${loading}</span>`, "busy");
     await delay(830);
     if (!button.isConnected) return;
-    status(button, `${i("check", 16)}<span>${result}</span>`, "success");
+    status(button, `${i("check", "row")}<span>${result}</span>`, "success");
     Q.iconMotion($("svg", button), true);
   }
 
@@ -82,7 +82,7 @@
     if (!label) return;
     const original = [...label.childNodes];
     label.setAttribute("role", "status");
-    label.innerHTML = i("check", 16) + "已存入";
+    label.innerHTML = i("check", "row") + "已存入";
     Q.iconMotion($("svg", label), true);
     // Leave time to read the confirmation even with motion turned off.
     await new Promise((resolve) => setTimeout(resolve, 1500));

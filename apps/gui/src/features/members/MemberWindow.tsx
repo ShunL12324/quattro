@@ -293,7 +293,7 @@ function MemberHeading({
           <h2 className="clip">{shownName(m.name)}</h2>
           {m.is_lead && (
             <span className="profile-lead-tag">
-              <Icon name="crown" size={14} />
+              <Icon name="crown" size="inline" />
               {t("common:role.lead")}
             </span>
           )}
@@ -356,7 +356,7 @@ function MemberWindowTools({
   if (status === "stopped") {
     return (
       <button type="button" className="btn mini" disabled={busy} onClick={onRetry}>
-        <Icon name="retry" size={14} />
+        <Icon name="retry" size="inline" />
         {t("common:action.retry")}
       </button>
     );
@@ -389,25 +389,25 @@ function MemberSetup({
   return (
     <section className="panel-card stack profile-setup">
       <button type="button" className="profile-setup-head" aria-expanded={open} onClick={onToggle}>
-        <Icon name="gear" size={14} />
+        <Icon name="gear" size="inline" />
         <h2>{t("page.settings")}</h2>
         {threads && <small className="clip">{t("page.settingsShared")}</small>}
         <span className="fill" />
-        <Icon name="chevron-down" size={14} />
+        <Icon name="chevron-down" size="inline" />
       </button>
       <Unfold open={open}>
         <div className="stack profile-setup-rows">
           <MemberConfigRows groupId={groupId} m={m} />
           <SettingRow inline k={t("page.session")} d={threads ? t("page.sessionHelpThread") : t("page.sessionHelp")}>
             <button type="button" className="btn mini session-reset" disabled={busy} onClick={onReset}>
-              <Icon name={resetDone ? "check" : "retry"} size={14} />
+              <Icon name={resetDone ? "check" : "retry"} size="inline" />
               {resetDone ? t("page.newSessionDone") : t("page.newSession")}
             </button>
           </SettingRow>
           {!m.is_lead && (
             <div className="profile-end">
               <button type="button" className="btn mini ghost profile-dismiss" onClick={onDismiss}>
-                <Icon name="leave" size={15} />
+                <Icon name="leave" />
                 {t("page.dismiss")}
               </button>
             </div>

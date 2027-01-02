@@ -33,7 +33,7 @@
       <div class="row-setting-k">${label}</div>${control}${note ? `<small class="row-setting-d">${note}</small>` : ""}
     </div>`;
     return `<details class="panel-card profile-setup">
-      <summary class="profile-setup-head">${i("gear", 14)}<h3>成员设置</h3><span class="fill"></span>${i("chevron-right", 14)}</summary>
+      <summary class="profile-setup-head">${i("gear", "inline")}<h3>成员设置</h3><span class="fill"></span>${i("chevron-right", "inline")}</summary>
       <div class="stack profile-setup-rows">
         ${setting("引擎", engineSelect(engine), "切换会开始新会话")}
         ${setting("模型", modelSelect(engine, model))}
@@ -65,7 +65,7 @@
       button.textContent = "保存";
     } else {
       label.textContent = field.value.trim() || "未设置职责";
-      button.innerHTML = i("edit", 14) + "编辑职责";
+      button.innerHTML = i("edit", "inline") + "编辑职责";
     }
   }
   const footer = (title, action = "confirm") =>
@@ -120,7 +120,7 @@
       section("library", docs.map((doc) => option(i("book"), Q.basename(doc.path), "知识", "libraryDoc",
         `data-id="${Q.esc(doc.id)}"`, doc.info, { badge: false }))),
     ];
-    const input = `<div class="palette-search line">${i("search", 18)}
+    const input = `<div class="palette-search line">${i("search", "control")}
       <input placeholder="搜索 Quattro" aria-label="搜索 Quattro" role="combobox" aria-autocomplete="list" aria-expanded="true" data-filter></div>
       <div class="palette-categories" role="group" aria-label="搜索范围">${Object.entries(categories).map(([key, label]) =>
         `<button type="button" data-category="${key}" aria-pressed="${key === "all"}">${label}</button>`).join("")}</div>`;

@@ -117,14 +117,14 @@
     });
     const pill = document.createElement("span");
     pill.className = "joined-code line";
-    pill.innerHTML = i("check", 18) + "连接码已验证";
+    pill.innerHTML = i("check", "control") + "连接码已验证";
     track.append(pill);
     animate(pill, [{ opacity: 0 }, { opacity: 1 }], "fade", "ease", 325);
     await delay(540);
     if (!host.isConnected) return;
     const origin = pill.getBoundingClientRect();
     Q.morph(host, () => {
-      host.innerHTML = `<div class="pair-result stack" role="status"><span class="line">${i("check", 20)}连接码已验证</span><h2>等待另一台电脑允许连接</h2><small>设计预览 · 未发送请求</small></div>`;
+      host.innerHTML = `<div class="pair-result stack" role="status"><span class="line">${i("check", "control")}连接码已验证</span><h2>等待另一台电脑允许连接</h2><small>设计预览 · 未发送请求</small></div>`;
     });
     const success = $(".pair-result > span", host);
     const distance = origin.y - success.getBoundingClientRect().y;
@@ -143,7 +143,7 @@
     if (!b.isConnected) return;
     b.dataset.copied = "true";
     const original = b.innerHTML;
-    b.innerHTML = i("check", 16) + (b.classList.contains("btn") ? "已复制" : "");
+    b.innerHTML = i("check", "row") + (b.classList.contains("btn") ? "已复制" : "");
     Q.iconMotion($("svg", b), true);
     if (origin)
       animate(origin, [{ backgroundColor: Q.token("surface-press") }, { backgroundColor: "transparent" }], 840);
@@ -197,7 +197,7 @@
   }
   function devicePicker() {
     return `<section class="devices"><div class="device-main spread">
-    ${i("link", 20)}<span class="fill">办公室 Mac mini<br><small>暂时离线</small></span>
+    ${i("link", "control")}<span class="fill">办公室 Mac mini<br><small>暂时离线</small></span>
     ${btn("重试", "reconnect", "retry", "mini")}</div></section>`;
   }
   async function reconnect(b) {
@@ -218,8 +218,8 @@
   function devices(host) {
     Q.morph(host, () => {
       host.innerHTML = `<div class="device-grid">
-      <button class="stack" data-act="pickDevice" data-id="office">${i("link", 20)}办公室 Mac mini<small>暂时离线</small></button>
-      <button class="stack" data-act="pickDevice" data-id="studio">${i("link", 20)}工作室的 MacBook<small>已连接</small></button>
+      <button class="stack" data-act="pickDevice" data-id="office">${i("link", "control")}办公室 Mac mini<small>暂时离线</small></button>
+      <button class="stack" data-act="pickDevice" data-id="studio">${i("link", "control")}工作室的 MacBook<small>已连接</small></button>
      </div>`;
     });
     Q.cascade(all("button", host));
@@ -232,7 +232,7 @@
         host.innerHTML = devicePicker();
         host.replaceChildren(...host.firstElementChild.childNodes);
       } else
-        host.innerHTML = `<div class="device-main spread">${i("link", 20)}<span class="fill">工作室的 MacBook<br><small>已连接 · 2 个项目</small></span>${btn("查看项目", "remoteGroup", "arrow-right", "mini")}</div>`;
+        host.innerHTML = `<div class="device-main spread">${i("link", "control")}<span class="fill">工作室的 MacBook<br><small>已连接 · 2 个项目</small></span>${btn("查看项目", "remoteGroup", "arrow-right", "mini")}</div>`;
     });
     animate(
       $(".device-main", host),

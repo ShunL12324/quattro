@@ -55,7 +55,7 @@
   const frame = (attrs = "") => `<canvas width="1440" height="810" ${attrs}></canvas>`;
   function mediaHistory() {
     const card = `<div class="attachment"><button class="sheet is-video" data-act="playVideo" aria-label="预览视频 ${mediaFiles[1]}">
-      <span class="sheet-preview">${frame()}<span class="sheet-play">${i("play", 20)}</span></span>
+      <span class="sheet-preview">${frame()}<span class="sheet-play">${i("play", "control")}</span></span>
       <span class="line meta">${i("video")}<span class="filename clip fill">${mediaFiles[1]}</span>18.4 MB</span>
     </button></div>`;
     return `<div class="history"><div class="stream">
@@ -65,7 +65,7 @@
     </div></div>`;
   }
   const button = (act, icon, name, cls = "", disabled = false) =>
-    `<button type="button" class="tool ${cls}" data-media="${act}" aria-label="${name}" ${tip(name)} ${disabled ? "disabled" : ""}>${i(icon, 18)}</button>`;
+    `<button type="button" class="tool ${cls}" data-media="${act}" aria-label="${name}" ${tip(name)} ${disabled ? "disabled" : ""}>${i(icon, "control")}</button>`;
   const system = (label, cls = "") =>
     `<button class="btn ${cls}" data-media="open">${i("external")}${label}</button>`;
 
@@ -94,15 +94,15 @@
     const next = button("next", "next", "下一个", inline ? "" : "viewer-edge viewer-edge--next", error);
     const close = button("close", "close", "关闭");
     const openLabel = still ? "用系统默认应用打开" : "用系统播放器打开";
-    const bar = `<header class="viewer-bar">${i(still ? "image" : "video", 18)}
+    const bar = `<header class="viewer-bar">${i(still ? "image" : "video", "control")}
       <span class="viewer-name">${mediaFiles[index]}</span><span class="viewer-count">${count}</span>
       <span class="fill"></span>${error ? "" : button("open", "external", openLabel)}${close}</header>`;
-    const scene = error ? `<div class="media-error" role="alert">${i("video", 36)}
+    const scene = error ? `<div class="media-error" role="alert">${i("video", "large")}
       <h3>无法预览此视频</h3><p>Quattro 不支持此视频的编码格式。</p>${system(openLabel)}</div>`
       : loading ? "" : frame(still ? 'class="media-frame still" aria-label="流光 · 定帧"' :
         'class="media-frame" tabindex="0" aria-label="视频画面，空格播放或暂停，左右键快退或快进 5 秒"');
     const status = loading || key === "videoBuffering" ?
-      `<div class="media-status" role="status">${i("loading", 18)}${loading ? "正在加载视频" : "正在缓冲"}</div>` : "";
+      `<div class="media-status" role="status">${i("loading", "control")}${loading ? "正在加载视频" : "正在缓冲"}</div>` : "";
     const player = `<div class="viewer viewer--video ${inline ? "viewer--inline" : ""}">
       ${inline ? "" : bar}
       <div class="viewer-stage">${scene}${status}${inline ? "" : prev + next}</div>
@@ -141,7 +141,7 @@
     function icon(name, glyph, label) {
       const button = control(name);
       if (!button) return;
-      button.innerHTML = i(glyph, 18);
+      button.innerHTML = i(glyph, "control");
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-description", label);
     }

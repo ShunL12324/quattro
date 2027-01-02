@@ -33,13 +33,13 @@
         ${btn("新建", "createDoc", "plus", "mini ghost", `title="新建资料 · 共 ${items.length} 份"`)}<span class="fill"></span>
         ${btn("整理", "organize", "", "mini ghost")}${Q.actions("资料操作", [["添加文件", "upload", "attach", "A"]])}
       </div>
-      <label class="library-filter line">${i("search", 14)}<input class="fill" placeholder="筛选资料" aria-label="筛选资料"></label>
+      <label class="library-filter line">${i("search", "inline")}<input class="fill" placeholder="筛选资料" aria-label="筛选资料"></label>
       ${folders.map((dir) => {
         const rows = groups.get(dir);
         const label = Q.esc(dir.slice(0, -1));
         return `<details open class="library-folder">
           <summary class="line" title="${label}">${i("folder")}<span class="clip">${label}</span>${Q.tally(rows.length)}
-          <span class="fill"></span>${i("chevron-right", 14)}</summary>
+          <span class="fill"></span>${i("chevron-right", "inline")}</summary>
           <div class="stack listing">${rows.map(doc).join("")}</div></details>`;
       }).join("")}
       ${(groups.get("") || []).map(doc).join("")}</div>`;
@@ -187,7 +187,7 @@
   function branchLine(repo, branch, path) {
     const caption = repo && repo !== branch ? `<span class="repo clip">${Q.esc(repo)}</span>` : "";
     return `<div class="branch-name line meta" ${Q.tip(path + " · " + branch)}>
-      ${caption}${i("branch", 14)}<span class="clip fill">${Q.esc(branch)}</span>
+      ${caption}${i("branch", "inline")}<span class="clip fill">${Q.esc(branch)}</span>
     </div>`;
   }
   function changeList(clean) {
@@ -220,7 +220,7 @@
   function runLog(title, run, current = false) {
     const raw = run.recent.map(([kind, action, target]) => [kind, action, target].filter(Boolean).join("  ")).join("\n");
     return `<details class="extra-info profile-log"${current ? " open" : ""}>
-      <summary class="line">${i("chevron-right", 14)}${title}${current ? metrics(run) : ""}</summary>
+      <summary class="line">${i("chevron-right", "inline")}${title}${current ? metrics(run) : ""}</summary>
       <div class="stack">
         ${Q.seg([["steps", "步骤"], ["raw", "原文"]], "steps", "logView", "日志视图")}
         <div data-log="steps">${usage(run)}</div>
@@ -262,11 +262,11 @@
   }
   function empty(page) {
     if (page === "loading")
-      return `<div class="blank stack"><div class="line dim" role="status">${i("stage-active", 16)}正在加载…</div></div>`;
+      return `<div class="blank stack"><div class="line dim" role="status">${i("stage-active", "row")}正在加载…</div></div>`;
     if (page === "bootFailed")
       return `<div class="blank stack" role="alert">${QLogo.mark({ size: 48 })}<h1>没能启动后台</h1>
         <p class="dim">请退出 Quattro 后重新打开。</p>
-        <details class="extra-info"><summary class="line">${i("chevron-right", 14)}错误详情</summary><div class="boot-reason"><pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
+        <details class="extra-info"><summary class="line">${i("chevron-right", "inline")}错误详情</summary><div class="boot-reason"><pre tabindex="0" aria-label="错误详情">后台 20 秒内没在端口 47821 上启动，详情见 ~/.quattro/daemon.log。</pre></div></details>
       </div>`;
     return `<div class="blank stack">${QLogo.mark({ size: 54 })}<h1>还没有项目</h1>
       ${btn("新建项目", "new", "plus", "primary")}</div>`;

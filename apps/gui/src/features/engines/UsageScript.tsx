@@ -91,13 +91,13 @@ export function UsageScript({ engine }: { engine: Engine }) {
       </div>
       {err != null && (
         <div className="launch-error" role="alert">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           <span>{errorText(err)}</span>
         </div>
       )}
       {works != null && (
         <div className="launch-ok" role="status">
-          <Icon name="check" size={14} />
+          <Icon name="check" size="inline" />
           {t("usage.works", { count: works })}
         </div>
       )}
@@ -114,7 +114,7 @@ export function UsageScript({ engine }: { engine: Engine }) {
           </button>
         )}
         <button type="button" className="btn mini primary" disabled={busy || !script} onClick={() => void tryIt()}>
-          {busy && <Icon name="loading" size={14} />}
+          {busy && <Icon name="loading" size="inline" />}
           {busy ? t("usage.trying") : t("usage.try")}
         </button>
       </div>

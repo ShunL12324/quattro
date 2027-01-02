@@ -15,7 +15,7 @@ Q.section("logo", (el) => {
     <div class="sub"><h3>字标 QUATTRO</h3><span class="label">SVG strokes · no font</span></div>
     <p class="note">全大写、宽字距，像刻在设备铭牌上。<b>Q 就是标志本身</b>；两个 T 共用一根横梁；结尾的 O 是闭合的圆——从张开的 Q 到闭合的 O，从在途到完成。</p>
     <div class="grid g2" style="margin-top:16px">
-      <div class="logo-stage dark"><button class="replay" id="wmReplay"><span data-i="retry" data-size="12"></span>重播</button><div id="wmButt"></div><span class="label"><i>A</i>平头 · 机加工（推荐）</span></div>
+      <div class="logo-stage dark"><button class="replay" id="wmReplay"><span data-i="retry" data-size="inline"></span>重播</button><div id="wmButt"></div><span class="label"><i>A</i>平头 · 机加工（推荐）</span></div>
       <div class="logo-stage dark"><div id="wmRound"></div><span class="label"><i>B</i>圆头 · 柔和</span></div>
       <div class="logo-stage light"><div id="wmLight"></div><span class="label"><i>C</i>浅底</span></div>
       <div class="logo-stage dark"><div id="wmSmall"></div><span class="label"><i>D</i>标题栏组合 · 9px 字高</span></div>
@@ -39,7 +39,7 @@ Q.section("logo", (el) => {
 
     <div class="sub"><h3>动态标志</h3><span class="label">springs · 点击重播</span></div>
     <div class="grid g3">
-      <div class="logo-stage dark"><button class="replay" id="assembleReplay"><span data-i="retry" data-size="12"></span>重播</button><div id="markAssemble"></div><span class="label">assemble · 启动</span></div>
+      <div class="logo-stage dark"><button class="replay" id="assembleReplay"><span data-i="retry" data-size="inline"></span>重播</button><div id="markAssemble"></div><span class="label">assemble · 启动</span></div>
       <div class="logo-stage dark"><div data-mark="working" data-size="88"></div><span class="label">working · 加载</span></div>
       <div class="logo-stage dark"><div data-mark="beacon" data-size="88"></div><span class="label">beacon · 托盘：有事需要你</span></div>
     </div>

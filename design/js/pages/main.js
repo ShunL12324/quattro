@@ -17,13 +17,13 @@
     return `<button class="task-ref" data-act="task" data-id="${id}" ${Q.tip(`#${id} ${title}`)}>
       <span>#${id}</span> ${short ? `<span class="clip">${esc(short)}</span>` : ""}</button>`;
   }
-  const quote = (text) => `<div class="quote line">${i("reply", 14)}<span class="clip">${text}</span></div>`;
+  const quote = (text) => `<div class="quote line">${i("reply", "inline")}<span class="clip">${text}</span></div>`;
   // earlier: a boss message with a later one below it (its receipt line keeps no readers)
   function message(name, body, time = "14:26", extra = "", source = "", earlier = false) {
     const own = !source && name === "boss";
     const sender = source
       ? `<button class="relay-origin" data-act="group" data-group="${esc(source)}" aria-label="打开来源项目 ${esc(source)}" ${Q.tip("来自 " + source)}>
-          ${Q.groupIcon(source)}<span class="relay-badge">${i("link", 12)}</span></button>`
+          ${Q.groupIcon(source)}<span class="relay-badge">${i("link", "inline")}</span></button>`
       : own ? "" : av(name, 36);
     const actions = `<div class="actions line">${tool("reply", "回复", "reply", "mini")}${Q.actions("消息操作", [
       ["复制正文", "copy", "copy", "C"],
@@ -40,11 +40,11 @@
   }
   const sheet = () => `<button class="sheet" data-act="art" aria-label="预览附件 四季布偶.svg">
     <span class="cast">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 61)).join("")}</span>
-    <span class="line meta">${i("image", 16)}<span class="filename">四季布偶.svg</span><span class="fill"></span>82 KB</span>
+    <span class="line meta">${i("image", "row")}<span class="filename">四季布偶.svg</span><span class="fill"></span>82 KB</span>
   </button>`;
   const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
-    <summary class="line meta">${live ? `<span class="rhythm line">${i("steps", 16)}进行中</span>` : i("steps", 16)}
-      <span><span data-steps>${run.steps}</span> 步</span>${i("chevron-right", 14)}
+    <summary class="line meta">${live ? `<span class="rhythm line">${i("steps", "row")}进行中</span>` : i("steps", "row")}
+      <span><span data-steps>${run.steps}</span> 步</span>${i("chevron-right", "inline")}
     </summary>
     <div class="stack">
       <div class="line wrap">${metrics(run, false)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}</div>
@@ -72,13 +72,13 @@
     const { question, context, choices, recommended, en } = requests[index];
     return `<details class="decision answered" data-state="answered" data-request="${index}">
       <summary><span class="decision-done" role="status">
-        <span class="decision-done-icon">${i("done", 16)}</span>
+        <span class="decision-done-icon">${i("done", "row")}</span>
         <span class="decision-done-copy">
           <span class="decision-done-q clip">${esc(question)}</span>
           <span class="decision-done-sep" aria-hidden="true">·</span>
           <span class="decision-done-a clip">${esc(label)}</span>
         </span>
-      </span>${i("chevron-right", 14)}</summary>
+      </span>${i("chevron-right", "inline")}</summary>
       <div class="decision-body answer-body"><h3>${esc(question)}</h3>${context ? `<p>${context}</p>` : ""}
       ${choices.length ? `<ol class="answer-options" type="A">${choices.map((c, j) => `<li>${c}${j === recommended ? `<small>${en ? "Recommended" : "推荐"}</small>` : ""}</li>`).join("")}</ol>` : ""}
       <div class="answer-given"><small>${en ? "Your answer" : "你的答复"}</small><p>${esc(label)}</p></div></div></details>`;
@@ -90,7 +90,7 @@
     const waiting = en ? "Waiting for you" : "等你";
     const key = Q.modifier === "Meta" ? "⌘" : "Ctrl";
     return `<section class="decision open decision-stack" data-state="open" data-request="${index}" tabindex="-1" aria-label="${waiting}">
-      <div class="decision-heading"><span class="decision-status">${i("beacon", 16)}${waiting}</span></div>
+      <div class="decision-heading"><span class="decision-status">${i("beacon", "row")}${waiting}</span></div>
       <h3>${esc(question)}</h3>
       ${context ? `<div class="decision-body"><p>${context}</p></div>` : ""}
       <div class="decision-answers">
@@ -143,9 +143,9 @@
       if (!n) return;
       const subject = $("h3", pending[0]).textContent;
       button.classList.toggle("multiple", n > 1);
-      button.innerHTML = i("beacon", 16) + (n > 1
-        ? `<span class="clip">待你决定</span><b class="pill count">${n}</b>${i("chevron-down", 14)}`
-        : `<span class="clip">待你决定</span>${i("arrow-right", 14)}`);
+      button.innerHTML = i("beacon", "row") + (n > 1
+        ? `<span class="clip">待你决定</span><b class="pill count">${n}</b>${i("chevron-down", "inline")}`
+        : `<span class="clip">待你决定</span>${i("arrow-right", "inline")}`);
       button.title = n > 1 ? `待你决定 · ${n} 条` : "待你决定 · " + subject;
       button.setAttribute("aria-label", button.title);
       button.popoverTargetElement = n > 1 ? list : null;
@@ -200,7 +200,7 @@
     const label = failed ? `${esc(text)} <span class="alert">本轮失败</span>` : esc(text);
     const controls = failed ? `<div class="event-actions line"><button data-act="log">看日志</button><button data-act="retryRun">重试</button></div>` : "";
     return `<div class="event-line${failed ? " run-notice" : ""}">
-      <button class="event-text" ${Q.tip(detail)}>${i(icon, 14)}<span class="clip">${label}</span></button>${controls}
+      <button class="event-text" ${Q.tip(detail)}>${i(icon, "inline")}<span class="clip">${label}</span></button>${controls}
     </div>`;
   }
   function events(items) {
@@ -209,7 +209,7 @@
       if (!pending.length) return;
       const rows = pending.join("");
       result.push(pending.length === 1 ? rows : `<details class="event-group">
-        <summary class="event-text">${i("bell", 14)}<span>${pending.length} 条动态</span>${i("chevron-right", 14)}</summary>
+        <summary class="event-text">${i("bell", "inline")}<span>${pending.length} 条动态</span>${i("chevron-right", "inline")}</summary>
         ${rows}</details>`);
       pending.length = 0;
     }
@@ -305,7 +305,7 @@
       )
       .join("")}</div></div>`;
   const fileChip = () =>
-    `<span class="line file-chip">${i("image", 16)}四季布偶.svg ${tool("close", "移除附件", "remove", "mini")}</span>`;
+    `<span class="line file-chip">${i("image", "row")}四季布偶.svg ${tool("close", "移除附件", "remove", "mini")}</span>`;
   function composer(state = "empty") {
     const draft =
       {

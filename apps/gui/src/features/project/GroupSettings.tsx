@@ -113,7 +113,7 @@ function WorkingFolderField({
           {...tip(t("common:action.copy"))}
           onClick={() => void copy(cwd)}
         >
-          <Icon name={copied ? "check" : "copy"} size={14} />
+          <Icon name={copied ? "check" : "copy"} size="control" />
         </button>
       </div>
     );
@@ -137,7 +137,7 @@ function WorkingFolderField({
         {...tip(t("common:action.copy"))}
         onClick={() => void copy(box.current?.querySelector("input")?.value ?? cwd)}
       >
-        <Icon name={copied ? "check" : "copy"} size={14} />
+        <Icon name={copied ? "check" : "copy"} size="control" />
       </button>
     </div>
   );

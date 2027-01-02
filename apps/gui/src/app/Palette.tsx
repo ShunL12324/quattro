@@ -322,7 +322,7 @@ export function Palette({ onClose, onNew }: { onClose: () => void; onNew: () => 
     <DialogLayer title={t("rail.search")} onClose={onClose}>
       <div className="sheet-dialog" data-dialog="palette">
         <div className="palette-search">
-          <Icon name="search" size={20} />
+          <Icon name="search" size="control" />
           <input
             value={q}
             placeholder={t("palette.placeholder")}

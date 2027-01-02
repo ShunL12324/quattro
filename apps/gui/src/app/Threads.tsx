@@ -209,7 +209,7 @@ function NewThreadButton({ project, onBeforeOpen }: { project: number; onBeforeO
         actions.newThread(project);
       }}
     >
-      <Icon name="plus" size={16} />
+      <Icon name="plus" />
     </button>
   );
 }
@@ -237,7 +237,7 @@ export function ThreadPane({ project }: { project: number }) {
           <div className="thread-first">
             <p>{t("threads.first")}</p>
             <button type="button" className="btn" onClick={() => actions.newThread(project)}>
-              <Icon name="plus" size={14} />
+              <Icon name="plus" size="inline" />
               {t("threads.begin")}
             </button>
           </div>
@@ -276,7 +276,7 @@ export function ChatMenu({ group, onRename }: { group: Group; onRename: () => vo
           {...tip(t("header.findKeys", { keys }))}
           onClick={() => chatFind.open(group.id)}
         >
-          <Icon name="search" size={18} />
+          <Icon name="search" size="control" />
         </button>
       </span>
     );
@@ -431,7 +431,7 @@ export function ThreadHeading({
               aria-label={`${name} · ${said}`}
             >
               <span className="clip">{said}</span>
-              <Icon name="chevron-down" size={13} />
+              <Icon name="chevron-down" size="inline" />
             </button>
           ) : (
             said

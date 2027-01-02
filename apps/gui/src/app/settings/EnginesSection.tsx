@@ -41,7 +41,7 @@ export function EnginesSection({
     <div className="engine-check" aria-live="polite">
       {settings?.error && (
         <div className="launch-error" role="alert">
-          <Icon name="warning" size={14} />
+          <Icon name="warning" size="inline" />
           <span>{t("usage.fileWrong", { error: daemonErrorText(settings.error) })}</span>
         </div>
       )}
@@ -56,7 +56,7 @@ export function EnginesSection({
                 <span className="engine-name">{name}</span>
                 {checking ? (
                   <span className="engine-status">
-                    <Icon name="loading" size={14} />
+                    <Icon name="loading" size="inline" />
                     {t("engines.checking")}
                   </span>
                 ) : s?.available ? (
@@ -88,7 +88,7 @@ export function EnginesSection({
       </div>
       <div className="engine-actions">
         <button type="button" className="btn mini" disabled={checking} onClick={onRecheck}>
-          <Icon name="retry" size={14} />
+          <Icon name="retry" size="inline" />
           {t("engines.recheck")}
         </button>
       </div>

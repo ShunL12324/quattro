@@ -22,7 +22,7 @@
 | Right edge          | Faces, times, arrows and actions end on it: the drawing, not its box           |
 | Action of a row     | A word at the right edge (`.chat-link`), its plate only under the pointer      |
 | Button with a plate | Forms, dialogs, decision and failure cards                                     |
-| Text                | One size for list titles, one for remarks beside them. Icons `--icon-row` (16) |
+| Text                | One size for list titles, one for remarks beside them.                         |
 | Form                | One edge: the label over its field                                             |
 | Between views       | Space. The line shows only while it is dragged or under the pointer            |
 
@@ -44,7 +44,16 @@
 | Navigation                 | `--surface-hover` and `--surface-press` for feedback, `--surface-active-row` with `--depth-active-row` for selection            |
 | Controls                   | `--surface-field` for input, `--surface-control` for buttons, `--surface-key` for the primary action                            |
 
-Align headings and fields. Space related items by `--u2` (4 px), neighbours by `--u4` (8), groups by `--u6` (16). Icons use `--icon-row` (16) or `--icon-inline` (14).
+Align headings and fields. Space related items by `--u2` (4 px), neighbours by `--u4` (8), groups by `--u6` (16).
+
+An icon has one of four sizes, chosen by what it does there, never a number: `Icon` takes the name (`size="control"`). The type check and a test refuse anything else, in the app and in the handbook.
+
+| Size                  | For                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `inline` (14)         | A mark among words, an arrow at the end of a row, a small button with a word             |
+| `row` (16)            | The icon a row begins with, a small button (`mini`) without words. The default           |
+| `control` (18)        | A button without words, navigation, the field that leads a window                        |
+| `large` (24)          | An empty view, a notice that stands alone                                                |
 
 Default type is `--meta` (12 px), `--label` (13), `--body` (14), `--title` (16). Use 400 for rows, 500 for selection, 600 for pane titles and decision questions. Keep jobs beside names. Show one state and at most one portrait per row. Amber asks for a decision. Use `--on-signal` for the number on `--dot-signal` in both themes.
 

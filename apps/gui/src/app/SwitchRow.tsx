@@ -89,7 +89,7 @@ export function SwitchRow() {
           setMenu({ x: Math.round(r.left), y: Math.round(r.top) });
         }}
       >
-        <Icon name="update" size={18} />
+        <Icon name="update" size="control" />
         <span className="update-dot" aria-hidden="true" />
       </button>
 
