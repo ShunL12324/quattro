@@ -140,7 +140,7 @@
   pointer-events: none;
 }
 .media-status .ic-loading {
-  animation: q-spin 1s linear infinite;
+  animation: q-spin var(--spin) linear infinite;
 }
 :root[data-motion="reduce"] .media-status .ic-loading {
   animation: none;

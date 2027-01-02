@@ -176,7 +176,7 @@
 .progress-now .action > svg,
 .waiting-for > svg,
 .member-model > svg {
-  margin-inline: calc((var(--member-size) - 14px) / 2);
+  margin-inline: calc((var(--member-size) - var(--icon-inline)) / 2);
 }
 .waiting-for {
   align-items: start;
@@ -316,8 +316,8 @@
 /* The button keeps its own padding on both sides of its fill (lib button-padding). It shifts out
    instead, so its 14px icon centres under the portrait and its label starts under the name. */
 .member-tools .member-details {
-  margin-left: calc((var(--member-size) - 14px) / 2 - var(--u4));
-  gap: calc((var(--member-size) - 14px) / 2 + var(--u4));
+  margin-left: calc((var(--member-size) - var(--icon-inline)) / 2 - var(--u4));
+  gap: calc((var(--member-size) - var(--icon-inline)) / 2 + var(--u4));
 }
 .member-model:focus-visible,
 .member-tools > button:focus-visible {
@@ -355,7 +355,7 @@
   content: "";
   display: block;
   width: var(--percent);
-  height: 4px;
+  height: var(--meter);
   border-radius: var(--r-inline);
   background: var(--dot-past);
 }
@@ -408,7 +408,7 @@
   content: "";
   position: absolute;
   inset: auto var(--u4) 0;
-  height: 2px;
+  height: var(--indicator);
   border-radius: var(--r-inline);
   background: var(--dot-strong);
 }
@@ -425,7 +425,7 @@
 }
 /* ------------------------------------------------------------------ task board & detail (Silver D6) */
 :root {
-  --task-ring: 16px;
+  --task-ring: var(--icon-row);
   --task-tree-w: 14px;
   /* from a chevron's box to its ink: pointing right, pointing down */
   --inset-arrow: 4px;
@@ -763,10 +763,6 @@
 .task-ring.bad {
   color: var(--bad);
 }
-.task-card.child {
-  position: relative;
-  min-width: 0;
-}
 /* Inline rename form (Silver editing.css) */
 .rename {
   display: flex;
@@ -920,7 +916,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
 }
 .waiting-chip svg {
   align-self: flex-start;
-  margin-top: calc((var(--line-label) - 14px) / 2);
+  margin-top: calc((var(--line-label) - var(--icon-inline)) / 2);
 }
 .waiting-label {
   flex: none;
