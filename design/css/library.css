@@ -50,8 +50,8 @@
   margin-top: var(--u1);
 }
 .library-list .doc-preview {
-  width: var(--u7);
-  height: var(--u7);
+  width: var(--icon-row);
+  height: var(--icon-row);
 }
 .doc-preview {
   display: grid;
