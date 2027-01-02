@@ -3,22 +3,9 @@ import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
 import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
-import { openPlace, taskList } from "./panel.mjs";
+import { openPlace } from "./panel.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
-const task = (w, title) => at(w, ".task-card .task-body", title);
-/** In a narrow window the right side is folded away at first. */
-async function panel(w) {
-  const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
-  await w.click(toggle);
-  await w.run(0.6);
-}
-/** ... with the list of the tasks. */
-async function tasks(w) {
-  await panel(w);
-  await taskList(w);
-}
 /** Opens a member, also one behind "resting" or "Elsewhere in the project". */
 async function openMember(w, name) {
   await openPlace(w, "members");
@@ -168,13 +155,6 @@ export const SCREENS = [
     },
   },
   {
-    name: "task page",
-    async go(w) {
-      await tasks(w);
-      await w.click(task(w, "Checkout on one page"));
-    },
-  },
-  {
     name: "headquarters",
     async go(w) {
       await w.click(at(w, HEADQUARTERS));
@@ -196,35 +176,6 @@ export const SCREENS = [
       await w.run(0.8);
     },
   },
-  {
-    name: "finished tasks",
-    async go(w) {
-      await w.click(at(w, HEADQUARTERS));
-      await tasks(w);
-      await w.click(at(w, ".task-tab .quiet-line"));
-    },
-  },
-  {
-    name: "tasks unfolded",
-    go: tasks,
-  },
-  {
-    name: "dropped tasks",
-    async go(w) {
-      await tasks(w);
-      await w.click(w.page.locator(".task-tab .quiet-line").last());
-      await w.page.locator(".tasks-tab .task-card").last().scrollIntoViewIfNeeded();
-    },
-  },
-  {
-    name: "dropped subtask",
-    async go(w) {
-      await tasks(w);
-      await w.click(task(w, "Checkout on one page"));
-      await w.click(w.page.locator(".subtask-sec .quiet-line").last());
-      await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
-    },
-  },
   { name: "panel members", go: (w) => openPlace(w, "members") },
   {
     name: "panel members all",
@@ -235,33 +186,6 @@ export const SCREENS = [
         await w.click(closed.first());
         await w.run(0.4);
       }
-    },
-  },
-  {
-    name: "panel map",
-    async go(w) {
-      await panel(w);
-      await w.click(at(w, '.tasks-head [data-v="map"]'));
-      await w.run(0.6);
-    },
-  },
-  {
-    name: "panel main",
-    async go(w) {
-      await at(w, HEADQUARTERS).click();
-      await w.run(0.6);
-      await panel(w);
-    },
-  },
-  {
-    name: "panel main question clicked",
-    async go(w) {
-      await at(w, HEADQUARTERS).click();
-      await w.run(0.6);
-      await panel(w);
-      const link = await at(w, ".flat-ov-row > .chat-link").boundingBox();
-      await w.page.mouse.click(link.x + link.width / 2, link.y + link.height / 2);
-      await w.run(1);
     },
   },
   {
@@ -344,19 +268,6 @@ export const SCREENS = [
     name: "settings",
     async go(w) {
       await w.click(at(w, ".rail-settings-btn"));
-    },
-  },
-  {
-    name: "dialog with menu",
-    async go(w) {
-      await tasks(w);
-      await w.click(task(w, "Checkout on one page"));
-      await w.run(0.6);
-      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
-      await w.run(0.4);
-      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"));
-      await w.run(0.6);
-      await w.click(w.page.locator("dialog[open] .select-trigger").first());
     },
   },
   { name: "decisions", go: (w) => w.click(at(w, ".inbox")) },
@@ -733,16 +644,6 @@ export const MOMENTS = [
     },
   },
   {
-    name: "A task opens and goes back",
-    seconds: 4.5,
-    before: tasks,
-    async go(w) {
-      await w.click(task(w, "Checkout on one page"));
-      await w.run(1.4);
-      await w.click(task(w, "Checkout on one page"));
-    },
-  },
-  {
     name: "A message is sent, the answer grows",
     seconds: 6,
     async before(w) {
@@ -857,61 +758,6 @@ export const MOMENTS = [
       await w.click(aside);
       await w.run(0.06);
       await w.click(aside);
-    },
-  },
-  {
-    name: "A dialog and its list",
-    seconds: 5,
-    async before(w) {
-      await tasks(w);
-      await w.click(task(w, "Checkout on one page"));
-      await w.run(0.6);
-      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
-      await w.run(0.4);
-    },
-    async go(w) {
-      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"));
-      await w.run(0.6);
-      await w.click(w.page.locator("dialog[open] .select-trigger").first());
-      await w.run(0.5);
-      await w.page.keyboard.press("Escape");
-      await w.run(0.5);
-      await w.page.keyboard.press("Escape");
-    },
-  },
-  {
-    name: "A menu's second list",
-    seconds: 3.5,
-    async before(w) {
-      await tasks(w);
-      await w.click(task(w, "Checkout on one page"));
-      await w.run(0.6);
-    },
-    async go(w) {
-      await w.click(at(w, ".task-card.is-open > .task-line > .tool"));
-      await w.run(0.4);
-      await w.point(w.page.locator("[role=menu]:popover-open [aria-haspopup=menu]").first(), 0.3);
-      await w.run(0.5);
-      await w.point(w.page.locator("[role=menu]:popover-open [data-action-id=add-sub]"), 0.3);
-      await w.run(0.4);
-      await w.page.keyboard.press("Escape");
-    },
-  },
-  {
-    name: "A part folds out and in, then turns halfway",
-    seconds: 4.5,
-    async before(w) {
-      await tasks(w);
-    },
-    async go(w) {
-      const line = w.page.locator(".task-tab:visible .quiet-line").last();
-      await w.click(line);
-      await w.run(0.6);
-      await w.click(line);
-      await w.run(0.6);
-      await w.click(line);
-      await w.run(0.03);
-      await w.click(line);
     },
   },
   {

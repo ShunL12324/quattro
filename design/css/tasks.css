@@ -497,12 +497,6 @@
   rotate: 90deg;
   translate: var(--inset-arrow-down) 0;
 }
-.board-stage-list {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  --list-inset: var(--row-pad);
-}
 .task-more {
   margin-block: var(--u2) var(--u1);
   color: var(--muted);
@@ -688,17 +682,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.task-ring-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--task-ring);
-  height: var(--task-ring);
-  /* the ring's ink is on the edge; the words after it stay on the second one */
-  margin-inline: calc(-1 * var(--inset-round)) var(--inset-round);
-  color: var(--dim);
-}
 .task-title {
   transition: color var(--fade) var(--ease);
 }
@@ -729,14 +712,6 @@
   max-width: 50%;
 }
 /* A subtask in its parent's row: its whole name, and under it how it stands and what it waits for. */
-.subtask-sec .task-body {
-  height: auto;
-  min-height: 34px;
-  padding-block: var(--u2);
-}
-.subtask-sec .finished-copy .task-title {
-  overflow-wrap: anywhere;
-}
 .task-count {
   flex: none;
   font: var(--micro);
@@ -786,60 +761,9 @@
   color: var(--bad);
 }
 /* Subtasks with SVG tree lines */
-.task-children {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  /* the tree's line comes down from the middle of the parent's face */
-  margin-left: calc(var(--row-pad) + var(--avatar-md) / 2 + var(--u3));
-}
 .task-card.child {
   position: relative;
   min-width: 0;
-}
-.tree-joint {
-  position: absolute;
-  pointer-events: none;
-  left: calc(-1 * var(--u3));
-  top: 0;
-  bottom: 0;
-  width: var(--task-tree-w);
-  color: var(--dim);
-  opacity: 0.48;
-  --above: var(--u1);
-}
-.tree-joint svg {
-  position: absolute;
-  left: 0;
-  stroke: currentColor;
-  stroke-width: var(--stroke);
-  fill: none;
-  overflow: visible;
-}
-.tree-joint .trunk {
-  top: calc(-1 * var(--above));
-  height: calc(100% + var(--above));
-  width: var(--stroke);
-}
-.tree-joint .elbow {
-  top: calc(50% - var(--u3));
-  height: var(--task-elbow-h);
-}
-.task-card.child:first-child > .tree-joint {
-  --above: var(--u2);
-}
-.task-card.child:last-child > .tree-joint .trunk {
-  height: calc(50% + var(--above) - var(--u3));
-}
-/* an unfolded one is joined at its face, not at its middle */
-.task-card.child.is-open > .tree-joint {
-  --joint: calc(var(--u2) + var(--avatar-md) / 2);
-}
-.task-card.child.is-open > .tree-joint .elbow {
-  top: var(--joint);
-}
-.task-card.child.is-open:last-child > .tree-joint .trunk {
-  height: calc(var(--joint) + var(--above));
 }
 /* Inline rename form (Silver editing.css) */
 .rename {
@@ -917,29 +841,6 @@
 }
 .task-step > .action {
   min-width: 0;
-}
-/* (its words begin under its name) */
-.task-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u4);
-  margin: var(--u3) var(--row-pad) 0
-    calc(var(--row-pad) + var(--avatar-md) + var(--u4));
-  font: var(--label);
-  color: var(--body-ink);
-}
-.task-view .quiet {
-  margin: 0;
-  font: var(--meta);
-  color: var(--dim);
-}
-.task-summary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u4);
-}
-.task-summary:empty {
-  display: none;
 }
 
 /* Why the task stands still: open question, problem/sent back, failed turn, unmet prerequisites. */
@@ -1038,49 +939,8 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   background: var(--surface-press);
 }
 
-/* What is read in an open task keeps a readable line in a panel pulled wide. */
-.task-view > :is(.task-summary, .task-holds) {
-  max-width: 716px;
-}
-
-/* Title and text of a task while they are changed in its row */
-.task-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u4);
-}
-.task-editor .alert {
-  font: var(--meta);
-  color: var(--bad);
-}
-.edit-overtaken {
-  margin: 0;
-  font: var(--meta);
-  color: var(--warn);
-}
-.task-editor-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--u3);
-}
-
-/* The lists in an unfolded row: the subtasks, the record */
-.subtask-sec,
-.task-history {
-  display: flex;
-  flex-direction: column;
-}
-
 /* Task links, related messages, record & usage */
-.task-history > h4 {
-  margin: 0;
-  font: var(--meta);
-  font-weight: var(--strong);
-  color: var(--muted);
-}
-.task-links,
-.task-msgs {
+.task-links {
   display: flex;
   flex-direction: column;
   gap: var(--u1);
@@ -1124,27 +984,11 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   color: var(--dim);
   font-variant-numeric: var(--numbers);
 }
-.task-msg-sender {
-  flex: none;
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-.task-msg-text {
-  flex: 1;
-  min-width: 0;
-  color: var(--muted);
-}
 .task-msg time {
   flex: none;
   font: var(--micro);
   color: var(--dim);
   font-variant-numeric: var(--numbers);
-}
-.task-related-more {
-  align-self: flex-start;
-  margin-left: calc(-1 * var(--u4));
-  color: var(--muted);
 }
 .task-usage {
   display: flex;
@@ -1170,44 +1014,6 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   gap: var(--u2);
   min-width: 0;
 }
-.fold-clip {
-  min-width: 0;
-  overflow: hidden;
-  transition: max-height var(--shift) var(--flow);
-}
-.fold.is-tall:not(.is-open) .fold-clip {
-  cursor: pointer;
-  mask-image: linear-gradient(
-    to bottom,
-    #000 calc(100% - var(--task-fold-fade)),
-    transparent
-  );
-}
-.fold-toggle {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u2);
-  padding: var(--u1) var(--u3);
-  margin-left: calc(-1 * var(--u3));
-  border-radius: var(--r-button);
-  font: var(--meta);
-  font-weight: var(--weight-medium);
-  color: var(--ink);
-}
-.fold-toggle:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-}
-.fold-toggle:active {
-  background: var(--surface-press);
-}
-.fold-toggle svg {
-  transition: rotate var(--step) var(--ease);
-}
-.fold.is-open .fold-toggle svg {
-  rotate: 90deg;
-}
 
 .panel-content {
   --fade-top: 0px;
@@ -1225,23 +1031,4 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
 }
 .panel-content.more {
   --fade-bottom: var(--section);
-}
-
-/* rows in an unfolded row: their plate reaches out of the text's edge */
-.task-view
-  :is(.subtask-sec, .task-history)
-  :is(.line-head, .quiet-line, .task-card) {
-  margin-inline: calc(-1 * var(--row-pad));
-  width: calc(100% + 2 * var(--row-pad));
-}
-.task-view :is(.subtask-sec, .task-history) .unfold {
-  margin-inline: calc(-1 * var(--u4));
-  width: calc(100% + 2 * var(--u4));
-}
-.task-view :is(.subtask-sec, .task-history) .unfold > div {
-  padding-inline: var(--u4);
-}
-/* a list's signs stand on the edge, its words on the second one */
-.task-view .md :is(ul, ol) {
-  padding-left: var(--u8);
 }

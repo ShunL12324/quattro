@@ -1,8 +1,8 @@
-// The places of a project and the thread's tasks, for the scenes. By stable ids (`data-place`, `data-v`), not by words:
+// The places of a project and the map of the thread's tasks, for the scenes. By stable ids (`data-place`), not by words:
 // scenes run in Chinese too.
 
 /** One of the project's places ("members", "library", "settings") from its head, in a slim window behind the title; or
- *  "changes", the files the open thread changed, from under its tasks. Each opens in a window. */
+ *  "changes", the files the open thread changed, from under the map of its tasks. Each opens in a window. */
 export async function openPlace(w, id) {
   if (id === "changes") {
     const toggle = w.page.locator('.dock-toggle[aria-expanded="false"]:visible');
@@ -10,7 +10,7 @@ export async function openPlace(w, id) {
       await w.click(toggle.first());
       await w.run(0.6);
     }
-    return w.click(w.page.locator(".panel > .quiet-line:visible"));
+    return w.click(w.page.locator(".gm-files:visible"));
   }
   const button = w.page.locator(`.project-places:visible [data-place="${id}"]`);
   if (!(await button.count())) {
@@ -18,15 +18,6 @@ export async function openPlace(w, id) {
     await w.run(0.4);
   }
   return w.click(button.first());
-}
-
-/** The tasks as a list. */
-export async function taskList(w) {
-  const toggle = w.page.locator('.tasks-head:visible [data-v="list"]');
-  if (await toggle.count()) {
-    await w.click(toggle.first());
-    await w.run(0.4);
-  }
 }
 
 /** The changed files of a project, whose own chat has no line for them: by the command palette. */
