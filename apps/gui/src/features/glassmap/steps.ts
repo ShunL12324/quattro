@@ -1,6 +1,6 @@
 // Which steps of a task are shown: all of a short list; of a long one those around the current step, and what was left
 // out before and after them as a number.
-import type { MapStep } from "./contract";
+import type { Doing, MapStep, MapTask } from "./contract";
 
 /** So many rows a card shows at most, the two numbers included. */
 export const MAX_ROWS = 8;
@@ -31,3 +31,8 @@ export function stepRows(steps: readonly MapStep[]): StepRow[] {
   if (until < steps.length) rows.push({ key: "after", state: "todo", more: steps.length - until });
   return rows;
 }
+
+const AT_WORK: ReadonlySet<Doing> = new Set<Doing>(["write", "read", "run", "search", "think"]);
+/** Somebody is at work on it right now: not handed in, waiting, stuck or paused. */
+export const breathes = ({ state, people }: MapTask): boolean =>
+  state === "running" && people.some(({ doing }) => AT_WORK.has(doing));

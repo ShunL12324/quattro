@@ -834,6 +834,9 @@
   --depth-goal: 0 10px 24px -10px var(--shade);
   --depth-mark: var(--drop-small);
   --depth-dot: inset 0 1px 1px var(--bright-rim);
+  --depth-breath:
+    0 0 4px color-mix(in srgb, var(--working) 75%, transparent),
+    0 0 13px 2px color-mix(in srgb, var(--working) 50%, transparent);
   --depth-meter: inset 0 1px var(--shade);
 
   /* Depth: controls */

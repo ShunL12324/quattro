@@ -273,6 +273,58 @@
   opacity: 0.45;
 }
 
+/* ---- What somebody works on right now breathes: a light over its piece of the groove, on glass and without it */
+.gm-at {
+  position: relative;
+  margin-left: calc(var(--row-pad) + var(--bevel));
+}
+
+.gm-breath {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -11px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--dot-busy);
+  box-shadow: var(--depth-breath);
+  animation: gm-breathe 1250ms ease-in-out infinite alternate;
+}
+
+.is-hidden .gm-breath {
+  animation: none;
+}
+
+@keyframes gm-breathe {
+  from {
+    opacity: 0.12;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-breath {
+    animation: none;
+  }
+}
+
+/* ---- No task yet */
+.gm-none {
+  position: absolute;
+  inset: calc(50% - var(--u3)) 0 auto;
+  margin: 0;
+  font: var(--meta);
+  color: var(--muted);
+  text-align: center;
+}
+
+.is-goal > .gm-none {
+  top: calc(100% + var(--margin));
+}
+
 /* ---- People */
 .gm-foot {
   position: relative;
@@ -325,6 +377,10 @@
   width: auto;
   padding-right: calc(2 * var(--margin));
   font: var(--title);
+}
+
+.is-goal .gm-title:last-child {
+  padding-right: 0;
 }
 
 .gm-much {
@@ -469,7 +525,7 @@
   -webkit-line-clamp: var(--lines, 2);
 }
 
-[data-far] .gm-sheet :is(.gm-title, .gm-status, .gm-steps li) {
+[data-far] .gm-sheet :is(.gm-title, .gm-status, .gm-much, .gm-steps li) {
   color: transparent;
 }
 
@@ -507,17 +563,8 @@
 }
 
 /* (the glass is on its way: nothing at first, then the words without it) */
-.is-empty > :is(.gm-sheet, .gm-card, .gm-files) {
+.is-empty > :is(.gm-sheet, .gm-files) {
   opacity: 0;
-}
-
-/* The glass leans back: its upright edges are slanted, and every row of words follows them as a whole. */
-.is-glass :is(.gm-title, .gm-status, .gm-steps > li, .gm-foot) {
-  transform: translateX(round(calc(var(--at, 0px) * var(--lean-left, 0)), 1px));
-}
-
-.is-glass .gm-much {
-  transform: translateX(round(calc(var(--at, 0px) * var(--lean-right, 0)), 1px));
 }
 
 .is-glass .gm-card:has(.gm-title:focus-visible) {
@@ -531,6 +578,5 @@
   border-radius: inherit;
   outline: var(--focus-ring);
   outline-offset: 2px;
-  transform: skewX(var(--lean));
   pointer-events: none;
 }

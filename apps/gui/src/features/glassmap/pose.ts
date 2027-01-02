@@ -93,17 +93,16 @@ export interface Place {
   z: number;
   w: number;
   h: number;
-  /** How wide it has to be at its middle to be seen one pixel wide. */
+  /** How wide it has to be to be seen one pixel wide. */
   k: number;
 }
 
 /** At rest, so that it is seen exactly in its spot of the page. */
 export function placeAt({ x, y, w, h }: Spot, lens: Lens, zoom: number): Place {
   const z = CARD_Z * zoom;
-  const [middle] = lens.at(x, y + h / 2, z);
-  const [top, low] = [lens.up(y, z), lens.up(y + h, z)];
-  const k = lens.scale(y + h / 2, z);
-  return { x: middle, y: (top + low) / 2, z, w: w * k, h: top - low, k };
+  const [middle, up] = lens.at(x, y + h / 2, z);
+  const k = lens.scale(z);
+  return { x: middle, y: up, z, w: w * k, h: h * k, k };
 }
 
 /** Where its middle is when it has come up: straight towards the eye, so that it does not leave its place on the page. */

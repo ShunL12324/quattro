@@ -16,8 +16,8 @@ it.each([
         expect(seenY).toBeCloseTo(y, 6);
       }
 });
-it("a card gets wider further down", () => {
+it("a card is as wide at its bottom as at its top, wherever it stands", () => {
   const lens = new Lens(600, 860);
-  expect(lens.lean(100, 200, 13)).toBeGreaterThan(0);
-  expect(lens.scale(100, 13)).toBeGreaterThan(lens.scale(700, 13));
+  const wide = (y: number) => lens.at(400, y, 13)[0] - lens.at(190, y, 13)[0];
+  expect(wide(20)).toBeCloseTo(wide(840), 9);
 });

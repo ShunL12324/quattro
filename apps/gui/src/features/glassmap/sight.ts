@@ -7,22 +7,20 @@ export interface Point2 {
   x: number;
   y: number;
 }
-/** The panel, the map in it, and what stays in sight below the map: the goal and the row with the files. */
+/** The panel, the map in it, and what stays in sight below the map: the row with the files. */
 export interface Room {
   width: number;
   height: number;
   /** How wide the map is, and where it ends (place.ts). */
   map: Frame;
-  /** The goal, and the height of it with the files. */
-  goal: { w: number; h: number };
   held: number;
 }
 export type Range = readonly [least: number, most: number];
 
 /** The same room with a map that is seen so much larger. */
 export const roomAt = (room: Room, zoom: number): Room => {
-  const { width, mouth, join, end } = room.map;
-  return { ...room, map: { width: width * zoom, mouth: mouth * zoom, join: join * zoom, end: end * zoom } };
+  const { width, end } = room.map;
+  return { ...room, map: { width: width * zoom, end: end * zoom } };
 };
 export const spotAt = ({ x, y, w, h, seen }: Spot, zoom: number): Spot => ({
   x: x * zoom,
@@ -40,25 +38,14 @@ export function zoomsOf({ width, height, map, held }: Room): Range {
   return [Math.min(FURTHEST.most, Math.max(FURTHEST.least, whole)), CLOSEST];
 }
 
-/** So much of what is free stays above a map that is lower than the panel; its last lines are longer by the rest. */
-const ABOVE = { goal: 0.75, alone: 0.5 };
-/** Where the panel can be. A map that is smaller stands more or less in the middle. */
+/** Where the panel can be. A map that is smaller stands in the middle. */
 export function boundsOf(room: Room): { x: Range; y: Range } {
   const [aside, down] = [room.map.width - room.width, room.map.end - bottomOf(room)];
-  const low = down * (room.goal.h ? ABOVE.goal : ABOVE.alone);
-  return { x: aside > 0 ? [0, aside] : [aside / 2, aside / 2], y: down > 0 ? [0, down] : [low, low] };
+  return { x: aside > 0 ? [0, aside] : [aside / 2, aside / 2], y: down > 0 ? [0, down] : [down / 2, down / 2] };
 }
 
-/** Down to here the map is seen: below it is the goal. */
+/** Down to here the map is seen. */
 export const bottomOf = ({ height, held }: Room): number => height - held;
-
-export const goalAt = (room: Room): Spot => ({
-  x: room.width / 2,
-  y: bottomOf(room),
-  w: room.goal.w,
-  h: room.goal.h,
-  seen: 1,
-});
 
 export type Edges = [left: number, top: number, right: number, bottom: number];
 /** How strongly the map fades at each edge: as soon as there is more beyond it. */

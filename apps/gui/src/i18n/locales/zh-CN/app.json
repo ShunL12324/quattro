@@ -352,6 +352,7 @@
   },
   "glassmap": {
     "label": "任务地图",
+    "none": "还没有任务",
     "done_other": "做好的 {{count}} 件",
     "fold": "收起",
     "waitsFar_other": "{{count}} 件等你",

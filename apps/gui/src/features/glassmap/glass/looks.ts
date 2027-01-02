@@ -23,6 +23,8 @@ export interface Look {
   now: Record<Tint, string>;
   /** How much of a full one the one being worked on is, when nothing is wrong. */
   begun: number;
+  /** The same under the light that comes and goes (.gm-breath). */
+  breathes: number;
   /** How much light a full groove gives, and how much of it is around it. */
   glow: readonly [number, number];
   line: string;
@@ -51,6 +53,7 @@ export const NIGHT: Look = {
   goal: "#e9edf2",
   now: { clear: "#8cc4f2", later: "#8cc4f2", waiting: "#ffc978", failed: "#ff7d72" },
   begun: 0.26,
+  breathes: 0.2,
   glow: [1, 0.11],
   line: "#757a88",
   past: "#a9b2bf",
@@ -79,6 +82,7 @@ export const DAY: Look = {
   goal: "#7d8592",
   now: { clear: "#2272cf", later: "#2272cf", waiting: "#e0861a", failed: "#d2483f" },
   begun: 0.95,
+  breathes: 0.3,
   glow: [0.86, 0.02],
   line: "#8d949e",
   past: "#a7adb6",

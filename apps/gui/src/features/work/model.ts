@@ -73,7 +73,7 @@ export interface Zone {
   id: number;
   name: string;
   standing: Standing;
-  /** The tasks that have no parts and were not dropped; in Headquarters only those in progress. */
+  /** The tasks that have no parts and were neither dropped nor put away; in Headquarters only those in progress. */
   steps: Job[];
   /** How many of the tasks are finished, and of how many. */
   done: number;
@@ -514,7 +514,7 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>, here: number |
     return id ? [[m.name, id]] : [];
   });
   const cards = withAsks(
-    without(s.cards[g.id] ?? [], (c) => !!c.dropped),
+    without(s.cards[g.id] ?? [], (c) => !!c.dropped || !!c.archived),
     asks,
     new Map(at),
   );

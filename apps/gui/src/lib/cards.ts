@@ -36,8 +36,10 @@ export function cardStanding(c: Card): CardStanding {
   return stage === "todo" ? "todo" : "doing";
 }
 
-/** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none dropped. */
-export const leafCards = (cards: Card[]): Card[] => cards.filter((c) => !c.dropped && !c.children?.length);
+/** The tasks somebody works on, as the thread map draws them: no parent that only groups its subtasks, none
+ *  dropped or put away. */
+export const leafCards = (cards: Card[]): Card[] =>
+  cards.filter((c) => !c.dropped && !c.archived && !c.children?.length);
 
 /** The latest first: closed cards by when they were closed. */
 const newest = (a: Card, b: Card) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id;

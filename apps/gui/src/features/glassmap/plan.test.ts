@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MapTask, TaskState } from "./contract";
-import { crossings, type Line, linesOf, pointOn, toGoal } from "./lines";
+import { crossings, type Line, linesOf, pointOn } from "./lines";
 import { placeOf, type Spot } from "./place";
 import { type NodeId, planOf } from "./plan";
 
@@ -62,11 +62,11 @@ const THREADS: Record<string, MapTask[]> = {
   ),
 };
 /** Cards are as high as what is in them: different ones. */
-const highOf = (id: NodeId) => 60 + ((Number(id) * 37) % 110);
+const highOf = (id: NodeId) => (id === "goal" ? 90 : 60 + ((Number(id) * 37) % 110));
 const placed = (tasks: MapTask[], unfolded = false, free = 0) => {
   const plan = planOf(tasks, true, unfolded);
   const { spots, frame } = placeOf(plan, true, highOf, free);
-  return { spots, frame, lines: linesOf(plan, spots, frame) };
+  return { spots, frame, lines: linesOf(plan, spots) };
 };
 const pointsOf = (line: Line) =>
   line.pieces.flatMap((piece) => Array.from({ length: 33 }, (_, i) => pointOn(piece, i / 32)));
@@ -118,21 +118,16 @@ describe.each(Object.entries(THREADS))("the map of a %s thread", (_, tasks) => {
           expect(pointsOf(line).some((p) => inside(spot, p)) ? `${line.key} over ${id}` : "").toBe("");
   });
 
-  it("enters the goal from straight above, wherever it is, and past the cards", () => {
-    for (const { lines, frame, spots } of ways)
-      for (const aside of [-300, -60, 0, 60, 300]) {
-        const to = frame.mouth + aside;
-        const moved = lines.filter((l) => l.goal).map((l) => toGoal(l, { left: to, right: to, down: 40 }));
-        for (const line of moved) {
-          const { goal, pieces } = line;
-          for (const [id, spot] of spots)
-            expect(pointsOf(line).some((p) => inside(spot, p)) ? `${line.key} over ${id}, ${aside}` : "").toBe("");
-          const [, , c, d] = pieces[pieces.length - 1];
-          expect([c[0], d[0], d[1]].map(Math.round)).toEqual(
-            [to, to, (goal === "last" ? frame.end : frame.join) + 40].map(Math.round),
-          );
-        }
+  it("ends at the goal, a row below the last cards, and reaches it from straight above", () => {
+    for (const { lines, spots } of ways) {
+      const { x, y } = spots.get("goal")!;
+      for (const [id, s] of spots) if (id !== "goal") expect(s.y + s.h).toBeLessThan(y - 40);
+      const last = lines.filter(({ key }) => key === ">goal" || (key.endsWith(">goal") && lines.length === 1));
+      for (const { pieces } of last) {
+        const [, , c, d] = pieces[pieces.length - 1];
+        expect([c[0], d[0], d[1]]).toEqual([x, x, y]);
       }
+    }
   });
 
   it("crosses no lines on the way to the goal", () => {

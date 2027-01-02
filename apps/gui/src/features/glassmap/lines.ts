@@ -1,5 +1,5 @@
 // The lines between the cards: long soft curves that go round every card in their way.
-import type { Frame, Spot, Spots } from "./place";
+import type { Spot, Spots } from "./place";
 import type { NodeId, Plan } from "./plan";
 
 export type Point = readonly [x: number, y: number];
@@ -9,33 +9,8 @@ export interface Line {
   key: string;
   past: boolean;
   seen: number;
-  /** It goes to the goal, which does not move with the map, or is the last part that all of those share. */
-  goal?: "to" | "last";
   pieces: Curve[];
-  /** How the way to the goal changes when the goal is somewhere else. */
-  way?: Way;
 }
-/** Where it bends round a card: it can be anywhere between these two places. */
-interface Bend {
-  at: Point;
-  least: number;
-  most: number;
-  /** From where the first line comes that bends here: all that bend here lean alike, or they would cross. */
-  before: Point;
-}
-/** The lower corner of a card that a line goes past, and on which side of it. */
-interface Corner {
-  at: Point;
-  left: boolean;
-}
-interface Way {
-  start: Point;
-  meet: Point;
-  bends: readonly Bend[];
-  /** From the top to the bottom. */
-  corners: readonly Corner[];
-}
-
 /** How far a line keeps from the cards it goes past, and above and below them. */
 const EDGE = 15;
 const ROUND = 8;
@@ -61,12 +36,14 @@ const leansOf = (points: readonly Point[]): number[] =>
   points.map((p, i) => (i && i < points.length - 1 ? leanAt(p, points[i - 1], points[i + 1]) : 0));
 
 /** Through these points without a corner, upright only at both ends. */
-const flowing = (points: readonly Point[], leans = leansOf(points)): Curve[] =>
-  points.slice(1).map((b, i) => {
+const flowing = (points: readonly Point[]): Curve[] => {
+  const leans = leansOf(points);
+  return points.slice(1).map((b, i) => {
     const a = points[i];
     const pull = (b[1] - a[1]) * 0.42;
     return [a, [a[0] + leans[i] * pull, a[1] + pull], [b[0] - leans[i + 1] * pull, b[1] - pull], b];
   });
+};
 
 export function pointOn([a, b, c, d]: Curve, t: number): Point {
   const [ka, kb, kc, kd] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
@@ -196,10 +173,10 @@ function linksInto(plan: Plan): Map<NodeId, Links[number][]> {
   return into;
 }
 
-/** All lines that go to the same card or to the goal, as far as the point where they meet. */
-function waysTo(meet: Point, links: readonly Links[number][], spots: Spots, join = joined): Curve[][] {
+/** All lines that go to the same card, as far as the point where they meet. */
+function waysTo(meet: Point, links: readonly Links[number][], spots: Spots): Curve[][] {
   const cards = [...spots].filter(([, s]) => s.seen > 0);
-  return join(
+  return joined(
     links.map(({ from, to }) => {
       const a = spots.get(from)!;
       const others = cards.filter(([id]) => id !== from && id !== to).map(([, s]) => s);
@@ -208,11 +185,14 @@ function waysTo(meet: Point, links: readonly Links[number][], spots: Spots, join
   );
 }
 /** Above a card, if there is more than one of them. */
-const meetAbove = ({ x, y }: Spot, links: readonly unknown[]): Point => [x, links.length > 1 ? y - TOGETHER : y];
+const meetAbove = ({ x, y }: Pick<Spot, "x" | "y">, links: readonly unknown[]): Point => [
+  x,
+  links.length > 1 ? y - TOGETHER : y,
+];
 
-/** Where the lines to the goal come together: as near below the middle of where they come from as they can get there
+/** Where the goal stands, its top at `y`, between `least` and `most`: as near below the middle of where they come from as they can get there
  *  without crossing others, and without many bends. */
-export function mouthOf(plan: Plan, spots: Spots, end: number): number {
+export function mouthOf(plan: Plan, spots: Spots, y: number, least: number, most: number): number {
   const into = linksInto(plan);
   const last = into.get("goal") ?? [];
   const xs = last.map(({ from }) => spots.get(from)!.x);
@@ -221,165 +201,37 @@ export function mouthOf(plan: Plan, spots: Spots, end: number): number {
   const others = [...into].flatMap(([to, links]) =>
     to === "goal" ? [] : waysTo(meetAbove(spots.get(to)!, links), links, spots),
   );
-  let best = middle;
-  let least = Infinity;
-  for (const x of new Set([middle, ...xs, ...xs.map((x) => (x + middle) / 2)].map(Math.round))) {
+  const inside = (x: number) => Math.round(Math.min(most, Math.max(least, x)));
+  let best = inside(middle);
+  let cheapest = Infinity;
+  for (const x of new Set([middle, ...xs, ...xs.map((x) => (x + middle) / 2)].map(inside))) {
     const away = xs.reduce((sum, from) => sum + Math.abs(from - x), 0) / xs.length + Math.abs(x - middle);
-    if (away >= least) continue;
-    const ways = waysTo([x, end], last, spots);
+    if (away >= cheapest) continue;
+    const ways = waysTo(meetAbove({ x, y }, last), last, spots);
     const cost = away + 900 * crossings(ways, others) + 120 * ways.reduce((sum, way) => sum + way.length - 1, 0);
-    if (cost >= least) continue;
-    least = cost;
+    if (cost >= cheapest) continue;
+    cheapest = cost;
     best = x;
   }
   return best;
 }
 
-/** A bend keeps clear of the cards so close above and below it. */
-const BESIDE = 24;
-/** Between which cards it goes at this point. */
-function bendAt(at: Point, before: Point, spots: Spots): Bend {
-  const [x, y] = at;
-  const near = [...spots.values()].filter((c) => c.seen > 0 && y > c.y - BESIDE && y < c.y + c.h + BESIDE);
-  const [left, right] = [near.filter((c) => c.x < x), near.filter((c) => c.x >= x)];
-  return {
-    at,
-    before,
-    least: Math.min(x, Math.max(-Infinity, ...left.map((c) => c.x + c.w / 2 + EDGE))),
-    most: Math.max(x, Math.min(Infinity, ...right.map((c) => c.x - c.w / 2 - EDGE))),
-  };
-}
-
-/** All cards that these lines go past. */
-function cornersOf(pieces: readonly Curve[], from: NodeId, spots: Spots): Corner[] {
-  const [top, low] = [pieces[0][0][1], pieces[pieces.length - 1][3][1]];
-  return [...spots]
-    .filter(([id, c]) => id !== from && c.seen > 0 && c.y + c.h > top && c.y + c.h + ROUND < low)
-    .map(([, c]): Corner => {
-      const left = (crossedAt(pieces, [Math.max(top, c.y + c.h / 2)])[0] ?? c.x) < c.x;
-      return { at: [left ? c.x - c.w / 2 - EDGE : c.x + c.w / 2 + EDGE, c.y + c.h + ROUND], left };
-    })
-    .sort((a, b) => a.at[1] - b.at[1]);
-}
-
 /** Every line leaves its card in the middle; those that go to the same one come together before they reach it. */
-export function linesOf(plan: Plan, spots: Spots, { mouth, join, end }: Frame): Line[] {
+export function linesOf(plan: Plan, spots: Spots): Line[] {
   const lines: Line[] = [];
   for (const [to, links] of linksInto(plan)) {
-    const goal = to === "goal";
-    const b = goal ? undefined : spots.get(to)!;
-    const stop: Point = b ? [b.x, b.y] : [mouth, end];
-    const meet: Point = b ? meetAbove(b, links) : [mouth, join];
-    const comes = new Map<string, Point>();
-    const bendsOf = (pieces: readonly Curve[]) =>
-      pieces.slice(1).map(([p], i) => {
-        const before = comes.get(String(p)) ?? pieces[i][0];
-        comes.set(String(p), before);
-        return bendAt(p, before, spots);
-      });
-    // (each to the goal goes all the way: where they come together changes with the goal)
-    waysTo(meet, links, spots, goal ? (ways) => [...ways] : joined).forEach((pieces, i) => {
+    const b = spots.get(to)!;
+    const stop: Point = [b.x, b.y];
+    const meet = meetAbove(b, links);
+    waysTo(meet, links, spots).forEach((pieces, i) => {
       const { from, past } = links[i];
-      const seen = Math.min(spots.get(from)!.seen, b?.seen ?? 1);
-      const way = goal
-        ? { start: pieces[0][0], meet, bends: bendsOf(pieces), corners: cornersOf(pieces, from, spots) }
-        : undefined;
-      const line: Line = { key: `${from}>${to}`, past, seen, goal: goal ? "to" : undefined, pieces, way };
-      lines.push(way?.bends.length ? { ...line, pieces: follow(way, meet) } : line);
+      lines.push({ key: `${from}>${to}`, past, seen: Math.min(spots.get(from)!.seen, b.seen), pieces });
     });
     if (meet[1] === stop[1]) continue;
-    const seen = Math.min(b?.seen ?? 1, Math.max(...links.map(({ from }) => spots.get(from)!.seen)));
-    const gone = links.every((l) => l.past);
-    lines.push({ key: `>${to}`, past: gone, seen, goal: goal ? "last" : undefined, pieces: [swing(meet, stop)] });
+    const seen = Math.min(b.seen, Math.max(...links.map(({ from }) => spots.get(from)!.seen)));
+    lines.push({ key: `>${to}`, past: links.every((l) => l.past), seen, pieces: [swing(meet, stop)] });
   }
   return lines;
-}
-
-/** Where the goal can be reached: between these two places of the map, and so far below its end. */
-export interface GoalReach {
-  left: number;
-  right: number;
-  down: number;
-}
-const within = (n: number, least: number, most: number) => Math.min(most, Math.max(least, n));
-
-/** The line as it is while the goal is there: it swings to where the goal is, and enters it from straight above. */
-export function toGoal(line: Line, reach: GoalReach): Line {
-  const { goal, pieces, way } = line;
-  const end = way?.meet ?? pieces[pieces.length - 1][3];
-  const aside = within(end[0], reach.left, reach.right) - end[0];
-  if (!goal || (!aside && !reach.down)) return line;
-  const moved = ([x, y]: Point): Point => [x + aside, y + reach.down];
-  if (!way) return { ...line, pieces: pieces.map((piece) => piece.map(moved) as unknown as Curve) };
-  return { ...line, pieces: follow(way, moved(end)) };
-}
-
-/** Where a way goes through, how it leans there, and how far that is from where it would go if no card were there. */
-interface Knot {
-  at: Point;
-  lean: number;
-  shift: number;
-  edge?: number;
-  left?: boolean;
-}
-/** A bend that has moved so far leans as its own line does. */
-const OWN = 60;
-/** The same way, to another end. */
-function follow({ start, meet, bends, corners }: Way, end: Point): Curve[] {
-  const [was, now] = [swing(start, meet), swing(start, end)];
-  // (round a card only as far as it still has to)
-  const points = bends.map(({ at: p, least, most }): Point => {
-    const [before, after] = [was, now].map((curve) => crossedAt([curve], [p[1]])[0] ?? p[0]);
-    const off = Math.abs(within(before, least, most) - p[0]) < 1 ? 0 : p[0] - before;
-    return [within(after + off, least, most), p[1]];
-  });
-  const all = [start, ...points, end];
-  const leans = leansOf(all).map((own, i) => {
-    if (!i || i === all.length - 1) return 0;
-    const shared = leanAt(all[i], bends[i - 1].before, all[i + 1]);
-    return shared + (own - shared) * Math.min(1, Math.abs(all[i][0] - bends[i - 1].at[0]) / OWN);
-  });
-  const way = flowing(all, leans);
-  // (and when the goal is far to one side, past the cards before it goes there: little by little, so that nothing jumps)
-  const heights = corners.flatMap(({ at: [, y] }) => [y - 2, y, y + 2]);
-  const xs = crossedAt(way, heights);
-  const knots: Knot[] = all.map((at, i) => ({ at, lean: leans[i], shift: 0 }));
-  // (from the lowest up: a line that still has to pass one of them does not leave before it)
-  let [least, most] = [-Infinity, Infinity];
-  for (let i = corners.length - 1; i >= 0; i--) {
-    const { at, left } = corners[i];
-    const [edge, y] = at;
-    const [above, x, below] = xs.slice(i * 3, i * 3 + 3);
-    if (above === undefined || x === undefined || below === undefined) continue;
-    if (all.some((p) => Math.abs(p[1] - y) < ROUND * 2)) continue;
-    const kept = within(left ? Math.min(x, edge) : Math.max(x, edge), least, Math.max(least, most));
-    if (left) most = Math.min(most, Math.max(edge, start[0]));
-    else least = Math.max(least, Math.min(edge, start[0]));
-    knots.push({ at: [kept, y], lean: (below - above) / 4, shift: kept - x, edge, left });
-  }
-  knots.sort((a, b) => a.at[1] - b.at[1]);
-  // (and below it, it comes back little by little)
-  let [aside, since] = [0, 0];
-  for (const knot of knots) {
-    const [x, y] = knot.at;
-    const { shift, edge, left } = knot;
-    if (edge === undefined) {
-      [aside, since] = [0, y];
-      continue;
-    }
-    const rest = aside * (1 - (y - since) / (end[1] - since));
-    const wished = Math.abs(rest) > Math.abs(shift) ? x - shift + rest : x;
-    const kept = left ? Math.min(wished, Math.max(edge, x)) : Math.max(wished, Math.min(edge, x));
-    knot.shift = kept - (x - shift);
-    knot.at = [kept, y];
-    [aside, since] = [knot.shift, y];
-  }
-  const through = knots.map(({ at }) => at);
-  const bent = leansOf(through);
-  return flowing(
-    through,
-    knots.map(({ lean, shift }, i) => lean + (bent[i] - lean) * Math.min(1, Math.abs(shift) / OWN)),
-  );
 }
 
 /** The line on a map that is seen so much larger. */
