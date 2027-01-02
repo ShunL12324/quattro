@@ -6,7 +6,6 @@ import {
   DirectionalLight,
   type Euler,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -22,7 +21,6 @@ import {
 
 import { People, type Someone } from "../../space/figures";
 import type { Doing } from "../contract";
-import { PITCH } from "../lens";
 import { HOLE } from "../measures";
 import { type Shared, type Vinyl, vinyl } from "./materials";
 import { ACTS, moveMore, seekAt } from "./motions";
@@ -33,6 +31,8 @@ import { type Part, THICK, type View } from "./view";
 const HIGH = 35;
 /** They look a little to this side or that, never all to the same one. */
 const TURNS = [0.16, -0.14, 0.12, -0.16];
+/** They lean back a little: whoever looks at the map sees their faces. */
+const LOOK_UP = -0.105;
 /** The picture of their shadows, and how soft they are. */
 const SHADOW = 512;
 const SOFT = 3.1;
@@ -79,8 +79,6 @@ function faceOf(w: number, h: number): ShapeGeometry {
 export class Crowd {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera();
-  private table = new Group();
-  private inverse = new Matrix4();
   private folk = new People();
   private sun = new DirectionalLight("#fff3e2", 1.6);
   private edge = new DirectionalLight("#c6dcff", 0.9);
@@ -95,21 +93,16 @@ export class Crowd {
     room: Texture,
     turned: Euler,
   ) {
-    // (the lamps stay where they are in the room: it is the table that is tipped)
-    this.table.rotation.x = -PITCH;
-    this.table.updateMatrixWorld(true);
-    this.inverse.copy(this.table.matrixWorld).invert();
     this.scene.environment = room;
     this.scene.environmentRotation.copy(turned);
-    const { sun, edge, folk, table } = this;
+    const { sun, edge, folk } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.set(SHADOW, SHADOW);
     sun.shadow.normalBias = 0.8;
     sun.shadow.bias = -0.0015;
     edge.position.set(380, 220, 140);
     folk.shadeOf("#000", 0);
-    table.add(folk.group, this.camera);
-    this.scene.add(table, sun, sun.target, edge);
+    this.scene.add(folk.group, this.camera, sun, sun.target, edge);
   }
 
   lights(sun: number, edge: number, room: number) {
@@ -174,7 +167,7 @@ export class Crowd {
       const face = new Mesh(faceOf(wide, tall), new ShadowMaterial({ opacity: 0.34, depthWrite: false }));
       face.receiveShadow = true;
       face.renderOrder = 1;
-      this.table.add(face);
+      this.scene.add(face);
       this.stages.set(card.id, (stage = { face, size, part: { x: 0, y: 0, w: 0, h: 0 } }));
     }
     stage.face.position.set(x, y, slab.middle[2] + (THICK / 2 + 0.05) * zoom);
@@ -204,7 +197,7 @@ export class Crowd {
       own?.material.dispose();
       const before = mesh.material;
       for (const m of Array.isArray(before) ? before : [before]) m.dispose();
-      own = vinyl(this.shared, this.inverse);
+      own = vinyl(this.shared);
       this.dressed.set(id, own);
       mesh.material = own.material;
       mesh.castShadow = mesh.receiveShadow = true;
@@ -223,14 +216,14 @@ export class Crowd {
       const mesh = this.folk.meshOf(id)!;
       mesh.scale.multiplyScalar(zoom);
       mesh.position.set(x + ((ex - x) * 12 * zoom) / (ez - z), y - HIGH * 0.69 * zoom, z + 5 * zoom);
-      mesh.rotation.x = PITCH * 0.7;
+      mesh.rotation.x = LOOK_UP;
       const own = t + turn * 1.7;
       moveMore(mesh, doing, own);
       if (doing !== "search") continue;
       let lens = this.lenses.get(id);
       if (!lens) {
         this.lenses.set(id, (lens = magnifier()));
-        this.table.add(lens);
+        this.scene.add(lens);
       }
       const [dx, dy, dz] = seekAt(own);
       lens.scale.setScalar(zoom);
@@ -251,7 +244,7 @@ export class Crowd {
     this.view.aim(this.camera, part);
     const { target, shadow, position } = this.sun;
     const [x, y] = this.view.at(part.x + part.w / 2, part.y + part.h / 2, 0);
-    target.position.set(x, y, 0).applyMatrix4(this.table.matrixWorld);
+    target.position.set(x, y, 0);
     position.copy(target.position).add(SUN);
     const reach = Math.max(part.w, part.h) / 2 + 12;
     Object.assign(shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 500, far: 900 });

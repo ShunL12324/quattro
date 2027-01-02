@@ -15,6 +15,8 @@ export interface Spot {
 export type Spots = ReadonlyMap<NodeId, Spot>;
 
 export const CARD_WIDTH = 210;
+/** The last card: a little wider. */
+export const GOAL_WIDTH = 264;
 /** Between two cards side by side, and from one to the next below it. */
 const GAP = { side: 42, down: 64, done: 46 };
 /** A card stands up to so much lower than its place in a table, and so much to one side: not too straight. */
@@ -23,8 +25,8 @@ const MARGIN = 26;
 /** The folded line: where its middle is, and the half of its height that lines keep away from. */
 const FOLD = { y: 38, half: 17, width: 190 };
 const TOP = 30;
-/** From the lowest card to the goal; on a wide map its lines have a long way to the side. */
-const TO_GOAL = { least: 96, most: 176, last: 34 };
+/** On a wide map the lines to the goal have a long way to the side: so much further down it stands at most. */
+const TO_GOAL = 90;
 /** The further to the side a line has to go, the more room it gets to go down. */
 const WIDER = { share: 0.06, most: 40 };
 
@@ -88,12 +90,9 @@ function across(plan: Plan): Map<number, number> {
   return xs;
 }
 
-/** The size of the map. Its last lines come together at `mouth` from the left and `join` from the top, and meet the goal
- *  at its end. */
+/** The size of the map. */
 export interface Frame {
   width: number;
-  mouth: number;
-  join: number;
   end: number;
 }
 export interface Placed {
@@ -107,15 +106,16 @@ const LONGER = 110;
 /** `heightOf`: how high the words of a card are; `free`: how much of the map the panel can show at once. */
 export function placeOf(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number, free: number): Placed {
   const least = placedWith(plan, goal, heightOf, 0);
-  const more = Math.min(LONGER, Math.floor((free - least.frame.end) / (plan.ranks.length + 0.25)));
+  const more = Math.min(LONGER, Math.floor((free - least.frame.end) / (plan.ranks.length + 1)));
   return goal && more > 0 ? placedWith(plan, goal, heightOf, more) : least;
 }
 
 function placedWith(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number, more: number): Placed {
   const xs = across(plan);
-  const least = Math.min(0, ...xs.values());
   const most = Math.max(0, ...xs.values());
-  const width = Math.round(most - least) + CARD_WIDTH + 2 * MARGIN;
+  const reach = Math.round(most - Math.min(0, ...xs.values())) + CARD_WIDTH;
+  const width = Math.max(reach, goal ? GOAL_WIDTH : 0) + 2 * MARGIN;
+  const least = Math.min(0, ...xs.values()) - Math.round((width - 2 * MARGIN - reach) / 2);
   const spots = new Map<NodeId, Spot>();
   const first = plan.ranks[0]?.ids.map((id) => xs.get(id)!) ?? [0];
   const wide = Math.max(...first) - Math.min(...first);
@@ -148,14 +148,16 @@ function placedWith(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number,
   }
   const low = Math.max(0, ...[...spots.values()].map((s) => s.y + s.h));
   const last = parents.get("goal") ?? [];
-  if (!goal || !last.length) return { spots, frame: { width, mouth: width / 2, join: low, end: low + MARGIN } };
+  if (!goal) return { spots, frame: { width, end: low + MARGIN } };
+  // (the last card: what nobody waits for runs into it)
   const aside = last.map((id) => spots.get(id)!.x);
-  const reach = Math.max(...aside) - Math.min(...aside);
-  const end = Math.round(
-    low + more / 4 + Math.min(TO_GOAL.most, TO_GOAL.least + Math.min(44, reach * 0.2) + reach * 0.03),
-  );
-  const join = end - TO_GOAL.last;
-  return { spots, frame: { width, mouth: mouthOf(plan, spots, join), join, end } };
+  const wider = last.length ? Math.max(...aside) - Math.min(...aside) : 0;
+  const y = last.length ? Math.round(low + GAP.down + more + Math.min(TO_GOAL, wider * 0.13)) : TOP;
+  const edge = MARGIN + GOAL_WIDTH / 2;
+  const x = last.length ? mouthOf(plan, spots, y, edge, width - edge) : width / 2;
+  const spot = { x: Math.round(x), y, w: GOAL_WIDTH, h: heightOf("goal"), seen: 1 };
+  spots.set("goal", spot);
+  return { spots, frame: { width, end: spot.y + spot.h + MARGIN } };
 }
 
 /** On the way from one picture to the next, `k` from 0 to 1. Who has no place in one of them comes out of the folded line,
@@ -180,11 +182,6 @@ export function between(was: Placed, next: Placed, k: number, folds: (id: NodeId
     });
   }
   const [f, g] = [was.frame, next.frame];
-  const frame = {
-    width: mix(f.width, g.width),
-    mouth: mix(f.mouth, g.mouth),
-    join: mix(f.join, g.join),
-    end: mix(f.end, g.end),
-  };
+  const frame = { width: mix(f.width, g.width), end: mix(f.end, g.end) };
   return { spots, frame };
 }

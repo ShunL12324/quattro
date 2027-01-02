@@ -1,18 +1,18 @@
 // What the glass is told: cards, holes, grooves and lines in the pixels of the page, without tasks or words.
 import type { Doing, MapGoal, MapPerson, MapTask, TaskState } from "../contract";
-import { type Curve, type GoalReach, larger, type Line, toGoal } from "../lines";
+import { type Curve, larger, type Line } from "../lines";
 import { BAR, barOf, GROOVE, HOLE, holesIn } from "../measures";
 import type { Spot, Spots } from "../place";
 import { FLAT, type Pose } from "../pose";
-import { bottomOf, type Edges, edgesAt, goalAt, type Point2, type Room } from "../sight";
-import { stepRows } from "../steps";
+import { bottomOf, type Edges, edgesAt, type Point2, type Room } from "../sight";
+import { breathes, stepRows } from "../steps";
 import type { Sizes } from "../useSizes";
 
 export type Tint = "clear" | "later" | "waiting" | "failed";
 /** Upright beside the steps, or along the bottom of the goal. `full` pieces are lit, the next one glows. */
 type Groove =
-  | { upright: true; x: number; pieces: { at: number; half: number }[]; full: number }
-  | { upright: false; y: number; from: number; pitch: number; count: number; full: number };
+  | { upright: true; x: number; pieces: { at: number; half: number }[]; full: number; breathes: boolean }
+  | { upright: false; y: number; from: number; pitch: number; count: number; full: number; breathes?: false };
 interface GlassPerson {
   id: string;
   figure: string;
@@ -29,12 +29,10 @@ export interface GlassCard extends Spot {
   pose: Pose;
   /** In sight, or its shadow. */
   near: boolean;
-  /** It does not move with the map. */
-  held?: boolean;
   groove?: Groove;
   people: GlassPerson[];
 }
-/** The whole map, in its own pixels; the goal is at its place in the view. */
+/** The whole map, in its own pixels. */
 export interface GlassMapModel {
   cards: GlassCard[];
   lines: Line[];
@@ -64,14 +62,17 @@ interface Given {
   spots: Spots;
   sizes: Sizes;
   tasks: ReadonlyMap<number, MapTask>;
+  goal: MapGoal | null;
 }
 
-export function modelOf({ lines, spots, sizes, tasks }: Given): GlassMapModel {
+export function modelOf({ lines, spots, sizes, tasks, goal }: Given): GlassMapModel {
   const cards: GlassCard[] = [];
   for (const [id, spot] of spots) {
+    if (!spot.seen) continue;
     const task = tasks.get(id as number);
-    if (task && spot.seen > 0)
-      cards.push({ ...spot, id: String(id), zoom: 1, pose: FLAT, near: true, ...cardOf(task, spot, sizes.get(id)) });
+    const still = { ...spot, id: String(id), zoom: 1, pose: FLAT, near: true };
+    if (task) cards.push({ ...still, ...cardOf(task, spot, sizes.get(id)) });
+    if (id === "goal" && goal) cards.push({ ...still, tint: "clear", people: [], groove: along(goal, spot) });
   }
   return { lines, cards };
 }
@@ -94,12 +95,7 @@ interface Look {
 }
 
 /** What is seen of the map; `room` is as large as it is seen, the model as it is at zoom 1. */
-export function sceneAt(
-  model: GlassMapModel,
-  room: Room,
-  { at, zoom, sharp, poseOf }: Look,
-  goal: MapGoal | null,
-): GlassScene {
+export function sceneAt(model: GlassMapModel, room: Room, { at, zoom, sharp, poseOf }: Look): GlassScene {
   const { width, height } = room;
   const bottom = bottomOf(room);
   const reach = REACH * Math.max(1, zoom);
@@ -111,42 +107,19 @@ export function sceneAt(
     const near = Math.abs(x - width / 2) < width / 2 + w / 2 + reach && y < bottom + reach && y + h > -reach;
     return { ...card, x, y, w, h, zoom, near, pose: poseOf(card.id) };
   });
-  if (goal) {
-    const spot = goalAt(room);
-    const groove = goal.result ? undefined : along(goal, spot);
-    const still = { zoom: 1, pose: FLAT, near: true, held: true, people: [] };
-    cards.push({ ...spot, ...still, id: "goal", tint: "clear", groove });
-  }
-  const scene: GlassScene = { width, height, at, zoom, edges: edgesAt(room, at), bottom, cards, lines: [] };
-  const reached = goalReach(scene, model);
   const moved = (line: Line): Line => ({
     ...line,
     pieces: line.pieces.map((points) => points.map(([x, y]) => [x - at.x, y - at.y]) as unknown as Curve),
   });
-  scene.lines = model.lines
-    .map((line) => larger(toGoal(line, reached), zoom))
+  const lines = model.lines
+    .map((line) => larger(line, zoom))
     .filter((line) => lineNear(line, at, width, bottom))
     .map(moved);
-  return scene;
+  return { width, height, at, zoom, edges: edgesAt(room, at), bottom, cards, lines };
 }
 
-/** The last line meets the upper edge of the goal in this share of it, in the middle. */
-const INWARD = 0.45;
-/** Between which two places of the map that is, and how far below the end of the map. */
-export function goalReach({ cards, at, zoom }: GlassScene, { lines }: GlassMapModel): GoalReach {
-  const goal = cards.find((card) => card.held);
-  const last = lines.find((line) => line.goal === "last");
-  if (!goal || !last) return { left: -Infinity, right: Infinity, down: 0 };
-  const half = (goal.w / 2) * INWARD;
-  const end = last.pieces[0][3][1];
-  return {
-    left: (at.x + goal.x - half) / zoom,
-    right: (at.x + goal.x + half) / zoom,
-    down: Math.max(0, (at.y + goal.y) / zoom - end),
-  };
-}
-
-function along(goal: MapGoal, spot: Spot): Groove {
+function along(goal: MapGoal, spot: Spot): Groove | undefined {
+  if (goal.result || !goal.total) return undefined;
   const { pieces, full } = barOf(goal.done, goal.total);
   const pitch = (spot.w - 2 * BAR.side) / pieces;
   return { upright: false, y: spot.h - BAR.bottom, from: BAR.side, pitch, count: pieces, full };
@@ -161,7 +134,8 @@ function cardOf(
   if (task.state === "done" || task.state === "later") return { tint, people: [] };
   // (a number of steps that are not shown has no groove)
   const steps = stepRows(task.steps);
-  const rows = (size?.rows ?? []).filter((_, i) => steps[i] && !steps[i].more);
+  const works = breathes(task);
+  const rows = (size?.rows ?? []).filter((_, i) => (steps.length ? steps[i] && !steps[i].more : works));
   const full = steps.filter((row) => row.state === "done" && !row.more).length;
   const places = holesIn(spot.w);
   const people = task.people.slice(0, places).map((who: MapPerson, i) => ({
@@ -175,6 +149,6 @@ function cardOf(
   return {
     tint,
     people,
-    groove: pieces.length ? { upright: true, x: GROOVE.left, pieces, full } : undefined,
+    groove: pieces.length ? { upright: true, x: GROOVE.left, pieces, full, breathes: works } : undefined,
   };
 }

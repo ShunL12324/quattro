@@ -66,6 +66,35 @@ it("says everything in words without any glass", () => {
   expect(host.textContent).not.toContain("Task 1");
 });
 
+it("says so where there is no task yet, with the goal and without", () => {
+  const empty = { title: "The rain", done: 0, total: 0 };
+  shown({ tasks: [], goal: empty });
+  expect(host.textContent).toContain("The rain");
+  expect(host.textContent).toContain("No tasks yet");
+  expect(host.textContent).not.toContain("%");
+  shown({ tasks: [], goal: null });
+  expect(host.querySelector(".gm-sheet")?.textContent).toBe("");
+  expect(host.textContent).toContain("No tasks yet");
+});
+
+it("breathes at the step somebody works on, and nowhere else", () => {
+  const who = (doing: "write" | "rest") => [{ id: doing, name: doing, figure: "cap", doing }];
+  const steps = [
+    { text: "One", state: "done" as const },
+    { text: "Two", state: "now" as const },
+  ];
+  shown({
+    tasks: [
+      task(1, { people: who("write"), steps }),
+      task(2, { people: who("write"), statusText: "At it" }),
+      task(3, { people: who("rest"), steps }),
+      task(4, { state: "waiting", people: who("write"), steps }),
+    ],
+  });
+  const at = [...host.querySelectorAll(".gm-breath")].map((b) => b.parentElement?.textContent);
+  expect(at).toEqual(["Two", "At it"]);
+});
+
 it("leads to the task from anywhere on its card", () => {
   const { onTask } = shown();
   press(button("Task 2"));

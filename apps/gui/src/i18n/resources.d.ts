@@ -380,6 +380,7 @@ export interface Resources {
     };
     "glassmap": {
       "label": "Task map";
+      "none": "No tasks yet";
       "done_one": "{{count}} finished";
       "done_other": "{{count}} finished";
       "fold": "Fold up";
