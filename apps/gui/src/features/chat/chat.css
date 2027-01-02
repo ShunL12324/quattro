@@ -271,7 +271,7 @@
 }
 
 .asides > summary > .av {
-  --s: 20px;
+  --s: var(--avatar-sm);
 
   flex: none;
   margin-inline: calc((var(--avatar-chat) - var(--s)) / 2)
