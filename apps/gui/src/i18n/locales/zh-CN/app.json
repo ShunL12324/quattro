@@ -425,5 +425,19 @@
       "never": "尚未运行",
       "skipped": "上次未结束，已跳过 {{when}}"
     }
+  },
+  "glassmap": {
+    "label": "任务地图",
+    "done_other": "做好的 {{count}} 件",
+    "fold": "收起",
+    "later_other": "再往后 {{count}} 件",
+    "left_other": "还有 {{count}} 件",
+    "stepsBefore_other": "做好 {{count}} 步",
+    "stepsAfter_other": "还有 {{count}} 步",
+    "answer": "回答",
+    "files": "改过的文件",
+    "fileCount_other": "{{count}} 个",
+    "isDone": "已做好",
+    "isLater": "还没开始"
   }
 }

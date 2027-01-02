@@ -453,5 +453,25 @@
       "never": "Not run yet",
       "skipped": "Skipped {{when}} while previous run was still going"
     }
+  },
+  "glassmap": {
+    "label": "Task map",
+    "done_one": "{{count}} finished",
+    "done_other": "{{count}} finished",
+    "fold": "Fold up",
+    "later_one": "{{count}} more after that",
+    "later_other": "{{count}} more after that",
+    "left_one": "{{count}} to go",
+    "left_other": "{{count}} to go",
+    "stepsBefore_one": "{{count}} step done",
+    "stepsBefore_other": "{{count}} steps done",
+    "stepsAfter_one": "{{count}} more step",
+    "stepsAfter_other": "{{count}} more steps",
+    "answer": "Answer",
+    "files": "Changed files",
+    "fileCount_one": "{{count}}",
+    "fileCount_other": "{{count}}",
+    "isDone": "Finished",
+    "isLater": "Not begun"
   }
 }

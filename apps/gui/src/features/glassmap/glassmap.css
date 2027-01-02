@@ -1,0 +1,362 @@
+/* The task map (GlassMap.tsx). The cards are complete without glass; with it (.is-glass) only their ground, their
+   grooves and their lines are left to the picture behind them. */
+.gm {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden auto;
+  background: var(--surface-side);
+  color: var(--ink);
+  font-variant-numeric: var(--numbers);
+}
+
+.gm-sheet {
+  position: relative;
+  overflow: hidden;
+}
+
+.gm-glass,
+.gm-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.gm-glass canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.gm-lines path {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+}
+
+.gm-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Cards */
+.gm-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-task-live);
+  background: var(--surface-control-flat);
+  cursor: pointer;
+}
+
+.gm-card.is-goal {
+  cursor: default;
+}
+
+.gm-card.is-later {
+  background: var(--surface-hover);
+}
+
+.gm-card:has(.gm-title:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.gm-words {
+  position: relative;
+  padding: 10px 12px;
+  user-select: text;
+}
+
+.gm-title {
+  display: flex;
+  gap: var(--u2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font: var(--label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.gm-title:focus-visible {
+  outline: none;
+}
+
+.gm-title .svgbox {
+  color: var(--good);
+}
+
+.gm-status {
+  margin: 0;
+  font: var(--meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.is-done > .gm-words,
+.is-later > .gm-words {
+  padding: 13px 12px;
+}
+
+.is-done .gm-title,
+.is-later .gm-title {
+  font-weight: var(--weight-regular);
+}
+
+.is-done .gm-title {
+  color: color-mix(in srgb, var(--ink) 60%, var(--muted));
+}
+
+.is-later .gm-title {
+  color: var(--muted);
+}
+
+.is-running .gm-status {
+  color: color-mix(in srgb, var(--working) 45%, var(--ink));
+}
+
+.is-waiting .gm-status {
+  color: var(--warn);
+  font-weight: var(--weight-semibold);
+}
+
+.is-failed .gm-status,
+.is-stuck .gm-status {
+  color: var(--bad);
+}
+
+/* ---- Steps: one groove beside each */
+.gm-steps {
+  margin: 8px -6px 0 13px;
+  padding: 0;
+  list-style: none;
+}
+
+.gm-steps li {
+  position: relative;
+  padding: 1.5px 0;
+  font: var(--meta);
+  line-height: 17px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.gm-steps li::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -11px;
+  width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-meter-strong);
+}
+
+/* (what is done reads a little clearer than what is to come) */
+.gm-steps .is-done {
+  color: color-mix(in srgb, var(--ink) 40%, var(--muted));
+}
+
+.gm-steps .is-now {
+  color: var(--ink);
+}
+
+.gm-steps .is-done::before {
+  background: var(--dot-busy);
+}
+
+.gm-steps .is-now::before {
+  background: color-mix(in srgb, var(--dot-busy) 55%, transparent);
+}
+
+.is-waiting .gm-steps .is-now {
+  color: var(--warn);
+}
+
+.is-waiting .gm-steps .is-now::before {
+  background: var(--dot-signal);
+}
+
+.is-failed .gm-steps .is-now,
+.is-stuck .gm-steps .is-now {
+  color: var(--bad);
+}
+
+.is-failed .gm-steps .is-now::before,
+.is-stuck .gm-steps .is-now::before {
+  background: var(--dot-bad);
+}
+
+/* ---- People, and the button of a question */
+.gm-foot {
+  position: relative;
+  height: 46px;
+  margin: 0 -12px;
+}
+
+.gm-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gm-people li {
+  position: absolute;
+  top: 14px;
+  width: 30px;
+  height: 30px;
+}
+
+.gm-people .av {
+  width: 100%;
+  height: 100%;
+}
+
+.gm-people .gm-more {
+  font: var(--meta);
+  line-height: 30px;
+  color: var(--muted);
+}
+
+.gm-answer {
+  position: absolute;
+  right: 11px;
+  bottom: 2px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-button);
+  background: var(--dot-signal);
+  color: var(--on-signal);
+  font: var(--label);
+  font-weight: var(--weight-semibold);
+}
+
+.gm-answer:focus-visible,
+.gm-fold:focus-visible,
+.gm-files:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---- The goal */
+.is-goal > .gm-words {
+  padding: 12px 12px 33px;
+}
+
+.is-goal.is-over > .gm-words {
+  padding-bottom: 12px;
+}
+
+.is-goal .gm-title {
+  width: auto;
+  padding-right: 64px;
+  font: var(--title);
+}
+
+.gm-much {
+  position: absolute;
+  top: 12px;
+  right: 13px;
+  font: var(--display);
+}
+
+.is-over .gm-much {
+  font: var(--meta);
+  color: var(--muted);
+}
+
+.gm-bar {
+  position: absolute;
+  right: 11px;
+  bottom: 14px;
+  left: 11px;
+  display: flex;
+  gap: 4px;
+}
+
+.gm-bar i {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-meter-strong);
+}
+
+.gm-bar .is-done {
+  background: var(--dot-strong);
+}
+
+.gm-bar .is-now {
+  background: color-mix(in srgb, var(--dot-strong) 45%, transparent);
+}
+
+/* ---- What is folded, and the files */
+.gm-fold {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--u1);
+  height: 34px;
+  padding: 0 var(--u3);
+  translate: -50%;
+  font: var(--meta);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gm-fold.is-open {
+  justify-content: space-between;
+  width: calc(100% - 40px);
+}
+
+.gm-fold.is-open > :only-child {
+  margin: 0 auto;
+}
+
+.gm-fold:hover,
+.gm-files:hover {
+  color: var(--ink);
+}
+
+.gm-files {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--u2);
+  height: 32px;
+  padding: 0;
+  translate: -50%;
+  font: var(--label);
+  color: var(--muted);
+}
+
+.gm-files span:first-child {
+  flex: 1;
+  text-align: left;
+}
+
+/* ---- With glass behind them */
+.is-glass .gm-glass canvas {
+  opacity: 1;
+}
+
+.is-glass .gm-lines,
+.is-glass .gm-people .av,
+.is-glass .gm-bar,
+.is-glass .gm-steps li::before {
+  visibility: hidden;
+}
+
+.is-glass .gm-card {
+  background: none;
+}
