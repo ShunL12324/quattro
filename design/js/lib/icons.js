@@ -215,13 +215,226 @@ const sections = {
 const sectionOf = {};
 for (const [key, names] of Object.entries(sections)) for (const n of names.split(' ')) sectionOf[n] = key;
 
-function draw(name, size) {
-  const [, body, action, , , extra = ''] = drawings[name];
+// ---- Fitting to the screen's pixels -------------------------------------------------------------
+// A 24-unit drawing shown at 14 or 16 px puts its lines between pixels, and an ordinary screen shows
+// them as a grey smear. So each drawing is fitted to the pixels it will really cover, the way a font is
+// hinted: straight lines, the edges of curves, corners and dots move to the nearest pixel, always
+// mirrored about the centre, and the stroke is a whole number of pixels. From twice the density on,
+// the drawing is fine enough as it is.
+const number = /[-+]?(?:\d+\.?\d*|\.\d+)/g;
+const near = (a, b) => Math.abs(a - b) < 0.02;
+
+/** A path as subpaths of straight and cubic pieces in absolute units. */
+function pieces(d) {
+  const subs = [];
+  let sub, x = 0, y = 0, x0 = 0, y0 = 0, qx = 0, qy = 0;
+  const open = () => { if (!sub) subs.push((sub = { from: [x, y], parts: [], closed: false })); };
+  const line = (nx, ny) => { open(); sub.parts.push([nx, ny]); x = nx; y = ny; };
+  const cubic = (...c) => { open(); sub.parts.push(c); x = c[4]; y = c[5]; };
+  const quad = (cx, cy, nx, ny) => {
+    cubic(x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, nx + (cx - nx) * 2 / 3, ny + (cy - ny) * 2 / 3, nx, ny);
+    qx = cx; qy = cy;
+  };
+  // an arc of an upright ellipse, cut where it is widest, so that those points can be moved
+  const arc = (rx, ry, large, sweep, nx, ny) => {
+    const mx = (x - nx) / 2 / rx, my = (y - ny) / 2 / ry, half = mx * mx + my * my;
+    if (half > 1) { rx *= Math.sqrt(half); ry *= Math.sqrt(half); }
+    const ux = (x - nx) / 2 / rx, uy = (y - ny) / 2 / ry, len = ux * ux + uy * uy;
+    const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, 1 / len - 1));
+    const cx = (x + nx) / 2 + k * uy * rx, cy = (y + ny) / 2 - k * ux * ry;
+    const a0 = Math.atan2((y - cy) / ry, (x - cx) / rx);
+    let turn = Math.atan2((ny - cy) / ry, (nx - cx) / rx) - a0;
+    if (sweep && turn <= 1e-6) turn += 2 * Math.PI;
+    if (!sweep && turn >= -1e-6) turn -= 2 * Math.PI;
+    const quarter = Math.PI / 2, way = Math.sign(turn), stops = [];
+    for (let q = way > 0 ? Math.floor(a0 / quarter + 1e-3) + 1 : Math.ceil(a0 / quarter - 1e-3) - 1;
+      (q * quarter - a0 - turn) * way < -1e-3; q += way) stops.push(q * quarter);
+    stops.push(a0 + turn);
+    let a = a0;
+    stops.forEach((b, i) => {
+      const t = 4 / 3 * Math.tan((b - a) / 4), last = i === stops.length - 1;
+      cubic(cx + rx * (Math.cos(a) - t * Math.sin(a)), cy + ry * (Math.sin(a) + t * Math.cos(a)),
+        cx + rx * (Math.cos(b) + t * Math.sin(b)), cy + ry * (Math.sin(b) - t * Math.cos(b)),
+        last ? nx : cx + rx * Math.cos(b), last ? ny : cy + ry * Math.sin(b));
+      a = b;
+    });
+  };
+  let before = '';
+  for (const [, letter, rest] of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const n = (rest.match(number) ?? []).map(Number), rel = letter > 'Z', op = letter.toUpperCase();
+    const take = { M: 2, L: 2, H: 1, V: 1, Q: 4, T: 2, C: 6, A: 7, Z: 0 }[op];
+    if (take === undefined) throw new Error(`[icons] no path command ${letter}`);
+    if (op === 'Z') {
+      if (sub) { if (!near(x, x0) || !near(y, y0)) line(x0, y0); sub.closed = true; }
+      sub = undefined; x = x0; y = y0;
+    }
+    for (let i = 0; take && i + take <= n.length; i += take) {
+      const a = n.slice(i, i + take), ox = rel ? x : 0, oy = rel ? y : 0;
+      if (op === 'M' && i === 0) { sub = undefined; x = x0 = a[0] + ox; y = y0 = a[1] + oy; }
+      else if (op === 'M' || op === 'L') line(a[0] + ox, a[1] + oy);
+      else if (op === 'H') line(a[0] + ox, y);
+      else if (op === 'V') line(x, a[0] + oy);
+      else if (op === 'Q') quad(a[0] + ox, a[1] + oy, a[2] + ox, a[3] + oy);
+      else if (op === 'T') quad(/[QT]/.test(before) ? 2 * x - qx : x, /[QT]/.test(before) ? 2 * y - qy : y, a[0] + ox, a[1] + oy);
+      else if (op === 'C') cubic(a[0] + ox, a[1] + oy, a[2] + ox, a[3] + oy, a[4] + ox, a[5] + oy);
+      else if (op === 'A') arc(a[0], a[1], a[3], a[4], a[5] + ox, a[6] + oy);
+      before = op;
+    }
+    before = op;
+  }
+  // a dot is drawn as a tiny line: here it is one point
+  for (const sub of subs) {
+    const [to] = sub.parts;
+    if (sub.parts.length > 1 || to?.length !== 2 || Math.hypot(to[0] - sub.from[0], to[1] - sub.from[1]) > 0.5) continue;
+    sub.from = sub.parts[0] = [(sub.from[0] + to[0]) / 2, (sub.from[1] + to[1]) / 2];
+  }
+  return subs;
+}
+
+/** What has to stand on a pixel along one axis (0 = x, 1 = y), and how much it matters. */
+function marks(sub, axis) {
+  const found = [], other = 1 - axis;
+  let at = sub.from;
+  const add = (v, weight) => {
+    const same = found.find((m) => near(m.v, v));
+    if (same) same.weight = Math.max(same.weight, weight); else found.push({ v, weight });
+  };
+  add(at[axis], 1);
+  for (const part of sub.parts) {
+    const end = part.slice(-2), run = Math.abs(end[other] - at[other]);
+    if (part.length === 2) add(end[axis], near(end[axis], at[axis]) ? 2 + run : 1);
+    else {
+      // a curve stands still along this axis at an end: that is an edge of it
+      add(at[axis], near(part[axis], at[axis]) ? 2 + run / 2 : 1);
+      add(end[axis], near(part[2 + axis], end[axis]) ? 2 + run / 2 : 1);
+    }
+    at = end;
+  }
+  return found;
+}
+
+/** The drawing's paths moved to whole pixels; `scale` is how many pixels one unit covers. */
+function fit(paths, scale) {
+  const drawn = paths.map((d) => (d ? pieces(d) : []));
+  const whole = [0, 1].map((axis) => {
+    const all = [];
+    for (const sub of drawn.flat()) for (const m of marks(sub, axis)) {
+      const same = all.find((o) => near(o.v, m.v));
+      if (same) same.weight = Math.max(same.weight, m.weight); else all.push({ ...m });
+    }
+    const placed = [];
+    for (const m of all.sort((a, b) => b.weight - a.weight || Math.abs(b.v - 12) - Math.abs(a.v - 12))) {
+      const want = (m.v - 12) * scale, home = Math.sign(want) * Math.round(Math.abs(want) - 1e-6);
+      // lines that are apart in the drawing stay apart on the screen
+      const fits = (to) => placed.every((p) => {
+        const gap = Math.abs(p.v - m.v) * scale, got = (to - p.to) * Math.sign(m.v - p.v);
+        return got >= (gap > 1.5 ? 2 : gap > 0.7 ? 1 : 0);
+      });
+      const to = [home, home + Math.sign(want - home), home - Math.sign(want - home)].find(fits);
+      if (to !== undefined) placed.push({ v: m.v, to });
+    }
+    return placed.sort((a, b) => a.v - b.v);
+  });
+  const between = (table, v) => {
+    if (!table.length) return v;
+    let hi = table.findIndex((p) => p.v >= v - 0.01);
+    if (hi >= 0 && near(table[hi].v, v)) return 12 + table[hi].to / scale;
+    if (hi <= 0) { const end = table.at(hi); return 12 + end.to / scale + v - end.v; }
+    const a = table[hi - 1], b = table[hi];
+    return 12 + (a.to + (b.to - a.to) * (v - a.v) / (b.v - a.v)) / scale;
+  };
+  const text = (v) => +v.toFixed(3);
+  return drawn.map((subs) => subs.map((sub) => {
+    // each shape bends only at its own marks: a clock's hand does not dent its face
+    const own = whole.map((table, axis) => {
+      const mine = marks(sub, axis);
+      const kept = table.filter((p) => mine.some((m) => near(m.v, p.v)));
+      return kept.length ? kept : table;
+    });
+    const move = (list) => list.map((v, i) => text(between(own[i % 2], v))).join(' ');
+    return `M${move(sub.from)}` + sub.parts.map((p) => (p.length === 2 ? 'L' : 'C') + move(p)).join('') + (sub.closed ? 'Z' : '');
+  }).join(''));
+}
+
+// Drawings with too much in them for one-pixel lines: [body, moving part], in whole pixels from the centre.
+const ring = 'M6 0a6 6 0 1 1-12 0 6 6 0 1 1 12 0Z';
+const small = {
+  question: [ring, 'M-2-2q0-1 1-1h2q1 0 1 1q0 1-1 1.5Q0 0 0 1M0 3v.1'],
+  at: ['M3 5.2A6 6 0 1 1 6 0q0 3-2 3-2 0-2-3v-2', 'M2 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z'],
+  gear: ['M-1-6h2l1 1h2.5l1.5 3-1 2 1 2-1.5 3h-2.5l-1 1h-2l-1-1h-2.5l-1.5-3 1-2-1-2 1.5-3h2.5Z', 'M2 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z'],
+  clock: [ring, 'M0-4v4l2 2'],
+  list: [[-5, 0, 5].map((y) => `M-6 ${y - 1}h2v2h-2ZM-5 ${y}h.1`).join(''), 'M-1-5h7M-1 0h7M-1 5h5'],
+};
+
+/** A lone arrowhead: both arms at exactly 45 degrees, so every step of them is one whole pixel. */
+function arrowhead(name, scale) {
+  // (an odd arm has a pixel more on its left or upper side: the centre itself is half a pixel right and down)
+  const arm = Math.round(8 * scale), more = Math.ceil(arm / 2), less = arm - more;
+  const [back, tip] = name === 'next' || name === 'down' ? [more, less] : [less, more];
+  const turn = { next: (a, b) => [a, b], back: (a, b) => [-a, b], down: (a, b) => [b, a], up: (a, b) => [b, -a] }[name];
+  const at = (a, b) => turn(a, b).map((v) => +(12 + v / scale).toFixed(3)).join(' ');
+  return `M${at(-back, -arm)}L${at(tip, 0)}L${at(-back, arm)}`;
+}
+
+/** Takes the dots out of a fitted path and gives them as full square pixels, `wide` pixels each. */
+function dotsOf(path, scale, wide, stroke) {
+  const half = wide / 2 / scale, aside = (wide - stroke) % 2 / 2 / scale;
+  let dots = '';
+  const rest = path.replace(/M([\d.-]+) ([\d.-]+)L([\d.-]+) ([\d.-]+)(?=M|$)/g, (all, x, y, x2, y2) => {
+    if (x !== x2 || y !== y2) return all;
+    dots += `M${(+x - half + aside).toFixed(3)} ${(+y + aside).toFixed(3)}h${(half * 2).toFixed(3)}`;
+    return '';
+  });
+  return [rest, dots];
+}
+
+/** Keeps a clear pixel between a dot and the line that ends above it (an exclamation mark). */
+function apart(path, { scale, dot }) {
+  return path.replace(/L([\d.]+) ([\d.]+)M([\d.]+) ([\d.]+)L\3 \4(?=M|$)/g, (all, x, y, x2, y2) => {
+    const more = dot + 1 - (y2 - y) * scale;
+    return x === x2 && y2 > +y && more > 0.01 ? all.replace(`L${x} ${y}`, `L${x} ${+(y - more / scale).toFixed(3)}`) : all;
+  });
+}
+
+/** How a glyph asked for at `size` stands on this screen: its box, its pixels per unit and its stroke. */
+function measure(size, hairline, density) {
+  if (density >= 2) return undefined;
+  const box = Math.round(size * density), stroke = Math.round((hairline ? 1 : 1.25) * density);
+  // (the 14 px box holds the 16 px drawing, which ends 1 px inside its own box: two fewer pixels are
+  // too few for a question mark in a circle)
+  const scale = Math.round((size === 14 && !hairline ? 16 : size) * density) / 24;
+  // a line through the centre needs the centre of a pixel (odd stroke) or its edge (even stroke)
+  const centre = box / 2 + ((box + stroke) % 2 ? 0.5 : 0);
+  return {
+    scale, dot: stroke, heavy: Math.round(1.9 * density), side: box / density, middle: centre / density,
+    // (a trace more than one pixel keeps the slanted and round lines from looking thinner than the straight)
+    stroke: (stroke === 1 ? 1.14 : stroke) / scale,
+    view: [+(12 - centre / scale).toFixed(4), +(box / scale).toFixed(4)],
+  };
+}
+
+function draw(name, size, on) {
+  let [, body, action, , , extra = ''] = drawings[name];
   const hairline = name.startsWith('caption');
+  let bodyDots = '', actionDots = '';
+  // (the three dots of a menu are all there is to see of it, so they are twice as heavy)
+  const wide = !on ? 0 : name === 'more' ? on.heavy : on.dot;
+  if (on) {
+    if (/^(next|back|up|down)$/.test(name)) action = arrowhead(name, on.scale);
+    else if (small[name] && size < 20 && size > 12 && on.dot === 1) {
+      [body, action] = small[name].map((d) => d && pieces(d).map((sub) => {
+        const at = (list) => list.map((v) => +(12 + v / on.scale).toFixed(3)).join(' ');
+        return `M${at(sub.from)}` + sub.parts.map((p) => (p.length === 2 ? 'L' : 'C') + at(p)).join('') + (sub.closed ? 'Z' : '');
+      }).join(''));
+    } else [body, action] = fit([body, action], on.scale).map((d) => apart(d, on));
+    [body, bodyDots] = dotsOf(body, on.scale, wide, on.dot);
+    [action, actionDots] = dotsOf(action, on.scale, wide, on.dot);
+  }
+  const dots = (d) => (d ? `<path d="${d}" stroke-linecap="butt" stroke-width="${+(wide / on.scale).toFixed(3)}"/>` : '');
   // Constant optical stroke for inline and row glyphs on the shared 24-unit grid.
-  const width = hairline ? 1 : +(30 / size).toFixed(2);
-  const bodyAttrs = hairline ? 'vector-effect="non-scaling-stroke"' : extra;
-  const actionAttrs = hairline ? ' vector-effect="non-scaling-stroke"' : '';
+  const width = hairline && !on ? 1 : +(on ? on.stroke : 30 / size).toFixed(3);
+  const bodyAttrs = hairline && !on ? 'vector-effect="non-scaling-stroke"' : extra;
+  const actionAttrs = hairline && !on ? ' vector-effect="non-scaling-stroke"' : '';
   const face = size > 20 && facesInRelief[name];
   const moving = size > 20 && cutFace.has(name);
   const facet = size > 20 && actionFaces[name];
@@ -230,8 +443,8 @@ function draw(name, size) {
   // .mv holds the whole drawing, so a glyph that turns turns about its own centre (12, 12)
   return `<g class="mv">${face ? `<path ${tone} fill-rule="evenodd" stroke="none" d="${face === 'both' ? body : face}"/>` : ''}` +
     `<g stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">` +
-    `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}` +
-    `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>` +
+    `${body ? `<path d="${body}" ${bodyAttrs}/>` : ''}${dots(bodyDots)}` +
+    `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}${actionAttrs}/>${dots(actionDots)}` +
     `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
     `${size > 20 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
     `</g></g></g>`;
@@ -252,11 +465,24 @@ for (const name of [...Object.keys(alias), ...Object.keys(drawings)]) {
   if (!drawings[drawing]) throw new Error(`[icons] ${name}: no drawing ${drawing}`);
   ICONS[name] = { drawing, label: drawings[drawing][0], anim: motionOf[drawing] ?? drawings[drawing][3], group: sectionOf[name] ?? 'more' };
 }
-function icon(name, { size = 18, cls = '' } = {}) {
+const ready = new Map();
+function icon(name, { size = 18, cls = '', density = window.devicePixelRatio || 1 } = {}) {
   const entry = ICONS[name];
-  if (size >= 12 && size <= 20 && !name.startsWith('caption')) size = size < 16 ? 14 : 16;
   if (!entry) return '';
-  return `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${draw(entry.drawing, size)}</svg>`;
+  const hairline = name.startsWith('win-') || name.startsWith('caption');
+  if (size >= 12 && size <= 20 && !hairline) size = size < 16 ? 14 : 16;
+  const key = `${name} ${size} ${cls} ${density}`;
+  let made = ready.get(key);
+  if (!made) {
+    // (the loading ring never stands still, so it has no pixels to be fitted to)
+    const on = entry.drawing === 'loading' ? undefined : measure(size, hairline, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
+    // (an arrowhead with an odd arm turns about its own middle, or it would stand a pixel lower once it points up)
+    const aside = on && Math.round(8 * on.scale) % 2 ? 0.5 / density : 0, along = (names) => (on?.middle ?? 0) - (names.includes(entry.drawing) ? aside : 0);
+    const turnsAt = on ? ` style="overflow:visible;--middle:${on.middle}px;transform-origin:${along(['next', 'back'])}px ${along(['down', 'up'])}px"` : '';
+    made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${draw(entry.drawing, size, on)}</svg>`;
+    ready.set(key, made);
+  }
+  return made;
 }
 window.QIcons = { ICONS, icon };
 })();

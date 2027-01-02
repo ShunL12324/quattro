@@ -466,6 +466,8 @@
 }
 
 .machine-caret svg {
+  /* a quarter turn keeps its pixels only about the middle pixel, not about the arrowhead's own middle */
+  transform-origin: var(--middle, 50%) var(--middle, 50%) !important;
   transition: transform var(--step) var(--ease);
 }
 

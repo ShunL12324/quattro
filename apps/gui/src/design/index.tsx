@@ -1,6 +1,6 @@
 // React bindings for the design system: icons, avatars, engine marks, the logo,
 // stage pips and flags. The drawings themselves live in ./lib (shared with design/).
-import { Component, type CSSProperties, type RefObject, useMemo } from "react";
+import { Component, type CSSProperties, type RefObject, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { restAway } from "../lib/away";
@@ -20,8 +20,26 @@ function Svg({ html, className = "" }: { html: string; className?: string }) {
   );
 }
 
+// The drawings are fitted to the screen's pixels, so a window that comes to another screen, or to
+// another zoom, draws them again. One listener serves all icons.
+const redraws = new Set<() => void>();
+const redrawAll = () => redraws.forEach((redraw) => redraw());
+function onDensity(redraw: () => void) {
+  if (!redraws.size) window.addEventListener("resize", redrawAll);
+  redraws.add(redraw);
+  return () => {
+    redraws.delete(redraw);
+    if (!redraws.size) window.removeEventListener("resize", redrawAll);
+  };
+}
+const densityNow = () => window.devicePixelRatio;
+
 export function Icon({ name, size = 16 }: { name: string; size?: number }) {
-  const html = useMemo(() => (lib("QIcons").icon as (n: string, o: object) => string)(name, { size }), [name, size]);
+  const density = useSyncExternalStore(onDensity, densityNow);
+  const html = useMemo(
+    () => (lib("QIcons").icon as (n: string, o: object) => string)(name, { size, density }),
+    [name, size, density],
+  );
   return <Svg html={html} />;
 }
 
