@@ -21,7 +21,7 @@ vi.mock("./store", () => ({
   },
 }));
 
-import { chatMessageId, goTo, registerPageCloser } from "./focus";
+import { centreMessage, chatMessageId, goTo, registerPageCloser } from "./focus";
 
 /** The large window over the chat. */
 let place: (() => void) | null = null;
@@ -105,4 +105,26 @@ it("goTo leaves Schedules for the chat that was open before, and shows the messa
   expect(openSpy).toHaveBeenCalledWith(1);
   expect(drawn[0].scrollIntoView).toHaveBeenCalled();
   expect(document.activeElement).toBe(drawn[0]);
+});
+
+it.each([
+  ["a question that fits stands in the middle", 300, 150, "center"],
+  ["of a longer one the answers show", 900, 150, "end"],
+  ["and the first of them, when they are too many as well", 1800, 900, "start"],
+])("%s", (_, whole, answers, block) => {
+  const tall = (el: HTMLElement, name: "offsetHeight" | "clientHeight", value: number) =>
+    Object.defineProperty(el, name, { value });
+  document.body.innerHTML = '<div class="history"></div>';
+  const list = document.querySelector<HTMLElement>(".history")!;
+  const row = mountMessage(1, 42);
+  row.innerHTML = '<section class="decision open"><div class="decision-answers"></div></section>';
+  list.append(row);
+  const part = row.querySelector<HTMLElement>(".decision-answers")!;
+  part.scrollIntoView = vi.fn();
+  tall(list, "clientHeight", 600);
+  tall(row, "offsetHeight", whole);
+  tall(part, "offsetHeight", answers);
+  centreMessage(row);
+  const moved = block === "center" ? row : part;
+  expect(moved.scrollIntoView).toHaveBeenCalledWith({ block, behavior: undefined });
 });

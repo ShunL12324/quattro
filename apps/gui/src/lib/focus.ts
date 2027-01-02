@@ -13,6 +13,14 @@ export function focusComposer() {
 
 export const chatMessageId = (groupId: number, id: number) => `g${groupId}-m${id}`;
 
+/** Brings a message to the middle of its chat. Of an open question too long for the chat, the answers are what shows. */
+export function centreMessage(row: HTMLElement, behavior?: ScrollBehavior) {
+  const room = row.closest(".history")?.clientHeight ?? Infinity;
+  const answers = row.offsetHeight > room ? row.querySelector<HTMLElement>(".decision.open .decision-answers") : null;
+  if (answers) answers.scrollIntoView({ block: answers.offsetHeight > room ? "start" : "end", behavior });
+  else row.scrollIntoView({ block: "center", behavior });
+}
+
 /** Each open conversation's way to bring one of its messages into its drawn rows (its list is virtual:
  *  only the rows near the view are in the page). */
 const revealers = new Map<number, (id: number, alive?: () => boolean) => Promise<HTMLElement | null>>();
@@ -33,7 +41,7 @@ export async function focusChatMessage(groupId: number, id: number, behavior: Sc
   const seq = ++focusSeq;
   const alive = () => seq === focusSeq && getState().active === groupId;
   let row = document.getElementById(chatMessageId(groupId, id));
-  if (row) row.scrollIntoView({ block: "center", behavior });
+  if (row) centreMessage(row, behavior);
   else {
     try {
       // older pages first when it is further back than the loaded history
