@@ -46,7 +46,6 @@ const PIECES = {
   composer: [716, 110],
   menu: [232, 220],
   pill: [150, 32],
-  tab: [72, 32],
 } satisfies Record<string, [number, number]>;
 
 /** How far in from the edge the backdrop bends, in px. */

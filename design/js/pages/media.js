@@ -56,7 +56,7 @@
   function mediaHistory() {
     const card = `<div class="attachment"><button class="sheet is-video" data-act="playVideo" aria-label="预览视频 ${mediaFiles[1]}">
       <span class="sheet-preview">${frame()}<span class="sheet-play">${i("play", "control")}</span></span>
-      <span class="line meta">${i("video")}<span class="filename clip fill">${mediaFiles[1]}</span>18.4 MB</span>
+      <span class="sheet-meta">${i("video")}<span class="sheet-name">${mediaFiles[1]}</span></span>
     </button></div>`;
     return `<div class="history"><div class="stream">
       ${Q.system("今天 · 14:10", "day")}
@@ -130,7 +130,7 @@
     const siblings = Array.from(app.children).filter((node) => !node.inert);
     siblings.forEach((node) => node.inert = true);
     const layer = document.createElement("div");
-    layer.className = "media-demo cover" + (key === "videoFile" ? " shade" : "");
+    layer.className = "media-demo" + (key === "videoFile" ? " shade" : "");
     layer.tabIndex = -1;
     layer.setAttribute("role", "dialog");
     layer.setAttribute("aria-modal", "true");

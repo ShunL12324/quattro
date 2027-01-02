@@ -210,10 +210,10 @@
       <div class="history"><div class="stream">${history(n, answers, inbox)}</div></div>
       <div class="dock"><div class="composer">
         <textarea rows="1" aria-label="${write}" placeholder="${write}"></textarea>
-        <div class="line tools">
+        <div class="composer-tools">
           <button class="tool" aria-label="${text("Attach", "添加附件")}">${i("attach", "control")}</button>
           <button class="tool" aria-label="${text("Mention", "提及成员")}">${i("at", "control")}</button>
-          <span class="fill"></span><span class="target line meta clip"></span>
+          <span class="composer-gap"></span><span class="composer-target clip"></span>
           <button class="tool send" data-act="send" aria-label="${text("Send", "发送")}" disabled>${i("send", "control")}</button>
         </div>
       </div></div>

@@ -74,7 +74,7 @@
     const r = trigger.getBoundingClientRect();
     const w = menu.offsetWidth, h = menu.offsetHeight;
     const panel = trigger.closest(".panel")?.getBoundingClientRect();
-    const x = trigger.closest(".folder-actions")?.getBoundingClientRect().left ?? Math.max(panel ? panel.left + 8 : 8, r.right - w);
+    const x = Math.max(panel ? panel.left + 8 : 8, r.right - w);
     const y = r.bottom + h + 12 <= innerHeight ? r.bottom + 4 : r.top - h - 4;
     menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + "px";
     menu.toggleAttribute("data-above", y < r.top);
@@ -113,64 +113,13 @@
       } else Q.roll(el, Q.duration(seconds));
     });
   }, 1000);
-  // The members viewport is independent of the fold. Measure the body at its
-  // final size before revealing it, then let the grid own the entire transition.
-  function fitMember(member) {
-    const list = member.closest(".team-list");
-    if (!list) return;
-    const rows = all(".member", list);
-    const style = getComputedStyle(list);
-    const inset = parseFloat(style.paddingBlockStart);
-    const bottom = parseFloat(style.paddingBlockEnd);
-    const fade = parseFloat(style.getPropertyValue("--team-fade"));
-    const stride = (row) => $(".member-summary", row).offsetHeight;
-    const before = rows.slice(0, rows.indexOf(member));
-    const offset = inset + before.reduce((s, row) => s + stride(row), 0);
-    const neighbour = before.at(-1) || rows[1];
-    const cap = list.clientHeight;
-    // Keep a full neighbour whenever the list is taller than the six-row minimum.
-    const reserve = neighbour && rows.length > 6 ? stride(neighbour) : 0;
-    const progress = $(".progress", member);
-    const body = $(".member-body", member);
-    if (progress) {
-      const fixed = stride(member) + body.offsetHeight - progress.offsetHeight;
-      const room = Math.max(20, cap - fixed - reserve - fade - bottom);
-      progress.style.maxHeight = room + "px";
-    }
-    const bodyHeight = body.offsetHeight;
-    const height = stride(member) + bodyHeight;
-    let start = 0;
-    if (offset + height + bottom > cap) {
-      start = offset;
-      for (const row of before.reverse()) {
-        if (offset - start + stride(row) + height + fade + bottom > cap) break;
-        start -= stride(row);
-      }
-      start = Math.max(0, start - fade);
-    }
-    // Scroll with the expanding grid. An early scrollTo would clamp to the
-    // collapsed list's range and require a second slide after the reveal.
-    cancelAnimationFrame(list.fitFrame);
-    const fold = $(".unfold", member);
-    const from = list.scrollTop;
-    const initial = fold.offsetHeight;
-    function align() {
-      if (!member.isConnected || !member.classList.contains("open")) return;
-      const folding = !Q.reduced() && fold.getAnimations().some((a) => a.transitionProperty === "grid-template-rows");
-      const fraction = folding && bodyHeight > initial ? (fold.offsetHeight - initial) / (bodyHeight - initial) : 1;
-      list.scrollTop = from + (start - from) * fraction;
-      if (folding) list.fitFrame = requestAnimationFrame(align);
-    }
-    align();
-  }
-  addEventListener("resize", () => all(".team-list .open").forEach(fitMember));
   function feedback(app, text, host) {
     if (!app) return;
     const row = host || $(".chrome", app) || $(".heading-in", app);
     if (!row) return;
-    $(".inline-status", row)?.remove();
+    $(".preview-note", row)?.remove();
     const note = document.createElement("span");
-    note.className = "inline-status clip";
+    note.className = "preview-note clip";
     note.setAttribute("role", "status");
     note.textContent = text;
     const spacer = $(":scope > .fill", row);
@@ -192,33 +141,32 @@
     const history = $(".history", app);
     if (history) history.scrollTop = history.scrollHeight;
   };
+  // Switch the panel's tab, or open a page of it. The members tab stands beside the one .pane of the others.
   function show(app, key, id) {
     if (!app || !$(".panel", app)) return;
     dismiss(app);
+    if (key === "task") key = "tasks";
+    const tab = Q.panelKey(key);
     const seg = $(".panel .tabs", app);
     const active = $("[aria-pressed=true]", seg);
-    const next = $('[data-key="' + Q.panelKey(key) + '"]', seg);
-    const body = $(".panel-content", app);
-    const inDetail = app.classList.contains("wide") || $(".task-detail", body);
-    const detail = Q.wide(key) || key === "task";
+    const next = $('[data-key="' + tab + '"]', seg);
+    const team = $(".panel .members-tab", app);
+    const list = $(".panel .work-list", app);
+    const body = $(".pane", list);
+    const inDetail = app.classList.contains("wide");
+    const detail = Q.wide(key);
     const back = inDetail && !detail;
     app.panelPositions ??= {};
-    if (!inDetail) app.panelPositions[active.dataset.key] = body.scrollTop;
-    if (key === "board" && app.dataset.page === "historyBoard") {
-      key = "historyBoard";
-      app.panelPositions.historyBoard = app.panelPositions.board;
-    }
-    app.classList.toggle("wide", Q.wide(key));
-    app.classList.remove("collapsed", "no-panel");
+    if (!inDetail && !list.hidden) app.panelPositions[active.dataset.key] = body.scrollTop;
+    app.classList.toggle("wide", detail);
+    app.classList.remove("no-panel");
     $(".panel", app).inert = false;
     select(next);
-    Q.swap(body, Q.panelContent(key, id, app.finishedTasks, app.library), back, app.panelPositions[key] || 0);
+    team.hidden = tab !== "members";
+    list.hidden = tab === "members";
+    if (tab !== "members") Q.swap(body, Q.panelContent(key, id, app.library), back, app.panelPositions[key] || 0);
+    else Q.arrive(team);
     if (key === "group") Q.bindGroup(app);
-    if (key === "task") Q.related(app);
-    if (key === "board" || key === "historyBoard") {
-      const { total, done } = $(".dial", body).dataset;
-      if (done === total) Q.celebrate($(".board", body));
-    }
     if (back) next.focus({ preventScroll: true });
     if (detail) $("button", body)?.focus({ preventScroll: true });
   }
@@ -278,7 +226,7 @@
     const reply = $(".replying", box);
     if (reply && reply.dataset.name !== "boss" && !targets.includes(reply.dataset.name))
       targets.push(reply.dataset.name);
-    $(".target", box).textContent = valid ? "发给 " + (targets.map(Q.shownName).join("、") || "Lead") : "";
+    $(".composer-target", box).textContent = valid ? "发给 " + (targets.map(Q.shownName).join("、") || "Lead") : "";
     const picker = $(".picker:not([inert])", box);
     const match = area.value.match(/@([\w-]*)$/);
     if (!match) return closePicker(picker);
@@ -314,7 +262,7 @@
     if (!text && !file) return;
     if (app?.hasAttribute("data-away")) {
       box.dataset.compose = "error";
-      $(".target", box).textContent = "电脑离线，消息未发送";
+      $(".composer-target", box).textContent = "电脑离线，消息未发送";
       area.focus({ preventScroll: true });
       return;
     }
@@ -383,7 +331,7 @@
       return;
     }
     if (e.shiftKey && e.key === "F10") {
-      const scope = e.target.closest(".message, .member, .library-list, .doc-reader, .group-fields, .row-setting, .failure-report");
+      const scope = e.target.closest(".message, .member, .library-list, .doc-reader, .group-settings, .row-setting, .failure-report");
       const trigger = scope && $('[data-act="actions"]', scope);
       if (trigger) {
         e.preventDefault();
@@ -415,8 +363,7 @@
       const picker = $(".picker:not([inert])", e.target.closest(".composer") || document);
       if (app && $(".shade", app)) dismiss(app);
       else if (picker) closePicker(picker);
-      else if (app && (app.classList.contains("wide") || $(".task-detail", app))) show(app, $(".work-list > .tabs [aria-pressed=true]", app).dataset.key);
-      else if (app) $(".member.open .member-summary", app)?.click();
+      else if (app?.classList.contains("wide")) show(app, $(".panel .tabs [aria-pressed=true]", app).dataset.key);
     }
     if (e.target.matches(".composer textarea") && !e.isComposing) {
       const list = all(".picker:not([inert]) button:not([hidden])", e.target.closest(".composer"));
@@ -470,7 +417,7 @@
     const member = b.closest("[data-name]");
     const go = (page, group, name) => (app ? Q.mount(app.parentElement, page, group, name) : Q.jump?.(page));
     if (Object.hasOwn(Q.dialogs, act))
-      return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act === "finished" ? "historyBoard" : act);
+      return app ? Q.modal(app, act) : go(act === "art" ? "libraryDoc" : act === "log" ? "member" : act === "finished" ? "chat" : act);
     switch (act) {
       case "tour":
         Q.jump("story");
@@ -483,9 +430,25 @@
         Q.prefs[act] = b.getAttribute("aria-checked") !== "true";
         b.setAttribute("aria-checked", String(Q.prefs[act]));
         break;
+      case "runRow": {
+        const open = b.getAttribute("aria-expanded") !== "true";
+        const fold = b.nextElementSibling;
+        b.setAttribute("aria-expanded", String(open));
+        fold.classList.toggle("is-open", open);
+        fold.inert = !open;
+        break;
+      }
+      case "runlogView": {
+        const log = b.closest(".runlog");
+        const raw = $("pre.log", log).hidden;
+        $("pre.log", log).hidden = !raw;
+        $(".runlog-steps", log).hidden = raw;
+        b.innerHTML = `${i(raw ? "steps" : "terminal", "inline")}<span>${raw ? "步骤" : "原始日志"}</span>`;
+        break;
+      }
       case "logView":
         select(b);
-        all("[data-log]", b.closest(".sheet-dialog, .profile-log")).forEach((view) => (view.hidden = view.dataset.log !== key));
+        all("[data-log]", b.closest(".sheet-dialog")).forEach((view) => (view.hidden = view.dataset.log !== key));
         break;
       case "refreshModels": {
         const status = $('[role="status"]', b.parentElement);
@@ -515,16 +478,12 @@
         all(`.seg [data-act=theme][data-key="${Q.prefs.theme}"]`).forEach(select);
         Q.toolbar?.();
         break;
-      case "expand": {
-        const open = member.classList.toggle("open");
+      case "rest": {
+        // The quiet line unfolds the ones at rest in place (ui/QuietLine.tsx).
+        const open = b.getAttribute("aria-expanded") !== "true";
         b.setAttribute("aria-expanded", open);
-        $(".unfold", member).inert = !open;
-        if (open && app) {
-          all(".team-list .open", app)
-            .filter((row) => row !== member)
-            .forEach((row) => $(".member-summary", row).click());
-          fitMember(member);
-        }
+        b.nextElementSibling.hidden = !open;
+        if (open) Q.arrive(b.nextElementSibling);
         break;
       }
       case "retryRun":
@@ -595,7 +554,7 @@
         b.closest(".failure").remove();
         break;
       case "confirm": {
-        const row = app.launcher?.closest(".library-actions, .doc-actions, .member-tools");
+        const row = app.launcher?.closest(".library-actions, .doc-actions");
         dismiss(app);
         feedback(app, "预览已确认", row);
         break;
@@ -611,23 +570,8 @@
       case "decision":
         go("decision");
         break;
-      case "folderFiles":
-        show(app, "files");
-        break;
-      case "copyFolder": {
-        const link = $(".folder-link", app);
-        // Only preview the feedback. Do not put example paths on the clipboard.
-        $("svg", link).outerHTML = i("check", "row");
-        clearTimeout(link.restoreIcon);
-        link.restoreIcon = setTimeout(() => $("svg", link).outerHTML = i("folder", "row"), 1200);
-        break;
-      }
-      case "openFolder":
-        feedback(app, "预览 · 打开工作目录", $(".folder-actions", app));
-        break;
       case "panel":
-        $(".panel", app).inert = app.classList.toggle("collapsed");
-        app.classList.toggle("no-panel", app.classList.contains("collapsed"));
+        $(".panel", app).inert = app.classList.toggle("no-panel");
         break;
       case "back":
         if (!app) return;
@@ -635,15 +579,9 @@
         break;
       case "tab":
         if (!app) return select(b);
-        if (b.getAttribute("aria-pressed") === "true" && !app.classList.contains("wide") && !$(".task-detail", app)) break;
+        if (b.getAttribute("aria-pressed") === "true" && !app.classList.contains("wide")) break;
         show(app, key);
         break;
-      case "complete": {
-        const verify = $("[data-act=verifyTask]", b.closest(".task-card"));
-        if (verify) verify.click();
-        else Q.complete(b);
-        break;
-      }
       case "task":
       case "organize":
       case "libraryDoc":
@@ -657,11 +595,8 @@
       case "playVideo":
         Q.openMedia(app, "videoChat");
         break;
-      case "taskStatus":
-        Q.taskStatus(app, id);
-        break;
       case "cite":
-        if (app.clientWidth <= 965 && !app.classList.contains("collapsed")) $('[data-act="panel"]', app).click();
+        if (app.clientWidth <= 965 && !app.classList.contains("no-panel")) $('[data-act="panel"]', app).click();
         if (area.value && !/\s$/.test(area.value)) area.value += " ";
         area.value += "#card-" + id + " ";
         area.focus();
@@ -719,35 +654,14 @@
         break;
       case "previewUpdate":
         dismiss(app);
-        previewUpdate($(".release-note", app), app);
+        previewUpdate($(".update-row", app), app);
         break;
       case "send":
         send(box, app);
         break;
-      case "verifyTask":
-        if (!b.dataset.status && !b.closest(".board").hasAttribute("aria-busy")) {
-          const board = b.closest(".board");
-          board.inert = true;
-          Q.verify(b, "正在验证", "验证通过").then(async () => {
-            await Q.delay(320);
-            if (!b.isConnected) return;
-            const row = b.closest(".task-card");
-            Q.morph(row, () => b.parentElement.remove());
-            board.inert = false;
-            Q.complete($(".task-state", row));
-          });
-        }
-        break;
-      case "toChat":
-        if (app) {
-          if (app.clientWidth < 965) $("[data-act=panel]", app)?.click();
-          area.focus({ preventScroll: true });
-          Q.arrive(box, 0, 5);
-        }
-        break;
       default:
-        if (app) feedback(app, Q.prefs.locale === "en" ? "Preview only" : "仅预览", b.closest(".library-actions, .doc-actions, .row-setting, .member-tools"));
+        if (app) feedback(app, Q.prefs.locale === "en" ? "Preview only" : "仅预览", b.closest(".library-actions, .doc-actions, .row-setting"));
     }
   });
-  Object.assign(Q, { show, feedback, failure, select, fitMember, updateTip, focusMessage });
+  Object.assign(Q, { show, feedback, failure, select, updateTip, focusMessage });
 })();

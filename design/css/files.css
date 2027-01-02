@@ -36,35 +36,6 @@
   padding-top: var(--u2);
   gap: 0;
 }
-.snippet .seg + .spread {
-  min-height: var(--hit-s);
-}
-.snippet pre {
-  display: grid;
-  gap: var(--panel-inset);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  overflow: clip;
-}
-.snippet pre.split:not(.single) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.snippet pre span {
-  min-width: 0;
-  display: block;
-  padding: var(--u3);
-  border-radius: var(--r-menu-item);
-}
-.snippet pre.single span {
-  color: var(--muted);
-}
-.snippet pre:not(.single) .removed {
-  background: var(--surface-danger-soft);
-  text-decoration: line-through;
-}
-.snippet pre:not(.single) .added {
-  background: var(--surface-diff-ins);
-}
 .file-items:not(.file-tree) .file .ic-chevron-right {
   opacity: 0;
   transition: opacity var(--fade);

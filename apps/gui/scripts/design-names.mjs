@@ -37,6 +37,7 @@ export const RETIRED = new Map([
   ...named("--hit", "--regular", "--panel-row", "--rail-row", "--member-active"),
   ...named("--hit-s", "--compact"),
   ...named("--hit, or --row", "--hit-l"),
+  ...named("--row", "--row-tall"),
   // motion: --touch, --fade, --step, --shift; --ease, --flow, --exit
   ...named("--touch", "--snap"),
   ...named("--fade", "--short", "--dur-fast"),

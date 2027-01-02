@@ -1,26 +1,5 @@
 /* Stage pips, stage text, flags, work dots. */
 
-/* A labelled count or a completed/total pair. */
-.status-summary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: var(--u7);
-  height: var(--u7);
-  padding-inline: var(--u3);
-  border-radius: var(--r-inline);
-  background: var(--surface-hover);
-  color: var(--muted);
-  font: var(--meta);
-  font-variant-numeric: var(--numbers);
-  white-space: nowrap;
-}
-.status-summary .status-slash {
-  color: var(--muted);
-  margin-inline: var(--u1);
-}
-
 /* working: a neutral dot that pulses slowly beside the name */
 .work-dot {
   flex: none;
@@ -53,16 +32,6 @@
   font-weight: var(--weight-medium);
   line-height: 1;
   white-space: nowrap;
-}
-
-.flag--needs {
-  color: var(--signal);
-  background: var(--surface-signal);
-}
-
-.flag--blocked {
-  color: var(--danger);
-  background: var(--surface-danger-soft);
 }
 
 /* Stage pips: three fixed slots — past solid dot, current capsule, future ring —

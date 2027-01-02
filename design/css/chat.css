@@ -1,8 +1,6 @@
 /* Chat stream primitives (slice D2) */
 :root {
-  --avatar-chat: 28px;
   --row-gap: var(--u6);
-  --flash-duration: 1.4s;
 }
 
 .conversation {
@@ -671,43 +669,43 @@
   background: var(--surface-card);
   box-shadow: var(--edge-choice-hover);
 }
-.sheet > .meta {
-  padding: var(--u3) var(--u3) var(--u2);
-  gap: var(--u3);
-}
-.sheet .filename {
-  font: var(--label);
-  color: var(--ink);
-}
-.cast {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
+/* Reserve the image track before lazy decoding, including for inline and uploaded images. */
+.sheet-preview {
+  display: grid;
+  grid-template-rows: 224px;
+  place-items: center;
+  padding: var(--u2);
   border-radius: var(--r-menu-item);
   overflow: hidden;
-  height: 108px;
-  padding: var(--u3);
   background-color: var(--surface-sunken);
 }
-.cast .av {
-  max-width: 20%;
-  overflow: visible;
+
+.sheet-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+  border-radius: var(--r-inline);
+  object-fit: contain;
 }
-.cast .av:nth-child(1) {
-  transform: translateY(6px) rotate(-9deg);
+
+.sheet-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--u3);
+  min-width: 0;
+  padding: var(--u3) var(--u3) var(--u2);
+  font: var(--meta);
+  color: var(--muted);
 }
-.cast .av:nth-child(2) {
-  transform: translateY(-7px) rotate(6deg);
-}
-.cast .av:nth-child(3) {
-  transform: translateY(6px) rotate(-5deg);
-}
-.cast .av:nth-child(4) {
-  transform: translateY(-9px) rotate(8deg);
-}
-.cast .av:nth-child(5) {
-  transform: translateY(8px) rotate(6deg);
+
+.sheet-name {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--label);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .attachment {
   position: relative;
@@ -794,7 +792,6 @@
 .steps .metrics b {
   color: var(--muted);
 }
-.steps .metrics:has(+ .steps-files)::after,
 .steps .metrics > span::after {
   content: "·";
   color: var(--off);
@@ -933,12 +930,6 @@
   }
 }
 
-.picker button:not(.hover, :hover, :focus-visible) .picker-role {
-  opacity: 0;
-}
-.steps .step-files {
-  overflow-wrap: anywhere;
-}
 .steps > .stack .metrics {
   flex-wrap: wrap;
   justify-content: start;

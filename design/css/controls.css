@@ -97,8 +97,7 @@ summary:active {
   color: var(--ink);
   box-shadow: var(--depth-control);
 }
-.btn:not(:disabled, .ghost, .primary, .danger, .destructive):active,
-.btn:not(:disabled, .ghost, .primary, .danger, .destructive).pressed {
+.btn:not(:disabled, .ghost, .primary, .danger, .destructive):active {
   background: var(--surface-control-press);
   box-shadow: var(--depth-control-press);
   transition-duration: var(--touch);
@@ -144,8 +143,7 @@ summary:active {
   color: var(--ink);
   box-shadow: none;
 }
-:is(.tool, .ib, .btn.ghost):not(:disabled):active,
-:is(.tool, .ib, .btn.ghost):not(:disabled).pressed {
+:is(.tool, .ib, .btn.ghost):not(:disabled):active {
   background: var(--surface-press);
   color: var(--ink);
   box-shadow: none;
@@ -165,8 +163,7 @@ summary:active {
   color: var(--on-key);
   box-shadow: var(--depth-key);
 }
-:is(.btn, .tool, .ib).primary:not(:disabled):active,
-:is(.btn, .tool, .ib).primary:not(:disabled).pressed {
+:is(.btn, .tool, .ib).primary:not(:disabled):active {
   background: var(--surface-key-press);
   color: var(--on-key);
   box-shadow: var(--depth-key-press);
@@ -187,8 +184,7 @@ summary:active {
   color: var(--on-danger);
   box-shadow: var(--depth-key);
 }
-:is(.btn, .tool, .ib).danger:not(:disabled):active,
-:is(.btn, .tool, .ib).danger:not(:disabled).pressed {
+:is(.btn, .tool, .ib).danger:not(:disabled):active {
   background: var(--surface-danger-press);
   color: var(--on-danger);
   box-shadow: var(--depth-key-press);
@@ -691,9 +687,6 @@ summary .ic-chevron-right {
 }
 
 /* Small controls floating directly above artwork or a drag target need only a contact shadow. */
-.paper-flight {
-  box-shadow: var(--depth-small);
-}
 
 /* ------------------------------------------------------------------ menus, submenus & select */
 .menu {
@@ -708,15 +701,6 @@ summary .ic-chevron-right {
 }
 .menu-list {
   position: relative;
-}
-.menu-hl {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  border-radius: var(--r-menu-item);
-  background: var(--surface-hover);
-  pointer-events: none;
 }
 .menu-item {
   position: relative;
@@ -1055,14 +1039,6 @@ summary .ic-chevron-right {
 .select-busy .ic {
   animation: turn var(--spin) linear infinite;
 }
-.err-msg {
-  padding-right: var(--u5);
-  font: var(--meta);
-  color: var(--bad);
-}
-.err-msg:empty {
-  display: none;
-}
 
 /* ------------------------------------------------------------------ notices, toasts & tooltips */
 /* Inline / banner notice (「银雕」; excludes chat.css .notice.day date dividers). */
@@ -1168,19 +1144,6 @@ summary .ic-chevron-right {
   gap: var(--u3);
   width: max-content;
   white-space: nowrap;
-}
-
-.extra-info > summary {
-  width: fit-content;
-  min-height: var(--hit-s);
-  gap: var(--u2);
-  font: var(--label);
-  color: var(--muted);
-  padding-inline: var(--u2);
-  margin-left: calc(-1 * var(--u2));
-}
-.extra-info > :not(summary) {
-  margin-top: var(--u4);
 }
 
 /* Native high-contrast modes suppress box shadows. Preserve keyboard feedback. */

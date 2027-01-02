@@ -39,16 +39,16 @@
     </article>`;
   }
   const sheet = () => `<button class="sheet" data-act="art" aria-label="预览附件 四季布偶.svg">
-    <span class="cast">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 61)).join("")}</span>
-    <span class="line meta">${i("image", "row")}<span class="filename">四季布偶.svg</span><span class="fill"></span>82 KB</span>
+    <span class="sheet-preview"><span class="line">${["director", "hare", "hedgehog", "fox", "seal"].map((n) => av(n, 61)).join("")}</span></span>
+    <span class="sheet-meta">${i("image")}<span class="sheet-name">四季布偶.svg</span></span>
   </button>`;
   const steps = (run = Q.runs.mira, live = true) => `<details class="steps">
     <summary class="line meta">${live ? `<span class="rhythm line">${i("steps", "row")}进行中</span>` : i("steps", "row")}
       <span><span data-steps>${run.steps}</span> 步</span>${i("chevron-right", "inline")}
     </summary>
     <div class="stack">
-      <div class="line wrap">${metrics(run, false)}${run.files.length ? `<span class="steps-files meta">${run.files.length} 个文件</span>` : ""}</div>
-      ${run.files.length ? `<small class="step-files">${esc(run.files.join(" · "))}</small>` : ""}
+      <div class="line wrap">${metrics(run, false)}</div>
+      ${run.files.length ? `<div class="steps-meta"><span>${run.files.length} 个文件：${esc(run.files.join(" · "))}</span></div>` : ""}
       ${run.recent.map(activity).join("")}</div></details>`;
   const requests = [
     {
@@ -184,7 +184,7 @@
       const card = pending[index ?? 0];
       list.hidePopover();
       if (!card) return;
-      if (app.clientWidth <= 760 && !app.classList.contains("collapsed")) $('[data-act="panel"]', app).click();
+      if (app.clientWidth <= 760 && !app.classList.contains("no-panel")) $('[data-act="panel"]', app).click();
       card.focus({ preventScroll: true });
       card.scrollIntoView({ block: "center", behavior: Q.reduced() ? "instant" : "smooth" });
       Q.iconMotion($(".ic-beacon", card), true);
@@ -278,10 +278,10 @@
                   steps: 12,
                   tokens: [6280, 63100, 6320, 860],
                   seconds: 225,
-                  files: page === "expandedNine" ? [] : ["api.ts", "library.css"],
+                  files: ["api.ts", "library.css"],
                   recent: [
                     ["search", "查看", "api.ts"],
-                    page === "expandedNine" ? ["search", "查看", "library.css"] : ["edit", "编辑", "library.css"],
+                    ["edit", "编辑", "library.css"],
                     ["terminal", "运行", "pnpm test library"],
                   ],
                 },
@@ -291,7 +291,6 @@
       }
       ${page === "story" ? "" : message("boss", `@kai 再试一下恢复旧版本，确认两台电脑都能看到。`, "14:23")}
       ${page === "story" ? "" : message("kai", `恢复后会新增一个版本，原记录都在。我正用 ${btn("四季布偶.svg", "libraryDoc", "", "ref")} 验证 ${ref(103, "恢复指定版本")} 的同步结果。`, "14:25", steps(Q.runs.kai))}
-      ${page === "expandedNine" ? message("stella", "正在核对小窗口里的成员卡。", "14:26", steps(Q.runs.stella)) : ""}
       ${ask ? message("lead", request(0), "14:28") : ""}
       ${page === "decisionQueue" ? message("lead", request(1), "14:32") : ""}
       ${page === "answered" ? message("lead", decision("answered"), "14:28") : ""}
@@ -301,7 +300,7 @@
     `<div class="picker"><div class="picker-head">提及成员</div><div class="picker-list">${roster
       .map(
         ([n], j) =>
-          `<button class="picker-item ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${Q.shownName(n)}</b><small class="picker-role">${team[n][1]}</small></button>`,
+          `<button class="picker-item ${j ? "" : "hover"}" data-act="mention" data-name="${n}">${av(n, 24)}<b>${Q.shownName(n)}</b><small class="clip">${team[n][1]}</small></button>`,
       )
       .join("")}</div></div>`;
   const fileChip = () =>
@@ -322,9 +321,9 @@
     return `<div class="composer" data-compose="${state}">
       <div class="staged line">${attached ? fileChip() : ""}</div>
       <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
-      <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
-      <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + Q.shownName(draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
-      ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
+      <div class="composer-tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
+      <span class="composer-gap"></span><span class="composer-target clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + Q.shownName(draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
+      ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "send primary" : "send", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
       ${state === "mention" ? picker() : ""}
     </div>`;
   }

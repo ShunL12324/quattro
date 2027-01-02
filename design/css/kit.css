@@ -10,7 +10,7 @@
      Slide the surface between buttons, keeping the full button hit targets.
      .toggle (switch) and [role="checkbox"] > .tick use aria-checked on the button.
    - Floating UI: .menu > .menu-list > .menu-item, .select > .select-trigger + .select-pop.
-     Mark the committed option with aria-selected. Highlight the keyboard target with .active or .menu-hl.
+     Mark the committed option with aria-selected. Highlight the keyboard target with .active.
      .kbd wraps a shortcut. .chip is a control-height plate, .pill is a compact badge.
    - .av uses --s for its size and .big at 40px and up. .track > .pips is the stage gauge.
    - .group-icon shows the 「折银」 mark of js/lib/groups.js for a stable key: QGroupMarks.svg(key)
@@ -28,23 +28,16 @@
      a .badge only where the stage, destination or lead would be unclear without it.
    - .task-ref keeps the number outside the truncated label. .event-line contains an
      .event-text and optional .event-actions. Only fold plain events in .event-group.
-   - .status-summary holds one count or a fraction separated with .status-slash.
-     In .member-state use [data-state="working"|"waiting"] with the 16px stage-active
-     or clock icon before the time. Keep the header free of member counters.
+   - .task-count is a count beside its label, or done/total. Keep the header free of member counters.
    - .line, .stack, .spread are flex containers. .fill flexes and can shrink. .clip truncates.
-     Use .cover for an absolute layer spanning its positioned container.
    - .message > .message-in > .text is the message body. .md is detail prose.
    - .desktop > .columns holds .rail, .main-card and .side-dock. .main-card holds .group-head + .main-body.
      Keep .conversation mounted under the member dialog (.profile). Use .main-card.blank-card without a header for .blank.
-   - .panel shows one view at a time: .panel-top with the .tabs, then the .panel-view.
-     The preview puts .team-surface > .team-list over a .work-list instead.
-     .team-list takes --team-count (all members, including idle rows). Its direct children
-     are .member > .member-summary + .unfold. Mount the full body before opening the fold.
-     Every .member-summary toggles its own .unfold. A .member-body stacks a live
-     .progress-now, optional scrollable .progress (history or status), .member-model
-     and .member-tools. Keep .member-details at the start of the tools and only add
-     stop for a working member. The log belongs to .profile. Keep the outer tabs in
-     .work-list > .tabs + .panel-content.
+   - .panel (apps/gui PanelTabs, MembersTab): .panel-top > .panel-tabs-row > .tabs, then one
+     view: .panel-map, section.members-tab or section.work-list > .pane. The frame's own rules
+     are the app's (places, panel, tabs, members css); the handbook loads them in examples.css.
+     .team-list > .team-busy holds .member > .member-summary rows; the resting ones fold behind a
+     .quiet-line into .team-rest. The run log belongs to .profile (.runs > .turn-list > .turn).
    Keep app navigation and preview action IDs out of selectors. See js/pages for markup.
 */
 @import "./tokens.css";

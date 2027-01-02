@@ -265,8 +265,7 @@
 
 /* ------------------------------------------------------------------ tools line */
 
-.composer-tools,
-.composer .tools {
+.composer-tools {
   display: flex;
   align-items: center;
   gap: var(--u2);
@@ -279,18 +278,17 @@
   min-width: 0;
 }
 
-.composer-target,
-.composer .target {
+.composer-target {
   margin-right: var(--u4);
   font: var(--meta);
   color: var(--muted);
 }
 
-.composer[data-compose="error"] :is(.composer-target, .target) {
+.composer[data-compose="error"]  .composer-target {
   color: var(--bad);
 }
 
-.composer[data-compose="sending"] :is(.composer-target, .target) {
+.composer[data-compose="sending"]  .composer-target {
   opacity: 0.72;
 }
 
@@ -298,13 +296,11 @@
   border-radius: var(--r-row);
 }
 
-.composer .tool.send,
-.composer .tools .tool:last-child {
+.composer .tool.send {
   border-radius: 50%;
 }
 
-.composer .tool.send:disabled,
-.composer .tools .tool:last-child:disabled {
+.composer .tool.send:disabled {
   background: var(--surface-hover);
   color: var(--off);
   box-shadow: none;

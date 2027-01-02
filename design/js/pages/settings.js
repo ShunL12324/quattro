@@ -134,8 +134,8 @@
     settings: (app) => [
       "设置",
       panel("", row("Quattro 0.1.20",
-        $(".release-note", app)
-          ? btn("更新到 0.1.21", "previewUpdate", "download", "mini", $(".release-note", app).disabled ? "disabled" : "")
+        $(".update-row", app)
+          ? btn("更新到 0.1.21", "previewUpdate", "download", "mini", $(".update-row", app).disabled ? "disabled" : "")
           : btn("检查更新", "updates", "retry", "mini"),
       ), row("自动检查更新", toggle("自动检查更新", Q.prefs.autoUpdate, "autoUpdate"))) +
         panel(

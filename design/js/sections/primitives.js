@@ -10,13 +10,11 @@ Q.sections.primitives = (el) => {
     ["surface-menu", "菜单"],
     ["surface-dialog", "弹窗"],
     ["surface-active-row", "选中行"],
-    ["surface-tab", "选中页签"],
     ["surface-hover", "悬停"],
     ["surface-press", "按下"],
-    ["text-1", "正文与姓名"],
-    ["text-2", "辅助信息"],
-    ["text-3", "时间与计数"],
-    ["text-4", "禁用"],
+    ["ink", "正文与姓名"],
+    ["muted", "辅助信息、时间与计数"],
+    ["off", "关闭的和只是提示的"],
     ["placeholder", "空字段提示"],
     ["focus", "键盘焦点"],
     ["signal", "待决定和提及"],
@@ -107,13 +105,13 @@ Q.sections.primitives = (el) => {
     ) +
     part(
       "间距",
-      "「银雕」间距步进 u1–u10（2 / 4 / 6 / 8 / 12 / 16 / 20 / 24 / 32 / 40 px）。紧凑控件高 26 px（hit-s），常规控件高 32 px（hit），标题和大控件高 38 px（hit-l），单行列表用 panel-row（32 px），双行用 row-l（48 px）。",
+      "「银雕」间距步进 u1–u10（2 / 4 / 6 / 8 / 12 / 16 / 20 / 24 / 32 / 40 px）。小控件高 26 px（hit-s），常规控件高 32 px（hit）；列表行 44 px（row），宽松的双行 48 px（row-l），页头一行 56 px（row-xl）。",
       sample("u1–u10 间距步进", grouping("u1 u2 u3 u4 u5 u6 u7 u8 u9 u10", "space")),
     ) +
     part(
       "圆角与间距",
-      "「银雕」五档圆角 r1–r5（4 / 7 / 10 / 14 / 18 px）加胶囊（999 px）。行内徽章与复选框 4 px，按钮、输入框、列表行与提示 7 px，菜单、卡片与分段底槽 10 px，弹窗 14 px，大型容器 18 px。内层圆角与外层同心。",
-      sample("r1–r5 圆角", grouping("r1 r2 r3 r4 r5", "corner")),
+      "「银雕」五档圆角加胶囊（999 px）：行内徽章与复选框 4 px（r-inline），按钮、输入框与列表行 8 px（r-row），菜单 10 px（r-menu），卡片 12 px（r-card），弹窗 14 px（r-modal）。内层圆角与外层同心。",
+      sample("五档圆角", grouping("r-inline r-row r-menu r-card r-modal", "corner")),
     ) +
     part(
       "边界与焦点",
@@ -140,7 +138,7 @@ Q.sections.primitives = (el) => {
       "正文与吸顶工具先排，菜单在其上。对话框拦截底层操作，结果提示最后出现。禁用透明度 " +
         token("disabled") +
         "，完整隐藏的操作仍可通过键盘聚焦显示。",
-      `<div class="plate stack">${["body", "sticky", "menu", "dialog", "toast"].map((key, j) => `<div class="spread"><span>${["正文", "吸顶", "菜单", "对话框", "提示"][j]}</span><small>--z-${key}　${token("z-" + key)}</small></div>`).join("")}</div>`,
+      `<div class="plate stack">${["sticky", "menu", "dialog", "toast"].map((key, j) => `<div class="spread"><span>${["吸顶", "菜单", "对话框", "提示"][j]}</span><small>--z-${key}　${token("z-" + key)}</small></div>`).join("")}</div>`,
     );
   Q.all("[data-depth]", el).forEach((node) => {
     node.textContent = getComputedStyle(node).getPropertyValue("--" + node.dataset.depth).trim();

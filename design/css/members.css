@@ -38,50 +38,12 @@
 }
 /* The lead's crown: a small disc on the portrait's top-right corner, over the working arc. Its own
  * plate and rim keep it clear on any row state (hover, open, current) in both themes. */
-.member .crown-mark {
-  position: absolute;
-  z-index: var(--z-sticky);
-  top: var(--crown-badge-out);
-  right: var(--crown-badge-out);
-  display: grid;
-  place-items: center;
-  width: var(--crown-badge);
-  height: var(--crown-badge);
-  border-radius: var(--radius-pill);
-  color: var(--ink);
-  background: var(--surface-small);
-  box-shadow: var(--depth-mark);
-  pointer-events: auto;
-}
 .member-outcome.alert {
   color: var(--bad);
 }
 
 /* ---- Expanded member card */
-.member-body .progress-now .action {
-  font: var(--label);
-  font-weight: var(--strong);
-  color: var(--ink);
-}
-.member-body .progress-now .action > svg,
-.member-body .progress-now .action > .svgbox {
-  color: var(--good);
-}
-.member-body .progress-now .run-counts {
-  color: var(--muted);
-}
-.member-body .changed {
-  color: var(--ink);
-}
-.member-body .recent {
-  color: var(--muted);
-}
-.member-body .member-model {
-  border-top: var(--divider-section);
-  padding-top: var(--u4);
-  color: var(--muted);
-}
-.member-body .context-bar,
+
 .usage .context-bar {
   background: var(--surface-meter);
   height: var(--meter);
@@ -89,17 +51,11 @@
   box-shadow: var(--depth-meter);
   overflow: hidden;
 }
-.member-body .context-bar::before,
+
 .usage .context-bar::before {
   height: 100%;
   border-radius: inherit;
   background: var(--dot-info);
-}
-.member-body .member-tools .btn {
-  color: var(--muted);
-}
-.member-body .member-tools .btn:hover:not(:disabled) {
-  color: var(--ink);
 }
 
 /* Shared card surface for reader pages (MemberWindow, GroupOverview). Never reuse chat's .sheet. */

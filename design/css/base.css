@@ -26,15 +26,14 @@ code {
   font-feature-settings: "tnum" 1;
 }
 /* Font shorthands on small labels reset the inherited numeric variant. */
-:is(.metrics, .chart, .batch-head, .board, .snippet, .browser, .pill, .usage),
-:is(.metrics, .chart, .batch-head, .board, .snippet, .browser, .usage) :is(b, time, small, span),
+:is(.metrics, .batch-head, .board, .browser, .pill, .usage),
+:is(.metrics, .batch-head, .board, .browser, .usage) :is(b, time, small, span),
 .reel,
 .reel span {
   font-variant-numeric: var(--numbers);
 }
 .history,
 .team-list,
-.panel-content,
 .rail-content,
 .composer textarea {
   scrollbar-gutter: stable;
@@ -122,10 +121,6 @@ svg {
 .fill {
   flex: 1;
   min-width: 0;
-}
-.cover {
-  position: absolute;
-  inset: 0;
 }
 .clip {
   min-width: 0;

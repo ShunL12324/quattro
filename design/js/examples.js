@@ -169,7 +169,7 @@
   async function transfer(b) {
     if (b.dataset.status) return;
     const host = b.closest(".detail");
-    const cast = $(".cast", host);
+    const cast = $(".sheet-preview", host);
     const layer = cast.cloneNode(true);
     layer.classList.add("loading-art");
     layer.setAttribute("aria-hidden", "true");
@@ -279,8 +279,10 @@
         return copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
       }
       case "copySample": {
-        const text = $("pre", b.closest(".snippet"));
-        copyValue(b.closest(".action-pop")?.previousElementSibling || b, text.innerText, text);
+        // the lines as a diff reads: each with its mark
+        const lines = $(".diff-lines", b.closest(".diff-reader"));
+        const text = all(".diff-line", lines).map((l) => $("i", l).textContent + $("pre", l).textContent).join("\n");
+        copyValue(b.closest(".action-pop")?.previousElementSibling || b, text, lines);
         break;
       }
       case "download":
