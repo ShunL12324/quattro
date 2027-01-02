@@ -33,6 +33,16 @@
     "--r-picture is retired": 1,
     "20px in \"--s\" is not a design value": 1
   },
+  "apps/gui/src/features/files/filetree.css": {
+    "--md is retired": 1,
+    "--row-pad is retired": 1,
+    "--section is retired": 1,
+    "--sm is retired": 1,
+    "--text-1 is retired": 1,
+    "--text-2 is retired": 1,
+    "--text-3 is retired": 3,
+    "--tight is retired": 2
+  },
   "apps/gui/src/features/glassmap/glassmap.css": {
     "--dim is retired": 1,
     "--dur-base is retired": 1,
@@ -71,6 +81,14 @@
     "--lg is retired": 1,
     "--row-pad is retired": 3
   },
+  "apps/gui/src/features/panel/detail.css": {
+    "--dim is retired": 1,
+    "--section is retired": 1,
+    "--sm is retired": 1
+  },
+  "apps/gui/src/features/panel/panel.css": {
+    "--section is retired": 1
+  },
   "apps/gui/src/features/runs/runs.css": {
     "--md is retired": 1,
     "--r-bar is retired": 1,
@@ -103,10 +121,9 @@
     "--tight is retired": 1
   },
   "apps/gui/src/styles/places.css": {
-    "--dim is retired": 1,
-    "--row-pad is retired": 2,
-    "--section is retired": 2,
-    "--sm is retired": 3,
+    "--row-pad is retired": 1,
+    "--section is retired": 1,
+    "--sm is retired": 1,
     "--text-2 is retired": 1,
     "--xs is retired": 1
   },
@@ -194,7 +211,6 @@
     "dead class .extra-info": 2,
     "dead class .invalid": 2,
     "dead class .menu-hl": 1,
-    "dead class .panel-tabs": 6,
     "dead class .paper-flight": 1,
     "dead class .pressed": 4,
     "dead class .segment": 8
@@ -275,8 +291,6 @@
   },
   "design/css/files.css": {
     "--compact is retired": 1,
-    "--depth is neither a design token nor a custom property somebody sets": 3,
-    "--digits is neither a design token nor a custom property somebody sets": 1,
     "--dim is retired": 1,
     "--hair is retired": 4,
     "--panel-row is retired": 2,
@@ -290,19 +304,7 @@
     "--tight is retired": 5,
     "--xs is retired": 2,
     "2 in \"z-index\" is not a design value": 1,
-    "dead class .file-empty": 1,
-    "dead class .file-items": 3,
-    "dead class .file-line": 2,
-    "dead class .file-source": 2,
-    "dead class .file-text": 1,
-    "dead class .file-tree": 2,
-    "dead class .folder-head": 2,
-    "dead class .path-line": 4,
-    "dead class .snippet": 7,
-    "dead class .tree-gap": 1,
-    "dead class .tree-group": 2,
-    "dead class .tree-note": 1,
-    "dead class .tree-row": 5
+    "dead class .snippet": 7
   },
   "design/css/find.css": {
     "--dim is retired": 2,
@@ -397,8 +399,7 @@
   },
   "design/css/media.css": {
     "--r-block-small is retired": 2,
-    "--r-viewer is retired": 2,
-    "dead class .viewer--inline": 4
+    "--r-viewer is retired": 2
   },
   "design/css/members.css": {
     "--dim is retired": 25,
@@ -461,11 +462,7 @@
   "design/css/pane-state.css": {
     "--dim is retired": 1,
     "--row-pad is retired": 1,
-    "300ms in \"animation\" is not a design value": 1,
-    "dead class .pdetail": 1
-  },
-  "design/css/selection.css": {
-    "dead class .file-text": 1
+    "300ms in \"animation\" is not a design value": 1
   },
   "design/css/settings.css": {
     "#fff in \"background\" is not a design value": 1,
@@ -504,7 +501,7 @@
     "--dim is retired": 21,
     "--md is retired": 1,
     "--panel-row is retired": 3,
-    "--r-bar is retired": 2,
+    "--r-bar is retired": 3,
     "--r-field is retired": 2,
     "--regular is retired": 1,
     "--row-pad is retired": 9,
@@ -520,6 +517,7 @@
     "14px in \"margin-left\" is not a design value": 1,
     "14px in \"margin-top\" is not a design value": 1,
     "16px in \"--task-ring\" is not a design value": 1,
+    "2px in \"height\" is not a design value": 1,
     "4px in \"height\" is not a design value": 1,
     "dead class .child": 1,
     "dead class .collapsed": 2,
@@ -531,8 +529,6 @@
     "dead class .member-model": 6,
     "dead class .member-tools": 4,
     "dead class .panel-content": 5,
-    "dead class .panel-tab-label": 2,
-    "dead class .panel-tabs": 6,
     "dead class .progress-now": 5,
     "dead class .section-caption": 1,
     "dead class .section-title": 2,
@@ -632,6 +628,7 @@
     "unread token --depth-composer": 1,
     "unread token --depth-drag": 1,
     "unread token --depth-goal": 1,
+    "unread token --depth-tab": 1,
     "unread token --depth-task": 1,
     "unread token --divider-table-edge": 1,
     "unread token --divider-target": 1,
@@ -641,7 +638,6 @@
     "unread token --dot-point": 1,
     "unread token --dot-stuck": 1,
     "unread token --edge-inner": 1,
-    "unread token --edge-page": 1,
     "unread token --edge-ref-head": 1,
     "unread token --edge-ref-owner": 1,
     "unread token --face-shine": 1,
@@ -650,6 +646,7 @@
     "unread token --field-edge": 1,
     "unread token --field-hover": 1,
     "unread token --field-line": 1,
+    "unread token --filter-tab": 1,
     "unread token --filter-tip": 1,
     "unread token --float-edge": 1,
     "unread token --float-line": 1,
@@ -697,6 +694,7 @@
     "unread token --surface-paper-stack": 1,
     "unread token --surface-ref-head": 1,
     "unread token --surface-ref-owner": 1,
+    "unread token --surface-tab": 1,
     "unread token --switch-off": 1,
     "unread token --switch-thumb": 1,
     "unread token --task-indent": 1,
