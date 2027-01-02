@@ -393,9 +393,11 @@ export const SCREENS = [
         (way) => `${way}: they fetch twice a day, bring it the next morning, and ring once before they leave it`,
       );
       await tell(w, "Xiaoyu", LONG_ASK, ask(LONG_ASK, options, "A"));
+      // (marked as waiting when this was asked, so it is this task's question and not the earlier one)
+      await w.page.evaluate(() => window.look.card(48, { updated_at: new Date().toISOString() }));
       for (let i = 0; i < 4; i++) await tell(w, "Bo", LONG);
       await openPanel(w);
-      await w.click(at(w, ".gm-card.is-waiting .gm-title"));
+      await w.click(w.page.locator('.gm-card:has([data-node="48"]) .gm-title'));
       await w.run(2);
     },
   },

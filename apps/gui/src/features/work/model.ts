@@ -10,6 +10,7 @@ import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../
 import { floorThreads } from "../office/band/who";
 import { doing } from "../office/seats";
 import { currentAction, waitingText } from "../runs/format";
+import { withAsks } from "./asks";
 import { type Deed, deedOf } from "./deed";
 
 export interface Job {
@@ -25,7 +26,7 @@ export interface Job {
   member?: "works" | "broke";
   /** Why it or the member at it is stuck, or what it asks, in one line. */
   says: string;
-  /** Exact pending decision message ID when uniquely known; `null` when no unambiguous pending decision matches. */
+  /** The message of the open question it waits with (asks.ts); `null` when none is known. */
   askId?: number | null;
   /** The tasks it waits for, finished ones too. */
   after: number[];
@@ -60,7 +61,7 @@ interface Held {
   who: string;
   /** The task it is about, if any. */
   at: number | null;
-  /** Exact pending decision message ID when uniquely known; `null` when no unambiguous pending decision matches. */
+  /** The message of the open question it waits with (asks.ts); `null` when none is known. */
   askId?: number | null;
   since: string;
   /** How many others of this kind there are. */
@@ -209,39 +210,14 @@ function saidByMember(d: ZoneData, name?: string) {
 }
 
 /** The questions of a member that no (other) task names. */
-function looseAsksBy(d: ZoneData, who: string, excludeCard?: number) {
-  const claimed = new Set(
-    d.cards.filter((x) => x.id !== excludeCard && typeof x.asks === "number").map((x) => x.asks!),
-  );
+function looseAsksBy(d: ZoneData, who: string) {
+  const claimed = new Set(d.cards.map((c) => c.asks));
   return d.asks.filter((a) => a.sender === who && !claimed.has(a.id));
-}
-
-function uniqueAskBy(d: ZoneData, who: string | undefined, excludeCard?: number): number | undefined {
-  const matches = who ? looseAsksBy(d, who, excludeCard) : [];
-  return matches.length === 1 ? matches[0].id : undefined;
-}
-
-function askIdForCard(d: ZoneData, people: Zone["people"], c: Card): number | undefined {
-  if (typeof c.asks === "number") return c.asks;
-  const asker = personAt(people, c, "ask")?.name;
-  const who = asker ?? c.assignee ?? undefined;
-  if (!who) return undefined;
-  const id = uniqueAskBy(d, who, c.id);
-  if (id === undefined || asker === who) return id;
-  const competes = d.open.some(
-    (x) =>
-      x.id !== c.id &&
-      typeof x.asks !== "number" &&
-      isAsking(x) &&
-      (personAt(people, x, "ask")?.name === who || x.assignee === who),
-  );
-  return competes ? undefined : id;
 }
 
 function questionText(d: ZoneData, people: Zone["people"], c: Card) {
   const who = personAt(people, c, "ask")?.name;
-  const aid = askIdForCard(d, people, c);
-  const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
+  const by = d.asks.find((a) => a.id === c.asks);
   return by
     ? questionOf(by)
     : (c.open && c.open.kind !== "finished" && line(c.open.text ?? "")) || saidByMember(d, who);
@@ -374,12 +350,11 @@ function zoneSteps(d: ZoneData, people: Zone["people"], known: Set<number>): Job
       const failed = !!c.assignee && d.failed.get(c.assignee) === c.id;
       const works = !!personAt(people, c, "work");
       const state = failed ? "bad" : STATES[cardStanding(c)];
-      const askId = state === "ask" ? askIdForCard(d, people, c) : undefined;
       const part = parts.get(c.parent ?? NaN);
       return {
         ...{ id: c.id, title: c.title, who: (state === "ask" && asker(c)) || (c.assignee ?? "") },
         ...{ state, says: says(c, state, failed), after: comes(c) },
-        ...(state === "ask" && { askId: askId ?? null }),
+        ...(state === "ask" && { askId: c.asks ?? null }),
         ...(state === "run" && !works && { idle: true }),
         ...(failed ? { member: "broke" as const } : works && { member: "works" as const }),
         ...(part && { part: part.title, partId: part.id }),
@@ -404,25 +379,24 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
   const byCard = d.open
     .filter((c) => isAsking(c) && !personAt(people, c, "ask"))
     .map((c) => {
-      const aid = askIdForCard(d, people, c);
-      const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
+      const by = d.asks.find((a) => a.id === c.asks);
       return {
         ...card(c, questionText(d, people, c), by?.sender ?? c.assignee ?? ""),
-        askId: aid ?? null,
+        askId: c.asks ?? null,
         ...(by && { since: by.created_at }),
       };
     })
     .filter((h) => !people.some(({ one }) => one.does === "ask" && one.name === h.who));
-  const onTasks = new Set(d.open.filter((c) => isAsking(c) && known.has(c.id)).map((c) => askIdForCard(d, people, c)));
+  const onTasks = new Set(d.open.filter((c) => isAsking(c) && known.has(c.id)).map((c) => c.asks));
   // (a task with parts is not on the map, nor is a finished one, so a question it names is said on its own)
   const offMap = new Set(d.cards.filter((c) => !known.has(c.id) || c.status === "done").map((c) => c.asks));
   const byPeople = people
     .filter((p) => p.one.does === "ask")
     .flatMap(({ one, at }) => {
       const c = d.open.find((x) => (at !== null ? x.id === at : personAt(people, x, "ask")?.name === one.name));
-      const aid = c && askIdForCard(d, people, c);
+      const aid = c?.asks;
       // (not known which one is the task's: none of them is told apart from it)
-      const free = c && aid === undefined ? [] : looseAsksBy(d, one.name);
+      const free = c && aid == null ? [] : looseAsksBy(d, one.name);
       const offTasks = d.asks.filter((a) => a.sender === one.name && offMap.has(a.id));
       const loose = [...new Set([...offTasks, ...free])].filter((a) => !onTasks.has(a.id));
       const apart = loose.map((a) => ({
@@ -433,7 +407,7 @@ function askedOf(d: ZoneData, people: Zone["people"], known: Set<number>): Asked
         since: a.created_at,
       }));
       if (!c && apart.length) return apart;
-      const by = aid !== undefined ? d.asks.find((a) => a.id === aid) : undefined;
+      const by = d.asks.find((a) => a.id === aid);
       const says = by ? questionOf(by) : c ? questionText(d, people, c) : saidByMember(d, one.name);
       return [{ says, who: one.name, at, askId: aid ?? null, since: one.since }, ...apart];
     });
@@ -532,7 +506,17 @@ function lastOf({ work, last_line: last }: Group): Zone["last"] {
 
 function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
   const home = g.project === undefined;
-  const cards = without(s.cards[g.id] ?? [], (c) => !!c.dropped);
+  const asks = s.asks[g.id] ?? [];
+  const members = s.members[g.id] ?? [];
+  const at = members.flatMap((m): [string, number][] => {
+    const id = s.liveRuns[liveKey(g.id, m.name)]?.card_id;
+    return id ? [[m.name, id]] : [];
+  });
+  const cards = withAsks(
+    without(s.cards[g.id] ?? [], (c) => !!c.dropped),
+    asks,
+    new Map(at),
+  );
   const standing: Standing = g.work && !home ? standingOf(g, s.seen) : bare(g);
   const allFailed = failedTasks(s, g.id);
   const d: ZoneData = {
@@ -540,8 +524,8 @@ function zoneOf(g: Group, s: Read, forms: Record<string, string>): Zone {
     s,
     forms,
     home,
-    members: s.members[g.id] ?? [],
-    asks: s.asks[g.id] ?? [],
+    members,
+    asks,
     cards,
     open: cards.filter((c) => c.status !== "done"),
     leaves: cards.filter((c) => !c.children?.length),
