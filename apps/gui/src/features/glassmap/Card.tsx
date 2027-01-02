@@ -4,16 +4,25 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import type { MapGoal, MapTask } from "./contract";
-import { barOf, HOLE, holesIn } from "./measures";
+import { barOf, CARD_Z, HOLE, holesIn } from "./measures";
+import type { Lens } from "./lens";
 import type { Spot } from "./place";
 import { stepRows } from "./steps";
 
 const px = (n: number) => `${Math.round(n)}px`;
 
-/** Where a card is. It keeps its room while nothing is known about it, and is not seen. */
-function boxOf(spot: Spot | undefined, width: number) {
+/** From the edge of a card to its words, more or less. */
+const INSET = 18;
+
+/** Where a card is, and how its edges lean when it is glass. It keeps its room while nothing is known about it, and is not seen. */
+function boxOf(spot: Spot | undefined, width: number, lens: Lens) {
   if (!spot) return { width: px(width), visibility: "hidden" } as const;
+  const lean = lens.lean(spot.y, spot.h, CARD_Z);
+  const from = spot.x - lens.width / 2;
   return {
+    "--lean": `${(-lean * from).toFixed(5)}rad`,
+    "--lean-left": (lean * (from - spot.w / 2 + INSET)).toFixed(5),
+    "--lean-right": (lean * (from + spot.w / 2 - INSET)).toFixed(5),
     width: px(spot.w),
     height: px(spot.h),
     transform: `translate(${px(spot.x - spot.w / 2)}, ${px(spot.y)})`,
@@ -30,6 +39,7 @@ const clicked = (act: () => void) => (e: MouseEvent) => {
 interface TaskCardProps {
   task: MapTask;
   spot: Spot | undefined;
+  lens: Lens;
   width: number;
   words: Ref<HTMLDivElement>;
   onTask(id: number): void;
@@ -38,7 +48,7 @@ interface TaskCardProps {
 }
 
 export const TaskCard = memo(function TaskCard(props: TaskCardProps) {
-  const { task, spot, width, words, onTask, onAnswer, onHover } = props;
+  const { task, spot, lens, width, words, onTask, onAnswer, onHover } = props;
   const { t } = useTranslation("app");
   const quiet = task.state === "done" || task.state === "later";
   const open = () => onTask(task.id);
@@ -47,7 +57,7 @@ export const TaskCard = memo(function TaskCard(props: TaskCardProps) {
     // eslint-disable-next-line jsx-a11y-x/no-static-element-interactions, jsx-a11y-x/click-events-have-key-events -- the title in it is the button for the keyboard
     <div
       className={`gm-card is-${task.state}`}
-      style={boxOf(spot, width)}
+      style={boxOf(spot, width, lens)}
       onClick={clicked(open)}
       onPointerEnter={() => onHover(task.id)}
       onPointerLeave={() => onHover(null)}
@@ -89,7 +99,11 @@ function Steps({ task }: { task: MapTask }) {
   return (
     <ol className="gm-steps">
       {rows.map((row) => (
-        <li key={row.key} className={`is-${row.state}`} aria-current={row.state === "now" ? "step" : undefined}>
+        <li
+          key={row.key}
+          className={row.more ? "is-more" : `is-${row.state}`}
+          aria-current={row.state === "now" ? "step" : undefined}
+        >
           {textOf(row)}
           {row.state === "done" && !row.more && <span className="gm-said">{t("glassmap.isDone")}</span>}
         </li>
@@ -125,18 +139,19 @@ function People({ task, room }: { task: MapTask; room: number }) {
 interface GoalCardProps {
   goal: MapGoal;
   spot: Spot | undefined;
+  lens: Lens;
   width: number;
   words: Ref<HTMLDivElement>;
 }
 
-export const GoalCard = memo(function GoalCard({ goal, spot, width, words }: GoalCardProps) {
+export const GoalCard = memo(function GoalCard({ goal, spot, lens, width, words }: GoalCardProps) {
   const { t } = useTranslation("app");
   const { title, done, total, result } = goal;
   const { pieces, full } = barOf(done, total);
   // (100 only when it is true)
   const percent = total ? Math.min(done < total ? 99 : 100, Math.round((done / total) * 100)) : 0;
   return (
-    <div className={`gm-card is-goal ${result ? "is-over" : ""}`} style={boxOf(spot, width)}>
+    <div className={`gm-card is-goal ${result ? "is-over" : ""}`} style={boxOf(spot, width, lens)}>
       <div ref={words} className="gm-words" data-node="goal">
         <h3 className="gm-title">{title}</h3>
         <p className="gm-status">{result ? result.sentence : t("glassmap.left", { count: total - done })}</p>

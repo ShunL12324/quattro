@@ -1,5 +1,8 @@
 // The measures of a card that its words (glassmap.css) and its glass share, in the pixels of the page.
 
+/** A card's middle is so high above the table. */
+export const CARD_Z = 13;
+
 /** The holes people look out of: their radius, how far apart, and where the first one is from the left and the bottom. */
 export const HOLE = { r: 15, pitch: 36, left: 26, bottom: 27 };
 /** The groove beside the steps: its middle from the left, and what stays free between two of them. */

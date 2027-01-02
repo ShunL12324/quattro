@@ -1,7 +1,6 @@
 // The one canvas of the app goes from thread to thread with whoever shows a map: a context and its shaders are dear.
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { usePrefs } from "../../../lib/prefs";
 import { openContext } from "./context";
 import type { GlassScene } from "./scene";
 import type { Stage } from "./stage";
@@ -41,8 +40,15 @@ export interface Glass {
   on: boolean;
   /** It can follow cards that move. */
   quick: boolean;
-  holder: RefObject<HTMLDivElement | null>;
   show(scene: GlassScene): void;
+}
+
+/** The theme the page shows: it changes a moment after the preference, and with the system without any preference. */
+const isDay = () => document.documentElement.dataset.theme === "paper";
+function onTheme(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
 }
 
 function usePixelRatio(): number {
@@ -56,13 +62,17 @@ function usePixelRatio(): number {
   return ratio;
 }
 
-/** `scroller`: what the map scrolls in. */
-export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolean, still: boolean): Glass {
-  const holder = useRef<HTMLDivElement>(null);
+/** `scroller`: what the map scrolls in; `holder`: where the picture goes. */
+export function useGlass(
+  scroller: RefObject<HTMLElement | null>,
+  holder: RefObject<HTMLElement | null>,
+  hidden: boolean,
+  still: boolean,
+): Glass {
   const [state, setState] = useState({ on: false, quick: false });
   const [here, setHere] = useState<Stage | null>(null);
   const waiting = useRef<GlassScene | null>(null);
-  const theme = usePrefs().theme;
+  const day = useSyncExternalStore(onTheme, isDay);
   const ratio = usePixelRatio();
 
   useEffect(() => {
@@ -103,13 +113,13 @@ export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolea
       mine.setAwake(false);
       mine.canvas.remove();
     };
-  }, []);
+  }, [holder]);
 
   useLayoutEffect(() => {
     if (!here) return;
-    here.setLook(document.documentElement.dataset.theme === "paper", ratio, still);
+    here.setLook(day, ratio, still);
     if (waiting.current) here.show(waiting.current);
-  }, [here, theme, ratio, still]);
+  }, [here, day, ratio, still]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -134,15 +144,12 @@ export function useGlass(scroller: RefObject<HTMLElement | null>, hidden: boolea
     };
   }, [here, hidden, scroller]);
 
-  return useMemo(
-    () => ({
-      ...state,
-      holder,
-      show(scene) {
-        waiting.current = scene;
-        here?.show(scene);
-      },
-    }),
-    [state, here],
+  const show = useCallback(
+    (scene: GlassScene) => {
+      waiting.current = scene;
+      here?.show(scene);
+    },
+    [here],
   );
+  return { ...state, show };
 }

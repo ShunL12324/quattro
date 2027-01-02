@@ -22,12 +22,13 @@ import {
 
 import { People, type Someone } from "../../space/figures";
 import type { Doing } from "../contract";
+import { PITCH } from "../lens";
 import { HOLE } from "../measures";
 import { type Shared, type Vinyl, vinyl } from "./materials";
 import { ACTS, moveMore, seekAt } from "./motions";
 import type { GlassCard } from "./scene";
 import type { Slab } from "./slabs";
-import { type Part, PITCH, THICK, type View } from "./view";
+import { type Part, THICK, type View } from "./view";
 
 const HIGH = 35;
 /** They look a little to this side or that, never all to the same one. */
@@ -167,11 +168,11 @@ export class Crowd {
       this.stages.set(card.id, (stage = { face, size, part: { x: 0, y: 0, w: 0, h: 0 } }));
     }
     stage.face.position.set(x, y, z + THICK / 2 + 0.05);
-    const first = card.people[0];
-    const left = Math.round(card.x - card.w / 2) + first.x - AROUND.left;
+    const first = slab.hole(card, 0);
+    const [left, top] = this.view.seen(first.x, first.y, z);
     stage.part = {
-      x: left,
-      y: Math.round(card.y) + first.y - AROUND.top,
+      x: left - AROUND.left,
+      y: top - AROUND.top,
       w: (card.people.length - 1) * HOLE.pitch + AROUND.left + AROUND.right,
       h: AROUND.top + AROUND.bottom,
     };

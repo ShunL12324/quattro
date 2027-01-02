@@ -47,6 +47,7 @@ export interface MapGoal {
   result?: { sentence: string; when: string };
 }
 
+/** Another thread is another map: give it `key={thread}`, or its cards fly in from those of the last one. */
 export interface GlassMapProps {
   tasks: MapTask[];
   goal: MapGoal | null;

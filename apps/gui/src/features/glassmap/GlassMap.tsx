@@ -2,7 +2,7 @@
 // where it cannot. Words, places, lines and clicks are the same in both.
 import "./glassmap.css";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -11,13 +11,13 @@ import { GoalCard, TaskCard } from "./Card";
 import type { GlassMapProps, MapTask } from "./contract";
 import { sceneOf } from "./glass/scene";
 import { useGlass } from "./glass/useGlass";
-import { columnsOf, linesOf, pathOf, placeOf } from "./place";
+import { Lens } from "./lens";
+import { columnsOf, FILES, linesOf, pathOf, placeOf } from "./place";
 import { type NodeId, planOf } from "./plan";
 import { useShown } from "./useShown";
 import { useSizes } from "./useSizes";
 
-function useBox() {
-  const ref = useRef<HTMLDivElement>(null);
+function useBox(ref: RefObject<HTMLElement | null>) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current!;
@@ -31,13 +31,15 @@ function useBox() {
     observer.observe(el);
     read();
     return () => observer.disconnect();
-  }, []);
-  return { ref, ...box };
+  }, [ref]);
+  return box;
 }
 
 export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer, onFiles }: GlassMapProps) {
   const { t } = useTranslation("app");
-  const { ref, width, height } = useBox();
+  const ref = useRef<HTMLElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+  const { width, height } = useBox(ref);
   const reduced = usePrefs().motion === "reduce";
   const [unfolded, setUnfolded] = useState({ done: false, later: false });
   const [hover, setHover] = useState<number | null>(null);
@@ -50,16 +52,17 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer,
     () => placeOf(plan, columns, width || 600, height, (id) => sizes.get(id)?.h ?? 0, withFiles),
     [plan, columns, width, height, sizes, withFiles],
   );
+  const lens = useMemo(() => new Lens(width || 600, placed.height), [width, placed.height]);
   const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const homeOf = useCallback(
     (id: NodeId): NodeId => (typeof id === "number" && byId.get(id)?.state === "done" ? "done" : "later"),
     [byId],
   );
 
-  const glass = useGlass(ref, hidden, reduced);
+  const { on, quick, show } = useGlass(ref, holder, hidden, reduced);
   const inPlan = plan.rows.flatMap((row) => row.ids);
   const known = width > 0 && inPlan.every((id) => id === "done" || id === "later" || sizes.has(id));
-  const shown = useShown(placed.spots, `${width} ${known}`, reduced || (glass.on && !glass.quick), homeOf);
+  const shown = useShown(placed.spots, `${width} ${sizes.size > 0}`, reduced || (on && !quick), homeOf);
   const lines = useMemo(
     () => (inPlan.every((id) => shown.has(id)) ? linesOf(plan, shown, width) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inPlan is plan
@@ -68,9 +71,11 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer,
 
   useEffect(() => {
     if (!known) return;
-    glass.show(sceneOf({ width, height: placed.height, spots: shown, sizes, lines, tasks: byId, goal, hover }));
-  }, [glass, known, width, placed.height, shown, sizes, lines, byId, goal, hover]);
+    show(sceneOf({ width, height: placed.height, spots: shown, sizes, lines, tasks: byId, goal, hover }));
+  }, [show, known, width, placed.height, shown, sizes, lines, byId, goal, hover]);
 
+  const last = shown.get("goal");
+  const filesAt = last ? last.y + last.h + FILES.above : placed.files;
   // (in the order they are read; whoever is on the way out comes last)
   const ids = [...inPlan, ...[...shown.keys()].filter((id) => !inPlan.includes(id))];
   const cards = ids.map((id) => byId.get(id as number)).filter((task): task is MapTask => !!task);
@@ -96,9 +101,9 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer,
   };
 
   return (
-    <section ref={ref} className={`gm ${glass.on ? "is-glass" : ""}`} aria-label={t("glassmap.label")}>
+    <section ref={ref} className={`gm ${on ? "is-glass" : ""}`} aria-label={t("glassmap.label")}>
       <div className="gm-sheet" style={{ height: `${placed.height}px` }}>
-        <div ref={glass.holder} className="gm-glass" aria-hidden />
+        <div ref={holder} className="gm-glass" aria-hidden />
         <svg className="gm-lines" width={width} height={placed.height} aria-hidden>
           {lines.map((line) => (
             <path key={line.key} d={pathOf(line)} className={line.past ? "is-past" : ""} opacity={line.seen} />
@@ -110,6 +115,7 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer,
             key={task.id}
             task={task}
             spot={shown.get(task.id)}
+            lens={lens}
             width={columns.card}
             words={words}
             onTask={onTask}
@@ -118,12 +124,12 @@ export function GlassMap({ tasks, goal, files, hidden = false, onTask, onAnswer,
           />
         ))}
         {fold("later", plan.far)}
-        {goal && <GoalCard goal={goal} spot={shown.get("goal")} width={columns.goal} words={words} />}
+        {goal && <GoalCard goal={goal} spot={shown.get("goal")} lens={lens} width={columns.goal} words={words} />}
         {withFiles && known && (
           <button
             type="button"
             className="gm-files"
-            style={{ top: `${placed.files}px`, width: `${columns.goal - 24}px` }}
+            style={{ top: `${Math.round(filesAt)}px`, width: `${columns.goal - 24}px` }}
             onClick={onFiles}
           >
             <span>{t("glassmap.files")}</span>
