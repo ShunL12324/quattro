@@ -130,14 +130,14 @@ export function sceneAt(
   return scene;
 }
 
-/** The last line meets the upper edge of the goal so far from its corners at least. */
-const INWARD = 34;
+/** The last line meets the upper edge of the goal in this share of it, in the middle. */
+const INWARD = 0.45;
 /** Between which two places of the map that is, and how far below the end of the map. */
 export function goalReach({ cards, at, zoom }: GlassScene, { lines }: GlassMapModel): GoalReach {
   const goal = cards.find((card) => card.held);
   const last = lines.find((line) => line.goal === "last");
   if (!goal || !last) return { left: -Infinity, right: Infinity, down: 0 };
-  const half = Math.max(0, goal.w / 2 - INWARD);
+  const half = (goal.w / 2) * INWARD;
   const end = last.pieces[0][3][1];
   return {
     left: (at.x + goal.x - half) / zoom,

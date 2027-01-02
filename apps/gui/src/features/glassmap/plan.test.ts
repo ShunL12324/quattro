@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MapTask, TaskState } from "./contract";
-import { crossings, type Line, linesOf, pointOn } from "./lines";
+import { crossings, type Line, linesOf, pointOn, toGoal } from "./lines";
 import { placeOf, type Spot } from "./place";
 import { type NodeId, planOf } from "./plan";
 
@@ -116,6 +116,23 @@ describe.each(Object.entries(THREADS))("the map of a %s thread", (_, tasks) => {
       for (const line of lines)
         for (const [id, spot] of spots)
           expect(pointsOf(line).some((p) => inside(spot, p)) ? `${line.key} over ${id}` : "").toBe("");
+  });
+
+  it("enters the goal from straight above, wherever it is, and past the cards", () => {
+    for (const { lines, frame, spots } of ways)
+      for (const aside of [-300, -60, 0, 60, 300]) {
+        const to = frame.mouth + aside;
+        const moved = lines.filter((l) => l.goal).map((l) => toGoal(l, { left: to, right: to, down: 40 }));
+        for (const line of moved) {
+          const { goal, pieces } = line;
+          for (const [id, spot] of spots)
+            expect(pointsOf(line).some((p) => inside(spot, p)) ? `${line.key} over ${id}, ${aside}` : "").toBe("");
+          const [, , c, d] = pieces[pieces.length - 1];
+          expect([c[0], d[0], d[1]].map(Math.round)).toEqual(
+            [to, to, (goal === "last" ? frame.end : frame.join) + 40].map(Math.round),
+          );
+        }
+      }
   });
 
   it("crosses no lines on the way to the goal", () => {
