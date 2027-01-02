@@ -39,7 +39,7 @@ function ViewerBar({
   const originTitle = who ? (item.createdAt ? `${who} · ${fullTime(item.createdAt)}` : who) : undefined;
   return (
     <header className="viewer-bar">
-      <Icon name={isVideo ? "video" : "image"} size={18} />
+      <Icon name={isVideo ? "video" : "image"} size="control" />
       <span className="viewer-name" {...tip(item.name, { clipped: true })}>
         {item.name}
       </span>
@@ -52,7 +52,7 @@ function ViewerBar({
       <span className="fill" />
       {item.open && !(isVideo && videoError) && (
         <button type="button" className="tool" aria-label={openLabel} {...tip(openLabel)} onClick={item.open}>
-          <Icon name="external" size={16} />
+          <Icon name="external" size="control" />
         </button>
       )}
       <button
@@ -62,7 +62,7 @@ function ViewerBar({
         {...tip(t("common:action.close"))}
         onClick={onClose}
       >
-        <Icon name="close" size={16} />
+        <Icon name="close" size="control" />
       </button>
     </header>
   );
@@ -95,7 +95,7 @@ function ViewerEdgeButtons({
           onStep(-1);
         }}
       >
-        <Icon name={loadingOlder ? "loading" : "back"} size={18} />
+        <Icon name={loadingOlder ? "loading" : "back"} size="control" />
       </button>
       <button
         type="button"
@@ -109,7 +109,7 @@ function ViewerEdgeButtons({
           onStep(1);
         }}
       >
-        <Icon name="next" size={18} />
+        <Icon name="next" size="control" />
       </button>
     </>
   );
@@ -139,7 +139,7 @@ function ViewerZoomTools({
         disabled={!ready}
         onClick={() => onGlide(scale / 1.25)}
       >
-        <Icon name="zoomOut" size={16} />
+        <Icon name="zoomOut" size="control" />
       </button>
       <button
         type="button"
@@ -158,7 +158,7 @@ function ViewerZoomTools({
         disabled={!ready}
         onClick={() => onGlide(scale * 1.25)}
       >
-        <Icon name="zoomIn" size={16} />
+        <Icon name="zoomIn" size="control" />
       </button>
       <button
         type="button"
@@ -168,7 +168,7 @@ function ViewerZoomTools({
         disabled={!ready}
         onClick={() => onGlide(fit)}
       >
-        <Icon name="fit" size={16} />
+        <Icon name="fit" size="control" />
       </button>
     </div>
   );

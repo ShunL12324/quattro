@@ -21,7 +21,7 @@
   const glyphs = { folder: "folder", image: "image", video: "video", code: "code", doc: "book", config: "gear", other: "file" };
   const glyph = (k, open) => {
     const kind = /\.(mp4|mov)$/.test(k) ? "video" : kindOf(k);
-    return `<span class="kind" data-kind="${kind}">${i(kind === "folder" && open ? "folder-open" : glyphs[kind], 16)}</span>`;
+    return `<span class="kind" data-kind="${kind}">${i(kind === "folder" && open ? "folder-open" : glyphs[kind], "row")}</span>`;
   };
   function rows(path, depth, open) {
     const items = tree[path.split("/").at(-1)];
@@ -32,7 +32,7 @@
         const expanded = isDir(k) && open.has(at);
         const act = isDir(k) ? "folderIn" : Q.mediaFiles.includes(k) ? "previewMedia" : k.startsWith("library.") || k.endsWith("tsx") ? "diff" : "preview";
         return `<button class="file line tree-row" role="treeitem" style="--depth:${depth}" data-id="${k}" data-path="${at}" data-act="${act}" ${isDir(k) ? `aria-expanded="${expanded}"` : ""}>
-     ${isDir(k) ? i("chevron-right", 12) : '<span class="tree-gap"></span>'}${glyph(k, expanded)}<span class="clip fill">${k}</span></button>${
+     ${isDir(k) ? i("chevron-right", "inline") : '<span class="tree-gap"></span>'}${glyph(k, expanded)}<span class="clip fill">${k}</span></button>${
        expanded ? `<div class="tree-group" role="group" style="--depth:${depth}">${rows(at, depth + 1, open)}</div>` : ""
      }`;
       })
@@ -48,7 +48,7 @@
             .map((k, j) => crumb(k, j + 1))
             .join("")}</div></details>`
         : "";
-    return `<div class="folder-head spread"><div class="path-line line" aria-label="当前位置">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", 13) + crumb(keys.at(-1), keys.length - 1) : ""}</div></div>
+    return `<div class="folder-head spread"><div class="path-line line" aria-label="当前位置">${crumb(keys[0], 0)}${menu}${keys.length > 1 ? i("chevron-right", "inline") + crumb(keys.at(-1), keys.length - 1) : ""}</div></div>
     <div class="file-items file-tree stack" role="tree" aria-label="项目文件">${rows("quattro", 0, open)}</div>`;
   }
   const opened = new WeakMap();

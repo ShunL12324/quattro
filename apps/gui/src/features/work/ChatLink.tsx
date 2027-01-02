@@ -21,7 +21,7 @@ export function ChatLink({
   return (
     <button type="button" className={`chat-link ${tone}`} onClick={onClick} {...tip(hint)}>
       <span className={wraps ? undefined : "clip"}>{children}</span>
-      <Icon name="chevron-right" size={14} />
+      <Icon name="chevron-right" size="inline" />
     </button>
   );
 }

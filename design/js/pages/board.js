@@ -41,7 +41,7 @@
   function card([id, title, name, stage, flag, children], canFinish = false, demo = false, finished = initialDone()) {
     const label = flag === "受阻" ? "bad" : flag === "待你决定" ? "need" : "";
     const done = stage === 2;
-    const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], done ? 18 : 21);
+    const symbol = i(done ? "check" : label === "bad" ? "stage-blocked" : "stage-" + stages[stage][0], "control");
     const remaining = children?.filter((c) => c[3] !== 2).length;
     const finish = canFinish === true && !flag && stage === 1 && (!children || remaining === 1);
     const action = (html, text) =>
@@ -50,7 +50,7 @@
       ${finish && !children ? action(symbol, title) : `<span class="task-state" title="${taskState(stage, flag).label}">${symbol}</span>`}
       <button class="task-body line" data-act="task" data-id="${id}" ${Q.tip(`#${id}  ${title} · ${Q.shownName(name)}`)}>
         <span class="task-title clip fill">${title}</span>
-        ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", 13)}${flag}</span>` : ""}
+        ${flag ? `<span class="tag ${label}">${i(label === "bad" ? "stage-blocked" : label ? "beacon" : "clock", "inline")}${flag}</span>` : ""}
         ${children ? Q.tally(children.length - remaining, "task-count", children.length) : ""}
         <span class="line task-owner">${av(name, 19)}<small>${Q.shownName(name)}</small></span>
       </button>
@@ -61,7 +61,7 @@
           : children && !done
             ? `<div class="subtasks">${children.filter((child) => child[3] !== 2)
                 .map(([num, text, who, state]) => {
-                  const mark = i("stage-" + stages[state][0], 16);
+                  const mark = i("stage-" + stages[state][0], "row");
                   return `<div class="line">${finish && state === 1 ? action(mark, text) : mark}
           <button class="line fill" data-act="task" data-id="${num}"><span class="clip fill">${text}</span>${av(who, 18)}</button></div>`;
                 })
@@ -136,9 +136,9 @@
         .map((j) => {
           const list = items.filter((c) => c[3] === j);
           if (j === 2) return `<button class="quiet-line" data-act="finished" data-stage="2" ${list.length ? "" : "hidden"}>
-            ${stages[j][1]}${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</button>`;
+            ${stages[j][1]}${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", "inline")}</button>`;
           return `<details class="stage" data-stage="${j}" open ${list.length ? "" : "hidden"}>
-        <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${leaves.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", 14)}</summary>
+        <summary class="line section-title" ${Q.tip(`总进度 · 已完成 ${n} / ${leaves.length}`)}><b>${stages[j][1]}</b>${Q.tally(list.length, "count")}${j === first ? progress : ""}${i("chevron-right", "inline")}</summary>
         <div class="stack">${list.map((c) => card(c, true, expanded, finished)).join("")}</div></details>`;
         })
         .join("")}</section>`;
@@ -212,7 +212,7 @@
     const next = $(".arc, circle:not(.earned,.track)", dial);
     const delay = (ms) => new Promise((resolve) => setTimeout(resolve, Q.reduced() ? 0 : ms));
     row.classList.add("processing");
-    button.innerHTML = i("check", 18);
+    button.innerHTML = i("check", "control");
     Q.iconMotion($("svg", button), true);
     if (item[5]) $(".task-count", row).outerHTML = Q.tally(item[5].length, "task-count", item[5].length);
     await delay(310);
@@ -276,7 +276,7 @@
   function waitingChip(before, finished, showNumber = false) {
     const name = taskById(before, finished)[1];
     return `<button class="waiting-chip" data-act="task" data-id="${before}" ${Q.tip(name)}>
-      ${i("clock", 14)}<span class="waiting-label">等待</span>
+      ${i("clock", "inline")}<span class="waiting-label">等待</span>
       <span class="waiting-title clip fill">${name}</span>${showNumber ? `<span class="task-id">#${before}</span>` : ""}
     </button>`;
   }
@@ -285,8 +285,8 @@
     function link(label, id) {
       const [, title, , stage] = taskById(id, finished);
       rows.push(`<button class="task-link line" data-act="task" data-id="${id}">
-        <small>${label}</small>${i("stage-" + stages[stage][0], 16)}
-        <span class="clip fill">${title}</span><small>#${id}</small>${i("chevron-right", 14)}</button>`);
+        <small>${label}</small>${i("stage-" + stages[stage][0], "row")}
+        <span class="clip fill">${title}</span><small>#${id}</small>${i("chevron-right", "inline")}</button>`);
     }
     if (cards[1][5].some((c) => c[0] === num)) link("父任务", 104);
     for (const [before, after] of dependencies) {
@@ -338,7 +338,7 @@
     const reason = flag === "受阻" ? `<p class="task-hold-quiet"><span class="task-hold-text">等待旧项目数据的访问权限。</span><span class="task-hold-sep" aria-hidden="true">·</span><time class="task-time task-hold-quiet-meta">09:42</time><span class="task-hold-sep" aria-hidden="true">·</span><button type="button" class="task-hold-link">在对话中查看</button></p>` : "";
     const waits = waiting.map((before) => waitingChip(before, finished, true)).join("");
     return `<div class="detail stack task-detail">
-      <div class="spread">${btn(i("back", 14) + "任务", "back", "", "ghost mini back")}</div>
+      <div class="spread">${btn(i("back", "inline") + "任务", "back", "", "ghost mini back")}</div>
       <div class="task-meta-line">
         <span class="state-word ${tone}">${label}</span><span class="task-id">#${num}</span>
         <button class="task-owner-line" data-act="profile" data-name="${owner}">
@@ -355,9 +355,9 @@
           : `<p>${num === 109 ? "将旧项目中的附件迁入知识库，保留原来的文件名和版本。" : "完成后在项目内回报验证结果。"}</p>`
       }
       ${links(num, finished, waiting)}
-      <details class="extra-info"><summary class="line">${i("chevron-right", 14)}相关消息</summary>
+      <details class="extra-info"><summary class="line">${i("chevron-right", "inline")}相关消息</summary>
         <div class="task-messages" data-id="${num}"></div></details>
-      <details class="extra-info"><summary class="line">${i("chevron-right", 14)}${usage ? "记录与用量" : "任务记录"}</summary>
+      <details class="extra-info"><summary class="line">${i("chevron-right", "inline")}${usage ? "记录与用量" : "任务记录"}</summary>
         <div class="stack">${usage}
           <small class="task-facts-line">建卡 ${Q.shownName("lead")} 10:15 · ${done ? "完成 14:26" : "更新 14:25"}</small>
         </div></details>

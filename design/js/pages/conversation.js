@@ -77,10 +77,10 @@
     const current = n === active ? 'aria-current="page"' : "";
     const [icon, label] = states[state] || [];
     const indicator = label
-      ? `<span class="thread-indicator${icon ? "" : " work-dot"}" role="img" aria-label="${label}" ${tip(label)}>${i(icon, 14)}</span>`
+      ? `<span class="thread-indicator${icon ? "" : " work-dot"}" role="img" aria-label="${label}" ${tip(label)}>${i(icon, "inline")}</span>`
       : "";
     return `<button class="nav-row thread-entry${tells ? " tells" : ""}${result ? " unread" : ""}" data-thread="${n}" data-state="${state || "idle"}" ${current}>
-      <span class="thread-subject">${result ? i("check", 14) : ""}<span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
+      <span class="thread-subject">${result ? i("check", "inline") : ""}<span class="clip fill" ${tip(title)}>${title}</span>${indicator}<time>${time}</time></span>
       <span class="thread-preview"><span class="clip fill" ${tip(preview)}>${esc(preview)}</span></span>
     </button>`;
   }
@@ -93,14 +93,14 @@
         <button class="tool mini" aria-label="${text("New thread", "新的 thread")}">${i("plus")}</button>
       </div>
       <button class="nav-row thread-example-main" data-thread="0" ${active === 0 ? 'aria-current="page"' : ""}>
-        ${i("grid", 18)}<span class="stack">${main}<small>${threads[0].preview}</small></span>
+        ${i("grid", "control")}<span class="stack">${main}<small>${threads[0].preview}</small></span>
       </button>
       <div class="thread-example-scroll">
         ${group(text("Need you", "需要你"), answer ? [2, 3] : [1, 2, 3], true)}
         ${group(text("New result", "新结果"), [8], true)}
         ${group(text("In progress", "进行中"), answer ? [1, 4, 5] : [4, 5])}
         ${group(text("Quiet", "休息中"), [6, 7])}
-        <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", 14)}</button>
+        <button class="quiet-line">${text("Closed", "已关闭")}<small>3</small><span class="fill"></span>${i("chevron-right", "inline")}</button>
       </div>
     </nav>`;
   }
@@ -125,7 +125,7 @@
     return `<header class="group-head"><div class="heading-in">
       <h2 class="conversation-title"><span class="clip" ${tip(title)}>${title}</span>
         <button popovertarget="thread-list" aria-label="${project} · ${title}" aria-expanded="false">
-          <span class="clip">${title}</span>${i("chevron-down", 14)}
+          <span class="clip">${title}</span>${i("chevron-down", "inline")}
         </button>
       </h2>
       ${items.length === 1
@@ -158,14 +158,14 @@
     ], true);
     const who = `<span>Dawei · ${text("Mail", "邮件")}</span>`;
     const context = active ? `<button class="example-task line" data-act="exampleTask" ${tip("#49 " + task)}>
-      <span class="clip">${task}</span>${i("chevron-right", 14)}</button>` : `<span class="clip">${threads[2].title}</span>`;
+      <span class="clip">${task}</span>${i("chevron-right", "inline")}</button>` : `<span class="clip">${threads[2].title}</span>`;
     const details = `<div class="example-record" hidden>
       ${actionable ? "" : `<p>${expired}</p><div class="example-owner">${who}${context}</div>`}
       <div class="line"><span class="fill">${duration}</span><button class="btn mini" data-act="exampleLog">${log}</button>${actionable ? "" : menu}</div>
     </div>`;
     if (!actionable) return `<article class="failure-report example-status rp-talk">
       <button class="rp-foldline" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
-        <span class="example-symbol">${i(trying ? "retry" : "error", 16)}</span>
+        <span class="example-symbol">${i(trying ? "retry" : "error", "row")}</span>
         <span class="rp-foldlabel">Dawei</span><span class="rp-foldsub">${expired}</span>
         <span class="${trying ? "" : "failure-state"}">${state}</span><time>09:45</time>
       </button>${details}
@@ -173,13 +173,13 @@
     return `<article class="failure-report example-retry">
       <div class="example-body">
         <button class="example-cause" data-act="exampleRecord" aria-expanded="false" ${tip(expired)}>
-          ${i("error", 16)}
+          ${i("error", "row")}
           <span class="example-explanation"><b class="clip">${expired}${text(".", "。")}</b><span>${instruction}</span></span>
           <time>09:45</time>
         </button>
         <div class="example-owner">${who}${context}</div>
       </div>
-      <div class="line example-actions"><button class="btn mini" data-act="exampleRetry">${i("retry", 14)}${retry}</button>${menu}</div>
+      <div class="line example-actions"><button class="btn mini" data-act="exampleRetry">${i("retry", "inline")}${retry}</button>${menu}</div>
       ${details}
     </article>`;
   }
@@ -211,10 +211,10 @@
       <div class="dock"><div class="composer">
         <textarea rows="1" aria-label="${write}" placeholder="${write}"></textarea>
         <div class="line tools">
-          <button class="tool" aria-label="${text("Attach", "添加附件")}">${i("attach", 18)}</button>
-          <button class="tool" aria-label="${text("Mention", "提及成员")}">${i("at", 18)}</button>
+          <button class="tool" aria-label="${text("Attach", "添加附件")}">${i("attach", "control")}</button>
+          <button class="tool" aria-label="${text("Mention", "提及成员")}">${i("at", "control")}</button>
           <span class="fill"></span><span class="target line meta clip"></span>
-          <button class="tool send" data-act="send" aria-label="${text("Send", "发送")}" disabled>${i("send", 18)}</button>
+          <button class="tool send" data-act="send" aria-label="${text("Send", "发送")}" disabled>${i("send", "control")}</button>
         </div>
       </div></div>
     </div>`;
@@ -230,7 +230,7 @@
           <button class="inbox-group-link" data-thread="${thread}" aria-label="${label}" ${tip(label)}>
             ${Q.groupIcon(1)}<span class="clip">${project}</span>
             <span class="inbox-separator" aria-hidden="true">/</span>
-            <span class="clip inbox-thread">${threads[thread].title}</span>${i("arrow-right", 14)}
+            <span class="clip inbox-thread">${threads[thread].title}</span>${i("arrow-right", "inline")}
           </button>
           <small class="inbox-meta">${from} · <time>${time}</time></small>
         </div>

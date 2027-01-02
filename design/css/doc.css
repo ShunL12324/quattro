@@ -237,6 +237,11 @@
   background-size: 16px 16px;
   background-position: center;
 }
+/* One icon enlarged to study its lines. */
+.proof svg {
+  width: 96px;
+  height: 96px;
+}
 .glyphs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));

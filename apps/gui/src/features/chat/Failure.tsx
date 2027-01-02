@@ -75,7 +75,7 @@ function FailureOwner({
             onClick={() => void goToTask(card.id)}
           >
             <span className="clip">{card.title}</span>
-            <Icon name="chevron-right" size={14} />
+            <Icon name="chevron-right" size="inline" />
           </button>
         </>
       ) : thread ? (
@@ -152,7 +152,7 @@ function FailureNotice({
     return (
       <article className="failure-report failure-quiet">
         <button type="button" className="failure-line" aria-expanded={open} onClick={onToggle}>
-          <Icon name={retrying || autoRetry ? "retry" : "error"} size={16} />
+          <Icon name={retrying || autoRetry ? "retry" : "error"} />
           <b>{displayName}</b>
           <span className="failure-summary clip" {...causeTip}>
             {summary}
@@ -169,7 +169,7 @@ function FailureNotice({
               <div className="line">
                 {canRetryNow && (
                   <button type="button" className="btn mini" onClick={onRetry}>
-                    <Icon name="retry" size={14} />
+                    <Icon name="retry" size="inline" />
                     {t("common:action.retry")}
                   </button>
                 )}
@@ -190,7 +190,7 @@ function FailureNotice({
     <article className="failure-report failure-compact">
       <div className="failure-body">
         <button type="button" className="failure-cause" aria-expanded={open} onClick={onToggle}>
-          <Icon name="error" size={16} />
+          <Icon name="error" />
           <b className="clip" {...causeTip}>
             {summary}
           </b>
@@ -200,7 +200,7 @@ function FailureNotice({
       </div>
       <div className="failure-actions">
         <button type="button" className="btn mini" onClick={onRetry}>
-          <Icon name="retry" size={14} />
+          <Icon name="retry" size="inline" />
           {t("common:action.retry")}
         </button>
         <Actions label={t("app:header.more")} items={items} compact />

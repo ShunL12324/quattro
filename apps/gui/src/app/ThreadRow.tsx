@@ -153,7 +153,7 @@ function ThreadRowTop({
     <span className="thread-top thread-subject">
       {ended && (
         <span className="thread-done-mark" aria-hidden="true">
-          <Icon name="check" size={14} />
+          <Icon name="check" size="inline" />
         </span>
       )}
       <span className="clip fill thread-title" {...tip(title, { clipped: true })}>
@@ -161,7 +161,7 @@ function ThreadRowTop({
       </span>
       {indicator.icon ? (
         <span className="thread-indicator" role="img" aria-label={indicator.label} {...tip(indicator.label ?? "")}>
-          <Icon name={indicator.icon} size={14} />
+          <Icon name={indicator.icon} size="inline" />
         </span>
       ) : (
         indicator.label && <span className="thread-indicator">{indicator.label}</span>

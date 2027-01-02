@@ -212,7 +212,7 @@ export function Dialog({
               {...tip(t("action.close"))}
               onClick={onClose}
             >
-              <Icon name="close" size={18} />
+              <Icon name="close" size="control" />
             </button>
           </span>
         </div>

@@ -30,7 +30,7 @@ export function StagedFiles({ files, onRemove }: { files: Upload[]; onRemove: (i
               <img src={f.preview} alt="" />
             </button>
           ) : (
-            <KindIcon name={f.name} size={16} />
+            <KindIcon name={f.name} />
           )}
           <span className="file-chip-meta">
             <span className="file-chip-name clip">{f.name}</span>
@@ -58,7 +58,7 @@ export function StagedFiles({ files, onRemove }: { files: Upload[]; onRemove: (i
             aria-label={t("composer.remove")}
             onClick={() => onRemove(f.id)}
           >
-            <Icon name="close" size={14} />
+            <Icon name="close" />
           </button>
         </span>
       ))}

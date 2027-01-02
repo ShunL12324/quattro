@@ -75,7 +75,7 @@ export function ComposerPicker({
                   <Avatar form={forms[it.member.name]} seed={`${groupId}:${it.member.name}`} size="sm" />
                 ) : (
                   <span className="av av--sm av--all">
-                    <Icon name="team" size={14} />
+                    <Icon name="team" size="inline" />
                   </span>
                 )}
                 <b>{shownName(it.member.name)}</b>

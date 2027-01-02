@@ -30,7 +30,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
 
   const senderItems: SelectItem[] = useMemo(
     () => [
-      { id: "", label: t("find.allSenders"), icon: <Icon name="people" size={16} /> },
+      { id: "", label: t("find.allSenders"), icon: <Icon name="people" /> },
       { id: "boss", label: t("common:role.you"), icon: <Avatar form="you" size="sm" /> },
       ...members.map((m) => ({
         id: m.name,
@@ -56,7 +56,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
       onMouseDown={(e) => e.stopPropagation()}
     >
       <label className="input-wrap">
-        <Icon name="search" size={16} />
+        <Icon name="search" />
         <input
           ref={inputRef}
           type="search"
@@ -91,7 +91,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
         <span className="find-count" role="status" aria-live="polite" aria-atomic="true">
           {find.loading ? (
             <>
-              <Icon name="loading" size={14} />
+              <Icon name="loading" size="inline" />
               {t("find.loading")}
             </>
           ) : hasQuery && !total ? (
@@ -122,7 +122,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
           inputRef.current?.focus({ preventScroll: true });
         }}
       >
-        <Icon name="up" size={18} />
+        <Icon name="up" size="control" />
       </button>
       <button
         type="button"
@@ -135,7 +135,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
           inputRef.current?.focus({ preventScroll: true });
         }}
       >
-        <Icon name="down" size={18} />
+        <Icon name="down" size="control" />
       </button>
       <button
         type="button"
@@ -144,7 +144,7 @@ export function ChatFindBar({ groupId }: { groupId: number }) {
         aria-label={t("find.close")}
         onClick={() => chatFind.close(false)}
       >
-        <Icon name="close" size={18} />
+        <Icon name="close" size="control" />
       </button>
     </div>
   );

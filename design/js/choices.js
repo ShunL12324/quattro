@@ -11,11 +11,11 @@
       `<div id="${id}-${index}" role="option" class="menu-item" data-value="${esc(o.id)}" ${o.note && o.tag ? "data-note" : ""} aria-selected="${o === current}" ${o.disabled ? 'aria-disabled="true"' : ""}>
         <div><div class="nm"><span class="select-value">${name(o)}</span>${tagged(o)}</div>
         ${o.desc ? `<div class="desc">${esc(o.desc)}</div>` : ""}</div>
-        <span class="right">${i("check", 16)}</span></div>`;
+        <span class="right">${i("check", "row")}</span></div>`;
     return `<div class="select">
       <button type="button" class="select-trigger" role="combobox" aria-label="${esc(label)}" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}" value="${esc(current.id)}" ${attrs}>
         <span class="select-value">${name(current)}</span>${current.note ? tagged(current) : ""}
-        <span class="select-chev">${i("chevron-down", 16)}</span>
+        <span class="select-chev">${i("chevron-down", "row")}</span>
       </button>
       <div class="select-pop" popover="auto"><div class="menu select-menu">
         <div class="menu-list" role="listbox" aria-label="${esc(label)}" id="${id}">${options.map(item).join("")}</div>

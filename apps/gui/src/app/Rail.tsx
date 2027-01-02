@@ -238,11 +238,11 @@ function RailFooter() {
           {...tip(update.kind === "ready" ? t("update.title", { version: update.update.version }) : updateLabel)}
           onClick={() => void installUpdate()}
         >
-          <Icon name="update" size={18} />
+          <Icon name="update" size="control" />
           <span className="wide clip fill">{updateLabel}</span>
           {update.kind === "ready" && (
             <span className="wide">
-              <Icon name="chevron-right" size={12} />
+              <Icon name="chevron-right" size="inline" />
             </span>
           )}
         </button>
@@ -263,7 +263,7 @@ function RailFooter() {
           {...tip(t("rail.settingsKeys", { keys: `${MOD} ,` }))}
           onClick={() => actions.appSettings(true)}
         >
-          <Icon name="dial" size={18} />
+          <Icon name="dial" size="control" />
           {update.kind === "ready" && <span className="update-dot" aria-hidden="true" />}
         </button>
       </div>
@@ -295,7 +295,7 @@ function RailTopButtons({
         {...tip(t("rail.searchKeys", { keys: `${MOD} K` }))}
         onClick={onOpenPalette}
       >
-        <Icon name="search" size={18} />
+        <Icon name="search" size="control" />
         <span className="wide clip fill">{t("rail.search")}</span>
         <span className="wide search-keys">{`${MOD} K`}</span>
       </button>
@@ -307,7 +307,7 @@ function RailTopButtons({
         {...tip(inboxLabel)}
         onClick={onOpenInbox}
       >
-        <Icon name="inbox" size={18} />
+        <Icon name="inbox" size="control" />
         <span className="wide clip fill">{t("rail.inbox")}</span>
         {totalWaiting > 0 && <span className="counter pending">{totalWaiting > 99 ? "99+" : totalWaiting}</span>}
       </button>
@@ -320,7 +320,7 @@ function RailTopButtons({
         {...tip(t("rail.schedules"))}
         onClick={() => actions.openSchedules()}
       >
-        <Icon name="clock" size={18} />
+        <Icon name="clock" size="control" />
         <span className="wide clip fill">{t("rail.schedules")}</span>
       </button>
     </>
@@ -527,7 +527,7 @@ function MachineSection({
           onClick={onToggle}
         >
           <span className="machine-caret center" aria-hidden="true">
-            <Icon name="chevron-down" size={12} />
+            <Icon name="chevron-down" size="inline" />
           </span>
           <span className="machine-copy wide">
             {connection !== "local" && <span className="machine-status" aria-label={statusLabel} />}
@@ -542,7 +542,7 @@ function MachineSection({
             {...tip(addLabel)}
             onClick={onAdd}
           >
-            <Icon name="plus" size={15} />
+            <Icon name="plus" />
           </button>
         )}
       </div>
@@ -557,7 +557,7 @@ function MachineSection({
               {...tip(addLabel)}
               onClick={onAdd}
             >
-              <Icon name="plus" size={16} />
+              <Icon name="plus" />
             </button>
           )}
         </div>
@@ -574,7 +574,7 @@ export function HostLabel({ host }: { host: RemoteHost }) {
   return (
     <>
       <span className={`host-icon ${tone}`} aria-hidden="true">
-        <Icon name="remote" size={14} />
+        <Icon name="remote" size="inline" />
       </span>
       <span className="clip">{host.name}</span>
       {host.state === "online" && <span className={`host-status ${tone}`}>{label}</span>}

@@ -77,7 +77,7 @@ const titlesIn = (groups: Group[], active: number) => {
   };
 };
 
-const icon = (name: string) => <Icon name={name} size={18} />;
+const icon = (name: string) => <Icon name={name} size="control" />;
 
 function buildGoItems(opts: {
   groups: Group[];
@@ -189,7 +189,7 @@ function buildLibraryItems(
       if (docs.length >= docLimit) break;
       docs.push({
         key: `l:${h.doc.name}`,
-        icon: <KindIcon name={h.doc.name} size={18} />,
+        icon: <KindIcon name={h.doc.name} size="control" />,
         label: h.doc.name,
         detail: h.lines[0]?.[1] || h.doc.summary || undefined,
         badge,
@@ -205,7 +205,7 @@ function buildLibraryItems(
       if (term && !d.name.toLowerCase().includes(term) && !d.summary.toLowerCase().includes(term)) continue;
       docs.push({
         key: `l:${d.name}`,
-        icon: <KindIcon name={d.name} size={18} />,
+        icon: <KindIcon name={d.name} size="control" />,
         label: d.name,
         detail: d.summary || undefined,
         badge,

@@ -26,8 +26,8 @@
     return dirs;
   }
   function options(docs, dir) {
-    const list = [...folders(docs).add(dir)].map((id) => ({ id, name: label(id), icon: i("folder", 16) }));
-    list.push({ id: "+", name: "新建文件夹…", icon: i("plus", 16) });
+    const list = [...folders(docs).add(dir)].map((id) => ({ id, name: label(id), icon: i("folder", "row") }));
+    list.push({ id: "+", name: "新建文件夹…", icon: i("plus", "row") });
     return Q.choice("目标文件夹", list, dir, Q.tip("选择要移入的文件夹，也可把资料拖到这里。"));
   }
   function organizer({ docs, last } = library()) {
@@ -45,7 +45,7 @@
    <div class="batch-list">${docs.filter((d) => d.path)
      .map(
        ({ id, path, size }) => `<div class="slot"><button draggable="true" role="checkbox" class="line candidate" data-act="pickFile" data-id="${esc(id)}" title="${esc(path)}" aria-checked="false">
-    <span class="tick" aria-hidden="true">${i("check", 14)}</span>${i(id.endsWith(".svg") ? "image" : "file", 18)}
+    <span class="tick" aria-hidden="true">${i("check", "inline")}</span>${i(id.endsWith(".svg") ? "image" : "file", "control")}
     <span class="clip fill">${esc(path)}</span>
     <small>${size}</small></button></div>`,
      )
@@ -182,7 +182,7 @@
       const here = positions[j];
       const card = document.createElement("span");
       card.className = "paper-flight";
-      card.innerHTML = i("file", 17);
+      card.innerHTML = i("file", "control");
       card.style.cssText = `left:${here.x + 30}px;top:${here.y + 6}px`;
       document.body.append(card);
       const run = animate(

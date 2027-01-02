@@ -102,7 +102,7 @@ export function MembersTab({ project, active }: { project: number; active: numbe
           aria-label={t("recruit.title")}
           onClick={() => setAdding(true)}
         >
-          <Icon name="invite" size={16} />
+          <Icon name="invite" />
           <span>{t("recruit.title")}</span>
         </button>
       </header>

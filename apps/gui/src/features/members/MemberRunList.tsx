@@ -112,7 +112,7 @@ export function MemberRunList({
       )}
       {moreRuns && (
         <button type="button" className="btn mini ghost runs-more" disabled={loadingRuns} onClick={onLoadOlderRuns}>
-          <Icon name="chevron-down" size={14} />
+          <Icon name="chevron-down" size="inline" />
           {t("page.olderRuns")}
         </button>
       )}
@@ -151,10 +151,10 @@ function RunRow({ run, open, told, onToggle }: { run: Run; open: boolean; told: 
     >
       <span className="run-row-main">
         <span className="run-chevron" aria-hidden="true">
-          <Icon name="next" size={12} />
+          <Icon name="next" size="inline" />
         </span>
         <span className="run-glyph" aria-hidden="true">
-          <Icon name={RUN_ICON[run.status]} size={15} />
+          <Icon name={RUN_ICON[run.status]} />
         </span>
         <time className="run-when">{runWhen(run.started_at)}</time>
         <b className="run-steps clip fill">{t("chat:run.steps", { count: run.steps })}</b>

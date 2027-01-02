@@ -58,7 +58,7 @@ export function OfflineBanner({ host }: { host: RemoteHost }) {
   return (
     <div className="offline-note" role="status">
       <span className={`host-icon ${tone}`} aria-hidden="true">
-        <Icon name="remote" size={14} />
+        <Icon name="remote" size="inline" />
       </span>
       <span className="offline-note-text clip" {...tip(address)}>
         {text}

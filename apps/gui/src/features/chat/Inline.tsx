@@ -115,7 +115,7 @@ export function InlineImage({ name, alt }: { name: string; alt: string }) {
         </span>
         {alt && (
           <span className="sheet-meta">
-            <Icon name={video ? "video" : "image"} size={16} />
+            <Icon name={video ? "video" : "image"} />
             <span className="sheet-name">{alt}</span>
           </span>
         )}

@@ -28,7 +28,7 @@ function ConnectionStatus() {
   if (!lost) return null;
   return (
     <div ref={ref} className="connection-status" role="status">
-      <Icon name="link" size={16} />
+      <Icon name="link" />
       <span className="clip">{t("shell.reconnecting")}</span>
     </div>
   );
@@ -101,7 +101,7 @@ export function TitleBar({
           {...tip(t("titlebar.toggleRail"))}
           onClick={onToggleRail}
         >
-          <Icon name="sidebar" size={18} />
+          <Icon name="sidebar" size="control" />
         </button>
       </div>
       <ConnectionStatus />
@@ -114,7 +114,7 @@ export function TitleBar({
             aria-label={t("titlebar.minimize")}
             onClick={() => runWindow((w) => w.minimize())}
           >
-            <Icon name="win-min" size={16} />
+            <Icon name="win-min" />
           </button>
           <button
             type="button"
@@ -123,7 +123,7 @@ export function TitleBar({
             aria-label={maximized ? t("titlebar.restore") : t("titlebar.maximize")}
             onClick={() => runWindow((w) => w.toggleMaximize())}
           >
-            <Icon name={maximized ? "win-restore" : "win-max"} size={16} />
+            <Icon name={maximized ? "win-restore" : "win-max"} />
           </button>
           <button
             type="button"
@@ -132,7 +132,7 @@ export function TitleBar({
             aria-label={t("titlebar.close")}
             onClick={() => runWindow((w) => w.close())}
           >
-            <Icon name="win-close" size={16} />
+            <Icon name="win-close" />
           </button>
         </div>
       )}

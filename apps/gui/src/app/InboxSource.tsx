@@ -52,7 +52,7 @@ export function InboxSource({
         )}
         {thread && <span className="clip inbox-thread">{thread}</span>}
         {hostName && <span className="inbox-host">{place ? `· ${hostName}` : hostName}</span>}
-        <Icon name="arrow-right" size={14} />
+        <Icon name="arrow-right" size="inline" />
       </button>
       <small className="inbox-meta" {...(at ? tip(fullTime(at)) : {})}>
         {label}

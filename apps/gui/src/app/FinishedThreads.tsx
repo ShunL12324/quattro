@@ -56,7 +56,7 @@ export function FinishedThreads({ project, onClose }: { project: number; onClose
             rows[next]?.focus();
           }}
         >
-          <Icon name="check" size={16} />
+          <Icon name="check" />
           <span className="finished-copy">
             <span className="clip" {...tip(threadTitle(g), { clipped: true })}>
               {threadTitle(g)}

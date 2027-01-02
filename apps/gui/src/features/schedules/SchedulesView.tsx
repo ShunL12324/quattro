@@ -162,7 +162,7 @@ export function SchedulesView() {
         <div className="schedules-inner">
           {stopErr && (
             <div className="sched-error" role="alert">
-              <Icon name="warning" size={16} />
+              <Icon name="warning" />
               <span className="fill">{stopErr}</span>
               <button
                 type="button"
@@ -170,7 +170,7 @@ export function SchedulesView() {
                 aria-label={t("common:action.close")}
                 onClick={() => setStopErr(null)}
               >
-                <Icon name="close" size={12} />
+                <Icon name="close" />
               </button>
             </div>
           )}

@@ -67,7 +67,7 @@ export function GroupRenameForm({
           aria-label={t("common:action.save")}
           {...tip(t("common:action.save"))}
         >
-          <Icon name="check" size={15} />
+          <Icon name="check" />
         </button>
         <button
           type="button"
@@ -77,7 +77,7 @@ export function GroupRenameForm({
           {...tip(t("common:action.cancel"))}
           onClick={() => onCancel(group.id)}
         >
-          <Icon name="close" size={14} />
+          <Icon name="close" />
         </button>
       </div>
       {error && (
@@ -104,7 +104,7 @@ function GroupBadge({
   if (waiting > 0) {
     return (
       <span className="pill need" {...tip(why)}>
-        <Icon name="beacon" size={13} />
+        <Icon name="beacon" size="inline" />
         {/* sign and number only: the words are in the tip, so the name keeps the row */}
         {waiting > 99 ? "99+" : waiting}
       </span>

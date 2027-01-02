@@ -11,7 +11,7 @@
    */
   function select(host, { items, value, lead = "", foot = "", onChange = () => {} }) {
     host.classList.add("select");
-    host.innerHTML = `<button class="select-trigger" type="button"><span class="select-lead">${lead}</span><span class="select-value"></span><span class="select-chev">${I("chevron-down", 16)}</span></button><div class="select-pop"></div>`;
+    host.innerHTML = `<button class="select-trigger" type="button"><span class="select-lead">${lead}</span><span class="select-value"></span><span class="select-chev">${I("chevron-down", "row")}</span></button><div class="select-pop"></div>`;
     const trigger = $(".select-trigger", host), pop = $(".select-pop", host);
     let open = false, sel = 0, busy = false;
 
@@ -20,9 +20,9 @@
       const it = current();
       $(".select-value", host).innerHTML = it ? `${it.label}${it.tag ? `<span class="select-tag">${it.tag}</span>` : ""}` : `<span class="t4">未选择</span>`;
     };
-    const row = (it, i) => `<div class="menu-item" data-idx="${i}"><div><div class="nm">${it.label}${it.tag ? `<span class="select-tag">${it.tag}</span>` : ""}</div>${it.desc ? `<div class="desc">${it.desc}</div>` : ""}</div><span class="right">${it.id === value ? I("check", 14) : ""}</span></div>`;
+    const row = (it, i) => `<div class="menu-item" data-idx="${i}"><div><div class="nm">${it.label}${it.tag ? `<span class="select-tag">${it.tag}</span>` : ""}</div>${it.desc ? `<div class="desc">${it.desc}</div>` : ""}</div><span class="right">${it.id === value ? I("check", "inline") : ""}</span></div>`;
     const paintList = () => {
-      pop.innerHTML = `<div class="menu select-menu"><div class="menu-list"><div class="menu-hl"></div>${busy ? `<div class="select-busy">${I("stage-active", 14)}正在读取模型列表…</div>` : items.map(row).join("")}</div>${foot ? `<div class="menu-foot">${foot}</div>` : ""}</div>`;
+      pop.innerHTML = `<div class="menu select-menu"><div class="menu-list"><div class="menu-hl"></div>${busy ? `<div class="select-busy">${I("stage-active", "inline")}正在读取模型列表…</div>` : items.map(row).join("")}</div>${foot ? `<div class="menu-foot">${foot}</div>` : ""}</div>`;
       $$(".menu-item", pop).forEach((el) => {
         el.onmouseenter = () => { sel = +el.dataset.idx; moveHl(true); };
         el.onmousedown = (e) => { e.preventDefault(); choose(+el.dataset.idx); };

@@ -337,7 +337,6 @@
     "--tight is retired": 2,
     "--xl is retired": 2,
     "--xs is retired": 3,
-    "12px in \"height\" is not a design value": 1,
     "20px in \"height\" is not a design value": 1,
     "6px in \"height\" is not a design value": 2,
     "7px in \"height\" is not a design value": 1,

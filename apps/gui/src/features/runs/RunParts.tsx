@@ -121,7 +121,7 @@ export function ActionLine({ action, live = false }: { action: Action | null; li
   const first = words.shift();
   return (
     <span ref={ref} className="action" {...tip(`${verb} ${action.target}`.trim())}>
-      <Icon name={ACTION_ICON[action.kind]} size={14} />
+      <Icon name={ACTION_ICON[action.kind]} size="inline" />
       <span className="verb">{verb}</span>
       {tail && (
         <span className="command">
@@ -169,7 +169,7 @@ export function Usage({
       <button type="button" className="profile-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
         {t("run.usage.details")}
         <span className="fill" />
-        <Icon name="chevron-down" size={14} />
+        <Icon name="chevron-down" size="inline" />
       </button>
       <Unfold open={open}>
         <UsageDetails run={run} earlier={earlier} seen={seen} />

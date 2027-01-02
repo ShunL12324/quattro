@@ -137,7 +137,7 @@ export function Settings() {
                   tabIndex={section === id ? 0 : -1}
                   onClick={() => actions.appSettings(id)}
                 >
-                  <Icon name={SECTION_VIEWS[id].icon} size={17} />
+                  <Icon name={SECTION_VIEWS[id].icon} size="control" />
                   <span>{t(`sections.${id}`)}</span>
                 </button>
               ))}
@@ -153,7 +153,7 @@ export function Settings() {
                 {...tip(t("common:action.close"))}
                 onClick={close}
               >
-                <Icon name="close" size={18} />
+                <Icon name="close" size="control" />
               </button>
             </div>
             <SettingsScroll key={section}>

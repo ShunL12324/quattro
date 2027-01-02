@@ -125,7 +125,7 @@ export function MemberConfigRows({ groupId, m }: { groupId: number; m: Member })
             >
               <Avatar form={m.figure} seed={m.name} size="sm" />
               <span>{choosingFigure ? t("common:action.collapse") : t("figure.choose")}</span>
-              <Icon name="chevron-down" size={14} />
+              <Icon name="chevron-down" size="inline" />
             </button>
           </div>
           <Unfold open={choosingFigure}>

@@ -250,7 +250,7 @@ function LibraryList({
     <div className="library-list listing stack" role="group" aria-label={t("listLabel", { count: allCount })}>
       <div className="library-actions line">
         <label className="library-filter line fill">
-          <Icon name="search" size={14} />
+          <Icon name="search" size="inline" />
           <input
             className="fill"
             value={filter}
@@ -263,7 +263,7 @@ function LibraryList({
           />
         </label>
         <button type="button" className="btn mini ghost" onClick={onCreate}>
-          <Icon name="plus" size={14} />
+          <Icon name="plus" size="inline" />
           {t("newShort")}
         </button>
         <Actions
@@ -284,7 +284,7 @@ function LibraryList({
             <span className="clip">{folder}</span>
             <span className="board-count">{folders.get(folder)!.length}</span>
             <span className="fill" />
-            <Icon name="chevron-right" size={14} />
+            <Icon name="chevron-right" size="inline" />
           </summary>
           <div className="stack listing">
             {folders.get(folder)!.map((d) => (
@@ -391,15 +391,15 @@ function LibraryEmpty({
   const { t } = useTranslation("library");
   return (
     <div className="library-empty stack">
-      <Icon name="library" size={24} />
+      <Icon name="library" size="large" />
       <h3>{t("emptyTitle")}</h3>
       <div className="line wrap">
         <button type="button" className="btn mini" onClick={onCreate}>
-          <Icon name="plus" size={14} />
+          <Icon name="plus" size="inline" />
           {t("newShort")}
         </button>
         <button type="button" className="btn mini ghost" onClick={onPickFile}>
-          <Icon name="attach" size={14} />
+          <Icon name="attach" size="inline" />
           {t("addFile")}
         </button>
       </div>

@@ -397,13 +397,16 @@ function apart(path, { scale, dot }) {
   });
 }
 
+/** The sizes of an icon, by what it does there: its box in px, as in css/tokens.css (`--icon-…`). There are no others. */
+const SIZES = { inline: 14, row: 16, control: 18, large: 24 };
+
 /** How a glyph asked for at `size` stands on this screen: its box, its pixels per unit and its stroke. */
 function measure(size, density) {
   if (density >= 2) return undefined;
-  const box = Math.round(size * density), stroke = Math.round(1.25 * density);
+  const box = Math.round(SIZES[size] * density), stroke = Math.round(1.25 * density);
   // (the 14 px box holds the 16 px drawing, which ends 1 px inside its own box: two fewer pixels are
   // too few for a question mark in a circle)
-  const scale = Math.round((size === 14 ? 16 : size) * density) / 24;
+  const scale = Math.round(SIZES[size === 'inline' ? 'row' : size] * density) / 24;
   // a line through the centre needs the centre of a pixel (odd stroke) or its edge (even stroke)
   const centre = box / 2 + ((box + stroke) % 2 ? 0.5 : 0);
   return {
@@ -440,7 +443,7 @@ function draw(name, size, on) {
   let bodyDots = '', actionDots = '';
   // (the three dots of a menu are all there is to see of it, so they are twice as heavy)
   const wide = !on ? 0 : name === 'more' ? on.heavy : on.dot;
-  const byHand = on?.dot === 1 && (size === 18 ? medium : size < 18 && size > 12 ? small : {})[name];
+  const byHand = on?.dot === 1 && { inline: small, row: small, control: medium }[size]?.[name];
   if (on) {
     if (/^(next|back|up|down)$/.test(name)) action = arrowhead(name, on.scale);
     else if (byHand) {
@@ -454,10 +457,10 @@ function draw(name, size, on) {
   }
   const dots = (d) => (d ? `<path d="${d}" stroke-linecap="butt" stroke-width="${+(wide / on.scale).toFixed(3)}"/>` : '');
   // Constant optical stroke for inline and row glyphs on the shared 24-unit grid.
-  const width = +(on ? on.stroke : 30 / size).toFixed(3);
-  const face = size > 20 && facesInRelief[name];
-  const moving = size > 20 && cutFace.has(name);
-  const facet = size > 20 && actionFaces[name];
+  const width = +(on ? on.stroke : 30 / SIZES[size]).toFixed(3);
+  const large = size === 'large', face = large && facesInRelief[name];
+  const moving = large && cutFace.has(name);
+  const facet = large && actionFaces[name];
   // the relief plane: one translucent tone of the icon's colour
   const tone = 'fill="currentColor" fill-opacity=".2"';
   // .mv holds the whole drawing, so a glyph that turns turns about its own centre (12, 12)
@@ -466,7 +469,7 @@ function draw(name, size, on) {
     `${body ? `<path d="${body}" ${extra}/>` : ''}${dots(bodyDots)}` +
     `<g class="part"><path d="${action}" pathLength="1" ${moving ? tone : 'fill="none"'}/>${dots(actionDots)}` +
     `${facet ? `<path ${tone} stroke="none" d="${facet}"/>` : ''}` +
-    `${size > 20 && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
+    `${large && etching[name] ? `<path d="${etching[name]}" stroke-width=".88" opacity=".75"/>` : ''}` +
     `</g></g></g>`;
 }
 
@@ -486,23 +489,23 @@ for (const name of [...Object.keys(alias), ...Object.keys(drawings)]) {
   ICONS[name] = { drawing, label: drawings[drawing][0], anim: motionOf[drawing] ?? drawings[drawing][3], group: sectionOf[name] ?? 'more' };
 }
 const ready = new Map();
-function icon(name, { size = 18, cls = '', density = window.devicePixelRatio || 1 } = {}) {
+function icon(name, { size = 'row', cls = '', density = window.devicePixelRatio || 1 } = {}) {
   const entry = ICONS[name];
   if (!entry) return '';
+  if (!SIZES[size]) throw new Error(`[icons] ${name}: no size ${size}, only ${Object.keys(SIZES).join(', ')}`);
   const ofWindow = entry.drawing.startsWith('caption');
-  if (size >= 12 && size <= 20 && !ofWindow) size = size < 16 ? 14 : [16, 18, 20].find((s) => size <= s);
   const key = `${name} ${size} ${cls} ${density}`;
   let made = ready.get(key);
   if (!made) {
     // (the loading ring never stands still, so it has no pixels to be fitted to)
-    const on = entry.drawing === 'loading' || ofWindow ? undefined : measure(size, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
+    const on = entry.drawing === 'loading' || ofWindow ? undefined : measure(size, density), side = on?.side ?? SIZES[size], [from, span] = on?.view ?? [0, 24];
     // (an arrowhead with an odd arm turns about its own middle, or it would stand a pixel lower once it points up)
     const aside = on && Math.round(8 * on.scale) % 2 ? 0.5 / density : 0, along = (names) => (on?.middle ?? 0) - (names.includes(entry.drawing) ? aside : 0);
     const turnsAt = on ? ` style="overflow:visible;--middle:${on.middle}px;transform-origin:${along(['next', 'back'])}px ${along(['down', 'up'])}px"` : '';
-    made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${ofWindow ? caption(entry.drawing, size, density) : draw(entry.drawing, size, on)}</svg>`;
+    made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${ofWindow ? caption(entry.drawing, SIZES[size], density) : draw(entry.drawing, size, on)}</svg>`;
     ready.set(key, made);
   }
   return made;
 }
-window.QIcons = { ICONS, icon };
+window.QIcons = { ICONS, SIZES, icon };
 })();

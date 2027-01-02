@@ -29,7 +29,7 @@ vi.mock("../../lib/store", async (load) => ({
 }));
 
 const iconCalls = vi.hoisted(() =>
-  vi.fn((name: string, opts?: { size?: number }) => `<svg data-icon="${name}" data-size="${opts?.size ?? ""}" />`),
+  vi.fn((name: string, opts?: { size?: string }) => `<svg data-icon="${name}" data-size="${opts?.size ?? ""}" />`),
 );
 
 beforeAll(async () => {

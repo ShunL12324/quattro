@@ -184,7 +184,7 @@ function OpenExternalButton({
   if (!onClick) return null;
   return (
     <button type="button" className={className} onClick={onClick}>
-      <Icon name={remote ? "download" : "external"} size={14} />
+      <Icon name={remote ? "download" : "external"} size="inline" />
       {label}
     </button>
   );
