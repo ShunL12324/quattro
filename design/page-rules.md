@@ -17,7 +17,7 @@
 
 | What                | Measure                                                                        |
 | ------------------- | ------------------------------------------------------------------------------ |
-| Row                 | One line `--panel-row` (32 px), two lines `--row-l` (48)                       |
+| Row                 | One line `--hit` (32 px), two lines `--row-l` (48)                             |
 | Left edge           | One for each column. Words after an icon stand on one second line              |
 | Right edge          | Faces, times, arrows and actions end on it: the drawing, not its box           |
 | Action of a row     | A word at the right edge (`.chat-link`), its plate only under the pointer      |

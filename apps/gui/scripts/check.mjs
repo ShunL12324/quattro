@@ -1,5 +1,5 @@
-// `pnpm check`: typecheck, lint (TS/React/a11y/borders/cycles + `.mjs` scripts), Stylelint,
-// Prettier, i18n, dead-code check (Knip) and unit tests, all in parallel.
+// `pnpm check`: typecheck, lint (TS/React/a11y/borders/cycles + `.mjs` scripts), the CSS of the app and
+// of design/ (Stylelint, dead classes and tokens: check-css.mjs), Prettier, i18n, dead-code check (Knip) and unit tests, all in parallel.
 // `pnpm check --quick` (or `pnpm check:quick`): skips only the slow type-checked ESLint pass and
 // whole-program Knip scan so per-task feedback stays fast.
 import { spawn } from "node:child_process";
@@ -34,12 +34,7 @@ const checks = [
     ],
     cwd: repoRoot,
   },
-  { name: "stylelint", cmd: 'stylelint "src/**/*.css"', cwd: guiRoot },
-  {
-    name: "stylelint design/",
-    cmd: 'stylelint --config stylelint.design.config.mjs "../../design/css/*.css"',
-    cwd: guiRoot,
-  },
+  { name: "css", cmd: "node scripts/check-css.mjs", cwd: guiRoot },
   { name: "format", cmd: "prettier --check .", cwd: guiRoot },
   { name: "i18n", cmd: "node scripts/check-i18n.mjs", cwd: guiRoot },
   ...(quick ? [] : [{ name: "dead code", cmd: "node scripts/check-knip.mjs", cwd: guiRoot }]),

@@ -5,6 +5,8 @@
 // /* stylelint-disable-next-line quattro/surface-roles -- why */
 import stylelint from "stylelint";
 
+import { CORNERS, RETIRED } from "./design-names.mjs";
+
 const {
   createPlugin,
   utils: { report, ruleMessages },
@@ -18,6 +20,9 @@ const messages = ruleMessages(ruleName, {
 const PLAIN = ["0", "none", "inherit", "transparent", "currentcolor"];
 /** The palette's names that begin like a role's. */
 const PALETTE = /^--surface-(lift|low|base|main|panel|raised|float|frame|canvas)$/;
+
+// A retired corner passes here: quattro/design-tokens names what took its place.
+const corner = { test: (name) => CORNERS.includes(name) || RETIRED.has(name) };
 
 const KINDS = [
   {
@@ -33,9 +38,9 @@ const KINDS = [
   },
   {
     props: /^border(-[a-z]+)*-radius$/,
-    roles: /^--(r-|radius-pill$|decision-(answered-)?radius$)/,
+    roles: corner,
     plain: ["50%", "100%"],
-    use: "a corner by kind (--r-*, --radius-pill)",
+    use: `one of the corners (${CORNERS.join(", ")})`,
   },
   { props: /^outline$/, roles: /^--(focus-ring|divider-)/, use: "--focus-ring" },
 ];

@@ -34,6 +34,8 @@ Each feature keeps its stylesheet next to its components (`features/chat/chat.cs
 ```
 pnpm dev            vite dev server (pnpm tauri dev runs the app)
 pnpm check          typecheck + eslint + stylelint + prettier --check
+pnpm check:css      the sheets of the app and of design/ against the design system; --prune takes what you
+                    mended out of css-baseline.json, which can only shrink
 pnpm lint:fix       eslint --fix and stylelint --fix
 pnpm format         prettier --write
 ```
