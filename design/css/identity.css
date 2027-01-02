@@ -188,7 +188,7 @@
   background-image: url("../img/forms/coil-light.webp");
 }
 .brand {
-  gap: var(--row-pad);
+  gap: var(--u5);
 }
 .eng-mark {
   display: block;

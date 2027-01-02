@@ -26,7 +26,7 @@
 }
 .team-list,
 .work-list {
-  padding: var(--panel-pad);
+  padding: var(--u5);
   container-type: inline-size;
   min-height: 0;
 }
@@ -53,11 +53,6 @@
   gap: var(--u2);
   padding-top: var(--u2);
 }
-.panel-content,
-.team-list {
-  /* One shared text edge. Hover targets bleed into the outer padding. */
-  --row-pad: var(--panel-inset);
-}
 .panel-content {
   min-height: 0;
   overflow: auto;
@@ -68,7 +63,7 @@
 }
 .section-title {
   min-height: var(--u10);
-  padding: 0 var(--row-pad);
+  padding: 0 var(--panel-inset);
   color: var(--muted);
   gap: var(--u4);
 }
@@ -456,12 +451,16 @@
   min-width: 0;
   min-height: var(--hit);
   margin: 0;
-  padding: 0 var(--row-pad);
+  padding: 0 var(--u5);
   border-radius: var(--r-row);
   font: var(--meta);
   font-weight: var(--weight-medium);
   color: var(--muted);
   text-align: left;
+}
+/* in the panel: on its one text edge, the hover bleeds into the padding around it */
+:is(.pane, .panel-content, .team-list) :is(.line-head, .quiet-line, .pane-state) {
+  padding-inline: var(--panel-inset);
 }
 .quiet-line:hover {
   background: var(--surface-hover);
@@ -510,7 +509,7 @@
 /* under the subtasks it adds to */
 .task-card > .task-more {
   --list-inset: calc(
-    var(--row-pad) + var(--avatar-md) / 2 + var(--u3) + var(--row-pad)
+    var(--panel-inset) + var(--avatar-md) / 2 + var(--u3) + var(--panel-inset)
   );
 }
 
@@ -616,7 +615,7 @@
   width: 100%;
   min-width: 0;
   height: var(--hit);
-  padding: 0 var(--row-pad);
+  padding: 0 var(--panel-inset);
   border-radius: var(--r-row);
   font: var(--label);
   color: var(--ink);
@@ -905,11 +904,11 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   display: flex;
   align-items: baseline;
   gap: var(--u3);
-  width: calc(100% + 2 * var(--row-pad));
+  width: calc(100% + 2 * var(--panel-inset));
   min-width: 0;
   min-height: var(--hit);
-  padding: calc((var(--hit) - var(--line-label)) / 2) var(--row-pad);
-  margin-inline: calc(-1 * var(--row-pad));
+  padding: calc((var(--hit) - var(--line-label)) / 2) var(--panel-inset);
+  margin-inline: calc(-1 * var(--panel-inset));
   border-radius: var(--r-row);
   color: var(--ink);
   font: var(--label);

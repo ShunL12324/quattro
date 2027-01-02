@@ -1,7 +1,8 @@
 /* Design tokens: window palette, type scale, u1–u10 spacing, r1–r5 radii, hit sizes,
    motion timings and soft depth. Theme values live on the nearest surface
    so nested previews read the same custom properties as the desktop window.
-   Rule (slice D0+): once D0 is merged, new tokens are append-only — never rename or delete existing tokens. */
+   One name for each value: a part that needs one picks the name that is there, and a name nobody reads goes.
+   Older names live only in the last block, as aliases, until the stylesheets are renamed; nothing new reads them. */
 :root,
 [data-theme="graphite"],
 [data-theme="dark"] {
@@ -27,21 +28,16 @@
   --surface-low: var(--surface-lift);
   --float: #333333;
 
-  /* ink */
+  /* ink: three tones (words, what is said about them, what is off or only a hint) */
   --ink: #f1f1f1;
-  --body-ink: var(--ink);
   --muted: #bababa;
-  --dim: var(--muted);
-  --off: #adadad;
-  /* the hint in an empty field: clearly quieter than words somebody wrote */
-  --placeholder: #858585;
+  --off: #8a8a8a;
 
   /* seams, edges & bevel lighting */
   --seam: #ffffff12;
   --edge: #ffffff14;
   --line-heavy: #ffffff24;
   --control-edge: transparent;
-  --field-edge: transparent;
   --rim: #ffffff0b;
   --light: #ffffff15;
   --shade: #0003;
@@ -56,8 +52,6 @@
   /* key, accents & status */
   --accent: #e2e2e2;
   --key: #f1f1f1;
-  --key-hi: var(--key);
-  --key-low: var(--key);
   --on-key: #171717;
   --good: #8ec7b4;
   --bad: #eda29d;
@@ -71,19 +65,8 @@
   --violet: #c4bfda;
   --halo: #99bfff;
   --mine: #343434;
-  --logo-hi: #ffffff;
-  --logo-mid: #bdbec2;
-  --logo-low: #88898c;
-  --logo-edge: #dddde0;
-  --key-glint: #ffffff42;
-  --face-shine: #ffffff0b;
-  --avatar-rim: #0004;
-  --metal: brightness(1);
   --danger-bg: #c03638;
-  --danger-hi: #c94343;
-  --danger-low: #aa2529;
   --danger-down: #942024;
-  --idle: var(--dim);
 
   /* Semantic aliases mapped onto */
   --surface-base: var(--base);
@@ -92,24 +75,12 @@
   --surface-panel: var(--layer);
   --surface-raised: var(--surface-lift);
   --surface-float: var(--float);
-  --field-bg: var(--hover);
-  --field-active: var(--hover);
-  --button-bg: var(--surface-lift);
-  --switch-off: var(--well);
-  --switch-thumb: var(--thumb-hi);
-  --seg-track: var(--well);
-  --seg-face: var(--surface-lift);
   --surface-hover: var(--hover);
   --surface-press: var(--press);
-  --text-1: var(--ink);
-  --text-2: var(--muted);
-  --text-3: var(--dim);
-  --text-4: var(--off);
   --line-faint: var(--seam);
   --line: var(--edge);
   --line-strong: var(--line-heavy);
   --focus: var(--halo);
-  --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
   --selected: var(--current);
   --signal: var(--warn);
   --signal-fill: #ffca7b;
@@ -124,7 +95,7 @@
   --kind-config: #9aa7b8;
   --kind-image: #80aedb;
   --kind-archive: #c49a80;
-  --kind-other: var(--text-3);
+  --kind-other: var(--muted);
   --inset: var(--surface-lift);
   --veil: var(--cover);
 }
@@ -153,21 +124,16 @@
   --surface-low: var(--surface-lift);
   --float: #fff;
 
-  /* ink */
+  /* ink: three tones (words, what is said about them, what is off or only a hint) */
   --ink: #1d1d1d;
-  --body-ink: var(--ink);
   --muted: #575757;
-  --dim: var(--muted);
-  --off: #606060;
-  /* the hint in an empty field: clearly quieter than words somebody wrote */
-  --placeholder: #7c7c7c;
+  --off: #767676;
 
   /* seams, edges & bevel lighting */
   --seam: #20202010;
   --edge: #20202014;
   --line-heavy: #20202024;
   --control-edge: transparent;
-  --field-edge: transparent;
   --rim: #ffffffa6;
   --light: #fff;
   --shade: #18181812;
@@ -182,8 +148,6 @@
   /* key, accents & status */
   --accent: #343434;
   --key: #292929;
-  --key-hi: var(--key);
-  --key-low: var(--key);
   --on-key: #ffffff;
   --good: #276754;
   --bad: #9c383e;
@@ -196,21 +160,10 @@
   --violet: #655389;
   --halo: #325d9f;
   --mine: #efefef;
-  --logo-hi: #56575e;
-  --logo-mid: #27272c;
-  --logo-low: #151519;
-  --logo-edge: #77787e;
-  --key-glint: #ffffff1f;
-  --face-shine: #ffffffef;
-  --avatar-rim: #16161d44;
-  --metal: brightness(0.95) contrast(1.06);
   --tray-hi: #797a81;
   --tray-low: #505157;
   --danger-bg: #b92b2f;
-  --danger-hi: #bf3738;
-  --danger-low: #a52529;
   --danger-down: #8a1d22;
-  --idle: var(--dim);
 
   /* Semantic aliases mapped onto */
   --surface-base: var(--base);
@@ -219,24 +172,12 @@
   --surface-panel: var(--layer);
   --surface-raised: var(--surface-lift);
   --surface-float: var(--float);
-  --field-bg: var(--hover);
-  --field-active: var(--hover);
-  --button-bg: var(--surface-lift);
-  --switch-off: var(--well);
-  --switch-thumb: var(--thumb-hi);
-  --seg-track: var(--well);
-  --seg-face: var(--surface-lift);
   --surface-hover: var(--hover);
   --surface-press: var(--press);
-  --text-1: var(--ink);
-  --text-2: var(--muted);
-  --text-3: var(--dim);
-  --text-4: var(--off);
   --line-faint: var(--seam);
   --line: var(--edge);
   --line-strong: var(--line-heavy);
   --focus: var(--halo);
-  --focus-glow: color-mix(in srgb, var(--halo) 25%, transparent);
   --selected: var(--current);
   --signal: var(--warn);
   --signal-fill: #ffd795;
@@ -250,18 +191,15 @@
   --kind-config: #55637a;
   --kind-image: #2f679e;
   --kind-archive: #8c5636;
-  --kind-other: var(--text-3);
+  --kind-other: var(--muted);
   --inset: var(--layer);
   --veil: var(--cover);
 }
 
 :root {
-  /* Aliases for independent design/explore studies. */
+  /* For the design/explore studies */
   --surface-canvas: var(--surface-main);
   --surface-frame: var(--surface-base);
-  --dur-base: var(--step);
-  --dur-fast: var(--fade);
-  --ease-enter: var(--ease);
   --danger-soft: color-mix(in srgb, var(--bad) 12%, transparent);
   --scrim: var(--veil);
 
@@ -281,31 +219,24 @@
 
   /* weights & type scale (derived from --ui-size, default 13px) */
   --weight-regular: 400;
-  --weight-label: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --strong: var(--weight-medium);
 
   --text-min: 12px;
-  --text-micro: max(var(--text-min), calc(var(--ui-size) - 1px));
-  --text-meta: var(--text-micro);
+  --text-meta: max(var(--text-min), calc(var(--ui-size) - 1px));
   --text-label: var(--ui-size);
   --text-body: calc(var(--ui-size) + 1px);
   --text-reading: calc(var(--ui-size) + 2px);
-  --text-heading: var(--text-body);
   --text-title: calc(var(--ui-size) + 3px);
   --text-display: calc(var(--ui-size) + 8px);
-  --text-xs: var(--text-meta);
-  --text-sm: var(--text-body);
 
-  --line-micro: calc(var(--text-micro) + 4px);
-  --line-meta: var(--line-micro);
+  --line-meta: calc(var(--text-meta) + 4px);
   --line-label: calc(var(--text-label) + 7px);
   --line-body: calc(var(--text-body) + 6px);
   --line-reading: calc(var(--text-reading) + 9px);
   --line-title: calc(var(--text-title) + 8px);
   --line-display: calc(var(--text-display) + 8px);
-  --line-item: var(--line-label);
 
   /* Chat reading type scale (derived from --chat-size, default 14px) */
   --text-chat: var(--chat-size);
@@ -320,25 +251,21 @@
   --line-chat-meta: calc(var(--text-chat-meta) + 4px);
 
   /* Type shorthands */
-  --micro: var(--weight-regular) var(--text-micro) / var(--line-micro) var(--font-sans);
   --meta: var(--weight-regular) var(--text-meta) / var(--line-meta) var(--font-sans);
-  --label: var(--weight-label) var(--text-label) / var(--line-label) var(--font-sans);
+  --label: var(--weight-regular) var(--text-label) / var(--line-label) var(--font-sans);
   --body: var(--weight-regular) var(--text-body) / var(--line-body) var(--font-sans);
   --reading: var(--weight-regular) var(--text-reading) / var(--line-reading) var(--font-sans);
-  --heading: var(--weight-medium) var(--text-heading) / var(--line-body) var(--font-sans);
+  --heading: var(--weight-medium) var(--text-body) / var(--line-body) var(--font-sans);
   --title: var(--weight-semibold) var(--text-title) / var(--line-title) var(--font-sans);
   --display: var(--strong) var(--text-display) / var(--line-display) var(--font-sans);
   --code: var(--weight-regular) var(--text-meta) / var(--line-label) var(--font-mono);
   --chat: var(--weight-regular) var(--text-chat) / var(--line-chat) var(--font-sans);
   --chat-code: var(--weight-regular) var(--text-chat-code) / var(--line-chat-code) var(--font-mono);
   --chat-heading: var(--strong) var(--text-chat-heading) / var(--line-chat-heading) var(--font-sans);
-  --chat-sub: var(--weight-label) var(--text-chat-sub) / var(--line-chat-sub) var(--font-sans);
+  --chat-sub: var(--weight-regular) var(--text-chat-sub) / var(--line-chat-sub) var(--font-sans);
   --chat-meta: var(--weight-regular) var(--text-chat-meta) / var(--line-chat-meta) var(--font-sans);
   --item: var(--weight-regular) var(--text-body) / var(--line-label) var(--font-sans);
   --emphasis: var(--weight-medium) var(--text-body) / var(--line-label) var(--font-sans);
-  --control: var(--label);
-  --panel-title: var(--emphasis);
-  --panel-label: var(--meta);
   --numbers: tabular-nums lining-nums;
 
   /* spacing scale u1–u10 */
@@ -355,58 +282,31 @@
   --u9: 32px;
   --u10: 40px;
 
-  /* Legacy semantic spacing aliases */
-  --hair: var(--u1);
-  --xs: var(--u2);
-  --tight: var(--u3);
-  --sm: var(--u4);
-  --row-pad: 10px;
-  --md: var(--u5);
-  --lg: var(--u6);
-  --xl: var(--u7);
-  --section: var(--u8);
-  --margin: var(--u9);
-  --panel-pad: var(--row-pad);
-  --panel-inset: calc(var(--lg) - var(--panel-pad));
-  --panel-head: var(--u10);
-  --panel-row: var(--hit);
+  /* spacing by part */
+  --panel-inset: calc(var(--u6) - var(--u5));
   --member-size: 24px;
   /* portrait sizes (Avatar size=sm, lg, xl, 2xl); the default is --member-size */
   --avatar-sm: 18px;
   --avatar-lg: 40px;
   --avatar-xl: 56px;
   --avatar-2xl: 88px;
-  --member-active: var(--panel-row);
-  --rail-row: var(--panel-row);
-  --dialog-pad: var(--u7);
   --control-pad: var(--u5);
-  --rail-pad: var(--u5);
   --chat-inset: var(--u8);
-  --list-gap: var(--u2);
-  --task-indent: calc(var(--row-pad) + var(--xl) + var(--sm));
 
-  /* radii r1–r5 + concentric semantic aliases */
+  /* radii A+ (boss #4457): inline 4, rows, buttons and fields 8, menus and tips 10, cards and the composer 12, dialogs 14 */
   --r1: 4px;
-  --r2: 7px;
+  --r2: 8px;
   --r3: 10px;
-  --r4: 14px;
-  --r5: 18px;
-  --round: 999px;
+  --r4: 12px;
+  --r5: 14px;
   --r-inline: var(--r1);
-  --r-button: var(--r2);
   --r-row: var(--r2);
   --r-menu: var(--r3);
-  --r-card: var(--r3);
-  --r-block: var(--r-card);
-  --r-modal: var(--r4);
-  --seg-pad: var(--bevel);
-  --r-segment: var(--r2);
-  --r-task: 12px;
-  --r-task-live: 14px;
-  --r-goal: 18px;
+  --r-card: var(--r4);
+  --r-modal: var(--r5);
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
-  --radius-pill: var(--round);
+  --radius-pill: 999px;
 
   /* hit sizes & structural metrics (grow with UI line height above default) */
   --mark: 20px;
@@ -414,19 +314,16 @@
   --hit: max(32px, calc(var(--line-label) + 12px));
   --hit-l: max(38px, calc(var(--line-body) + 16px));
   --compact: max(28px, calc(var(--line-meta) + 10px));
-  --regular: var(--hit);
   --row: max(44px, calc(var(--line-label) + var(--line-meta) + 6px));
   --row-l: max(48px, calc(var(--line-body) + var(--line-meta) + 8px));
   --row-xl: 56px;
   --meter: 4px;
-  --frame: 8px;
-  --grip: 10px;
   --rail-dot: 8px;
   --indicator: 2px;
 
   /* one level of a tree (the file tree): a chevron and the gap after it, so a row's chevron stands
    * under its parent's glyph */
-  --tree-indent: calc(var(--icon-inline) + var(--sm));
+  --tree-indent: calc(var(--icon-inline) + var(--u4));
   /* the blank margin left of a 16 px glyph's drawing (design/js/lib/icons.js), so a row's leading
    * glyph sits on the text edge by its ink: folder, code, the rounded ones (book, gear, image,
    * archive), file */
@@ -439,8 +336,6 @@
   /* a portrait inline in a line of text (a byline) */
   --avatar-inline: 16px;
   --titlebar-h: 44px;
-  --rail-w: clamp(176px, 16vw, 240px);
-  --panel-w: clamp(330px, 27vw, 396px);
   /* the conversation column: 716px, growing with a wide chat area (cqi: .conversation and
    * .group-head are the containers) up to 1040px */
   --measure: clamp(716px, 64cqi, 1040px);
@@ -450,7 +345,6 @@
   --disabled: 0.42;
 
   /* Stacking layers */
-  --z-body: 0;
   --z-sticky: 1;
   --z-menu: 4;
   --z-dialog: 8;
@@ -467,40 +361,25 @@
    *   --step  200 ms  a thing moves or turns in its place (tab, switch, arrow, new row)
    *   --shift 240 ms  a part folds, a page changes
    *   --spin  900 ms  one turn of a waiting mark
-   *   --ease comes to rest · --flow goes from one place to another · --exit leaves
-   * (--snap, --short, --move, --reveal, --settle, --cross are older names of the same values) */
+   *   --ease comes to rest · --flow goes from one place to another · --exit leaves */
   --touch: 80ms;
   --fade: 140ms;
   --step: 200ms;
   --shift: 240ms;
   --spin: 900ms;
-  --orbit: 1150ms;
   --beat: 42ms;
-  --highlight: 950ms;
-  /* one turn of a working mark: the member row's spinner and the arc on a working portrait */
-  --live-turn: 1.4s;
-  /* drawn 60 times a second whatever the screen: at 165 Hz each of its frames redraws the window */
-  --live-steps: steps(84);
   --ease: cubic-bezier(0.2, 0.72, 0.2, 1);
   --flow: cubic-bezier(0.4, 0, 0.2, 1);
   --exit: cubic-bezier(0.4, 0, 1, 1);
 
-  /* Compatibility for screens that still read the older names. */
-  --snap: var(--touch);
-  --short: var(--fade);
-  --move: var(--step);
-  --reveal: var(--shift);
-  --settle: var(--ease);
-  --cross: var(--flow);
-
-  /* Composer geometry (append-only, D4) */
+  /* Composer geometry */
   --composer-staged-max: 118px;
   --composer-chip-max: 240px;
   --composer-progress-min: 84px;
   --composer-picker-w: 298px;
   --composer-picker-max-h: 320px;
 
-  /* Shared avatar size (append-only, #7466) */
+  /* Shared avatar size */
   --avatar-md: 24px;
   /* In-conversation find and return to latest */
   --find-sender: 10em;
@@ -517,17 +396,11 @@
 [data-theme] {
   --on-danger: #ffffff;
   --danger-close: #be3a41;
-  --window-close: #ff6259;
-  --window-hide: #ffbe2f;
-  --window-expand: #2acb41;
   --thumb-hi: #ffffff;
-  --thumb-low: #e7e7e9;
-  --thumb-ink: #35363a;
   --bright-rim: #fff4;
   --dark-rim: #0002;
   --black-shadow: #0004;
   --track-shadow: #0003;
-  --track-edge: #0001;
   --photo-well: #0d0d0fee;
   --photo-ink: #f5f5f6;
   --photo-muted: #bababf;
@@ -547,34 +420,20 @@
   --drop-float: inset 0 1px var(--light), 0 2px 5px var(--shade), 0 8px 24px var(--shade);
   --drop-writing: inset 0 1px var(--light), 0 1px 4px var(--shade), 0 5px 18px var(--shade);
   --tint: color-mix(in srgb, var(--accent) 7%, transparent);
-  --tint-edge: color-mix(in srgb, var(--accent) 24%, transparent);
   --plane: none;
   --raised: var(--drop-small);
   --sunken: none;
   --overlay: var(--drop-float);
   --key-shadow: var(--drop-small);
-  --sheen: none;
   --control-shadow: var(--drop-small);
-  --groove: none;
   --input-shadow: none;
   --input-hover: inset 0 0 0 1px var(--edge);
   --surface: var(--surface-lift);
-  --focus-halo: 0 0 0 2px var(--focus-glow);
   --field-focus: inset 0 0 0 1.5px var(--halo);
 
-  /* Backward-compat aliases */
-  --float-edge: var(--contact);
-  --hairline: inset 0 0 0 var(--stroke) var(--edge);
-  --field-line: var(--input-shadow);
-  --field-hover: var(--input-hover);
-  --focus-ring: var(--hair) solid var(--focus);
-  --float-line: 0 0 0 var(--stroke) var(--float-edge);
-  --shadow-tip: var(--overlay);
+  --focus-ring: var(--u1) solid var(--focus);
   --shadow: var(--overlay);
-  --shadow-dialog: var(--overlay);
-  --lift-tip: var(--overlay);
   --lift: var(--overlay);
-  --lift-dialog: var(--overlay);
 }
 
 /* #1121, main window first. Lead the eye from the quiet rail through threads to the chat.
@@ -604,17 +463,14 @@
   --surface-head: var(--paper);
   --depth-head: none;
   --surface-answer: var(--surface-lift);
-  --surface-answer-key: var(--hover);
   --surface-active-row: var(--surface-lift);
   --depth-active-row: var(--drop-small);
   --surface-work: var(--working);
-  --depth-composer: var(--drop-writing);
   --filter-head: none;
   --filter-composer: none;
   --filter-menu: none;
   --filter-pill: none;
   --filter-tab: none;
-  --filter-tip: none;
   --surface-window-lit: var(--base);
   --surface-window-close: var(--danger-close);
   --surface-column: var(--paper);
@@ -625,7 +481,6 @@
   --surface-decision: var(--well);
   --surface-own: var(--mine);
   --surface-table-head: var(--layer);
-  --surface-paper-stack: color-mix(in srgb, var(--text-1) 24%, var(--surface-panel));
   --surface-inset: var(--inset);
   --surface-avatar: linear-gradient(var(--tray-hi), var(--tray-low));
 
@@ -682,7 +537,6 @@
   /* Surfaces: a tone that says something */
   --surface-signal: var(--signal-soft);
   --surface-signal-hover: color-mix(in srgb, var(--warn) 18%, transparent);
-  --surface-good: color-mix(in srgb, var(--good) 12%, transparent);
   --surface-note: color-mix(in srgb, currentColor 8%, transparent);
   --surface-badge: color-mix(in srgb, currentColor 10%, transparent);
   --surface-mention: color-mix(in srgb, var(--info) 12%, transparent);
@@ -693,11 +547,8 @@
   --surface-find-match: var(--find-match);
   --surface-find-active: var(--find-active);
   --surface-selection: color-mix(in srgb, var(--accent) 28%, var(--paper));
-  --surface-diff-hunk: color-mix(in srgb, var(--info) 8%, transparent);
   --surface-diff-del: color-mix(in srgb, var(--bad) 9%, transparent);
   --surface-diff-ins: color-mix(in srgb, var(--good) 9%, transparent);
-  --surface-ref-head: color-mix(in srgb, var(--info) 16%, transparent);
-  --surface-ref-owner: color-mix(in srgb, var(--good) 14%, transparent);
 
   /* Dots and bars: a small mark filled with a tone */
   --dot-good: var(--good);
@@ -707,19 +558,14 @@
   --dot-signal: var(--signal-fill);
   /* What is written on that fill: the same dark ink in both themes */
   --on-signal: #191919;
-  --dot-stuck: var(--danger-bg);
-  --dot-strong: var(--text-1);
+  --dot-strong: var(--ink);
   --dot-busy: var(--working);
-  --dot-past: var(--text-3);
-  --dot-quiet: var(--dim);
-  --dot-idle: var(--idle);
+  --dot-past: var(--muted);
+  --dot-quiet: var(--muted);
+  --dot-idle: var(--muted);
   --dot-stopped: var(--muted);
   --dot-off: var(--off);
   --dot-on-key: var(--on-key);
-  /* In a thread: the checkpoints of a task still to come, and the bar in the goal */
-  --dot-point: color-mix(in srgb, var(--working) 28%, var(--well));
-  --dot-goal-rest: color-mix(in srgb, var(--key), var(--on-key) 18%);
-  --dot-goal-done: color-mix(in srgb, var(--good) 62%, var(--on-key));
 
   /* Lines drawn as a filled box: between menu items, the guides of a tree, the grip between columns */
   --line-divider: transparent;
@@ -738,15 +584,12 @@
   --divider-gutter: 0;
   --divider-split: 0;
   --divider-table: var(--stroke) solid var(--seam);
-  --divider-table-edge: var(--stroke) solid var(--edge);
   --divider-rule: 0;
-  --divider-trace: var(--stroke) solid var(--edge);
   --divider-quote: 2px solid var(--line-heavy);
   --divider-blockquote: 3px solid var(--line-heavy);
   --divider-reply: var(--indicator) solid var(--line-heavy);
   --divider-reply-ask: var(--indicator) solid var(--warn);
-  --divider-drop: var(--stroke) dashed var(--dim);
-  --divider-target: var(--stroke) dashed var(--line-heavy);
+  --divider-drop: var(--stroke) dashed var(--muted);
   --focus-ring-photo: var(--stroke) solid var(--photo-ink);
 
   /* Edges: the window, its columns and heads */
@@ -760,7 +603,6 @@
 
   /* Edges: cards and what lies in them */
   --edge-card: none;
-  --edge-inner: none;
   --edge-code: none;
   --edge-decision: none;
   --edge-bubble: none;
@@ -775,12 +617,12 @@
   --edge-chip-error: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 45%, transparent);
   --edge-badge: none;
   --edge-avatar: none;
-  --edge-figure: 0 0 0 var(--hair) var(--edge);
+  --edge-figure: 0 0 0 var(--u1) var(--edge);
   --edge-help: inset 0 0 0 var(--stroke) var(--control-edge);
   --edge-key-cap: none;
   --edge-pip: inset 0 0 0 1.25px var(--line-heavy);
   --edge-pip-lg: inset 0 0 0 1.5px var(--line-heavy);
-  --edge-dot-stopped: inset 0 0 0 1px var(--idle);
+  --edge-dot-stopped: inset 0 0 0 1px var(--muted);
   --edge-sample-hover: 0 0 0 1px var(--control-edge);
   --edge-sample-on: 0 0 0 1.5px var(--accent);
 
@@ -792,8 +634,6 @@
   --edge-danger: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--bad) 40%, transparent);
   --edge-control-error: 0 0 0 var(--stroke) var(--bad);
   --edge-find-row: 0 0 0 var(--u3) var(--find-row);
-  --edge-ref-head: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--info) 38%, transparent);
-  --edge-ref-owner: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--good) 32%, transparent);
 
   /* Edges: what is written in or switched */
   --edge-composer: var(--drop-writing);
@@ -819,10 +659,6 @@
   /* Cuts: a ring in the tone of what lies under a mark, which sets it off */
   --cut-window: 0 0 0 1px var(--base);
   --cut-column: 0 0 0 1px var(--paper);
-  --cut-column-wide: 0 0 0 2px var(--paper);
-  --cut-card: 0 0 0 1.5px var(--layer);
-  --cut-raised: 0 0 0 1.5px var(--surface-lift);
-  --cut-hover: 0 0 0 1.5px var(--hover);
 
   /* Depth: what lies in the window */
   --depth-column: var(--plane);
@@ -830,8 +666,6 @@
   --depth-raised: var(--raised);
   --depth-sunken: var(--sunken);
   --depth-small: var(--drop-small);
-  --depth-task: 0 6px 16px -6px var(--shade), inset 0 1px var(--light);
-  --depth-goal: 0 10px 24px -10px var(--shade);
   --depth-mark: var(--drop-small);
   --depth-dot: inset 0 1px 1px var(--bright-rim);
   --depth-breath:
@@ -860,7 +694,6 @@
   --depth-notice: var(--overlay);
   --depth-peek: var(--overlay);
   --depth-pill: var(--overlay);
-  --depth-drag: var(--overlay);
   --depth-play: var(--overlay);
   --depth-photo: 0 15px 40px var(--track-shadow);
   --depth-photo-tool: inset 0 var(--stroke) var(--photo-hover), 0 2px 5px var(--track-shadow);
@@ -869,31 +702,10 @@
   --photo-press: color-mix(in srgb, var(--thumb-hi) 18%, transparent);
   --media-thumb-face: var(--thumb-hi);
 
-  /* Corners by kind (--r-inline, --r-button, --r-row, --r-card, --r-menu, --r-menu-item, --r-modal and
-     --radius-pill are set with the scale) */
+  /* Corners by kind (--r-inline, --r-row, --r-menu, --r-card, --r-modal, --r-menu-item and --radius-pill are
+     set with the scale). */
   --r-column: 0;
-  --r-composer: var(--r5);
-  --r-bubble: var(--r4);
-  --r-bubble-tail: var(--r2);
-  --r-field: var(--r2);
-  --r-search: var(--r3);
-  --r-track: var(--r3);
-  --r-tick: var(--r1);
-  --r-chip: var(--r2);
-  --r-choice: var(--r2);
-  --r-tip: var(--r2);
-  --r-notice: var(--r3);
-  --r-card-inner: calc(var(--r3) - var(--u2));
-  --r-block-small: var(--r2);
-  --r-code: var(--r2);
-  --r-code-block: var(--r3);
-  --r-picture: var(--r1);
-  --r-viewer: var(--r3);
-  --r-bar: var(--r1);
   --r-avatar: 32%;
-  --r-avatar-compact: var(--r1);
-  --decision-radius: var(--r4);
-  --decision-answered-radius: var(--r3);
 }
 
 /* An opened member lies over a side column that is darker than it, or lighter. */
@@ -961,4 +773,72 @@
       --filter-tab: var(--glass-filter) url("#q-rim-tab");
     }
   }
+}
+
+/* Older names, each an alias of the one name for its value. The stylesheets are being renamed (#card-2128
+   pieces C–H); when none reads a name any more, it goes from here. Nothing new reads them. */
+:root,
+[data-theme] {
+  --dim: var(--muted);
+  --text-1: var(--ink);
+  --text-2: var(--muted);
+  --text-3: var(--muted);
+  --text-4: var(--off);
+  --placeholder: var(--off);
+  --body-ink: var(--ink);
+  --hair: var(--u1);
+  --xs: var(--u2);
+  --tight: var(--u3);
+  --sm: var(--u4);
+  --md: var(--u5);
+  --lg: var(--u6);
+  --xl: var(--u7);
+  --section: var(--u8);
+  --margin: var(--u9);
+  --row-pad: var(--u5);
+  --panel-pad: var(--u5);
+  --rail-pad: var(--u5);
+  --dialog-pad: var(--u7);
+  --panel-head: var(--u10);
+  --r-button: var(--r-row);
+  --r-field: var(--r-row);
+  --r-chip: var(--r-row);
+  --r-choice: var(--r-row);
+  --r-tip: var(--r-menu);
+  --r-block-small: var(--r-row);
+  --r-code: var(--r-row);
+  --r-bubble-tail: var(--r-row);
+  --r-block: var(--r-card);
+  --r-code-block: var(--r-card);
+  --r-viewer: var(--r-card);
+  --decision-answered-radius: var(--r-card);
+  --r-search: var(--r-menu);
+  --r-track: var(--r-menu);
+  --r-notice: var(--r-menu);
+  --r-tick: var(--r-inline);
+  --r-picture: var(--r-inline);
+  --r-bar: var(--r-inline);
+  --r-avatar-compact: var(--r-inline);
+  --r-bubble: var(--r-modal);
+  --r-task-live: var(--r-card);
+  --r-card-inner: var(--r-menu-item);
+  --r-composer: var(--r-card);
+  --round: var(--radius-pill);
+  --decision-radius: var(--r-modal);
+  --regular: var(--hit);
+  --panel-row: var(--hit);
+  --text-xs: var(--text-meta);
+  --text-sm: var(--text-body);
+  --line-micro: var(--line-meta);
+  --line-item: var(--line-label);
+  --micro: var(--meta);
+  --control: var(--label);
+  --weight-label: var(--weight-regular);
+  --short: var(--fade);
+  --move: var(--step);
+  --settle: var(--ease);
+  --cross: var(--flow);
+  --dur-base: var(--step);
+  --dur-fast: var(--fade);
+  --ease-enter: var(--ease);
 }

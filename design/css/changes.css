@@ -67,7 +67,7 @@
 
 .changes-list .change-row {
   gap: var(--u4);
-  padding-inline: var(--row-pad);
+  padding-inline: var(--panel-inset);
   color: var(--ink);
   font: var(--label);
 }
@@ -103,7 +103,7 @@
 
 .changes-note {
   display: block;
-  padding: var(--u2) var(--row-pad);
+  padding: var(--u2) var(--panel-inset);
   font: var(--meta);
   font-variant-numeric: var(--numbers);
   color: var(--muted);

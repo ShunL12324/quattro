@@ -88,14 +88,14 @@
   font-size: 40px;
   line-height: 1.4;
   letter-spacing: -0.03em;
-  margin: var(--row-pad) 0;
+  margin: var(--u5) 0;
 }
 .intro p,
 .spec-part > div:first-child > p {
   color: var(--muted);
   font: var(--label);
   line-height: 1.85;
-  margin-top: var(--row-pad);
+  margin-top: var(--u5);
   max-width: 640px;
 }
 .intro p {
@@ -176,7 +176,7 @@
 .colors {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
-  gap: var(--u6) var(--row-pad);
+  gap: var(--u6) var(--u5);
   margin-top: var(--u6);
 }
 .colors span {
@@ -200,7 +200,7 @@
   display: grid;
   justify-items: start;
   align-content: end;
-  gap: var(--row-pad);
+  gap: var(--u5);
   min-height: 80px;
   min-width: 75px;
 }
@@ -240,7 +240,7 @@
 .glyphs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
-  gap: var(--row-pad);
+  gap: var(--u5);
 }
 .glyph {
   display: grid;
@@ -440,7 +440,7 @@ tr:last-child td {
   grid-template-columns: repeat(4, 1fr);
   border-radius: 16px;
   overflow: hidden;
-  margin-top: var(--row-pad);
+  margin-top: var(--u5);
 }
 .ramp span {
   display: block;

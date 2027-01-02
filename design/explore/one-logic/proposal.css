@@ -76,7 +76,7 @@
   box-shadow: var(--depth-active-row);
   border-radius: var(--r-row);
   margin-block: var(--u1);
-  padding: var(--u3) var(--row-pad);
+  padding: var(--u3) var(--u5);
 }
 .ol-main {
   display: flex;
@@ -138,7 +138,7 @@
   text-align: left;
 }
 .ol-details :is(.subtask-sec, .task-history) {
-  margin-inline: calc(-1 * var(--row-pad));
+  margin-inline: calc(-1 * var(--u5));
 }
 .ol-dependency {
   flex: 1;
@@ -205,7 +205,7 @@
   display: block;
 }
 .ol-result .thread-new {
-  margin-inline-end: var(--row-pad);
+  margin-inline-end: var(--u5);
 }
 [data-section="asked"] .ol-jump {
   display: inline;
@@ -237,7 +237,7 @@
 .ol-member-link {
   flex: none;
   min-height: var(--hit);
-  padding-inline: var(--row-pad);
+  padding-inline: var(--u5);
   color: var(--warn);
 }
 .member[data-status="error"] .ol-member-link {

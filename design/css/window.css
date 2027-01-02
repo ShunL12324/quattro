@@ -266,7 +266,7 @@
   min-width: 10em;
   height: var(--u8);
   padding-inline: var(--u5);
-  margin-right: var(--row-pad);
+  margin-right: var(--u5);
   border-radius: var(--radius-pill);
   font: var(--meta);
   font-variant-numeric: tabular-nums;

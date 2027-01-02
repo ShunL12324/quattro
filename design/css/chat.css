@@ -741,7 +741,7 @@
   display: flex;
   align-items: center;
   justify-content: space-evenly;
-  border-radius: var(--r-card-inner);
+  border-radius: var(--r-menu-item);
   overflow: hidden;
   height: 108px;
   padding: var(--u3);
@@ -885,7 +885,7 @@
   gap: var(--u2);
   margin: var(--u2) 0;
   padding: var(--u3) var(--u4);
-  border-radius: var(--r-card-inner);
+  border-radius: var(--r-menu-item);
   background: var(--surface-sunken);
 }
 .steps-foot {
@@ -965,7 +965,7 @@
 .decision-list button {
   width: 100%;
   min-height: var(--row);
-  padding: var(--u4) var(--row-pad);
+  padding: var(--u4) var(--u5);
   text-align: left;
   border-radius: var(--r-menu-item);
 }

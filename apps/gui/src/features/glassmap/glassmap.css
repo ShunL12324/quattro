@@ -85,7 +85,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  border-radius: var(--r-modal);
+  border-radius: var(--r-card);
   cursor: pointer;
 }
 
@@ -117,7 +117,7 @@
 
 .gm-words {
   position: relative;
-  padding: var(--row-pad) var(--u5);
+  padding: var(--u5);
 }
 
 .gm-title {
@@ -160,7 +160,7 @@
 
 .is-done .gm-words,
 .is-later .gm-words {
-  padding: calc(var(--row-pad) + var(--bevel)) var(--u5);
+  padding: calc(var(--u5) + var(--bevel)) var(--u5);
 }
 
 .is-done .gm-title,
@@ -192,7 +192,7 @@
 
 /* ---- Steps: one groove beside each */
 .gm-steps {
-  margin: var(--u4) calc(-1 * var(--u3)) 0 calc(var(--row-pad) + var(--bevel));
+  margin: var(--u4) calc(-1 * var(--u3)) 0 calc(var(--u5) + var(--bevel));
   padding: 0;
   list-style: none;
 }
@@ -276,7 +276,7 @@
 /* ---- What somebody works on right now breathes: a light over its piece of the groove, on glass and without it */
 .gm-at {
   position: relative;
-  margin-left: calc(var(--row-pad) + var(--bevel));
+  margin-left: calc(var(--u5) + var(--bevel));
 }
 
 .gm-breath {

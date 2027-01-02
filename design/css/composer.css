@@ -30,7 +30,7 @@
 .composer {
   position: relative;
   padding: var(--u4) var(--u5);
-  border-radius: var(--r-composer);
+  border-radius: var(--r-card);
   background: var(--surface-composer);
   box-shadow: var(--edge-composer);
   transition:

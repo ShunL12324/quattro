@@ -1,6 +1,5 @@
 /* What scrolls on its own (ui/Pane.tsx); an edge fades only while there is more beyond it. */
 .pane {
-  --row-pad: var(--panel-inset);
   --fade-top: 0px;
   --fade-bottom: 0px;
 

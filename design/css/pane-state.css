@@ -5,7 +5,7 @@
   align-items: flex-start;
   gap: var(--u2);
   min-width: 0;
-  padding: var(--u4) var(--row-pad);
+  padding: var(--u4) var(--u5);
   color: var(--muted);
 }
 

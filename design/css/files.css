@@ -8,7 +8,7 @@
 }
 .folder-head {
   min-height: var(--hit);
-  margin-inline: var(--row-pad);
+  margin-inline: var(--panel-inset);
 }
 .folder-head small {
   flex: none;
@@ -41,7 +41,7 @@
 }
 .snippet pre {
   display: grid;
-  gap: var(--row-pad);
+  gap: var(--panel-inset);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: clip;
@@ -79,7 +79,7 @@
   gap: var(--u4);
   width: 100%;
   min-height: var(--hit);
-  padding: var(--u3) var(--row-pad);
+  padding: var(--u3) var(--panel-inset);
   border: 0;
   border-radius: var(--r-row);
   font: var(--label);
@@ -129,7 +129,7 @@
   color: var(--muted);
 }
 .file-empty {
-  padding: var(--u3) var(--row-pad);
+  padding: var(--u3) var(--panel-inset);
   font: var(--meta);
   color: var(--muted);
 }
@@ -169,7 +169,7 @@
 /* The file tree: a folder opens under its row, each level --tree-indent further in, so a row's
  * chevron stands under its parent's glyph; a guide line runs down an open folder's contents. */
 .tree-row {
-  padding-left: calc(var(--row-pad) + var(--depth, 0) * var(--tree-indent));
+  padding-left: calc(var(--panel-inset) + var(--depth, 0) * var(--tree-indent));
 }
 .tree-row > .svgbox:first-child {
   color: var(--off);
@@ -202,7 +202,7 @@
   position: absolute;
   inset-block: 0;
   left: calc(
-    var(--row-pad) + var(--depth, 0) * var(--tree-indent) +
+    var(--panel-inset) + var(--depth, 0) * var(--tree-indent) +
       (var(--icon-inline) - var(--stroke)) / 2 - var(--u1)
   );
   width: var(--stroke);
@@ -211,7 +211,7 @@
 }
 .tree-note {
   padding-left: calc(
-    var(--row-pad) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent)
+    var(--panel-inset) + var(--depth, 0) * var(--tree-indent) + var(--tree-indent)
   );
 }
 /* A file's text with its line numbers in the main-area reader (「银雕」 .file-source). */

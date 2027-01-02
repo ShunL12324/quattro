@@ -56,7 +56,7 @@
 .chat-find .input-wrap {
   flex: 1;
   margin-inline: var(--find-gutter);
-  padding-inline: var(--row-pad);
+  padding-inline: var(--u5);
   gap: var(--u4);
 }
 .chat-find .input-wrap > svg {

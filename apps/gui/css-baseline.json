@@ -1,6 +1,5 @@
 {
   "apps/gui/src/app/shell.css": {
-    "--row-pad is retired": 1,
     "84px in \"--tb-pad\" is not a design value": 1
   },
   "apps/gui/src/app/threads.css": {
@@ -9,14 +8,9 @@
     "24px in \"min-height\" is not a design value": 1
   },
   "apps/gui/src/features/chat/chat.css": {
-    "--r-card-inner is retired": 1,
     "20px in \"--s\" is not a design value": 1
   },
-  "apps/gui/src/features/files/filetree.css": {
-    "--row-pad is retired": 1
-  },
   "apps/gui/src/features/glassmap/glassmap.css": {
-    "--row-pad is retired": 4,
     "1px in \"height\" is not a design value": 1,
     "26px in \"height\" is not a design value": 1,
     "30px in \"height\" is not a design value": 1,
@@ -24,12 +18,6 @@
     "34px in \"height\" is not a design value": 1,
     "4px in \"height\" is not a design value": 1,
     "50px in \"height\" is not a design value": 1
-  },
-  "apps/gui/src/features/library/library.css": {
-    "--row-pad is retired": 2
-  },
-  "apps/gui/src/features/members/members.css": {
-    "--row-pad is retired": 3
   },
   "apps/gui/src/features/runs/runs.css": {
     "dead class .usage-head": 2
@@ -44,9 +32,6 @@
     "28px in \"height\" is not a design value": 1,
     "44px in \"height\" is not a design value": 2
   },
-  "apps/gui/src/styles/places.css": {
-    "--row-pad is retired": 1
-  },
   "design/css/base.css": {
     "dead class .chart": 1,
     "dead class .cover": 1,
@@ -54,13 +39,8 @@
     "dead class .panel-content": 1,
     "dead class .snippet": 1
   },
-  "design/css/changes.css": {
-    "--row-pad is retired": 2
-  },
   "design/css/chat.css": {
     "--hit-l is retired": 2,
-    "--r-card-inner is retired": 2,
-    "--row-pad is retired": 1,
     "0.16s in \"animation-delay\" is not a design value": 1,
     "0.32s in \"animation-delay\" is not a design value": 1,
     "1.4s in \"--flash-duration\" is not a design value": 1,
@@ -81,11 +61,9 @@
   },
   "design/css/composer.css": {
     "--compact is retired": 1,
-    "--r-composer is retired": 1,
     "dead class .tools": 3
   },
   "design/css/controls.css": {
-    "--row-pad is retired": 2,
     "1 in \"z-index\" is not a design value": 1,
     "12px in \"height\" is not a design value": 1,
     "dead class .cascade": 3,
@@ -104,7 +82,6 @@
     "dead class .choices--grid": 2
   },
   "design/css/doc.css": {
-    "--row-pad is retired": 6,
     "1.4 in \"line-height\" is not a design value": 1,
     "1.6 in \"line-height\" is not a design value": 1,
     "1.75 in \"line-height\" is not a design value": 2,
@@ -120,7 +97,6 @@
     "56px in \"height\" is not a design value": 3
   },
   "design/css/examples.css": {
-    "--row-pad is retired": 6,
     "0.82s in \"animation\" is not a design value": 1,
     "1 in \"z-index\" is not a design value": 1,
     "10px in \"border-radius\" is not a design value": 1,
@@ -130,12 +106,10 @@
   },
   "design/css/files.css": {
     "--compact is retired": 1,
-    "--row-pad is retired": 7,
     "2 in \"z-index\" is not a design value": 1,
     "dead class .snippet": 7
   },
   "design/css/find.css": {
-    "--row-pad is retired": 1,
     "dead class .folder-link": 3
   },
   "design/css/flow.css": {
@@ -144,7 +118,6 @@
     "dead class .member-body": 2
   },
   "design/css/gauge.css": {
-    "--row-pad is retired": 1,
     "12px in \"height\" is not a design value": 1,
     "20px in \"height\" is not a design value": 1,
     "6px in \"height\" is not a design value": 2,
@@ -156,11 +129,9 @@
     "dead class .status-summary": 2
   },
   "design/css/group-settings.css": {
-    "--row-pad is retired": 1,
     "40px in \"--group-emblem\" is not a design value": 1
   },
   "design/css/identity.css": {
-    "--row-pad is retired": 1,
     "dead class .q4": 1,
     "dead class .typing": 1
   },
@@ -176,11 +147,9 @@
     "300ms in \"animation\" is not a design value": 1
   },
   "design/css/library.css": {
-    "--compact is retired": 2,
-    "--row-pad is retired": 3
+    "--compact is retired": 2
   },
   "design/css/members.css": {
-    "--row-pad is retired": 1,
     "1 in \"z-index\" is not a design value": 1,
     "12px in \"padding-left\" is not a design value": 1,
     "14px in \"--crown-badge\" is not a design value": 1,
@@ -199,7 +168,6 @@
   },
   "design/css/pages.css": {
     "--hit-l is retired": 1,
-    "--row-pad is retired": 3,
     "84px in \"--s\" is not a design value": 1,
     "dead class .cast": 1,
     "dead class .detail-tasks": 1,
@@ -211,7 +179,6 @@
     "0 in \"z-index\" is not a design value": 1
   },
   "design/css/pane-state.css": {
-    "--row-pad is retired": 1,
     "300ms in \"animation\" is not a design value": 1
   },
   "design/css/settings.css": {
@@ -237,7 +204,6 @@
     "32px in \"min-height\" is not a design value": 1
   },
   "design/css/tasks.css": {
-    "--row-pad is retired": 9,
     "14px in \"gap\" is not a design value": 1,
     "14px in \"margin-inline\" is not a design value": 1,
     "14px in \"margin-left\" is not a design value": 1,
@@ -277,29 +243,20 @@
     "dead class .waiting-label": 1
   },
   "design/css/tokens.css": {
-    "retired token --body-ink": 1,
     "retired token --compact": 1,
-    "retired token --control": 1,
     "retired token --cross": 1,
     "retired token --decision-answered-radius": 1,
     "retired token --decision-radius": 1,
-    "retired token --dialog-pad": 1,
     "retired token --dim": 1,
     "retired token --dur-base": 1,
     "retired token --dur-fast": 1,
     "retired token --ease-enter": 1,
     "retired token --hair": 1,
     "retired token --hit-l": 1,
-    "retired token --idle": 1,
     "retired token --lg": 1,
-    "retired token --line-item": 1,
-    "retired token --line-micro": 1,
     "retired token --margin": 1,
     "retired token --md": 1,
-    "retired token --member-active": 1,
-    "retired token --micro": 1,
     "retired token --move": 1,
-    "retired token --panel-head": 1,
     "retired token --panel-row": 1,
     "retired token --r-avatar-compact": 1,
     "retired token --r-bar": 1,
@@ -315,12 +272,9 @@
     "retired token --r-code-block": 1,
     "retired token --r-composer": 1,
     "retired token --r-field": 1,
-    "retired token --r-goal": 1,
     "retired token --r-notice": 1,
     "retired token --r-picture": 1,
     "retired token --r-search": 1,
-    "retired token --r-segment": 1,
-    "retired token --r-task": 1,
     "retired token --r-task-live": 1,
     "retired token --r-tick": 1,
     "retired token --r-tip": 1,
@@ -331,121 +285,35 @@
     "retired token --r3": 1,
     "retired token --r4": 1,
     "retired token --r5": 1,
-    "retired token --rail-row": 1,
     "retired token --regular": 1,
-    "retired token --reveal": 1,
     "retired token --round": 1,
     "retired token --row-pad": 1,
     "retired token --section": 1,
     "retired token --settle": 1,
     "retired token --short": 1,
     "retired token --sm": 1,
-    "retired token --snap": 1,
     "retired token --text-1": 1,
     "retired token --text-2": 1,
     "retired token --text-3": 1,
     "retired token --text-4": 1,
-    "retired token --text-sm": 1,
-    "retired token --text-xs": 1,
     "retired token --tight": 1,
-    "retired token --weight-label": 1,
     "retired token --xl": 1,
     "retired token --xs": 1,
-    "unread token --avatar-rim": 1,
     "unread token --beat": 1,
-    "unread token --button-bg": 1,
-    "unread token --cut-card": 1,
-    "unread token --cut-column-wide": 1,
-    "unread token --cut-hover": 1,
-    "unread token --cut-raised": 1,
-    "unread token --danger-hi": 1,
-    "unread token --danger-low": 1,
-    "unread token --depth-composer": 1,
-    "unread token --depth-drag": 1,
-    "unread token --depth-goal": 1,
     "unread token --depth-tab": 1,
-    "unread token --depth-task": 1,
-    "unread token --divider-table-edge": 1,
-    "unread token --divider-target": 1,
-    "unread token --divider-trace": 1,
-    "unread token --dot-goal-done": 1,
-    "unread token --dot-goal-rest": 1,
-    "unread token --dot-point": 1,
-    "unread token --dot-stuck": 1,
-    "unread token --edge-inner": 1,
-    "unread token --edge-ref-head": 1,
-    "unread token --edge-ref-owner": 1,
-    "unread token --face-shine": 1,
-    "unread token --field-active": 1,
-    "unread token --field-bg": 1,
-    "unread token --field-edge": 1,
-    "unread token --field-hover": 1,
-    "unread token --field-line": 1,
     "unread token --filter-tab": 1,
-    "unread token --filter-tip": 1,
-    "unread token --float-edge": 1,
-    "unread token --float-line": 1,
-    "unread token --focus-glow": 1,
-    "unread token --focus-halo": 1,
-    "unread token --frame": 1,
-    "unread token --grip": 1,
-    "unread token --groove": 1,
-    "unread token --hairline": 1,
-    "unread token --highlight": 1,
-    "unread token --key-glint": 1,
-    "unread token --key-hi": 1,
-    "unread token --key-low": 1,
-    "unread token --lift-dialog": 1,
-    "unread token --lift-tip": 1,
-    "unread token --list-gap": 1,
-    "unread token --live-steps": 1,
-    "unread token --live-turn": 1,
-    "unread token --logo-edge": 1,
-    "unread token --logo-hi": 1,
-    "unread token --logo-low": 1,
-    "unread token --logo-mid": 1,
-    "unread token --metal": 1,
     "unread token --mono": 1,
-    "unread token --orbit": 1,
-    "unread token --panel-label": 1,
-    "unread token --panel-title": 1,
-    "unread token --panel-w": 1,
-    "unread token --rail-w": 1,
     "unread token --row-tall": 1,
     "unread token --sans": 1,
     "unread token --scrim": 1,
-    "unread token --seg-face": 1,
-    "unread token --seg-pad": 1,
-    "unread token --seg-track": 1,
     "unread token --shadow": 1,
-    "unread token --shadow-dialog": 1,
-    "unread token --shadow-tip": 1,
-    "unread token --sheen": 1,
-    "unread token --surface-answer-key": 1,
     "unread token --surface-canvas": 1,
-    "unread token --surface-diff-hunk": 1,
     "unread token --surface-frame": 1,
-    "unread token --surface-good": 1,
-    "unread token --surface-paper-stack": 1,
-    "unread token --surface-ref-head": 1,
-    "unread token --surface-ref-owner": 1,
     "unread token --surface-tab": 1,
-    "unread token --switch-off": 1,
-    "unread token --switch-thumb": 1,
-    "unread token --task-indent": 1,
-    "unread token --thumb-ink": 1,
-    "unread token --thumb-low": 1,
-    "unread token --tint-edge": 1,
-    "unread token --track-edge": 1,
-    "unread token --veil": 1,
-    "unread token --window-close": 1,
-    "unread token --window-expand": 1,
-    "unread token --window-hide": 1,
-    "unread token --z-body": 1
+    "unread token --veil": 1
   },
   "design/css/window.css": {
     "--hit-l is retired": 4,
-    "--row-pad is retired": 1,
     "1 in \"z-index\" is not a design value": 1,
     "2 in \"z-index\" is not a design value": 2,
     "4 in \"z-index\" is not a design value": 1,

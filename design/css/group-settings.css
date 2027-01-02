@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--u5);
-  padding: var(--u3) var(--row-pad) var(--u6);
+  padding: var(--u3) var(--panel-inset) var(--u6);
   font: var(--label);
 }
 

@@ -909,6 +909,9 @@ summary .ic-chevron-right {
   line-height: 1;
   color: var(--muted);
 }
+.menu-item .select-tag {
+  color: var(--off);
+}
 .select-pop {
   position: absolute;
   z-index: var(--z-menu);
@@ -1004,7 +1007,7 @@ summary .ic-chevron-right {
   display: flex;
   align-items: center;
   gap: var(--u4);
-  padding: var(--u5) var(--row-pad);
+  padding: var(--u5) var(--u5);
   font: var(--label);
   color: var(--muted);
 }
@@ -1012,7 +1015,7 @@ summary .ic-chevron-right {
   animation: turn var(--spin) linear infinite;
 }
 .err-msg {
-  padding-right: var(--row-pad);
+  padding-right: var(--u5);
   font: var(--meta);
   color: var(--bad);
 }
@@ -1083,7 +1086,7 @@ summary .ic-chevron-right {
 }
 .info-tip,
 .tooltip {
-  border-radius: var(--r-row);
+  border-radius: var(--r-menu);
   padding: var(--u3) var(--u4);
   color: var(--ink);
   background: var(--surface-tip);

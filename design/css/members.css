@@ -390,7 +390,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--u2);
-  padding: var(--u4) var(--row-pad);
+  padding: var(--u4) var(--u5);
 }
 .model-fail > p {
   margin: 0;

@@ -131,7 +131,7 @@
 
 .track--lg .slot {
   display: grid;
-  gap: var(--row-pad);
+  gap: var(--u5);
   justify-items: start;
 }
 

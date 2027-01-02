@@ -244,7 +244,7 @@
 .candidate {
   gap: var(--u4);
   height: 100%;
-  padding: 0 var(--row-pad);
+  padding: 0 var(--panel-inset);
   border-radius: var(--r-row);
   background: transparent;
   font: var(--label);
@@ -285,7 +285,7 @@
 }
 
 .organizer-hint {
-  padding: 0 var(--row-pad) var(--u2);
+  padding: 0 var(--panel-inset) var(--u2);
   font: var(--meta);
   color: var(--muted);
 }

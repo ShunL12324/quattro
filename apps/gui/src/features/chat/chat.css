@@ -677,7 +677,7 @@ summary.steps-head {
   grid-template-rows: 224px;
   place-items: center;
   padding: var(--u2);
-  border-radius: var(--r-card-inner);
+  border-radius: var(--r-menu-item);
   overflow: hidden;
   background-color: var(--surface-sunken);
 }

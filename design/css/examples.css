@@ -92,7 +92,7 @@
   display: grid;
   grid-template-columns: var(--u8) minmax(0, 1fr) auto;
   align-items: center;
-  padding-left: var(--row-pad);
+  padding-left: var(--u5);
 }
 .desktop .task-card > .task-body {
   padding-left: 0;
@@ -110,7 +110,7 @@
 }
 .desktop .stage .subtasks button {
   min-height: var(--hit);
-  padding: 0 var(--row-pad);
+  padding: 0 var(--u5);
   color: var(--muted);
 }
 .desktop .stage .subtasks .clip {
@@ -283,15 +283,15 @@
 
 .verify-task {
   grid-column: 3;
-  padding: var(--u2) var(--row-pad) var(--u2) 0;
+  padding: var(--u2) var(--u5) var(--u2) 0;
 }
 .report-next {
-  padding-inline: var(--row-pad);
+  padding-inline: var(--u5);
   overflow: clip;
   min-width: 0;
 }
 .report-next .btn {
-  margin-bottom: var(--row-pad);
+  margin-bottom: var(--u5);
   width: 100%;
 }
 .verify-task .btn[data-status] {
@@ -309,7 +309,7 @@
 .device-grid button {
   background: var(--surface-hover);
   padding: var(--u5) var(--u5);
-  gap: var(--row-pad);
+  gap: var(--u5);
 }
 .device-grid {
   display: grid;

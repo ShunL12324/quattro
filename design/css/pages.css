@@ -3,7 +3,7 @@
 .detail {
   --setting-gap: var(--u5);
   gap: var(--setting-gap);
-  padding: var(--u4) var(--row-pad) var(--u5);
+  padding: var(--u4) var(--panel-inset) var(--u5);
   color: var(--muted);
 }
 .detail h2 {
@@ -25,7 +25,7 @@
 }
 .detail-tasks {
   /* Task rows already include the shared inset on both sides. */
-  margin-inline: calc(-1 * var(--row-pad));
+  margin-inline: calc(-1 * var(--panel-inset));
 }
 .detail > .back,
 .detail > .spread > .back,
@@ -41,7 +41,7 @@
   width: 100%;
   min-height: var(--hit);
   text-align: left;
-  padding: var(--u3) var(--row-pad);
+  padding: var(--u3) var(--panel-inset);
 }
 .panel-content .file,
 .listing summary {

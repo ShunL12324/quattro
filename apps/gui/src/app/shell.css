@@ -191,7 +191,7 @@
     gap: var(--u5);
     width: 100%;
     min-height: var(--row);
-    padding: var(--u4) var(--row-pad);
+    padding: var(--u4) var(--u5);
     border: 0;
     border-radius: var(--r-menu-item);
     background: transparent;
