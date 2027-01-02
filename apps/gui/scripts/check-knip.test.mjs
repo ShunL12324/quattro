@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { diffBaseline, flattenKnipReport } from "./check-knip.mjs";
+import { diffBaseline } from "./baseline.mjs";
+import { flattenKnipReport } from "./check-knip.mjs";
 
 describe("check-knip shrink-only baseline", () => {
   it("flattens and sorts knip JSON findings stably", () => {

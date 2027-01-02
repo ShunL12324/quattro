@@ -7,6 +7,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { diffBaseline } from "./baseline.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = join(root, "knip-baseline.json");
 
@@ -33,15 +35,6 @@ export function flattenKnipReport(report) {
     }
   }
   return [...new Set(keys)].sort();
-}
-
-export function diffBaseline(current, baseline) {
-  const baseSet = new Set(baseline);
-  const curSet = new Set(current);
-  return {
-    added: current.filter((k) => !baseSet.has(k)),
-    stale: baseline.filter((k) => !curSet.has(k)),
-  };
 }
 
 function runKnip() {

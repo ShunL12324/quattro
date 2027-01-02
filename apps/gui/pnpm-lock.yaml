@@ -105,6 +105,9 @@ importers:
       playwright-core:
         specifier: ^1.66.0
         version: 1.66.0
+      postcss:
+        specifier: ^8.5.34
+        version: 8.5.34
       prettier:
         specifier: ^3.10.2
         version: 3.10.2
