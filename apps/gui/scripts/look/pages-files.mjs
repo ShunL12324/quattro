@@ -3,7 +3,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { openPlace, projectChanges } from "./panel.mjs";
+import { openPlace } from "./panel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
@@ -205,7 +205,23 @@ async function elsewhere(w) {
   await w.run(1.5);
 }
 const doc = (w, text) => at(w, ".document", text);
-const reader = (w) => at(w, ".place-reader");
+const reader = (w) => w.page.locator(".detail-page:visible:not(.leaving)").last();
+const row = (w, text) => at(w, ".tree-row", text);
+/** The first changed file, in its page. */
+async function firstChange(w) {
+  await open(w, "changes");
+  await w.run(0.6);
+  if (!(await w.page.locator(".change-row:visible").count())) {
+    await w.click(w.page.locator(".change-head:visible").first());
+    await w.run(0.4);
+  }
+  await w.click(w.page.locator(".change-row:visible").first());
+}
+const file = (name, state, text) =>
+  screen(name, state, async (w) => {
+    await open(w, "files");
+    await w.click(row(w, text));
+  });
 
 export const FILES_SCREENS = [
   screen("changes many files", { "/changes": "many" }, async (w) => {
@@ -213,7 +229,7 @@ export const FILES_SCREENS = [
   }),
   screen("changes all committed", { "/changes": "clean" }, async (w) => {
     await elsewhere(w);
-    await projectChanges(w);
+    await open(w, "changes");
   }),
   screen("changes one file", {}, async (w) => {
     await open(w, "changes");
@@ -221,24 +237,25 @@ export const FILES_SCREENS = [
   }),
   screen("changes large file", { "/changes": "large", "/diff": "large" }, async (w) => {
     await elsewhere(w);
-    await projectChanges(w);
+    await firstChange(w);
   }),
-  screen("changes long line", { "/diff": "packed" }, (w) => open(w, "changes")),
+  screen("changes long line", { "/diff": "packed" }, firstChange),
   screen("changes side by side", {}, async (w) => {
-    await open(w, "changes");
+    await firstChange(w);
     await w.run(0.6);
-    await choose(w, reader(w).locator(".reader-tools button").last(), 1);
+    await choose(w, reader(w).locator(".page-tools button").last(), 1);
   }),
   screen("changes of a branch", {}, async (w) => {
     await open(w, "changes");
     await w.click(w.page.locator(".change-row:visible", { hasText: /not yet merged|未合并|尚未合/ }).first());
   }),
-  screen("changes diff loading", { "/diff": "wait" }, async (w) => {
-    await open(w, "changes");
+  screen("changes diff loading", { "/diff": "wait" }, firstChange),
+  screen("changes diff failed", { "/diff": "fail" }, firstChange),
+  screen("files tree", {}, async (w) => {
+    await open(w, "files");
+    await w.click(row(w, "src"));
   }),
-  screen("changes diff failed", { "/diff": "fail" }, async (w) => {
-    await open(w, "changes");
-  }),
+  file("files document", {}, "README"),
   screen("knowledge list", {}, (w) => open(w, "library")),
   screen("knowledge no match", {}, async (w) => {
     await open(w, "library");
@@ -261,25 +278,25 @@ export const FILES_SCREENS = [
     await open(w, "library");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await choose(w, reader(w).locator(".reader-tools button").last(), 0);
+    await choose(w, reader(w).locator(".page-tools button").last(), 0);
   }),
   screen("knowledge versions failed", { "/library/versions": "fail" }, async (w) => {
     await open(w, "library");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await choose(w, reader(w).locator(".reader-tools button").last(), 0);
+    await choose(w, reader(w).locator(".page-tools button").last(), 0);
   }),
   screen("knowledge edit", {}, async (w) => {
     await open(w, "library");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await w.click(reader(w).locator(".reader-tools .btn").first());
+    await w.click(reader(w).locator(".page-tools .btn").first());
   }),
   screen("knowledge document menu", {}, async (w) => {
     await open(w, "library");
     await w.click(doc(w, "payment-providers"));
     await w.run(0.6);
-    await w.click(reader(w).locator(".reader-tools button").last());
+    await w.click(reader(w).locator(".page-tools button").last());
   }),
   screen("knowledge new", {}, async (w) => {
     await open(w, "library");

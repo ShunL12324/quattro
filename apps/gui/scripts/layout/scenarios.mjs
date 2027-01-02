@@ -63,47 +63,20 @@ async function confirmPadding(page, found) {
   return out;
 }
 
-/** The open window of a place ("changes", "members", "library", "settings"). */
-const PLACE = ".place-window:visible";
-
-/** Closes the window of a place, if one is open. */
-const closePlace = async (page) => {
-  if (!(await page.locator(PLACE).count())) return;
-  await page.locator(`${PLACE} > .modal-title .tool`).last().click();
-  await page.waitForTimeout(350);
-};
-
-/** The thread's tasks in the side panel, or the window of a place: of the project from its head (in a slim window that
- *  is behind the title), of the changed files from under the map, or in the main thread from the command palette. */
-const view = async (page, name) => {
-  if (await page.locator(`.place-window[data-place="${name}"]:visible`).count()) return;
-  await closePlace(page);
-  if (name === "tasks" || name === "changes") {
-    // (in a small window the panel may be folded away)
-    const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
-    if (await folded.count()) {
-      await folded.click();
-      await page.waitForTimeout(400);
-    }
-    if (name === "tasks") return;
-    const line = page.locator(".gm-files:visible");
-    if (await line.count()) await line.click();
-    else {
-      await page.keyboard.press("Control+k");
-      await page.waitForTimeout(300);
-      await page.keyboard.type("改过的文件");
-      await page.waitForTimeout(300);
-      await page.keyboard.press("Enter");
-    }
-  } else {
-    const button = page.locator(`.project-places:visible [data-place="${name}"]`);
-    if (!(await button.count())) {
-      await page.locator(".conversation-title:visible > button").click();
-      await page.waitForTimeout(300);
-    }
-    await button.first().click();
+/** A tab of the side panel by its id, from "…" when it does not fit. */
+const view = async (page, id) => {
+  // (in a small window the panel may be folded away)
+  const folded = page.locator('.dock-toggle[aria-expanded="false"]:visible');
+  if (await folded.count()) {
+    await folded.click();
+    await page.waitForTimeout(400);
   }
-  await page.locator(`.place-window[data-place="${name}"]:visible`).waitFor();
+  const shown = page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  if (await shown.count()) await shown.first().click();
+  else {
+    await page.locator(".panel-tabs-row:visible > .tool").click();
+    await page.locator(`[role=menu]:popover-open [data-action-id="${id}"]`).first().click();
+  }
   await page.waitForTimeout(350);
 };
 
@@ -646,7 +619,7 @@ export const SCENARIOS = [
       await page.mouse.move(2, 2);
       await page.waitForTimeout(250);
       const out = await checks(page, [
-        ...all(".place-window"),
+        ...all(".panel-col"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
@@ -659,74 +632,94 @@ export const SCENARIOS = [
   {
     name: "members, collapsed",
     run: async ({ page }) => {
-      await closePlace(page);
       await view(page, "members");
       return checks(page, [
-        ...all(".place-window"),
+        ...all(".panel-col"),
         ["rowHeights", ".member-summary", ROW_SCALE],
         ["iconCentre", ".member-summary"],
       ]);
     },
   },
   {
-    // In each window the text starts under its title's: rows draw their hover fill one inset further out.
-    name: "windows of the places share a left edge",
+    // Every tab's content starts at the same x: the text and icons of its first column (rows
+    // draw their hover fill from the tab strip's edge, so their ink sits one row inset in).
+    name: "right panel, the tabs share a left edge",
     run: async ({ page, snap }) => {
       const out = [];
-      for (const place of ["changes", "members", "library", "settings"]) {
-        await view(page, place);
-        const edge = await page.evaluate(() => {
-          const L = window.__layout;
-          const body = [...document.querySelectorAll(".place-window")].find(L.visible);
-          const title = body.querySelector("h2");
-          const range = document.createRange();
-          const left = (node) => {
-            range.selectNodeContents(node);
-            return [...range.getClientRects()].find((x) => x.width > 0)?.left ?? Infinity;
-          };
-          let [min, who] = [Infinity, ""];
-          const consider = (el, x) => {
-            if (x < min) [min, who] = [x, `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className}`];
-          };
-          const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-          for (let n = walker.nextNode(); n; n = walker.nextNode())
-            if (n.textContent.trim() && !title.contains(n) && L.visible(n.parentElement))
-              consider(n.parentElement, left(n));
-          for (const svg of body.querySelectorAll("svg"))
-            if (L.visible(svg)) consider(svg, L.ink(svg)?.left ?? Infinity);
-          const b = body.getBoundingClientRect();
-          return {
-            off: min - left(title),
-            who,
-            box: { x: b.left, y: b.top, width: b.width, height: Math.min(b.height, 260) },
-          };
-        });
+      const starts = [];
+      for (const label of ["changes", "files", "members", "library", "settings"]) {
+        await view(page, label);
+        starts.push(
+          await page.evaluate((label) => {
+            const L = window.__layout;
+            const heads = ".panel-top";
+            const strip = [...document.querySelectorAll(heads)].find(L.visible);
+            const body = strip.parentElement;
+            const s = strip.getBoundingClientRect();
+            let min = Infinity;
+            let who = "";
+            const consider = (el, r) => {
+              if (r && r.top > s.bottom && r.width > 0 && r.left < min)
+                [min, who] = [r.left, `${el.tagName.toLowerCase()}.${el.className?.baseVal ?? el.className}`];
+            };
+            const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (!n.textContent.trim() || strip.contains(n) || !L.visible(n.parentElement)) continue;
+              const r = document.createRange();
+              r.selectNodeContents(n);
+              consider(
+                n.parentElement,
+                [...r.getClientRects()].find((x) => x.width > 0),
+              );
+            }
+            for (const svg of body.querySelectorAll("svg"))
+              if (L.visible(svg) && !strip.contains(svg)) consider(svg, L.ink(svg));
+            const b = body.getBoundingClientRect();
+            return {
+              label,
+              x: min,
+              who,
+              box: { x: b.left, y: b.top, width: b.width, height: Math.min(b.height, 260) },
+            };
+          }, label),
+        );
+        await snap(starts.slice(-1));
         const here = await checks(page, [
-          ...all(".place-window"),
-          ["rowHeights", ".document, .file", [...ROW_SCALE, 48]],
-          ["iconCentre", ".document, .file"],
+          ...all(".panel-col"),
+          // (where a link stands under the name, a click anywhere in the line unfolds it)
+          [
+            "rowHeights",
+            ".task-line.linked, .task-line:not(.linked) > .task-body, .document, .file",
+            [...ROW_SCALE, 48],
+          ],
+          ["iconCentre", ".task-body, .document, .file"],
         ]);
-        // (a chevron is narrow in its box: its box is on the edge)
-        if (Math.abs(edge.off) > (edge.who.includes("ic-chevron") ? 2 : 0.5))
-          here.push({
-            check: "left edge",
-            detail: `content starts ${edge.off.toFixed(1)} px from the title's edge (${edge.who})`,
-            box: edge.box,
-          });
-        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${place}: ${x.detail}` })));
+        out.push(...(await snap(here)).map((x) => ({ ...x, detail: `${label}: ${x.detail}` })));
       }
-      await closePlace(page);
+      const counts = new Map();
+      for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
+      const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      for (const s of starts)
+        // (a chevron is narrow in its box: its box is on the edge)
+        if (Math.abs(s.x - common) > (s.who.includes("ic-chevron") ? 2 : 0.5))
+          out.push({
+            check: "left edge",
+            detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
+            box: s.box,
+            png: s.png,
+          });
+      await view(page, "tasks");
       return out;
     },
   },
   {
-    // #card-1116: what opens from a window or the panel lies over it, and is seen
-    name: "over a window: dialogs, menus, lists",
+    // #card-1116: what opens from a page or the panel lies over it, and is seen
+    name: "over a page: dialogs, menus, lists",
     run: async ({ page }) => {
       const out = [];
       const wait = (n = 350) => page.waitForTimeout(n);
-      const open = page.locator(PLACE);
-      const DIALOG = "dialog[open] .sheet-dialog:not(.place-window)";
+      const open = page.locator(".detail-page:not([hidden]):not(.leaving)");
+      const DIALOG = "dialog[open] .sheet-dialog";
       // really seen: what is at its middle is it, or in it
       const seen = async (sel, what) => {
         await wait();
@@ -736,14 +729,14 @@ export const SCENARIOS = [
           const r = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
         }, sel);
-        if (!ok) out.push({ check: "over a window", detail: `${what} is not seen` });
+        if (!ok) out.push({ check: "over a page", detail: `${what} is not seen` });
         return ok;
       };
       const esc = async () => {
         await page.keyboard.press("Escape");
         await wait();
       };
-      const menu = async (what, at = open.locator(".reader-tools")) => {
+      const menu = async (what, at = open.locator(".page-tools")) => {
         await at.locator("[aria-haspopup=menu]").click();
         await seen(".action-pop:popover-open", what);
       };
@@ -753,12 +746,12 @@ export const SCENARIOS = [
         const got = await page.evaluate(
           () => document.activeElement?.closest("dialog[open]") && document.activeElement.value,
         );
-        if (!got?.includes("q")) out.push({ check: "over a window", detail: `typing does not reach ${what}` });
+        if (!got?.includes("q")) out.push({ check: "over a page", detail: `typing does not reach ${what}` });
       };
 
       await view(page, "library");
-      await page.locator(".place-window:visible .document", { hasText: ".md" }).first().click();
-      const edit = open.locator(".reader-tools .btn", { hasText: "编辑" });
+      await page.locator(".document:visible", { hasText: ".md" }).first().click();
+      const edit = open.locator(".page-tools .btn", { hasText: "编辑" });
       await edit.click();
       if (await seen(DIALOG, "the document's editor")) await write("the document's editor");
       await page
@@ -773,7 +766,7 @@ export const SCENARIOS = [
         await esc();
       }
       await esc();
-      // the panel folds away in a narrow window, the window stays
+      // the panel folds away in a narrow window, the page stays
       const size = page.viewportSize();
       if (size.width > 1040) {
         await page.setViewportSize({ width: 1000, height: size.height });
@@ -808,7 +801,7 @@ export const SCENARIOS = [
       await seen(DIALOG, "the question before a member is dismissed");
       await esc();
       await esc();
-      if (await who.count()) out.push({ check: "over a window", detail: "Esc did not close the member's window" });
+      if (await who.count()) out.push({ check: "over a page", detail: "Esc did not close the member's window" });
       return out;
     },
   },
@@ -1245,12 +1238,12 @@ export const SCENARIOS = [
       await history.evaluate((el) => (el.scrollTop = el.scrollHeight));
       await page.waitForTimeout(350);
 
-      // the knowledge window opens over the chat and closes with Esc: the chat keeps its end
+      // a document opens in the panel and closes with Esc: the chat keeps its end
       await view(page, "library");
-      const doc = page.locator(".place-window:visible .document").first();
+      const doc = page.locator(".document:visible").first();
       if (await doc.count()) {
         await doc.click();
-        await page.locator(".place-window:visible .reader").waitFor();
+        await page.locator(".detail-page:visible").waitFor();
         await page.waitForTimeout(350);
         await page.keyboard.press("Escape");
         await page.waitForTimeout(450);
@@ -1720,7 +1713,7 @@ export const SCENARIOS = [
       await page.locator(".document:visible").filter({ hasText: "表格样本" }).first().click();
       await page.locator(".doc-reader .md-table").first().waitFor({ timeout: 5000 });
       await page.waitForTimeout(250);
-      out.push(...(await snap(await checks(page, [...all(".sheet-dialog"), ["tables", ".sheet-dialog"]]))));
+      out.push(...(await snap(await checks(page, [...all(".detail-page"), ["tables", ".detail-page"]]))));
 
       await page.keyboard.press("Escape");
       await page.waitForTimeout(250);

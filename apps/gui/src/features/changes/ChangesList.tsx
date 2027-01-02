@@ -478,7 +478,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
   // (a thread without changes of its own opens at the project's)
   const restOpen = restOpened[activeId] ?? ownRoots.length === 0;
   const hasRows = working.length > 0 || waiting.length > 0;
-  const mine = split && ownRoots.length > 0 ? ownRoots : working;
+  const mine = split ? ownRoots.filter((r) => working.includes(r)) : working;
   const only = mine.length === 1 ? mine[0].path : null;
 
   // the files the list shows now, in its order, for ← → in the open one. Those of the thread are counted apart from the

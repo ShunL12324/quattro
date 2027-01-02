@@ -1,5 +1,4 @@
-// The places of a project and the map of the thread's tasks, for the scenes. By stable ids (`data-place`), not by words:
-// scenes run in Chinese too.
+// The side panel and its tabs, for the scenes. By stable ids, not by words: scenes run in Chinese too.
 
 /** In a narrow window the right side is folded away at first. */
 export async function openPanel(w) {
@@ -9,28 +8,12 @@ export async function openPanel(w) {
   await w.run(0.6);
 }
 
-/** One of the project's places ("members", "library", "settings") from its head, in a slim window behind the title; or
- *  "changes", the files the open thread changed, from under the map of its tasks. Each opens in a window. */
+/** A tab of the panel ("tasks", "changes", "files", "members", "library", "settings"), from "…" when it does not fit. */
 export async function openPlace(w, id) {
-  if (id === "changes") {
-    await openPanel(w);
-    return w.click(w.page.locator(".gm-files:visible"));
-  }
-  const button = w.page.locator(`.project-places:visible [data-place="${id}"]`);
-  if (!(await button.count())) {
-    await w.click(w.page.locator(".conversation-title:visible > button").first());
-    await w.run(0.4);
-  }
-  return w.click(button.first());
-}
-
-/** The changed files of a project, whose own chat has no line for them: by the command palette. */
-export async function projectChanges(w) {
-  await w.page.keyboard.press("Control+k");
-  await w.run(0.4);
-  const chinese = await w.page.evaluate(() => document.documentElement.lang.startsWith("zh"));
-  await w.page.keyboard.type(chinese ? "改过的文件" : "Changed files");
+  await openPanel(w);
+  const tab = w.page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  if (await tab.count()) return w.click(tab.first());
+  await w.click(w.page.locator(".panel-tabs-row:visible > .tool"));
   await w.run(0.3);
-  await w.page.keyboard.press("Enter");
-  await w.run(0.6);
+  return w.click(w.page.locator(`[role=menu]:popover-open [data-action-id="${id}"]`).first());
 }
