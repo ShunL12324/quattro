@@ -1,4 +1,4 @@
-// What members say to each other between two messages for the boss (design/explore/final.html): one
+// What members say to each other between two messages for the boss: one
 // quiet line with who and the latest words, and all of it in place on a click, by who talks with whom.
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
