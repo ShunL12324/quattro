@@ -20,8 +20,8 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
     let cards: Vec<Card> = ctx.client.json("GET", &ctx.path("/cards"), None)?;
     for status in CardStatus::ALL {
         if status == CardStatus::Done && !all {
-            let n = cards.iter().filter(|c| c.status == CardStatus::Done).count();
-            let dropped = cards.iter().filter(|c| c.dropped.is_some()).count();
+            let n = cards.iter().filter(|c| c.status == CardStatus::Done && c.archived.is_none()).count();
+            let dropped = cards.iter().filter(|c| c.dropped.is_some() && c.archived.is_none()).count();
             if n > 0 {
                 let also = if dropped > 0 { format!(", {dropped} dropped") } else { String::new() };
                 println!("\n## done\n({} cards{also}; --all shows them)", n - dropped);
@@ -30,12 +30,16 @@ pub(super) fn board(ctx: &Ctx, all: bool) -> Result<()> {
         }
         println!("\n## {status}");
         // subtasks are listed under their parent, whatever their own stage
-        for card in cards.iter().filter(|c| c.status == status && c.parent.is_none()) {
+        for card in cards.iter().filter(|c| c.status == status && c.parent.is_none() && c.archived.is_none()) {
             println!("- {}", format_card(card, &cards));
             for child in cards.iter().filter(|k| k.parent == Some(card.id)) {
                 println!("  - {}{}", card_head(child), waits(child));
             }
         }
+    }
+    let away: Vec<i64> = cards.iter().filter(|c| c.archived.is_some()).map(|c| c.id).collect();
+    if all && !away.is_empty() {
+        println!("\nput away ({}): {}", away.len(), listed(&away));
     }
     Ok(())
 }
@@ -58,6 +62,16 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
             say_left(&left);
             card
         }
+        CardCmd::Archive { ids, before, back } => {
+            let body = json!({ "by": ctx.me, "cards": ids, "before": before, "back": back });
+            let changed: Vec<i64> = ctx.client.json("POST", &ctx.path("/cards/archive"), Some(body))?;
+            let what = if back { "taken back" } else { "put away" };
+            match changed.len() {
+                0 => println!("nothing to change"),
+                n => println!("{what} ({n}): {}", listed(&changed)),
+            }
+            return Ok(());
+        }
         CardCmd::Flag { id, flag, off } => flag_card(ctx, id, flag, off)?,
         CardCmd::Assign { id, name, not_tried } => {
             patch_card(ctx, id, json!({ "assignee": name, "not_tried": not_tried }))?
@@ -76,6 +90,10 @@ pub(super) fn card(ctx: &Ctx, cmd: CardCmd) -> Result<()> {
         say_beside(&ctx.client, &ctx.path("/beside"));
     }
     Ok(())
+}
+
+fn listed(ids: &[i64]) -> String {
+    ids.iter().map(|id| format!("#{id}")).collect::<Vec<_>>().join(" ")
 }
 
 pub(super) fn plan(ctx: &Ctx, file: Option<PathBuf>) -> Result<()> {
@@ -150,6 +168,9 @@ fn show_card(ctx: &Ctx, id: i64) -> Result<()> {
     let cards = all_cards(ctx)?;
     let card = cards.iter().find(|x| x.id == id).with_context(|| format!("no card #{id}"))?;
     println!("{}\ncreated by {} · updated {}", format_card(card, &cards), card.created_by, card.updated_at);
+    if let Some(at) = &card.archived {
+        println!("put away {at}: `quattro card archive {id} --back` takes it back");
+    }
     // the cards around it, each in one line
     let list = |label: &str, ids: &[i64]| {
         if !ids.is_empty() {

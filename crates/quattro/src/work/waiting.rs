@@ -386,6 +386,7 @@ mod tests {
         Card {
             open: None,
             dropped: None,
+            archived: None,
             asks: None,
             id,
             group_id: 1,

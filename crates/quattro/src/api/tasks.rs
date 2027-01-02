@@ -117,6 +117,25 @@ pub(super) async fn update_card(
 }
 
 #[derive(Deserialize)]
+pub(super) struct PutAway {
+    by: Option<String>,
+    #[serde(default)]
+    cards: Vec<i64>,
+    /// Also all before this card, or closed before this day.
+    before: Option<String>,
+    /// Takes them back.
+    #[serde(default)]
+    back: bool,
+}
+
+/// Puts closed cards away or takes them back. Says which changed.
+pub(super) async fn archive_cards(State(app): AppState, Path(key): Path<String>, Json(b): Json<PutAway>) -> ApiResult {
+    let g = group(&app, &key)?;
+    let by = b.by.as_deref().unwrap_or(BOSS);
+    ok(app.archive_cards(g.id, by, &b.cards, b.before.as_deref(), b.back)?)
+}
+
+#[derive(Deserialize)]
 pub(super) struct Ticked {
     by: Option<String>,
     /// Default: the one `by` has at hand.

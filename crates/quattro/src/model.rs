@@ -475,6 +475,10 @@ pub struct Card {
     /// thread's count, and what waited on it waits on what it waited on.
     #[serde(default)]
     pub dropped: Option<String>,
+    /// When it was put away: closed, and left out of the thread's map, count and board. Everything else
+    /// of it stays, and it is found as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<String>,
     /// The open question to the boss that is about it (`quattro ask --card`): its message.
     #[serde(default)]
     pub asks: Option<i64>,

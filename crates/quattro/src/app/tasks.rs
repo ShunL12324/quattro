@@ -219,6 +219,38 @@ impl App {
         Ok(changed)
     }
 
+    /// Puts closed cards away, or takes them back (`Store::archive_cards`): those named, and all before a
+    /// card or closed before a day (`before`; not the subtasks of an open card, which still show how
+    /// far that is). Returns those that changed. Wakes nobody.
+    pub fn archive_cards(
+        &self,
+        group_id: i64,
+        by: &str,
+        ids: &[i64],
+        before: Option<&str>,
+        back: bool,
+    ) -> Result<Vec<i64>> {
+        self.require_planner(group_id, by)?;
+        let day = |s: &str| chrono::NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d").ok();
+        let mut ids = ids.to_vec();
+        if let Some(text) = before {
+            let (day, card) = (day(text), crate::tasks::card_id(text).ok());
+            if day.is_none() && card.is_none() {
+                bail!("{text:?} is neither a card nor a day (e.g. #card-12 or 2027-01-02)");
+            }
+            let cards = self.db().cards_light(group_id)?;
+            let open = |id: i64| cards.iter().any(|c| c.id == id && c.status != CardStatus::Done);
+            let closed = |c: &Card| chrono::DateTime::parse_from_rfc3339(&c.updated_at).ok().map(|t| t.date_naive());
+            let earlier = |c: &Card| match day {
+                Some(day) => closed(c).is_some_and(|d| d < day),
+                None => card.is_some_and(|id| c.id < id),
+            };
+            let of = |c: &&Card| c.status == CardStatus::Done && !c.parent.is_some_and(open) && earlier(c);
+            ids.extend(cards.iter().filter(of).map(|c| c.id));
+        }
+        self.change_cards(group_id, by, |db| db.archive_cards(group_id, &ids, back))
+    }
+
     /// Moves cards to another chat of the project and tells the app what changed in both.
     pub(crate) fn move_cards(&self, from: i64, cards: &[i64], to: i64) -> Result<()> {
         if cards.is_empty() {

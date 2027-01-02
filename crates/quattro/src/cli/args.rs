@@ -234,7 +234,7 @@ pub(crate) enum Cmd {
     Now,
     /// Show the group's task board
     Board {
-        /// Include done cards
+        /// Include done cards (those put away are only counted: `quattro card archive`)
         #[arg(long)]
         all: bool,
     },
@@ -403,6 +403,20 @@ pub(crate) enum CardCmd {
         /// Why
         #[arg(required = true)]
         reason: Vec<String>,
+    },
+    /// Put finished or dropped cards away (thread owner only), with their subtasks: they leave the
+    /// thread's map, count and board. Nothing of them is lost; search, links and `card show` still
+    /// find them. Wakes nobody
+    Archive {
+        /// The cards (12 15 or 12,15)
+        #[arg(value_delimiter = ',', value_parser = card_id, required_unless_present = "before")]
+        ids: Vec<i64>,
+        /// All closed ones before this card, or closed before this day (2027-01-02)
+        #[arg(long, value_name = "CARD|DAY", conflicts_with = "back")]
+        before: Option<String>,
+        /// Take them back instead
+        #[arg(long)]
+        back: bool,
     },
     /// Set or clear a flag: blocked, needs
     Flag {

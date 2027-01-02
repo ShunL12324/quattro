@@ -432,6 +432,12 @@ test("a thread that only stands still asks nothing, and a word to the boss does"
   expect(asksOf(told)).toBe(1);
 });
 
+test("a task put away is not on the map nor in the count, and what waited for it stays", () => {
+  const z = thread([card(1, "nina", "done", { archived: "2026-01-02" }), card(2, "omar", "done", { after: [1] })], {});
+  expect(z.steps.map((x) => [x.id, x.after])).toEqual([[2, []]]);
+  expect([z.done, z.total]).toEqual([1, 1]);
+});
+
 test("a task with a stage of an older version is drawn as one at work", () => {
   expect(job(thread([card(1, "nina", "review")], {}), 1).state).toBe("run");
 });
