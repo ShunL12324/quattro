@@ -163,14 +163,14 @@
   color: transparent;
   caret-color: transparent;
   outline: none;
-  z-index: 1;
+  z-index: var(--z-sticky);
 }
 .cells {
   display: flex;
   align-items: center;
   gap: var(--u2);
   position: relative;
-  border-radius: 14px;
+  border-radius: calc(var(--r-menu) + var(--u2)); /* the cells' corner and the gap between them */
 }
 .cell {
   display: grid;
@@ -178,12 +178,12 @@
   flex: 1;
   min-width: 0;
   position: relative;
-  border-radius: 10px;
+  border-radius: var(--r-menu);
   background: var(--surface-raised);
   box-shadow: 0 0 0 1px var(--line);
   font: var(--code);
   font-size: var(--text-body);
-  height: 44px;
+  height: var(--row);
   text-align: center;
   transition:
     color var(--fade),
@@ -204,7 +204,7 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(100deg, transparent 32%, var(--surface-press) 50%, transparent 68%) 100% 0/300% 100%;
-  animation: sweep 0.82s var(--flow);
+  animation: sweep var(--spin) var(--flow);
 }
 [data-result="error"] .cell {
   background: var(--danger-soft);
@@ -271,7 +271,7 @@
 .meter {
   position: absolute;
   inset: auto 0 0;
-  height: 3px;
+  height: var(--u1);
   background: var(--ink);
   transform-origin: left;
 }
