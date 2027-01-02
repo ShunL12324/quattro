@@ -444,7 +444,7 @@ export function release({ root, settings, version, macHost, run, log, env = proc
         refuseExisting(both);
         mac.prepare(owner);
         // what no build reads stays here
-        const left = ["design/review", "docs", "ux"].map((p) => `:(exclude)${p}`);
+        const left = ["docs", "ux"].map((p) => `:(exclude)${p}`);
         const packed = path.join(folder, "source.tar.gz");
         git("archive", "--format=tar.gz", "-o", packed, commit, "--", ".", ...left);
         mac.send(["source.tar.gz", path.basename(unsigned)], "");
