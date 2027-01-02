@@ -403,14 +403,19 @@
   visibility: hidden;
   font-weight: var(--weight-medium);
 }
-/* One travelling surface sits underneath a full-size tab while its label stays still. */
-.seg.panel-tabs:not([data-sliding]) button[aria-pressed="true"]:not(:disabled),
-.seg.panel-tabs > .thumb {
-  background: var(--surface-tab);
-  box-shadow: var(--depth-tab);
-  border-radius: var(--r-row);
-  -webkit-backdrop-filter: var(--filter-tab);
-  backdrop-filter: var(--filter-tab);
+/* A line under the chosen tab. It slides to the next one and takes its width (ui/Seg.tsx); the words stay still. */
+.seg.panel-tabs button {
+  position: relative;
+  transition-duration: var(--step);
+}
+.seg.panel-tabs:not([data-sliding]) button[aria-pressed="true"]::after,
+.seg.panel-tabs > .thumb::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--u4) 0;
+  height: 2px;
+  border-radius: var(--r-bar);
+  background: var(--dot-strong);
 }
 
 @container (max-width:318px) {

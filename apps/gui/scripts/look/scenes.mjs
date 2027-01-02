@@ -639,14 +639,12 @@ export const SCREENS = [
 /** Each begins on the main window and has its length, so that two films stay in step. */
 export const MOMENTS = [
   {
-    name: "A place opens and closes",
+    name: "The tabs change",
     seconds: 4,
     async go(w) {
-      for (const name of ["library", "changes"]) {
+      for (const name of ["changes", "settings", "tasks"]) {
         await openPlace(w, name);
         await w.run(0.7);
-        await w.page.keyboard.press("Escape");
-        await w.run(0.4);
       }
     },
   },

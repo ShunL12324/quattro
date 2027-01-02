@@ -1,5 +1,6 @@
 // In-app video player (design/css/media.css, design/js/pages/media.js):
-// the video in the full-window darkroom viewer (ImageViewer.tsx). Drives all controls from real HTMLVideoElement events,
+// shared by the full-window darkroom viewer (ImageViewer.tsx) and the 文件 preview modal
+// (.viewer--inline in FilesTab.tsx). Drives all controls from real HTMLVideoElement events,
 // supports Range seeking, hover time peek, volume/mute, speed cycle, fullscreen, and
 // unsupported-codec fallback with "open in system player".
 import {
@@ -28,6 +29,7 @@ interface PeekPoint {
 export function VideoPlayer({
   src,
   name,
+  inline = false,
   autoPlayMuted = false,
   header,
   stageOverlay,
@@ -38,11 +40,13 @@ export function VideoPlayer({
 }: {
   src: string;
   name: string;
-  /** Chat attachments open playing silently; stepped items start paused. */
+  /** True inside the 文件 preview modal (adds `.viewer--inline`, no header bar, no backdrop close). */
+  inline?: boolean;
+  /** Chat attachments open playing silently; 文件 preview and stepped items start paused. */
   autoPlayMuted?: boolean;
-  /** Viewer header bar. */
+  /** Viewer header bar (omitted in inline mode). */
   header?: ReactNode;
-  /** Prev / next edge buttons rendered inside `.viewer-stage`. */
+  /** Prev / next edge buttons rendered inside `.viewer-stage` (full viewer only). */
   stageOverlay?: ReactNode;
   openLabel?: string;
   onOpenExternal?: () => void;
@@ -56,15 +60,15 @@ export function VideoPlayer({
   const playback = useVideoPlayback({ rootRef, stageRef, videoRef, src, autoPlayMuted, onErrorChange });
 
   return (
-    <div ref={rootRef} className="viewer viewer--video">
-      {header}
+    <div ref={rootRef} className={`viewer viewer--video${inline ? " viewer--inline" : ""}`}>
+      {!inline && header}
       {/* eslint-disable-next-line jsx-a11y-x/click-events-have-key-events, jsx-a11y-x/no-static-element-interactions -- clicking the backdrop closes the lightbox; keyboard users close via Escape */}
       <div
         ref={stageRef}
         tabIndex={-1}
         className="viewer-stage"
         onClick={(e) => {
-          if (onClose && e.target === e.currentTarget && !playback.isFullscreen) onClose();
+          if (!inline && onClose && e.target === e.currentTarget && !playback.isFullscreen) onClose();
         }}
       >
         {playback.failed ? (
@@ -93,7 +97,7 @@ export function VideoPlayer({
             {!playback.ready ? t("viewer.loadingVideo") : t("viewer.buffering")}
           </div>
         )}
-        {stageOverlay}
+        {!inline && stageOverlay}
       </div>
       {!playback.failed && playback.ready && (
         <VideoControls

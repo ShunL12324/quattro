@@ -5,9 +5,8 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import i18n, { initI18n } from "../i18n";
 import type { Group, Member } from "../lib/api";
-import { set, state } from "../lib/store/state";
+import { set } from "../lib/store/state";
 import { HeadingLine, HeadingOwner } from "./HeadingWords";
-import { ProjectPlaces } from "./ProjectPlaces";
 
 const member = (id: number, name: string, is_lead = false) =>
   ({ id, group_id: 1, name, is_lead, status: "idle" }) as Member;
@@ -69,19 +68,4 @@ it("has the lead over the main thread, and no goal", () => {
   show(main);
   expect(owner()).toMatch(/^lin/i);
   expect(host.querySelector(".heading-line-two")).toBeNull();
-});
-
-it("opens the project's members, documents and settings, each in its window", () => {
-  act(() => {
-    set({ place: null });
-    root.render(<ProjectPlaces />);
-  });
-  const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
-  expect(buttons.map((b) => b.textContent)).toEqual(["Members", "Knowledge", "Project settings"]);
-  const opened = buttons.map((b) => {
-    act(() => b.click());
-    return state.place;
-  });
-  expect(opened).toEqual(["members", "library", "settings"]);
-  act(() => set({ place: null }));
 });

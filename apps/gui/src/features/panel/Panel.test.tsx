@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The side panel: what the map is given of a thread, and where its clicks lead.
+// The side panel: its tabs, what the map is given of a thread, and where its clicks lead.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -13,10 +13,10 @@ import type { GlassMapProps } from "../glassmap/contract";
 import { many } from "../work/scenes";
 import { Panel } from "./Panel";
 
-const { showChanges, seen, store } = vi.hoisted(() => {
+const { seen, store } = vi.hoisted(() => {
   const seen: { map?: GlassMapProps } = {};
   const store: { state: Record<string, unknown> } = { state: {} };
-  return { showChanges: vi.fn<() => void>(), seen, store };
+  return { seen, store };
 });
 
 vi.mock("../../lib/store", async (load) => {
@@ -28,7 +28,6 @@ vi.mock("../../lib/store", async (load) => {
     useTeam: (id: number) => (store.state.members as Record<number, Member[]> | undefined)?.[id] ?? [],
     actions: {
       ...actual.actions,
-      showChanges: () => showChanges(),
       loadOffice: async () => {},
       loadProjectCards: async () => {},
     },
@@ -36,6 +35,8 @@ vi.mock("../../lib/store", async (load) => {
 });
 vi.mock("../../lib/focus", () => ({ goTo: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("../../lib/taskPlace", () => ({ goToTask: vi.fn(() => Promise.resolve()) }));
+vi.mock("../members/MembersTab", () => ({ MembersTab: () => <div data-testid="members" /> }));
+vi.mock("./TabPane", () => ({ TabPane: ({ page }: { page: string }) => <div data-testid={page} /> }));
 vi.mock("../glassmap/GlassMap", () => ({
   GlassMap: (props: GlassMapProps) => {
     seen.map = props;
@@ -83,16 +84,28 @@ it("leads to the task, and to the question of one that waits", async () => {
   expect(goTo).toHaveBeenLastCalledWith(3, 900);
 });
 
-it("counts the files the thread changed, and opens them", async () => {
-  expect((await show(4)).files).toBeUndefined();
-  const files = ["a.ts", "b.ts"].map((path) => ({ path, status: "M", added: 1, removed: 0 }));
-  const own = { path: "/w", name: "w", branch: "q/1", kind: "worktree", thread: 4, files, ahead: [], recent: [] };
-  store.state = {
-    ...store.state,
-    ...{ changes: { [many.project]: { cwd: "", roots: [own], hidden: 0, partial: false } }, changesSeq: 1 },
-  };
+it("shows the Main thread's own tasks, and for a thread without tasks only its goal", async () => {
+  const main = await show(many.project);
+  const own = (many.read.cards[many.project] ?? []).filter((c) => !c.dropped && !c.children?.length);
+  expect(main.tasks.map((x) => x.id).filter((id) => id > 0)).toEqual(own.map((c) => c.id).sort((a, b) => a - b));
+
+  const groups = many.read.groups.map((g) => (g.id === 4 ? { ...g, work: { ...g.work!, goal: "Sell more" } } : g));
+  store.state = { ...store.state, groups, cards: { ...many.read.cards, 4: [] } };
+  const empty = await show(4);
+  expect(empty.tasks).toEqual([]);
+  expect(empty.goal).toMatchObject({ done: 0, total: 0 });
+  expect(empty.goal?.result).toBeUndefined();
+});
+
+it("keeps the map at rest under another page, and a page's tab away while nothing changed", async () => {
+  await show(4);
+  const tabs = () => [...host.querySelectorAll("[role=tab]")].map((b) => b.getAttribute("data-v"));
+  expect(tabs()).toEqual(["tasks", "files", "members", "library", "settings"]);
+  store.state = { ...store.state, panelPage: "members" };
   const map = await show(4);
-  expect(map.files).toBe(2);
-  map.onFiles?.();
-  expect(showChanges).toHaveBeenCalledOnce();
+  expect(map.hidden).toBe(true);
+  expect(host.querySelector("[data-testid=members]")).not.toBeNull();
+  // (the tab of what changed went away under the boss: back to the tasks)
+  store.state = { ...store.state, panelPage: "changes" };
+  expect((await show(4)).hidden).toBe(false);
 });

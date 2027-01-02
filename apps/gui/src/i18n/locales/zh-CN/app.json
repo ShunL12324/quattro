@@ -92,7 +92,8 @@
     "chat": "对话",
     "schedules": "定时任务",
     "tasks": "任务",
-    "changes": "改过的文件",
+    "changes": "改动",
+    "files": "文件",
     "members": "成员",
     "library": "知识",
     "groupSettings": "项目设置",
@@ -111,7 +112,7 @@
       "member": "成员",
       "task": "任务",
       "library": "知识",
-      "panel": "窗口",
+      "panel": "侧栏",
       "settings": "设置",
       "command": "命令"
     },
@@ -270,7 +271,6 @@
     "stoppedLine": "停住了，你说一句就继续",
     "toOrigin": "跳到原消息",
     "toOriginChat": "返回原对话",
-    "places": "项目的页面",
     "finished": {
       "title": "已关闭的 thread",
       "find": "查找已关闭的 thread",

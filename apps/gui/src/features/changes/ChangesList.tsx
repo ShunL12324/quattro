@@ -1,9 +1,8 @@
 // What changed: read-only view of every repository and worktree under the project's directory, in a thread first of
-// those made for its tasks. The list stands on the left, the open change on the right. First the ones being worked on, a
-// row each that opens to its files (M/A/D/R/U), its unmerged commits and the recent ones; those that only wait to be
-// merged are behind one line. No human git actions.
+// those made for its tasks. First the ones being worked on, a row each that opens to its files (M/A/D/R/U), its unmerged
+// commits and the recent ones; those that only wait to be merged are behind one line. No human git actions.
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
@@ -18,14 +17,12 @@ import { mainOf } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
 import { type Action, ContextMenu } from "../../ui/Actions";
 import { anchorFromElement, isContextMenuKey } from "../../ui/contextMenu";
-import { Pane } from "../../ui/Pane";
 import { PaneState } from "../../ui/PaneState";
-import { PlaceColumns } from "../../ui/PlaceWindow";
 import { QuietLine } from "../../ui/QuietLine";
-import { type Step } from "../../ui/Reader";
 import { tip } from "../../ui/tooltip";
 import { Unfold } from "../../ui/Unfold";
 import { useLoadedDetail } from "../../ui/useLoadedDetail";
+import { type Step } from "../panel/DetailPage";
 import { DiffReader, FileCounts } from "./DiffReader";
 import {
   aheadCount,
@@ -88,13 +85,6 @@ function commitDiffOf(r: ChangeRoot, c: Commit, groupId: number, api: Api): Open
 
 const fileDiffs = (roots: ChangeRoot[], groupId: number, api: Api): OpenDiff[] =>
   roots.flatMap((r) => filesOf(r).map((f) => fileDiffOf(r, f, groupId, api)));
-
-/** What there is to see of a place without a changed file. */
-function commitDiff(roots: ChangeRoot[], groupId: number, api: Api): OpenDiff | undefined {
-  const r = roots.find((x) => x.ahead.length > 0 || x.recent.length > 0);
-  if (!r) return undefined;
-  return r.ahead.length > 0 ? aheadDiffOf(r, groupId, api) : commitDiffOf(r, r.recent[0], groupId, api);
-}
 
 function rowMenuHandlers(getItems: () => Action[], onRowMenu: (menu: RowMenuState) => void) {
   return {
@@ -488,18 +478,15 @@ export function ChangesList({ groupId }: { groupId: number }) {
   // (a thread without changes of its own opens at the project's)
   const restOpen = restOpened[activeId] ?? ownRoots.length === 0;
   const hasRows = working.length > 0 || waiting.length > 0;
+  const mine = split ? ownRoots.filter((r) => working.includes(r)) : working;
+  const only = mine.length === 1 ? mine[0].path : null;
 
   // the files the list shows now, in its order, for ← → in the open one. Those of the thread are counted apart from the
-  // others, so that the number is the one its panel says.
-  const { lists, first } = useMemo(() => {
+  // others
+  const lists = useMemo(() => {
     const shown = split ? [ownRoots, restOpen ? restRoots : []] : [[...working, ...(waitingOpen ? waiting : [])]];
-    const lists = shown.map((roots) => fileDiffs(roots, projectId, api));
-    return { lists, first: lists.flat()[0] ?? commitDiff(shown.flat(), projectId, api) };
+    return shown.map((roots) => fileDiffs(roots, projectId, api));
   }, [split, ownRoots, restRoots, restOpen, working, waiting, waitingOpen, projectId, api]);
-  // it opens at the first change
-  useEffect(() => {
-    if (!current && first) show(first);
-  }, [current, first, show]);
   const stepOf = (o: OpenDiff): Step | undefined => {
     const list = lists.find((l) => l.some((x) => x.key === o.key));
     if (!list) return undefined;
@@ -513,8 +500,8 @@ export function ChangesList({ groupId }: { groupId: number }) {
   };
 
   const renderSection = (r: ChangeRoot) => {
-    // where the open change is stands open, until it is folded
-    const isExpanded = opened[r.path] ?? current?.key.startsWith(`${r.path}:`) ?? false;
+    // the only place there is starts open: its files are what one came for
+    const isExpanded = opened[r.path] ?? r.path === only;
     const card = r.card !== undefined ? cardById.get(r.card) : undefined;
     const who = card?.assignee ? memberByName.get(card.assignee) : undefined;
     return (
@@ -535,8 +522,8 @@ export function ChangesList({ groupId }: { groupId: number }) {
     );
   };
 
-  const list = (
-    <Pane label={t("listLabel")}>
+  return (
+    <>
       <div className="changes-list">
         {!hasRows ? null : split ? (
           <>
@@ -573,18 +560,7 @@ export function ChangesList({ groupId }: { groupId: number }) {
         )}
         <ChangesStatus changes={changes} retrying={retrying} hasRows={hasRows} onRetry={() => void retry()} />
       </div>
-    </Pane>
-  );
-  return (
-    <>
-      {hasRows ? (
-        <PlaceColumns
-          list={list}
-          reader={open && <DiffReader groupId={projectId} detail={detail} step={stepOf(detail.asked ?? open)} />}
-        />
-      ) : (
-        list
-      )}
+      {open && <DiffReader groupId={projectId} back={t("back")} detail={detail} step={stepOf(detail.asked ?? open)} />}
       {rowMenu && (
         <ContextMenu
           label={t("changeActions")}

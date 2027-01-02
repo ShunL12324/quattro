@@ -24,23 +24,29 @@ test("closes the open dialogs from the top, unless a text is being written in on
   expect(closed).toEqual(["top", "under"]);
 });
 
-test("Esc closes the top dialog, and a setting counts as being written only while it has the focus", () => {
+test("a page of the panel stays while one writes in it, and a dialog lies over every page", () => {
   const closed: string[] = [];
-  const under = document.body.appendChild(document.createElement("section"));
-  const close = pushLayer({ el: under, close: () => void closed.push("under") });
-  const off = pushLayer({ el: document.createElement("div"), close: () => void closed.push("top") });
+  const page = document.body.appendChild(document.createElement("section"));
+  const dialog = document.createElement("div");
+  pushLayer({ el: page, close: () => void closed.push("page"), page: true });
+  expect(topDialog()).toBeUndefined();
+  pushLayer({ el: dialog, close: () => void closed.push("dialog") });
+  pushLayer({ el: page, close: () => void closed.push("later page"), page: true });
+  expect(topDialog()?.el).toBe(dialog);
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
-  expect(closed).toEqual(["top"]);
-  off();
-  expect(topDialog()?.el).toBe(under);
+  expect(closed).toEqual(["dialog"]);
 
-  const setting = under.appendChild(document.createElement("textarea"));
+  // a setting that saves when it is left: only while it has the focus; so does the line of a form
+  const setting = page.appendChild(document.createElement("textarea"));
   setting.dataset.saves = "";
   setting.value = "run the tests first";
-  setting.focus();
-  expect(closeDialogs()).toBe(false);
-  setting.blur();
+  const line = page.appendChild(document.createElement("input"));
+  line.value = "a new title";
+  for (const field of [setting, line]) {
+    field.focus();
+    expect(closeDialogs()).toBe(false);
+    field.blur();
+  }
   expect(closeDialogs()).toBe(true);
-  close();
-  under.remove();
+  page.remove();
 });

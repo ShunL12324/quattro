@@ -5,6 +5,9 @@ import type { DiffText } from "../../lib/api";
 import { DiffReader } from "./DiffReader";
 
 vi.mock("../../design", () => ({ Icon: () => null }));
+vi.mock("../panel/DetailPage", () => ({
+  DetailPage: ({ title }: { title: React.ReactNode }) => <h2>{title}</h2>,
+}));
 
 const NAME = "a.txt";
 const HEAD = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,7000 +1,7000 @@\n-one\n-two\n+three\n";
@@ -12,8 +15,8 @@ const CUT = `${HEAD}… (diff truncated)`;
 const title = (value: DiffText) => {
   const item = { key: NAME, title: () => NAME, sub: () => "", load: async () => value };
   const detail = { shown: { item, value }, retry: () => {} } as unknown as Parameters<typeof DiffReader>[0]["detail"];
-  const html = renderToStaticMarkup(<DiffReader groupId={1} detail={detail} />);
-  return /<h3[^>]*>(.*?)<\/h3>/.exec(html)![1].replace(/<[^>]*>/g, "");
+  const html = renderToStaticMarkup(<DiffReader groupId={1} back="" detail={detail} />);
+  return /<h2[^>]*>(.*?)<\/h2>/.exec(html)![1].replace(/<[^>]*>/g, "");
 };
 
 it("says how much the whole change is, not how much of it is shown", () => {

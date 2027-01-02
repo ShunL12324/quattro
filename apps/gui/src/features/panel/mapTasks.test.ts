@@ -58,6 +58,9 @@ test("the goal: how much of it is done, and what came of it at the end; none whe
   const group = shop.read.groups.find((g) => g.id === 4);
   expect(mapGoalOf(zone, group, t())).toEqual({ title: zone.goal, done: zone.done, total: zone.total });
   expect(mapGoalOf({ ...zone, goal: "" }, group, t())).toBeNull();
+  // (no task yet: only what it is for)
+  const none = { title: zone.goal, done: 0, total: 0 };
+  expect(mapGoalOf({ ...zone, done: 0, total: 0, steps: [] }, group, t())).toEqual(none);
   const over: Zone = { ...zone, done: zone.total };
   const closed = { ...group, result: "Sold **twice** as much" } as Group;
   expect(mapGoalOf(over, closed, t())?.result?.sentence).toBe("Sold twice as much");

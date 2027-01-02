@@ -16,7 +16,7 @@ import type {
   Schedule,
   UsageSettings,
 } from "../api";
-import { type Place, type SettingsSection } from "../model/navigation";
+import { type PanelPage, type SettingsSection } from "../model/navigation";
 import type { Closings, LastRead } from "../newResult";
 import { loadSavedChatDrafts, saveChatDrafts } from "../savedDrafts";
 import { type Stay, stays } from "../threads";
@@ -36,8 +36,8 @@ export interface State {
   active: number | null;
   /** The member whose window is open, and the thread whose step and runs it shows. */
   member: { name: string; group: number } | null;
-  /** What is open in a large window over the chat: the thread's changed files, or one of the project's places. */
-  place: Place | null;
+  /** The page of the side panel that is chosen. */
+  panelPage: PanelPage;
   /** Bumped on every request to show changes, so a new request starts from a fresh list. */
   changesSeq: number;
   /** Each group's changes: its roots, how many more the daemon left out (it lists 30), and whether
@@ -227,7 +227,7 @@ export let state: State = {
   groups: [],
   active: null,
   member: null,
-  place: null,
+  panelPage: "tasks",
   changes: {},
   changesSeq: 0,
   runToOpen: null,

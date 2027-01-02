@@ -6,12 +6,12 @@ import { useStore } from "../lib/store";
 export function Pane({
   label,
   role = "group",
-  seq = 0,
+  seq = "",
   children,
 }: {
   label: string;
   role?: string;
-  seq?: number;
+  seq?: string;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);

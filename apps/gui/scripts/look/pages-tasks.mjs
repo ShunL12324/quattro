@@ -174,8 +174,20 @@ export const TASK_SCREENS = [
       await openPanel(w);
     },
   },
-  { name: "tasks none in main", go: (w) => w.click(at(w, ".hq-card")) },
-  { name: "tasks none in thread", go: thread("Search feels slow") },
+  {
+    name: "tasks none in main",
+    async go(w) {
+      await w.click(at(w, ".hq-card"));
+      await openPanel(w);
+    },
+  },
+  {
+    name: "tasks none in thread",
+    async go(w) {
+      await thread("Search feels slow")(w);
+      await openPanel(w);
+    },
+  },
   { name: "tasks log", go: log({ text: LOG, before: 0, end: LOG.length }) },
   {
     name: "tasks log output",

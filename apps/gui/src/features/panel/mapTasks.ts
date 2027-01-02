@@ -74,10 +74,14 @@ export function mapTasksOf(zone: Zone, now: Record<string, Now>, t: T): MapTask[
 }
 
 /** What the thread is for, and what came of it once every task is finished. Nobody wrote it down: none. */
-export function mapGoalOf(zone: Zone, group: Group | undefined, t: T): MapGoal | null {
+export function mapGoalOf(
+  zone: Pick<Zone, "goal" | "done" | "total" | "steps">,
+  group: Group | undefined,
+  t: T,
+): MapGoal | null {
   const { goal, done, total } = zone;
-  if (!goal || !total) return null;
-  if (done < total) return { title: goal, done, total };
+  if (!goal) return null;
+  if (!total || done < total) return { title: goal, done, total };
   const last = zone.steps.reduce<Job | undefined>(
     (a, b) => (b.finished && b.finished > (a?.finished ?? "") ? b : a),
     undefined,

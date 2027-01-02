@@ -1,11 +1,14 @@
 {
   "tabs": {
+    "label": "What the side panel shows",
     "tasks": "Tasks",
-    "changes": "Changed files",
+    "changes": "Changes",
+    "files": "Files",
+    "members": "Members",
     "library": "Knowledge",
-    "settings": "Project settings",
-    "members": "Members"
+    "settings": "Project settings"
   },
+  "more": "More",
   "settings": {
     "name": "Project name",
     "cwd": "Working folder",

@@ -1,4 +1,4 @@
-// The document reader: Markdown, image, plain text, or open-externally fallback, with version history.
+// The document reader page: Markdown, image, plain text, or open-externally fallback, with version history.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -10,9 +10,10 @@ import { actions, teamOf, useStore } from "../../lib/store";
 import { useForms } from "../../lib/useForms";
 import { Actions } from "../../ui/Actions";
 import { PaneState } from "../../ui/PaneState";
-import { Reader, type Step } from "../../ui/Reader";
 import { Unfold } from "../../ui/Unfold";
 import { MarkdownBody } from "../chat/Markdown";
+import { Detail } from "../panel/Detail";
+import { type Step } from "../panel/DetailPage";
 import { changedText, folderOf, isImage, isMarkdown } from "./document";
 import { Versions } from "./LibraryVersions";
 import { withoutFrontmatter } from "./text";
@@ -35,6 +36,7 @@ export function DocView({
   groupId,
   name,
   step,
+  onBack,
   onEdit,
   onMore,
 }: {
@@ -42,6 +44,7 @@ export function DocView({
   name: string;
   /** Its place in the list, for ← → . */
   step?: Step;
+  onBack: () => void;
   onEdit: () => void;
   onMore: () => void;
 }) {
@@ -52,7 +55,7 @@ export function DocView({
   const [doc, setDoc] = useState<LibraryRead | { error: unknown } | null>(null);
   const [versions, setVersions] = useState(false);
   const [tries, setTries] = useState(0);
-  // stepped to another document: start it afresh (the reader stays)
+  // stepped to another document: start it afresh (the page stays)
   const [shown, setShown] = useState(name);
   if (shown !== name) {
     setShown(name);
@@ -76,10 +79,12 @@ export function DocView({
   const unseen = ready && !isImage(name) && ready.text === null;
   // what cannot be shown here has the button that opens it in its place, so the menu does not say it again
   return (
-    <Reader
+    <Detail
       className="doc-reader"
       step={step}
       shows={name}
+      back={t("back")}
+      onBack={onBack}
       title={fileName(name)}
       sub={
         ready && (
@@ -158,6 +163,6 @@ export function DocView({
       ) : (
         <pre className="doc-plain">{doc.text}</pre>
       )}
-    </Reader>
+    </Detail>
   );
 }

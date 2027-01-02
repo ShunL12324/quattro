@@ -319,3 +319,7 @@
   rotate: 90deg;
   translate: calc(-1 * var(--inset-arrow-down)) 0;
 }
+.pdetail-title > .change-counts {
+  gap: var(--u4);
+  margin-left: var(--u2);
+}
