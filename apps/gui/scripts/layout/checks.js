@@ -99,13 +99,14 @@
         const pc = getComputedStyle(p);
         const scrollsX = /auto|scroll/.test(pc.overflowX) && p.scrollWidth > p.clientWidth + 1;
         const surface =
-          p.matches("td, th") ||
+          p.matches("td, th, .gm-card") ||
           clips(pc) ||
           pc.backgroundColor !== "rgba(0, 0, 0, 0)" ||
           pc.borderTopWidth !== "0px" ||
           pc.boxShadow !== "none";
         if (!surface) continue;
-        if (scrollsX) break;
+        // (the map of tasks is dragged: a card may lie partly out of sight, its words stay on it)
+        if (scrollsX || p.matches(".gm-sheet")) break;
         const pr = p.getBoundingClientRect();
         if (t.right > pr.right + 1 || t.left < pr.left - 1) {
           if (!ellipsis(el, c))

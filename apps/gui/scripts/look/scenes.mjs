@@ -3,7 +3,7 @@ import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
 import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
-import { openPlace } from "./panel.mjs";
+import { openPanel, openPlace } from "./panel.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 /** Opens a member, also one behind "resting" or "Elsewhere in the project". */
@@ -63,7 +63,7 @@ Run it with \`pnpm test checkout\`.`;
 const ask = (prompt, options, recommended) => ({
   kind: "ask",
   mentions: ["boss"],
-  ask: { prompt, options: options.map((label, i) => ({ id: "ABCD"[i], label })), recommended },
+  ask: { prompt, options: options.map((label, i) => ({ id: "ABCDEFGH"[i], label })), recommended },
 });
 const LONG_ASK = `Which parcel service do we take for the Netherlands?
 
@@ -381,6 +381,22 @@ export const SCREENS = [
           "A",
         ),
       );
+    },
+  },
+  {
+    // taller than the chat, far back in it, and reached from its task
+    name: "chat decision from its task",
+    async go(w) {
+      await w.page.setViewportSize({ width: 1100, height: 700 });
+      const ways = ["North", "Quick", "Local", "Green", "Post", "Night", "Bike", "Boat"];
+      const options = ways.map(
+        (way) => `${way}: they fetch twice a day, bring it the next morning, and ring once before they leave it`,
+      );
+      await tell(w, "Xiaoyu", LONG_ASK, ask(LONG_ASK, options, "A"));
+      for (let i = 0; i < 4; i++) await tell(w, "Bo", LONG);
+      await openPanel(w);
+      await w.click(at(w, ".gm-card.is-waiting .gm-title"));
+      await w.run(2);
     },
   },
   {

@@ -1,18 +1,12 @@
 // The map of a thread's tasks and the log of a turn, in every state: for scenes.mjs. Names begin with "tasks", so that
 // `--scene tasks` takes them all.
 
+import { openPanel } from "./panel.mjs";
+
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 /** The card of a task on the map. */
 const card = (w, id) => at(w, `.gm-card:has([data-node="${id}"])`);
 
-/** In a narrow window the right side is folded away at first. */
-async function panel(w) {
-  const toggle = at(w, ".dock-toggle");
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
-    await w.click(toggle);
-    await w.run(0.6);
-  }
-}
 /** Changes made-up tasks, as an event from the service would. */
 const change = (w, id, more) => w.page.evaluate(([i, m]) => window.look.card(i, m), [id, more]);
 /** Something open on a task: what its member handed in, asks, or is stuck on. */
@@ -111,11 +105,11 @@ const log = (body, then) => async (w) => {
 };
 
 export const TASK_SCREENS = [
-  { name: "tasks map", go: panel },
+  { name: "tasks map", go: openPanel },
   {
     name: "tasks map states",
     async go(w) {
-      await panel(w);
+      await openPanel(w);
       await change(w, 42, left("finished", "Mei", "The three steps are on one page."));
       await change(w, 43, left("question", "Jun", "Which cards does the test bank decline?"));
       await change(w, 46, left("sent_back", "Lin", "Results differ for names with accents."));
@@ -126,14 +120,14 @@ export const TASK_SCREENS = [
   {
     name: "tasks map all done",
     async go(w) {
-      await panel(w);
+      await openPanel(w);
       for (const id of [42, 43, 45, 50, 41, 46, 47, 48, 49, 51]) await change(w, id, { status: "done", flags: [] });
     },
   },
   {
     name: "tasks map task clicked",
     async go(w) {
-      await panel(w);
+      await openPanel(w);
       await w.click(card(w, 48).locator(".gm-title"));
       await w.run(1);
     },
@@ -143,7 +137,7 @@ export const TASK_SCREENS = [
     async go(w) {
       await w.page.setViewportSize({ width: 1100, height: 760 });
       await w.run(0.5);
-      await panel(w);
+      await openPanel(w);
     },
   },
   { name: "tasks none in main", go: (w) => w.click(at(w, ".hq-card")) },

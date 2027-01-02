@@ -1,15 +1,19 @@
 // The places of a project and the map of the thread's tasks, for the scenes. By stable ids (`data-place`), not by words:
 // scenes run in Chinese too.
 
+/** In a narrow window the right side is folded away at first. */
+export async function openPanel(w) {
+  const toggle = w.page.locator('.dock-toggle[aria-expanded="false"]:visible');
+  if (!(await toggle.count())) return;
+  await w.click(toggle.first());
+  await w.run(0.6);
+}
+
 /** One of the project's places ("members", "library", "settings") from its head, in a slim window behind the title; or
  *  "changes", the files the open thread changed, from under the map of its tasks. Each opens in a window. */
 export async function openPlace(w, id) {
   if (id === "changes") {
-    const toggle = w.page.locator('.dock-toggle[aria-expanded="false"]:visible');
-    if (await toggle.count()) {
-      await w.click(toggle.first());
-      await w.run(0.6);
-    }
+    await openPanel(w);
     return w.click(w.page.locator(".gm-files:visible"));
   }
   const button = w.page.locator(`.project-places:visible [data-place="${id}"]`);
