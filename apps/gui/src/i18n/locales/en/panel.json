@@ -27,11 +27,6 @@
     "nameRequired": "Project name cannot be empty",
     "cwdRequired": "Working folder cannot be empty"
   },
-  "taskView": {
-    "label": "Tasks as",
-    "list": "List",
-    "map": "Map"
-  },
   "done": "{{done}} of {{total}} done",
   "open_one": "{{count}} open task",
   "open_other": "{{count}} open tasks",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MapTask, TaskState } from "./contract";
-import { columnsOf, linesOf, pointOn, placeOf } from "./place";
+import { columnsOf, linesOf, placeOf,pointOn } from "./place";
 import { planOf } from "./plan";
 
 const task = (id: number, state: TaskState, after: number[] = []): MapTask => ({

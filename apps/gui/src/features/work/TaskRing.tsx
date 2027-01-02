@@ -49,17 +49,3 @@ export function TaskRing({
     </svg>
   );
 }
-
-/** SVG vertical trunk + smooth curved elbow connecting a subtask row to its parent. */
-export function TreeJoint({ span = 13 }: { span?: number }) {
-  return (
-    <span className="tree-joint" aria-hidden="true">
-      <svg className="trunk">
-        <line x1=".5" x2=".5" y2="100%" />
-      </svg>
-      <svg className="elbow" width={span} height="8">
-        <path d={`M.5 0 Q.5 6.5 7 6.5 H${span}`} />
-      </svg>
-    </span>
-  );
-}

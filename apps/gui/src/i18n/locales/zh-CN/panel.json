@@ -26,11 +26,6 @@
     "nameRequired": "项目名不能为空",
     "cwdRequired": "工作目录不能为空"
   },
-  "taskView": {
-    "label": "任务显示为",
-    "list": "列表",
-    "map": "地图"
-  },
   "done": "已完成 {{done}} / {{total}}",
   "open_other": "{{count}} 个未完成的任务",
   "threads_other": "{{count}} 个未关闭 thread"

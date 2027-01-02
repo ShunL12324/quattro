@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Avatar, Icon } from "../../design";
 import type { MapGoal, MapTask } from "./contract";
-import { barOf, CARD_Z, HOLE, holesIn } from "./measures";
 import type { Lens } from "./lens";
+import { barOf, CARD_Z, HOLE, holesIn } from "./measures";
 import type { Spot } from "./place";
 import { stepRows } from "./steps";
 

@@ -50,7 +50,7 @@ export interface One {
   since: string;
 }
 /** What holds a thread up. */
-export interface Held {
+interface Held {
   /** `ask`: waits for the boss. `failed`: a member's turn broke off. `bad`: a task somebody reported. `stopped`:
    *  somebody stopped it. `waits`: for other threads. `handed`: nobody accepted it yet. */
   is: "ask" | "failed" | "bad" | "stopped" | "waits" | "handed";
@@ -89,7 +89,7 @@ export interface Zone {
   /** What was said of it last, in one line, as the thread list shows it; `who` is "" for a note on the work. */
   last?: { who: string; text: string } | null;
 }
-export interface Link {
+interface Link {
   a: number;
   b: number;
   /** How many files both change. */

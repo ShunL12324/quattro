@@ -5,24 +5,8 @@
   box-shadow: none;
 }
 
-.panel-quiet {
-  display: flex;
-  align-items: center;
-  gap: var(--sm);
-  padding: var(--md) var(--row-pad);
-  font: var(--meta);
-  color: var(--text-3);
-}
-
 .panel-off .panel-col > .panel {
   opacity: 0;
   transition-delay: 0ms;
   transition-duration: var(--touch);
-}
-
-/* the line of the changed files at the foot, its word under the tasks' */
-.panel > .quiet-line {
-  flex: none;
-  margin: var(--u2) 0 var(--u4);
-  padding-inline: var(--panel-inset);
 }
