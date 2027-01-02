@@ -299,7 +299,6 @@
   --r3: 10px;
   --r4: 14px;
   --r5: 18px;
-  --round: 999px;
   --r-inline: var(--r1);
   --r-row: var(--r2);
   --r-menu: var(--r3);
@@ -307,7 +306,7 @@
   --r-modal: var(--r4);
   --menu-pad: var(--u2);
   --r-menu-item: calc(var(--r-menu) - var(--menu-pad));
-  --radius-pill: var(--round);
+  --radius-pill: 999px;
 
   /* hit sizes & structural metrics (grow with UI line height above default) */
   --mark: 20px;
@@ -600,6 +599,7 @@
   --edge-pane: none;
   --edge-thread-column: none;
   --edge-side: none;
+  --edge-page: none;
 
   /* Edges: cards and what lies in them */
   --edge-card: none;
@@ -706,7 +706,6 @@
      set with the scale). --r-composer waits for the corner choice (#card-2148). */
   --r-column: 0;
   --r-composer: var(--r5);
-  --r-card-inner: calc(var(--r-card) - var(--u2));
   --r-avatar: 32%;
 }
 
@@ -806,7 +805,7 @@
   --r-field: var(--r-row);
   --r-chip: var(--r-row);
   --r-choice: var(--r-row);
-  --r-tip: var(--r-row);
+  --r-tip: var(--r-menu);
   --r-block-small: var(--r-row);
   --r-code: var(--r-row);
   --r-bubble-tail: var(--r-row);
@@ -822,7 +821,9 @@
   --r-bar: var(--r-inline);
   --r-avatar-compact: var(--r-inline);
   --r-bubble: var(--r-modal);
-  --r-task-live: var(--r-modal);
+  --r-task-live: var(--r-card);
+  --r-card-inner: var(--r-menu-item);
+  --round: var(--radius-pill);
   --decision-radius: var(--r-modal);
   --regular: var(--hit);
   --panel-row: var(--hit);
