@@ -40,6 +40,7 @@ function pictureOf(tasks: MapTask[]): Picture {
     failed: those("failed"),
     running: those("running"),
     moving: false,
+    drawn: false,
   };
 }
 

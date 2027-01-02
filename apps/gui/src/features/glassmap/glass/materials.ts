@@ -263,7 +263,7 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
   if (rounded(p.xy, s, ${CORNER}) > -5.5) cuts = 0.0;
   vec3 q = p - n * 0.06, v = refract(rd, n, 1.0 / 1.5), through = vec3(0.0);
   float len = 0.0;
-  for (int turn = 0; turn < 3; turn++) {
+  for (int pass = 0; pass < 3; pass++) {
     float u = 0.0;
     for (int i = 0; i < 14; i++) {
       float e = -solid(q + v * u);
@@ -285,7 +285,7 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
     }
     v = reflect(v, ni);
     q += ni * 0.06;
-    if (turn == 2) through = studio(onTable(q), turn * v) * 0.3;
+    if (pass == 2) through = studio(onTable(q), turn * v) * 0.3;
   }
   cuts = 1.0;
   through = min(through, vec3(1.6)) * exp(-absorb * len);
@@ -310,8 +310,8 @@ void main() {
     float many = e > -1.6 * max(1.0, 1.0 / big) ? rays.x : rays.y;
     for (int i = 0; i < 14; i++) {
       if (float(i) >= many) break;
-      float turn = float(i) * 2.39996 + 0.7, r = sqrt((float(i) + 0.6) / many) * 0.72 * px;
-      vec4 k = follow(ro, normalize(rd + (across * cos(turn) + up * sin(turn)) * r), other);
+      float way = float(i) * 2.39996 + 0.7, r = sqrt((float(i) + 0.6) / many) * 0.72 * px;
+      vec4 k = follow(ro, normalize(rd + (across * cos(way) + up * sin(way)) * r), other);
       if (k.a > 0.0) a += vec4(squeeze(k.rgb), 1.0);
     }
     if (a.a < 0.5) discard;

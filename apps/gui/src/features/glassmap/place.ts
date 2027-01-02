@@ -24,7 +24,7 @@ const MARGIN = 26;
 const FOLD = { y: 38, half: 17, width: 190 };
 const TOP = 30;
 /** From the lowest card to the goal; on a wide map its lines have a long way to the side. */
-const TO_GOAL = { least: 76, most: 132, last: 26 };
+const TO_GOAL = { least: 128, most: 160, last: 46 };
 /** The further to the side a line has to go, the more room it gets to go down. */
 const WIDER = { share: 0.06, most: 40 };
 
@@ -102,7 +102,7 @@ export interface Placed {
 }
 
 /** When the whole map is lower than the panel, its lines get longer, each by so much at most. */
-const LONGER = 46;
+const LONGER = 60;
 
 /** `heightOf`: how high the words of a card are; `free`: how much of the map the panel can show at once. */
 export function placeOf(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number, free: number): Placed {
@@ -153,7 +153,7 @@ function placedWith(plan: Plan, goal: boolean, heightOf: (id: NodeId) => number,
   const reach = Math.max(...aside) - Math.min(...aside);
   const end = Math.round(low + more + Math.min(TO_GOAL.most, Math.max(TO_GOAL.least, reach * 0.09)));
   const join = end - TO_GOAL.last;
-  return { spots, frame: { width, mouth: mouthOf(last, spots, join), join, end } };
+  return { spots, frame: { width, mouth: mouthOf(plan, spots, join), join, end } };
 }
 
 /** On the way from one picture to the next, `k` from 0 to 1. Who has no place in one of them comes out of the folded line,

@@ -38,6 +38,8 @@ export interface Picture {
   failed: readonly number[];
   /** Its cards are on their way. */
   moving: boolean;
+  /** Without glass: the page draws the lines. */
+  drawn: boolean;
 }
 export interface FarAway extends Far {
   asks: boolean;
@@ -47,7 +49,7 @@ const FADES = ["--fade-left", "--fade-top", "--fade-right", "--fade-bottom"];
 /** From the edge of a card to its words, more or less. */
 const INSET = 18;
 /** What a title cannot use of its card while it stands there alone: above and below it, and the people. */
-const TAKEN = { edge: 10, people: 44 };
+const TAKEN = { edge: 10, people: 58 };
 /** How high a line of it is at its own size. */
 const TITLE = 17;
 
@@ -123,7 +125,7 @@ export class MapView {
     this.cards = new Map(
       [...this.section.querySelectorAll<HTMLElement>("[data-card]")].map((el) => [el.dataset.card!, el]),
     );
-    this.paths = [...this.section.querySelectorAll<SVGPathElement>(".gm-lines path")];
+    this.paths = picture.drawn ? [...this.section.querySelectorAll<SVGPathElement>(".gm-lines path")] : [];
     pan.limit((zoom) => boundsOf(roomAt(picture.room, zoom)), zoomsOf(picture.room));
     if (!old) this.begin(picture);
     this.draw(picture.moving || this.wasMoving ? "all" : null);
@@ -348,7 +350,7 @@ export class MapView {
       const line = model.lines[i];
       if (!line) return;
       path.style.transform = `translate(${px(-at.x)}, ${px(-at.y)}) scale(${zoom})`;
-      if (line.goal) path.setAttribute("d", pathOf(toGoal(line, goalReach(scene))));
+      if (line.goal) path.setAttribute("d", pathOf(toGoal(line, goalReach(scene, model))));
     });
   }
 
