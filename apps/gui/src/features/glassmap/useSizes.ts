@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import type { NodeId } from "./plan";
 
-export interface Size {
+interface Size {
   h: number;
   /** The middle and the height of every step, from the top of the card. */
   rows: readonly { at: number; h: number }[];

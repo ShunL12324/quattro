@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { MapTask, TaskState } from "./contract";
-import { columnsOf, linesOf, pointOn, placeOf } from "./place";
-import { planOf } from "./plan";
+import { crossings, type Line, linesOf, pointOn } from "./lines";
+import { placeOf, type Spot } from "./place";
+import { type NodeId, planOf } from "./plan";
 
 const task = (id: number, state: TaskState, after: number[] = []): MapTask => ({
   id,
@@ -12,63 +13,105 @@ const task = (id: number, state: TaskState, after: number[] = []): MapTask => ({
   steps: [],
   after,
 });
-const closed = { done: false, later: false };
-const rowsOf = (tasks: MapTask[], unfolded = closed, columns = 3) =>
-  planOf(tasks, true, columns, unfolded).rows.map((row) => row.ids);
+const ranksOf = (tasks: MapTask[], unfolded = false) => planOf(tasks, true, unfolded).ranks.map(({ ids }) => ids);
+const linksOf = (tasks: MapTask[], unfolded = false) =>
+  planOf(tasks, true, unfolded).links.map(({ from, to }) => `${from}>${to}`);
 
-describe("the rows of the map", () => {
-  it("folds what is finished, puts what waits for the boss first, and the goal last", () => {
-    const tasks = [task(1, "done"), task(2, "running", [1]), task(3, "waiting", [1]), task(4, "later", [2, 3])];
-    expect(rowsOf(tasks)).toEqual([["done"], [3, 2], [4], ["goal"]]);
-    expect(rowsOf(tasks, { done: true, later: false })).toEqual([["done"], [1], [3, 2], [4], ["goal"]]);
+/** Threads as they come: short and long, side by side and one after the other. */
+const THREADS: Record<string, MapTask[]> = {
+  tidy: [task(1, "done"), task(2, "running", [1]), task(3, "waiting", [1]), task(4, "later", [2, 3])],
+  mixed: [
+    task(42, "running"),
+    task(43, "running"),
+    task(44, "done"),
+    task(45, "later", [42]),
+    task(50, "running"),
+    task(46, "running"),
+    task(47, "running"),
+    task(48, "waiting"),
+    task(49, "stuck"),
+    task(51, "later"),
+    ...[40, 39, 38, 37].map((id) => task(id, "done")),
+  ],
+  deep: [
+    ...[1, 2, 3].map((id) => task(id, "done", id > 1 ? [id - 1] : [])),
+    task(4, "running", [3]),
+    task(5, "running", [3]),
+    task(6, "failed", [2]),
+    task(7, "later", [4, 5]),
+    task(8, "later", [6]),
+    task(9, "later", [7, 8]),
+    task(10, "later", [5]),
+  ],
+  many: Array.from({ length: 25 }, (_, i) =>
+    task(i + 1, i < 9 ? "done" : i < 14 ? "running" : "later", i > 2 ? [i - 2, ...(i % 4 ? [] : [i - 1])] : []),
+  ),
+};
+/** Cards are as high as what is in them: different ones. */
+const highOf = (id: NodeId) => 60 + ((Number(id) * 37) % 110);
+const placed = (tasks: MapTask[], unfolded = false, free = 0) => {
+  const plan = planOf(tasks, true, unfolded);
+  const { spots, frame } = placeOf(plan, true, highOf, free);
+  return { spots, frame, lines: linesOf(plan, spots, frame) };
+};
+const pointsOf = (line: Line) =>
+  line.pieces.flatMap((piece) => Array.from({ length: 33 }, (_, i) => pointOn(piece, i / 32)));
+const inside = (s: Spot, [x, y]: readonly [number, number]) =>
+  Math.abs(x - s.x) < s.w / 2 + 2 && y > s.y + 1 && y < s.y + s.h - 1;
+
+describe("which task stands where", () => {
+  it("folds what is finished, and puts what waits for an answer first", () => {
+    expect(ranksOf(THREADS.tidy)).toEqual([[3, 2], [4]]);
+    expect(ranksOf(THREADS.tidy, true)).toEqual([[1], [3, 2], [4]]);
+    expect(planOf(THREADS.tidy, true, false).done).toBe(1);
   });
 
   it("keeps a waiting task below the running one it needs", () => {
-    expect(rowsOf([task(1, "running"), task(2, "waiting", [1])])).toEqual([[1], [2], ["goal"]]);
+    expect(ranksOf([task(1, "running"), task(2, "waiting", [1])])).toEqual([[1], [2]]);
   });
 
-  it("folds what is far away, but never one task alone", () => {
-    const chain = [1, 2, 3, 4, 5].map((id) => task(id, id === 1 ? "running" : "later", id > 1 ? [id - 1] : []));
-    expect(rowsOf(chain)).toEqual([[1], [2], [3], ["later"], ["goal"]]);
-    expect(planOf(chain, true, 3, closed).far).toBe(2);
-    expect(rowsOf(chain.slice(0, 4))).toEqual([[1], [2], [3], [4], ["goal"]]);
-    expect(rowsOf(chain, { done: false, later: true })).toEqual([[1], [2], [3], [4], [5], ["later"], ["goal"]]);
+  it("draws no line that follows from others, none upwards, and survives a circle", () => {
+    expect(linksOf([task(1, "running"), task(2, "later", [1]), task(3, "later", [1, 2])])).toEqual([
+      "1>2",
+      "2>3",
+      "3>goal",
+    ]);
+    expect(ranksOf([task(1, "running", [2]), task(2, "running", [1])]).flat()).toHaveLength(2);
   });
 
-  it("draws no line twice, none upwards, and survives a circle", () => {
-    const { links } = planOf([task(1, "running"), task(2, "later", [1]), task(3, "later", [1, 2])], true, 3, closed);
-    expect(links.map((l) => `${l.from}>${l.to}`)).toEqual(["1>2", "2>3", "3>goal"]);
-    const early = planOf([task(1, "later"), task(2, "running", [1])], true, 3, closed);
-    expect(early.links.some((l) => l.from === 1 && l.to === 2)).toBe(false);
-    expect(rowsOf([task(1, "running", [2]), task(2, "running", [1])]).flat()).toHaveLength(3);
+  it("leads only what nobody waits for to the goal", () => {
+    expect(linksOf(THREADS.mixed).filter((l) => l.startsWith("42>"))).toEqual(["42>45"]);
   });
 });
 
-describe("the places on the map", () => {
-  const tasks = [
-    task(1, "running"),
-    task(2, "running"),
-    task(3, "waiting"),
-    task(4, "running"),
-    task(5, "later", [1, 2]),
-    task(6, "later", [5, 3]),
-    task(7, "later", [4]),
-  ];
-  it.each([300, 340, 420, 600, 1000])("no card lies on another or beside the panel at %i", (width) => {
-    const columns = columnsOf(width);
-    const plan = planOf(tasks, true, columns.count, closed);
-    const { spots, height } = placeOf(plan, columns, width, 0, (id) => (Number(id) % 2 ? 180 : 130), true);
-    const cards = [...spots].filter(([id]) => id !== "done" && id !== "later").map(([, s]) => s);
-    for (const [i, a] of cards.entries()) {
-      expect(a.x - a.w / 2).toBeGreaterThanOrEqual(0);
-      expect(a.x + a.w / 2).toBeLessThanOrEqual(width);
-      expect(a.y + a.h).toBeLessThan(height);
-      for (const b of cards.slice(i + 1))
-        expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+describe.each(Object.entries(THREADS))("the map of a %s thread", (_, tasks) => {
+  const ways = [false, true].map((unfolded) => placed(tasks, unfolded));
+
+  it("lays no card over another one", () => {
+    for (const { spots } of ways) {
+      const all = [...spots.values()];
+      all.forEach((a, i) => {
+        for (const b of all.slice(i + 1))
+          expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 + 20 || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+      });
     }
-    // No line goes through a card on its way.
-    for (const { pieces } of linesOf(plan, spots, width))
-      for (const [x, y] of pieces.flatMap((p) => [0.1, 0.3, 0.5, 0.7, 0.9].map((t) => pointOn(p, t))))
-        for (const s of cards) expect(x > s.x - s.w / 2 && x < s.x + s.w / 2 && y > s.y && y < s.y + s.h).toBe(false);
+  });
+
+  it("leads no line over a card", () => {
+    for (const { spots, lines } of ways)
+      for (const line of lines)
+        for (const [id, spot] of spots)
+          expect(pointsOf(line).some((p) => inside(spot, p)) ? `${line.key} over ${id}` : "").toBe("");
+  });
+
+  it("crosses no lines on the way to the goal", () => {
+    expect(
+      ways.map(({ lines }) => crossings(lines.filter(({ key }) => /.>goal$/.test(key)).map(({ pieces }) => pieces))),
+    ).toEqual([0, 0]);
+  });
+
+  it("gives its lines more room where the panel is higher", () => {
+    const [least, more] = [placed(tasks), placed(tasks, false, 1e4)];
+    expect(more.frame.end).toBeGreaterThan(least.frame.end);
   });
 });

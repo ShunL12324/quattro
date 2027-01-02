@@ -5,6 +5,7 @@ import {
   Color,
   CustomBlending,
   DoubleSide,
+  Matrix3,
   MeshPhysicalMaterial,
   NoBlending,
   OneFactor,
@@ -42,8 +43,8 @@ export interface Shared {
   room: { value: Vector4 };
   /** The lower left corner of the picture being drawn, on the page, and how many pixels one of its points is. */
   spot: { value: Vector3 };
-  /** How far the table has moved below the eye. */
-  shift: { value: Vector2 };
+  /** How far the table has moved below the eye, and how large it is seen. */
+  shift: { value: Vector3 };
 }
 
 export const sharedUniforms = (): Shared => ({
@@ -61,7 +62,7 @@ export const sharedUniforms = (): Shared => ({
   edges: { value: new Vector4() },
   room: { value: new Vector4(1, 1, 1, 1) },
   spot: { value: new Vector3(0, 0, 1) },
-  shift: { value: new Vector2() },
+  shift: { value: new Vector3(0, 0, 1) },
 });
 
 const FLAT = `varying vec2 p;
@@ -144,11 +145,14 @@ export const glassUniforms = (shared: Shared) => ({
   /** Half its size, its middle, and how much of it is there. */
   s: { value: new Vector2() },
   o3: { value: new Vector3() },
+  /** How large it is seen, and how it is turned: all its own measures are those of zoom 1 and lie flat. */
+  big: { value: 1 },
+  turn: { value: new Matrix3() },
   seen: { value: 1 },
   absorb: { value: new Vector3() },
   /** Its own light, and a little more when somebody points at it. */
   body: { value: 1 },
-  lift: { value: 0 },
+  lit: { value: 0 },
   /** How much brighter it is along its edge. */
   rim: { value: 0 },
   /** The first hole, how many, and how far apart. */
@@ -172,7 +176,8 @@ uniform vec3 o3, eye, absorb, full, now;
 uniform vec2 s, bar, rays;
 uniform vec4 holes, groove, tone, area;
 uniform vec2 steps[${MOST_STEPS}];
-uniform float px, body, lift, rim, seen, holeR, held;
+uniform float px, body, lit, rim, seen, holeR, held, big;
+uniform mat3 turn;
 uniform sampler2D bg;
 ${FADE_HERE}
 ${ROUNDED}
@@ -218,6 +223,7 @@ vec3 normalAt(vec3 q) {
   vec2 e = vec2(0.05, -0.05);
   return normalize(e.xyy * solid(q + e.xyy) + e.yyx * solid(q + e.yyx) + e.yxy * solid(q + e.yxy) + e.xxx * solid(q + e.xxx));
 }
+vec3 onTable(vec3 p) { return o3 + turn * (p * big); }
 vec3 world(vec3 p, vec3 d) {
   float t = -p.z / min(d.z, -0.02);
   vec3 down = textureLod(bg, (p.xy + d.xy * t - area.xy) / area.zw, 1.1 + clamp(t * 0.012, 0.0, 1.5)).rgb;
@@ -253,7 +259,7 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
   if (best > 0.05) return vec4(0.0);
   vec3 n = normalAt(p);
   float F = 0.04 + 0.96 * pow(1.0 - max(dot(-rd, n), 0.13), 5.0);
-  vec3 mirrored = min(studio(p + o3, reflect(rd, n)), vec3(7.0));
+  vec3 mirrored = min(studio(onTable(p), turn * reflect(rd, n)), vec3(7.0));
   if (rounded(p.xy, s, ${CORNER}) > -5.5) cuts = 0.0;
   vec3 q = p - n * 0.06, v = refract(rd, n, 1.0 / 1.5), through = vec3(0.0);
   float len = 0.0;
@@ -273,17 +279,18 @@ vec4 follow(vec3 ro, vec3 rd, out float edge) {
       vec3 a = refract(v, ni, 1.48), z = refract(v, ni, 1.52);
       if (dot(z, z) < 0.01) z = x;
       if (dot(a, a) < 0.01) a = x;
-      through = vec3(world(q + o3, a).r, world(q + o3, x).g, world(q + o3, z).b) * (0.96 - 0.96 * pow(g, 5.0));
+      vec3 from = onTable(q);
+      through = vec3(world(from, turn * a).r, world(from, turn * x).g, world(from, turn * z).b) * (0.96 - 0.96 * pow(g, 5.0));
       break;
     }
     v = reflect(v, ni);
     q += ni * 0.06;
-    if (turn == 2) through = studio(q + o3, v) * 0.3;
+    if (turn == 2) through = studio(onTable(q), turn * v) * 0.3;
   }
   cuts = 1.0;
   through = min(through, vec3(1.6)) * exp(-absorb * len);
-  float fall = smoothstep(-520.0, 420.0, dot((p.xy + o3.xy) * light, vec2(-0.5, 0.86)));
-  vec3 own = vec3(0.96, 0.985, 1.0) * (0.008 + 0.016 * fall + 0.006 * lift) * body;
+  float fall = smoothstep(-520.0, 420.0, dot(onTable(p).xy * light, vec2(-0.5, 0.86)));
+  vec3 own = vec3(0.96, 0.985, 1.0) * (0.008 + 0.016 * fall + 0.006 * lit) * body;
   vec3 col = through * (1.0 - F) + mirrored * F + own + rim * smoothstep(-2.4, -0.8, rounded(p.xy, s, ${CORNER}));
   if (groove.x > 0.5) col = grooved(col, p.xy);
   return vec4(col, 1.0);
@@ -293,13 +300,14 @@ vec3 squeeze(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
 void main() {
   float there = seen * mix(fadeHere(), 1.0, held);
   if (there <= 0.0) discard;
-  vec3 ro = eye - o3, rd = normalize(wp - eye);
+  // (a vector before a matrix is turned the other way round: from the table into the card)
+  vec3 ro = (eye - o3) * turn / big, rd = normalize(wp - eye) * turn;
   float e, other;
   vec4 c = follow(ro, rd, e);
   if (e > -9.0) {
     vec3 across = normalize(cross(rd, vec3(0.0, 1.0, 0.0))), up = cross(across, rd);
     vec4 a = c.a > 0.0 ? vec4(squeeze(c.rgb), 1.0) : vec4(0.0);
-    float many = e > -1.6 ? rays.x : rays.y;
+    float many = e > -1.6 * max(1.0, 1.0 / big) ? rays.x : rays.y;
     for (int i = 0; i < 14; i++) {
       if (float(i) >= many) break;
       float turn = float(i) * 2.39996 + 0.7, r = sqrt((float(i) + 0.6) / many) * 0.72 * px;
@@ -324,8 +332,8 @@ export const glassMaterial = (uniforms: GlassUniforms) =>
     depthTest: false,
     side: BackSide,
     uniforms,
-    vertexShader: `uniform vec3 o3; varying vec3 wp;
-void main() { wp = o3 + position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
+    vertexShader: `varying vec3 wp;
+void main() { wp = (modelMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GLASS,
   });
@@ -339,7 +347,8 @@ void main() { p = area.xy + (position.xy + 0.5) * area.zw;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 p;
 uniform vec3 table, pool;
-uniform vec2 light, shift;
+uniform vec2 light;
+uniform vec3 shift;
 float hash(vec2 a) { return fract(sin(dot(a, vec2(12.98, 78.23))) * 43758.5); }
 float grain(vec2 a) {
   vec2 i = floor(a), f = fract(a);
@@ -352,7 +361,10 @@ void main() {
   float r = length(l), falls = l.z / r * 760.0 * 760.0 / (r * r);
   float far = length((q - vec2(-30.0, 150.0)) / vec2(560.0, 620.0));
   vec3 c = table * (0.9 + 0.5 * falls) + pool * exp(-far * far * 1.15);
-  gl_FragColor = vec4(c * (0.95 + 0.06 * grain((p + shift) * 0.9) + 0.04 * grain((p + shift) * 2.3)), 1.0);
+  // (it belongs to the table; from far away it is too fine to be seen)
+  vec2 g = (p + shift.xy) / shift.z;
+  float fine = smoothstep(0.35, 1.0, shift.z);
+  gl_FragColor = vec4(c * (1.0 + fine * (0.06 * grain(g * 0.9) + 0.04 * grain(g * 2.3) - 0.05)), 1.0);
 }`,
   });
 
@@ -369,6 +381,7 @@ export const shadeMaterial = (shared: Shared) =>
       ...fading(shared),
       s: { value: new Vector2() },
       up: { value: 13 },
+      big: { value: 1 },
       k: { value: 1 },
       held: { value: 0 },
     },
@@ -378,13 +391,13 @@ void main() { p = position.xy * vec2(length(modelMatrix[0].xyz), length(modelMat
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec2 p, on;
 uniform vec2 s;
-uniform float up, k, held;
+uniform float up, k, held, big;
 ${FADE_TABLE}
 ${ROUNDED}
 float soft(float d, float a) { return 1.0 / (1.0 + exp(d / a)); }
 void main() {
-  vec2 off = vec2(0.43, -0.62) * up, near = p - off * 1.1;
-  float a = rounded(near, s, 14.0), b = rounded(p - off * 1.9, s - 3.0, 24.0), wide = 2.0 + up * 0.17;
+  vec2 off = vec2(0.43, -0.62) * up, q = p / big, near = q - off * 1.1;
+  float a = rounded(near, s, 14.0), b = rounded(q - off * 1.9, s - 3.0, 24.0), wide = 2.0 + up * 0.17;
   float dark = 0.30 * soft(a, wide) + 0.34 * soft(b, wide * 4.2);
   vec2 g = normalize(vec2(rounded(near + vec2(0.5, 0.0), s, 14.0) - a, rounded(near + vec2(0.0, 0.5), s, 14.0) - a) + 1e-5);
   float away = smoothstep(0.1, 1.0, dot(g, normalize(off)));
@@ -514,7 +527,7 @@ void main() {
 
 export interface Vinyl {
   material: MeshPhysicalMaterial;
-  /** The middle and the radius of the hole they look out of, and how high its edge is. */
+  /** The middle of the hole they look out of and how large it is seen, and how high its edge is. */
   hole: Vector3;
   rim: { value: number };
 }
@@ -530,7 +543,7 @@ export function vinyl(shared: Shared, inverse: unknown): Vinyl {
     clearcoatRoughness: 0.35,
     envMapIntensity: 0.6,
   });
-  const hole = new Vector3(0, 0, HOLE.r);
+  const hole = new Vector3(0, 0, 1);
   const rim = { value: 0 };
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { hole: { value: hole }, tableInverse: { value: inverse }, eye: shared.eye, rim });
@@ -568,8 +581,9 @@ uniform float rim;`,
       .replace(
         "#include <clipping_planes_fragment>",
         `vec2 seenAt = eye.xy + (wp.xy - eye.xy) * ((rim - eye.z) / (wp.z - eye.z));
-float over = length(seenAt - hole.xy) - hole.z - 14.0 * pow(smoothstep(-11.5, -3.0, seenAt.y - hole.y), 1.3);
-float keep = seenAt.y < hole.y + 9.0 && fore < 0.5 ? 1.0 - smoothstep(-0.3, 0.3, over) : 1.0;
+vec2 off = (seenAt - hole.xy) / hole.z;
+float over = length(off) - ${HOLE.r}.0 - 14.0 * pow(smoothstep(-11.5, -3.0, off.y), 1.3);
+float keep = off.y < 9.0 && fore < 0.5 ? 1.0 - smoothstep(-0.3, 0.3, over) : 1.0;
 if (keep <= 0.0) discard;
 #include <clipping_planes_fragment>`,
       )

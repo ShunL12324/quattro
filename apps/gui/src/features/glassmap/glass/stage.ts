@@ -20,6 +20,7 @@ import {
 } from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
+import { PITCH } from "../lens";
 import { GlassLines } from "./bands";
 import { Crowd } from "./crowd";
 import { DAY, type Look, NIGHT } from "./looks";
@@ -36,20 +37,22 @@ const MOST_POINTS = 6e6;
 const MOST_PIXELS = 4e6;
 /** How much of the table around the map is drawn: the glass bends the look outwards. */
 const ROUND = 120;
-/** A card changes the picture this far around it: its shadow. */
-const SHADOW_REACH = 90;
 /** From one picture of the people to the next, in ms: so long that they take no more than a part of the graphics card. */
 const PEOPLE = { least: 28, most: 70, times: 6.5 };
 const SETTLE = 160;
-const LIFT = 0.18;
 
 export interface StageHooks {
   /** A picture is there; `quick`: cards may move with it. */
   ready(quick: boolean): void;
-  failed(): void;
+  /** The graphics card has dropped it: there will be no more pictures. */
+  lost(): void;
 }
 
-const partKey = (c: GlassCard) => JSON.stringify([c.near, c.x, c.y, c.w, c.h, c.seen, c.tint, c.groove, c.people.length]);
+/** The whole map, or one card under the pointer. */
+export type Moving = "all" | "card";
+
+const partKey = (c: GlassCard) =>
+  JSON.stringify([c.near, c.x, c.y, c.w, c.h, c.zoom, c.pose, c.seen, c.tint, c.groove, c.people.length]);
 
 const around = (a: Part | null, b: Part): Part => {
   if (!a) return b;
@@ -101,19 +104,20 @@ export class Stage {
   private region: Part | null = null;
   private groundDirty = false;
   private fine = true;
-  /** Just now everything moves, and the page waits for the picture. */
-  private following = false;
+  /** What moves just now while the page waits for the picture. */
+  private following: Moving | null = null;
   private changed = 0;
   /** What the people of one moment take, in ms. */
   private peopleMs = 0;
   private took: Took = { ms: 0, open: 0, fine: true, share: 1 };
   private next = 0;
   private timer = 0;
-  private last = 0;
   private awake = false;
   private still = false;
   private gone = false;
   hooks: StageHooks | null = null;
+  /** The same for whoever keeps it while nobody looks. */
+  onLost: (() => void) | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -162,9 +166,9 @@ export class Stage {
 
   private fail = () => {
     if (this.gone) return;
-    const { hooks } = this;
     this.dispose();
-    hooks?.failed();
+    this.onLost?.();
+    this.hooks?.lost();
   };
 
   setLook(day: boolean, dpr: number, still: boolean) {
@@ -186,9 +190,9 @@ export class Stage {
     return this.quality.proven;
   }
 
-  /** The same from another place, or with cards on their way: it is drawn before this returns. False: the last one is
-   *  still being worked on, and the page has to stay as it is. */
-  follow(scene: GlassScene): boolean {
+  /** Something moves: it is drawn before this returns. False: the last one is still being worked on, and the page has to
+   *  stay as it is. */
+  follow(scene: GlassScene, what: Moving): boolean {
     if (!this.awake || !this.proven) {
       this.show(scene);
       return true;
@@ -198,9 +202,9 @@ export class Stage {
     cancelAnimationFrame(this.next);
     clearTimeout(this.timer);
     this.timer = 0;
-    this.following = true;
+    this.following = what;
     this.frame(performance.now());
-    this.following = false;
+    this.following = null;
     return true;
   }
 
@@ -233,7 +237,7 @@ export class Stage {
     const whole = { x: 0, y: 0, w: width, h: height };
     if (fresh || lines !== this.linesKey) {
       this.linesKey = lines;
-      this.lines.set(scene.lines, this.view, this.look);
+      this.lines.set(scene.lines, this.view, this.look, scene.zoom);
       moved = whole;
     }
     if (moved) this.mark(moved);
@@ -242,21 +246,19 @@ export class Stage {
   }
 
   /** Where the map ends and how much is beyond; true if that is something new. */
-  private fadeAt({ edges, width, bottom, at }: GlassScene): boolean {
+  private fadeAt({ edges, width, height, bottom, at, zoom }: GlassScene): boolean {
     const { edges: old, room, shift } = this.shared;
     const same = edges.every((e, i) => e === old.value.getComponent(i)) && room.value.z === bottom;
     old.value.set(...edges);
     room.value.set(width, this.view.height, bottom, this.view.far);
-    shift.value.set(at.x, -at.y);
+    shift.value.set(at.x + width / 2, -(at.y + height / 2) / Math.cos(PITCH), zoom);
     return !same;
   }
 
   private touched(part: Part | null, id: string): Part | null {
     const slab = this.slabs.get(id);
     if (!slab?.place || !slab.near) return part;
-    const { x, y, w, h } = slab.place.page;
-    const r = SHADOW_REACH;
-    return around(part, { x: x - r, y: y - r, w: w + 2 * r, h: h + 2 * r });
+    return around(part, slab.part);
   }
 
   private mark(part: Part) {
@@ -319,14 +321,11 @@ export class Stage {
   private frame = (now: number) => {
     this.next = 0;
     if (!this.awake || this.gone) return;
-    const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.last = now;
     // (the last piece is still being worked on: nothing is queued up behind it)
     if (!this.meter.free) {
       this.next ||= requestAnimationFrame(this.frame);
       return;
     }
-    this.lift(dt);
     if (this.dirty) this.begin();
     if (this.pieces.length) {
       this.trace();
@@ -342,8 +341,7 @@ export class Stage {
 
   /** When the next picture is needed: at once, in a moment, or not before something changes. */
   private plan(now: number) {
-    if (this.lifting) this.wake(true);
-    else if (!this.fine) this.later(Math.max(16, SETTLE - (now - this.changed)), () => this.refine());
+    if (!this.fine) this.later(Math.max(16, SETTLE - (now - this.changed)), () => this.refine());
     else if (!this.still && this.crowd.parts.size)
       this.later(Math.min(PEOPLE.most, Math.max(PEOPLE.least, this.peopleMs * PEOPLE.times)), () => undefined);
   }
@@ -362,28 +360,13 @@ export class Stage {
     if (performance.now() - this.changed >= SETTLE - 20) this.again();
   }
 
-  private lifting = false;
-  private lift(dt: number) {
-    this.lifting = false;
-    if (!this.scene) return;
-    for (const card of this.scene.cards) {
-      const slab = this.slabs.get(card.id);
-      const to = card.raised && !this.still ? 1 : 0;
-      if (!slab || slab.lift === to) continue;
-      const moved = this.touched(null, card.id);
-      const step = dt / LIFT;
-      slab.lift = this.quality.quick ? (to > slab.lift ? Math.min(to, slab.lift + step) : Math.max(to, slab.lift - step)) : to;
-      slab.set(card, this.view, this.look);
-      this.mark(this.touched(moved, card.id)!);
-      this.lifting ||= slab.lift !== to;
-      this.crowd.set(this.scene.cards, this.slabs, this.view);
-    }
-  }
-
   // ---- The glass
 
   private begin() {
-    const moving = this.following || (performance.now() - this.changed < SETTLE && this.quality.quick);
+    // (one card alone is drawn as fine as it is at rest)
+    const { following } = this;
+    const settling = !following && performance.now() - this.changed < SETTLE && this.quality.quick;
+    const moving = following === "all" || settling;
     const motion = this.quality.inMotion;
     const rough = moving && motion.share < 1;
     // (a coarser picture holds nothing from before, and neither does the fine one after it)
@@ -395,7 +378,7 @@ export class Stage {
     this.shared.rays.value.set(...(moving ? motion.rays : this.quality.rays));
     this.shown = rough ? this.roughOf(motion.share) : this.glass;
     const share = (part.w * part.h) / (this.view.width * this.view.height);
-    const n = moving ? 1 : this.quality.pieces(share);
+    const n = moving || following ? 1 : this.quality.pieces(share);
     const high = Math.ceil(part.h / n);
     this.pieces = [];
     for (let y = part.y; y < part.y + part.h; y += high)

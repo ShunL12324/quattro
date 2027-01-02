@@ -1,14 +1,15 @@
 // The lines between the cards, as flat bands along their curves: one that is seen, and below it its soft shadow.
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, type Scene } from "three";
 
-import { CARD_Z } from "../measures";
 import { type Line, pointOn } from "../lines";
+import { CARD_Z } from "../measures";
 import type { Look } from "./looks";
 import { lineMaterial, lineShade, type Shared } from "./materials";
 import { TABLE_Z, type View } from "./view";
 
 const PIECES = 28;
 const WIDTH = 0.65;
+const THINNEST = 0.45;
 const SHADE = { width: 6, x: 6, y: -6 };
 
 interface Point3 {
@@ -18,13 +19,13 @@ interface Point3 {
 }
 
 /** The points along a line. It leaves one card at its height, lies on the table on the way, and rises to the next. */
-function along({ pieces }: Line, view: View): Point3[] {
+function along({ pieces }: Line, view: View, zoom: number): Point3[] {
   const points: Point3[] = [];
   pieces.forEach((piece, i) => {
     for (let n = i ? 1 : 0; n <= PIECES; n++) {
       const t = n / PIECES;
       const lift = (i ? 0 : (1 - t) ** 3) + (i < pieces.length - 1 ? 0 : t ** 3);
-      const z = TABLE_Z + 2 + lift * (CARD_Z - TABLE_Z - 2);
+      const z = TABLE_Z + 2 + lift * (CARD_Z * zoom - TABLE_Z - 2);
       const [x, y] = view.at(...pointOn(piece, t), z);
       points.push({ x, y, z });
     }
@@ -83,16 +84,16 @@ export class GlassLines {
     below.add(this.shade);
   }
 
-  set(lines: readonly Line[], view: View, look: Look) {
+  set(lines: readonly Line[], view: View, look: Look, zoom: number) {
     const seen = new Bands();
     const shade = new Bands();
     const [now, past] = [new Color(look.line), new Color(look.past)];
     for (const line of lines) {
-      const points = along(line, view);
+      const points = along(line, view, zoom);
       const last = points.length - 1;
-      seen.add(points, WIDTH + 0.5, () => line.seen, line.past ? past : now);
-      const flat = points.map(({ x, y }) => ({ x: x + SHADE.x, y: y + SHADE.y, z: 0 }));
-      shade.add(flat, SHADE.width, (i) => line.seen * Math.min(1, i / 3, (last - i) / 3), NO_TONE);
+      seen.add(points, Math.max(THINNEST, WIDTH * zoom) + 0.5, () => line.seen, line.past ? past : now);
+      const flat = points.map(({ x, y }) => ({ x: x + SHADE.x * zoom, y: y + SHADE.y * zoom, z: 0 }));
+      shade.add(flat, SHADE.width * zoom, (i) => line.seen * Math.min(1, i / 3, (last - i) / 3), NO_TONE);
     }
     this.seen.geometry.dispose();
     this.seen.geometry = seen.made();

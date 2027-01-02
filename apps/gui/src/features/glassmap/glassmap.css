@@ -8,10 +8,8 @@
   background: var(--surface-side);
   color: var(--ink);
   font-variant-numeric: var(--numbers);
-}
 
-/* (it is moved by hand from anywhere, cards included) */
-.gm {
+  /* (it is moved by hand from anywhere, cards included) */
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -31,17 +29,17 @@
   mask-image:
     linear-gradient(
       to right,
-      rgb(0 0 0 / var(--edge-0, 1)),
+      rgb(0 0 0 / var(--fade-left, 1)),
       #000 24px,
       #000 calc(100% - 24px),
-      rgb(0 0 0 / var(--edge-2, 1))
+      rgb(0 0 0 / var(--fade-right, 1))
     ),
     linear-gradient(
       to bottom,
-      rgb(0 0 0 / var(--edge-1, 1)),
+      rgb(0 0 0 / var(--fade-top, 1)),
       #000 24px,
       #000 calc(100% - 24px),
-      rgb(0 0 0 / var(--edge-3, 1))
+      rgb(0 0 0 / var(--fade-bottom, 1))
     );
   mask-composite: intersect;
 }
@@ -68,6 +66,9 @@
   stroke: var(--dim);
   stroke-width: 1.5px;
   stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transform-origin: 0 0;
+  transform-box: view-box;
 }
 
 .gm-said {
@@ -85,15 +86,26 @@
   top: 0;
   left: 0;
   border-radius: var(--r-task-live);
-  background: var(--surface-control-flat);
   cursor: pointer;
+}
+
+/* (the card stays where it is under the pointer; what it shows turns a little towards it: pose.ts) */
+.gm-card,
+.gm-face {
+  transform-origin: 0 0;
+}
+
+.gm-face {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--surface-control-flat);
 }
 
 .gm-card.is-goal {
   cursor: default;
 }
 
-.gm-card.is-later {
+.is-later > .gm-face {
   background: var(--surface-hover);
 }
 
@@ -124,6 +136,10 @@
   outline: none;
 }
 
+.gm-title:not(:disabled):is(:hover, :active) {
+  background: none;
+}
+
 .gm-title .svgbox {
   color: var(--good);
 }
@@ -135,8 +151,8 @@
   overflow-wrap: anywhere;
 }
 
-.is-done > .gm-words,
-.is-later > .gm-words {
+.is-done .gm-words,
+.is-later .gm-words {
   padding: calc(var(--row-pad) + var(--bevel)) var(--md);
 }
 
@@ -157,7 +173,12 @@
   color: color-mix(in srgb, var(--working) 45%, var(--ink));
 }
 
+/* (the whole question is in the task) */
 .is-waiting .gm-status {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--warn);
   font-weight: var(--weight-semibold);
 }
@@ -250,7 +271,7 @@
   opacity: 0.45;
 }
 
-/* ---- People, and the button of a question */
+/* ---- People */
 .gm-foot {
   position: relative;
   height: 50px;
@@ -282,20 +303,6 @@
   color: var(--muted);
 }
 
-.gm-answer {
-  position: absolute;
-  right: 11px;
-  bottom: 2px;
-  height: 28px;
-  padding: 0 var(--md);
-  border-radius: var(--r-button);
-  background: var(--dot-signal);
-  color: var(--on-signal);
-  font: var(--label);
-  font-weight: var(--weight-semibold);
-}
-
-.gm-answer:focus-visible,
 .gm-fold:focus-visible,
 .gm-far:focus-visible,
 .gm-files:focus-visible {
@@ -304,11 +311,11 @@
 }
 
 /* ---- The goal */
-.is-goal > .gm-words {
+.is-goal .gm-words {
   padding: var(--md) var(--md) var(--margin);
 }
 
-.is-goal.is-over > .gm-words {
+.is-goal.is-over .gm-words {
   padding-bottom: var(--md);
 }
 
@@ -384,7 +391,8 @@
   height: 26px;
   padding: 0 var(--sm);
   border-radius: var(--radius-pill);
-  background: var(--surface-side);
+  background: var(--surface-menu);
+  box-shadow: var(--depth-pill);
   font: var(--meta);
   color: var(--muted);
   white-space: nowrap;
@@ -414,12 +422,13 @@
 
 .gm-files {
   position: absolute;
+  bottom: 12px;
   left: 50%;
   display: flex;
   align-items: center;
   gap: var(--u2);
   height: 32px;
-  padding: 0;
+  padding: 0 var(--md);
   translate: -50%;
   font: var(--label);
   color: var(--muted);
@@ -428,6 +437,53 @@
 .gm-files span:first-child {
   flex: 1;
   text-align: left;
+}
+
+/* ---- From far away a card shows its title, its grooves and its people */
+.gm-name {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  left: 12px;
+  display: none;
+  font: var(--label);
+  font-size: calc(var(--text-label) * var(--grow, 1));
+  font-weight: var(--weight-semibold);
+  line-height: calc(var(--line-label) * var(--grow, 1));
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.gm-name.is-aside {
+  left: 25px;
+}
+
+[data-far] .gm-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, 2);
+}
+
+[data-far] .gm-sheet :is(.gm-title, .gm-status, .gm-steps li) {
+  color: transparent;
+}
+
+[data-far] .gm-sheet .gm-title .svgbox {
+  visibility: hidden;
+}
+
+.is-waiting .gm-name {
+  color: var(--warn);
+}
+
+:is(.is-failed, .is-stuck) .gm-name {
+  color: var(--bad);
+}
+
+:is(.is-done, .is-later) .gm-name {
+  font-weight: var(--weight-regular);
+  color: var(--muted);
 }
 
 /* ---- With glass behind them */
@@ -442,8 +498,13 @@
   visibility: hidden;
 }
 
-.is-glass .gm-card {
+:is(.is-glass, .is-words) .gm-face {
   background: none;
+}
+
+/* (the glass is on its way: nothing at first, then the words without it) */
+.is-empty > :is(.gm-sheet, .gm-card, .gm-files) {
+  opacity: 0;
 }
 
 /* The glass leans back: its upright edges are slanted, and every row of words follows them as a whole. */
@@ -453,10 +514,6 @@
 
 .is-glass .gm-much {
   transform: translateX(round(calc(var(--at, 0px) * var(--lean-right, 0)), 1px));
-}
-
-.is-glass .gm-answer {
-  transform: translateX(round(calc(var(--at, 0px) * (var(--lean-right, 0) - var(--lean-left, 0))), 1px));
 }
 
 .is-glass .gm-card:has(.gm-title:focus-visible) {

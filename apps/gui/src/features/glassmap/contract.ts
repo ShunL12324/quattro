@@ -53,12 +53,10 @@ export interface GlassMapProps {
   goal: MapGoal | null;
   /** How many files were changed; no row without a number. */
   files?: number;
-  /** Nobody sees the map (panel closed, window in the background): it draws nothing. It notices a hidden page and being
-   *  scrolled out of sight by itself. */
+  /** Nobody sees the map (panel closed, window in the background): it draws nothing. It notices by itself when the
+   *  page is hidden or the map is out of sight. */
   hidden?: boolean;
-  /** To the task in the chat. */
+  /** To the task in the chat; to its question if it waits for an answer. */
   onTask(id: number): void;
-  /** To the question of a waiting task in the chat. */
-  onAnswer(id: number): void;
   onFiles?(): void;
 }

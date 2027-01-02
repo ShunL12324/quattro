@@ -1,18 +1,19 @@
 // What the glass is told: cards, holes, grooves and lines in the pixels of the page, without tasks or words.
 import type { Doing, MapGoal, MapPerson, MapTask, TaskState } from "../contract";
+import { type Curve, larger, type Line, toGoal } from "../lines";
 import { BAR, barOf, GROOVE, HOLE, holesIn } from "../measures";
-import { type Curve, type Line, toGoal } from "../lines";
 import type { Spot, Spots } from "../place";
+import { FLAT, type Pose } from "../pose";
 import { bottomOf, type Edges, edgesAt, goalAt, type Point2, type Room } from "../sight";
 import { stepRows } from "../steps";
 import type { Sizes } from "../useSizes";
 
 export type Tint = "clear" | "later" | "waiting" | "failed";
 /** Upright beside the steps, or along the bottom of the goal. `full` pieces are lit, the next one glows. */
-export type Groove =
+type Groove =
   | { upright: true; x: number; pieces: { at: number; half: number }[]; full: number }
   | { upright: false; y: number; from: number; pitch: number; count: number; full: number };
-export interface GlassPerson {
+interface GlassPerson {
   id: string;
   figure: string;
   doing: Doing;
@@ -23,7 +24,9 @@ export interface GlassPerson {
 export interface GlassCard extends Spot {
   id: string;
   tint: Tint;
-  raised: boolean;
+  /** How large it is seen; grooves and people are given in its own pixels. */
+  zoom: number;
+  pose: Pose;
   /** In sight, or its shadow. */
   near: boolean;
   /** It does not move with the map. */
@@ -40,8 +43,9 @@ export interface GlassMapModel {
 export interface GlassScene {
   width: number;
   height: number;
-  /** Where the map is, and how much there is beyond its edges. */
+  /** Where the map is, how large it is seen, and how much there is beyond its edges. */
   at: Point2;
+  zoom: number;
   edges: Edges;
   bottom: number;
   cards: GlassCard[];
@@ -60,15 +64,14 @@ interface Given {
   spots: Spots;
   sizes: Sizes;
   tasks: ReadonlyMap<number, MapTask>;
-  hover: number | null;
 }
 
-export function modelOf({ lines, spots, sizes, tasks, hover }: Given): GlassMapModel {
+export function modelOf({ lines, spots, sizes, tasks }: Given): GlassMapModel {
   const cards: GlassCard[] = [];
   for (const [id, spot] of spots) {
     const task = tasks.get(id as number);
     if (task && spot.seen > 0)
-      cards.push({ ...spot, id: String(id), raised: hover === id, near: true, ...cardOf(task, spot, sizes.get(id)) });
+      cards.push({ ...spot, id: String(id), zoom: 1, pose: FLAT, near: true, ...cardOf(task, spot, sizes.get(id)) });
   }
   return { lines, cards };
 }
@@ -81,29 +84,60 @@ const lineNear = ({ pieces }: Line, { x, y }: Point2, width: number, bottom: num
     return Math.max(...xs) > -9 && Math.min(...xs) < width + 9 && Math.max(...ys) > -9 && Math.min(...ys) < bottom + 9;
   });
 
-/** What is seen of the map from `at`. */
-export function sceneAt(model: GlassMapModel, room: Room, at: Point2, goal: MapGoal | null): GlassScene {
+/** How somebody looks at the map. */
+interface Look {
+  at: Point2;
+  zoom: number;
+  /** Cards lie on whole pixels of the page. */
+  sharp: boolean;
+  poseOf(id: string): Pose;
+}
+
+/** What is seen of the map; `room` is as large as it is seen, the model as it is at zoom 1. */
+export function sceneAt(
+  model: GlassMapModel,
+  room: Room,
+  { at, zoom, sharp, poseOf }: Look,
+  goal: MapGoal | null,
+): GlassScene {
   const { width, height } = room;
-  const bottom = bottomOf(room, at);
+  const bottom = bottomOf(room);
+  const reach = REACH * Math.max(1, zoom);
+  const fit = sharp ? Math.round : (n: number) => n;
   const cards = model.cards.map((card): GlassCard => {
-    const [x, y] = [card.x - at.x, card.y - at.y];
-    const beside = Math.abs(x - width / 2) < width / 2 + card.w / 2 + REACH;
-    return { ...card, x, y, near: beside && y < bottom + REACH && y + card.h > -REACH };
+    const [w, h] = [card.w * zoom, card.h * zoom];
+    const x = fit(card.x * zoom - w / 2 - at.x) + w / 2;
+    const y = fit(card.y * zoom - at.y);
+    const near = Math.abs(x - width / 2) < width / 2 + w / 2 + reach && y < bottom + reach && y + h > -reach;
+    return { ...card, x, y, w, h, zoom, near, pose: poseOf(card.id) };
   });
   if (goal) {
-    const spot = goalAt(room, at);
+    const spot = goalAt(room);
     const groove = goal.result ? undefined : along(goal, spot);
-    cards.push({ ...spot, id: "goal", tint: "clear", raised: false, near: true, held: true, people: [], groove });
+    const still = { zoom: 1, pose: FLAT, near: true, held: true, people: [] };
+    cards.push({ ...spot, ...still, id: "goal", tint: "clear", groove });
   }
+  const scene: GlassScene = { width, height, at, zoom, edges: edgesAt(room, at), bottom, cards, lines: [] };
+  const between = goalReach(scene);
   const moved = (line: Line): Line => ({
     ...line,
     pieces: line.pieces.map((points) => points.map(([x, y]) => [x - at.x, y - at.y]) as unknown as Curve),
   });
-  const lines = model.lines
-    .map((line) => toGoal(line, at.x + width / 2))
+  scene.lines = model.lines
+    .map((line) => larger(toGoal(line, between), zoom))
     .filter((line) => lineNear(line, at, width, bottom))
     .map(moved);
-  return { width, height, at, edges: edgesAt(room, at), bottom, cards, lines };
+  return scene;
+}
+
+/** The last line meets the upper edge of the goal so far from its corners at least. */
+const INWARD = 34;
+/** Between which two places of the map that is. */
+export function goalReach({ cards, at, zoom }: GlassScene): [number, number] {
+  const goal = cards.find((card) => card.held);
+  if (!goal) return [-Infinity, Infinity];
+  const half = Math.max(0, goal.w / 2 - INWARD);
+  return [(at.x + goal.x - half) / zoom, (at.x + goal.x + half) / zoom];
 }
 
 function along(goal: MapGoal, spot: Spot): Groove {
@@ -123,7 +157,7 @@ function cardOf(
   const steps = stepRows(task.steps);
   const rows = (size?.rows ?? []).filter((_, i) => steps[i] && !steps[i].more);
   const full = steps.filter((row) => row.state === "done" && !row.more).length;
-  const places = holesIn(spot.w, task.state === "waiting");
+  const places = holesIn(spot.w);
   const people = task.people.slice(0, places).map((who: MapPerson, i) => ({
     id: `${task.id}:${who.id}`,
     figure: who.figure,

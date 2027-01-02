@@ -489,7 +489,6 @@ export interface Resources {
       "stepsBefore_other": "{{count}} steps done";
       "stepsAfter_one": "{{count}} more step";
       "stepsAfter_other": "{{count}} more steps";
-      "answer": "Answer";
       "files": "Changed files";
       "fileCount_one": "{{count}}";
       "fileCount_other": "{{count}}";
