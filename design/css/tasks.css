@@ -1043,12 +1043,6 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   max-width: 716px;
 }
 
-/* New task: start the optional description at three rows at every window height and allow vertical resize. */
-.sheet-dialog[data-dialog="new-task"] textarea {
-  min-height: 88px;
-  resize: vertical;
-}
-
 /* Title and text of a task while they are changed in its row */
 .task-editor {
   display: flex;

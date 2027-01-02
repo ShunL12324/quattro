@@ -15,6 +15,7 @@ import { chatMessageId } from "../../lib/focus";
 import { fullTime, hhmm, runError, shownName, triesAgainText } from "../../lib/format";
 import { noticeOf, type NoticeParams } from "../../lib/notice";
 import { actions, getState, liveKey, useStore, useTeam } from "../../lib/store";
+import { goToTask } from "../../lib/taskPlace";
 import { projectOf, threadTasks, threadTitle } from "../../lib/threads";
 import { useForms } from "../../lib/useForms";
 import { type Action, Actions, ContextMenu } from "../../ui/Actions";
@@ -67,9 +68,15 @@ function FailureOwner({
       {card ? (
         <>
           <span aria-hidden="true">·</span>
-          <span className="clip" {...tip(`#${card.id} ${card.title}`, { clipped: true })}>
-            {card.title}
-          </span>
+          <button
+            type="button"
+            className="failure-task"
+            {...tip(`#${card.id} ${card.title}`)}
+            onClick={() => void goToTask(card.id)}
+          >
+            <span className="clip">{card.title}</span>
+            <Icon name="chevron-right" size={14} />
+          </button>
         </>
       ) : thread ? (
         <>

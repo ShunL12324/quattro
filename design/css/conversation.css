@@ -258,7 +258,8 @@
 
 .failure-cause,
 .failure-owner,
-.failure-record-foot {
+.failure-record-foot,
+.failure-task {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -346,6 +347,32 @@
 
 .failure-state.retrying {
   color: var(--working);
+}
+
+.failure-task {
+  flex: 0 1 auto;
+  gap: var(--u2);
+  padding: var(--u1) var(--u2);
+  margin-block: calc(-1 * var(--u1));
+  max-width: 100%;
+  border-radius: var(--r-row);
+  color: var(--muted);
+  font: var(--meta);
+}
+
+.failure-task > svg,
+.failure-task > .svgbox > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.failure-task:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.failure-task:active {
+  background: var(--surface-press);
 }
 
 .failure-record {
