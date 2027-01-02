@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../design";
 import { Decision } from "../features/chat/Decision";
 import { type Group, groupRef, type Message } from "../lib/api";
 import { goToFailure } from "../lib/failed";
@@ -172,13 +171,9 @@ export function Inbox({ onClose }: { onClose: () => void }) {
         {loading && rows.length === 0 ? (
           <PaneState text={t("inbox.loading")} loading />
         ) : rows.length === 0 ? (
-          <div className="inbox-empty">
-            <span className="inbox-done-mark" aria-hidden="true">
-              <Icon name="done" size="large" />
-            </span>
-            <h3>{t("inbox.emptyTitle")}</h3>
-            <p>{t("inbox.emptyBody")}</p>
-          </div>
+          <PaneState text={t("inbox.emptyTitle")}>
+            <small>{t("inbox.emptyBody")}</small>
+          </PaneState>
         ) : (
           rows.map(({ entry, repair }) => {
             if (repair)
