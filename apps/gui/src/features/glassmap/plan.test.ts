@@ -43,6 +43,20 @@ const THREADS: Record<string, MapTask[]> = {
     task(9, "later", [7, 8]),
     task(10, "later", [5]),
   ],
+  // (one goes straight down beside others that divide, come together and divide again)
+  divided: [
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => task(id, "done", id > 3 ? [id - 3] : [])),
+    task(20, "running", [7]),
+    task(21, "running", [8]),
+    task(22, "waiting", [9]),
+    task(30, "later", [20]),
+    task(31, "later", [21]),
+    task(32, "later", [22]),
+    task(33, "later", [30, 31]),
+    task(34, "later", [32]),
+    ...[40, 41, 42].map((id) => task(id, "later", [33])),
+    ...[43, 44, 45, 46].map((id) => task(id, "later", [id - 3])),
+  ],
   many: Array.from({ length: 25 }, (_, i) =>
     task(i + 1, i < 9 ? "done" : i < 14 ? "running" : "later", i > 2 ? [i - 2, ...(i % 4 ? [] : [i - 1])] : []),
   ),
@@ -105,9 +119,9 @@ describe.each(Object.entries(THREADS))("the map of a %s thread", (_, tasks) => {
   });
 
   it("crosses no lines on the way to the goal", () => {
-    expect(
-      ways.map(({ lines }) => crossings(lines.filter(({ key }) => /.>goal$/.test(key)).map(({ pieces }) => pieces))),
-    ).toEqual([0, 0]);
+    const piecesOf = (lines: Line[], goal: boolean) =>
+      lines.filter(({ key }) => /.>goal$/.test(key) === goal).map(({ pieces }) => pieces);
+    expect(ways.map(({ lines }) => crossings(piecesOf(lines, true), piecesOf(lines, false)))).toEqual([0, 0]);
   });
 
   it("gives its lines more room where the panel is higher", () => {
