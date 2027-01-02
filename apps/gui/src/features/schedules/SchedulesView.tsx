@@ -178,10 +178,9 @@ export function SchedulesView() {
           {!loaded ? (
             <PaneState text={t("schedules.loading")} loading />
           ) : buckets.length === 0 ? (
-            <div className="sched-empty" role="status">
-              <p className="sched-empty-title">{t("schedules.emptyTitle")}</p>
-              <p className="sched-empty-body">{t("schedules.emptyBody")}</p>
-            </div>
+            <PaneState text={t("schedules.emptyTitle")}>
+              <small>{t("schedules.emptyBody")}</small>
+            </PaneState>
           ) : (
             <>
               <div className="sched-col-head" aria-hidden="true">
