@@ -4,7 +4,7 @@
   --decision-max: 100%;
   /* the 待我决定 inbox grows with the window: 600px up to 1500, 800px from 2000 */
   --inbox-w: clamp(600px, 40vw, 800px);
-  --decision-option-h: var(--hit-l);
+  --decision-option-h: var(--hit);
 }
 
 /* ------------------------------------------------------------------ decision card */
@@ -109,12 +109,6 @@
   gap: var(--u3);
 }
 
-.choices--grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--u4);
-}
-
 .choices .choice {
   display: flex;
   align-items: center;
@@ -177,17 +171,6 @@
   flex: none;
   font: var(--meta);
   color: var(--muted);
-}
-
-.choice-mark {
-  margin-left: auto;
-  flex: none;
-  visibility: hidden;
-  color: var(--ink);
-}
-
-.choice:is([aria-pressed="true"], [aria-checked="true"]) .choice-mark {
-  visibility: visible;
 }
 
 /* the button stays level with the box's last line as a longer reply grows it */
@@ -260,8 +243,6 @@
 /* One answer for the whole question. The recommendation stands right
  * after its option's words; on small cards it follows on a line of its own. */
 .decision-stack {
-  --decision-option-h: var(--hit);
-
   overflow-wrap: anywhere;
 }
 
@@ -422,7 +403,7 @@
 /* everything below stands on the question's left edge */
 .decision.answered .answer-body {
   margin-top: var(--u3);
-  padding-inline-start: calc(16px + var(--u3));
+  padding-inline-start: calc(var(--icon-row) + var(--u3));
   overflow-wrap: anywhere;
 }
 
@@ -473,9 +454,6 @@ div.answer-given > small {
 @container (max-width: 610px) {
   .decision {
     padding: var(--u5);
-  }
-  .choices--grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -668,34 +646,6 @@ div.answer-given > small {
 }
 
 .inbox-repair-state {
-  font: var(--label);
-  color: var(--muted);
-}
-
-.inbox-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--u3);
-  padding: var(--u9) var(--u6);
-  text-align: center;
-}
-
-.inbox-done-mark {
-  display: grid;
-  place-items: center;
-  color: var(--good);
-}
-
-.inbox-empty h3 {
-  margin: 0;
-  font: var(--heading);
-  color: var(--ink);
-}
-
-.inbox-empty p {
-  margin: 0;
   font: var(--label);
   color: var(--muted);
 }

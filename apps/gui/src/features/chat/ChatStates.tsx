@@ -1,4 +1,4 @@
-// Chat-specific loading, empty-group and offline-readonly states (moved out of app/Launch.tsx).
+// Chat-specific loading and offline-readonly states (moved out of app/Launch.tsx).
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../design";
@@ -14,15 +14,6 @@ function SkeletonRow({ narrow = false }: { narrow?: boolean }) {
         <i />
         <i />
       </span>
-    </div>
-  );
-}
-
-export function EmptyGroup() {
-  const { t } = useTranslation("chat");
-  return (
-    <div className="chat-empty place">
-      <p>{t("emptyLine")}</p>
     </div>
   );
 }

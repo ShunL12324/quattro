@@ -81,10 +81,6 @@
     flex: none;
   }
 
-  .chat-empty p {
-    max-width: none;
-  }
-
   /* three dots have less ink than the drawing beside them */
   .head-more > .ib[aria-haspopup="menu"] g[stroke-width] {
     stroke-width: 3.2;

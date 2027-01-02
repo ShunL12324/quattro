@@ -185,10 +185,6 @@
   margin-top: var(--u4);
 }
 
-.chat-empty {
-  margin: auto;
-}
-
 /* ------------------------------------------------------------------ loading skeletons */
 
 .blank--loading {
