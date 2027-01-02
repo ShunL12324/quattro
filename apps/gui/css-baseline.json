@@ -7,9 +7,6 @@
     "24px in \"height\" is not a design value": 1,
     "24px in \"min-height\" is not a design value": 1
   },
-  "apps/gui/src/features/chat/chat.css": {
-    "20px in \"--s\" is not a design value": 1
-  },
   "apps/gui/src/features/glassmap/glassmap.css": {
     "1px in \"height\" is not a design value": 1,
     "26px in \"height\" is not a design value": 1,
@@ -40,27 +37,15 @@
     "dead class .snippet": 1
   },
   "design/css/chat.css": {
-    "--hit-l is retired": 2,
-    "0.16s in \"animation-delay\" is not a design value": 1,
-    "0.32s in \"animation-delay\" is not a design value": 1,
     "1.4s in \"--flash-duration\" is not a design value": 1,
-    "1px in \"padding\" is not a design value": 1,
-    "1px in \"padding-block\" is not a design value": 2,
     "28px in \"--avatar-chat\" is not a design value": 1,
-    "6px in \"--chip-h\" is not a design value": 1,
     "dead class .cast": 7,
     "dead class .filename": 1,
-    "dead class .ln": 3,
     "dead class .picker-role": 1,
     "dead class .step-files": 1,
-    "dead class .steps-files": 1,
-    "dead class .turn-failure": 1,
-    "dead class .turn-failure-error": 1,
-    "dead class .turn-failure-head": 4,
-    "dead class .turn-failure-where": 4
+    "dead class .steps-files": 1
   },
   "design/css/composer.css": {
-    "--compact is retired": 1,
     "dead class .tools": 3
   },
   "design/css/controls.css": {
@@ -74,12 +59,6 @@
     "dead class .paper-flight": 1,
     "dead class .pressed": 4,
     "dead class .segment": 8
-  },
-  "design/css/decision.css": {
-    "--hit-l is retired": 1,
-    "16px in \"padding-inline-start\" is not a design value": 1,
-    "dead class .choice-mark": 2,
-    "dead class .choices--grid": 2
   },
   "design/css/doc.css": {
     "1.4 in \"line-height\" is not a design value": 1,
@@ -172,10 +151,6 @@
     "dead class .detail-tasks": 1,
     "dead class .group-fields": 2,
     "dead class .panel-content": 2
-  },
-  "design/css/palette.css": {
-    "--hit-l is retired": 2,
-    "0 in \"z-index\" is not a design value": 1
   },
   "design/css/pane-state.css": {
     "300ms in \"animation\" is not a design value": 1

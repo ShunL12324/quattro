@@ -13,7 +13,7 @@ import { PaneState } from "../../ui/PaneState";
 import { Asides } from "./Asides";
 import { ChatComposer, JumpLatest } from "./ChatDock";
 import { syncHeightsFontKey } from "./chatScrollDom";
-import { ChatLoading, EmptyGroup } from "./ChatStates";
+import { ChatLoading } from "./ChatStates";
 import { isFollowupRow, useChatViewData } from "./chatViewData";
 import { NewThread } from "./Forks";
 import { EventGroup, MessageRow } from "./MessageRow";
@@ -132,7 +132,7 @@ export function ChatView({ groupId }: { groupId: number }) {
             ) : data.closed ? (
               <PaneState text={t("closedThread.empty")} />
             ) : (
-              <EmptyGroup />
+              <PaneState text={t("emptyLine")} />
             ))}
           {scroll.before > 0 && <div className="vspace" style={{ height: scroll.before }} />}
           {scroll.items.map((item) => {

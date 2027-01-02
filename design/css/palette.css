@@ -2,8 +2,8 @@
 :root {
   --palette-w: 646px;
   --palette-h: 560px;
-  --palette-mark-w: 30px;
-  --viewer-foot-h: 58px;
+  --palette-mark-w: var(--hit);
+  --viewer-foot-h: var(--row-xl);
   --viewer-zoom-w: 44px;
 }
 
@@ -270,7 +270,7 @@
 
 .viewer-stage {
   position: relative;
-  z-index: 0;
+  isolation: isolate;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
@@ -307,8 +307,8 @@
   top: 50%;
   translate: 0 -50%;
   z-index: var(--z-sticky);
-  width: var(--hit-l);
-  height: var(--hit-l);
+  width: var(--hit);
+  height: var(--hit);
   border-radius: 50%;
   background: var(--photo-surface);
   box-shadow: var(--depth-photo-tool);
