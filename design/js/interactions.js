@@ -278,7 +278,7 @@
     const reply = $(".replying", box);
     if (reply && reply.dataset.name !== "boss" && !targets.includes(reply.dataset.name))
       targets.push(reply.dataset.name);
-    $(".target", box).textContent = valid ? "发给 " + (targets.map(Q.shownName).join("、") || "Lead") : "";
+    $(".composer-target", box).textContent = valid ? "发给 " + (targets.map(Q.shownName).join("、") || "Lead") : "";
     const picker = $(".picker:not([inert])", box);
     const match = area.value.match(/@([\w-]*)$/);
     if (!match) return closePicker(picker);
@@ -314,7 +314,7 @@
     if (!text && !file) return;
     if (app?.hasAttribute("data-away")) {
       box.dataset.compose = "error";
-      $(".target", box).textContent = "电脑离线，消息未发送";
+      $(".composer-target", box).textContent = "电脑离线，消息未发送";
       area.focus({ preventScroll: true });
       return;
     }

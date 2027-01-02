@@ -322,9 +322,9 @@
     return `<div class="composer" data-compose="${state}">
       <div class="staged line">${attached ? fileChip() : ""}</div>
       <textarea rows="1" aria-label="消息" placeholder="${off ? "正在重新连接…" : "发消息"}" ${off || pending ? "disabled" : ""}>${esc(draft)}</textarea>
-      <div class="line tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
-      <span class="fill"></span><span class="target line meta clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + Q.shownName(draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
-      ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "primary" : "", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
+      <div class="composer-tools">${tool("attach", "添加附件", "attach", "", off || pending ? "disabled" : "")}${tool("at", "提及成员，默认发给负责人", "at", "", off || pending ? "disabled" : "")}
+      <span class="composer-gap"></span><span class="composer-target clip">${pending ? "发送中" : state === "error" ? "发送失败" : state === "mention" ? "" : draft ? "发给 " + Q.shownName(draft.match(/@(\w+)/)?.[1] || "lead") : ""}</span>
+      ${tool(state === "error" ? "retry" : "send", state === "error" ? "重试" : "发送", "send", draft || attached ? "send primary" : "send", off || pending || (!draft && !attached) ? "disabled" : "")}</div>
       ${state === "mention" ? picker() : ""}
     </div>`;
   }

@@ -10,8 +10,10 @@ window.Q = (() => {
   const tip = (text) => `data-tip aria-description="${esc(text)}"`;
   // Adjacent headings name a count. A fraction carries its own meaning inside the task button.
   const tally = (count, cls = "", total) => {
-    if (total == null) return `<span class="status-summary${cls ? ` ${cls}` : ""}">${count}</span>`;
-    return `<span class="status-summary ${cls}" role="img" aria-label="子任务已完成 ${count} 项，共 ${total} 项">${count}<span class="status-slash">/</span>${total}</span>`;
+    // the app's count (ChangesList.tsx): plain meta numbers, no plate
+    const classes = [...new Set(["task-count", ...cls.split(" ").filter(Boolean)])].join(" ");
+    if (total == null) return `<span class="${classes}">${count}</span>`;
+    return `<span class="${classes}" role="img" aria-label="子任务已完成 ${count} 项，共 ${total} 项">${count}/${total}</span>`;
   };
   const statusMark = (state) =>
     `<span data-state="${state}" aria-hidden="true">${i(state === "working" ? "stage-active" : "clock", "row")}</span>`;

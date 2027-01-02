@@ -709,15 +709,6 @@ summary .ic-chevron-right {
 .menu-list {
   position: relative;
 }
-.menu-hl {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  border-radius: var(--r-menu-item);
-  background: var(--surface-hover);
-  pointer-events: none;
-}
 .menu-item {
   position: relative;
   z-index: var(--z-sticky);
@@ -1054,14 +1045,6 @@ summary .ic-chevron-right {
 }
 .select-busy .ic {
   animation: turn var(--spin) linear infinite;
-}
-.err-msg {
-  padding-right: var(--u5);
-  font: var(--meta);
-  color: var(--bad);
-}
-.err-msg:empty {
-  display: none;
 }
 
 /* ------------------------------------------------------------------ notices, toasts & tooltips */
