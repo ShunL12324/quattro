@@ -46,6 +46,11 @@ function theStage(): Promise<Stage | null> {
   return stage;
 }
 
+/** For the time before the first map is seen: what takes long is done by then. */
+export function prepareGlass(): void {
+  void theStage().catch(() => undefined);
+}
+
 /** What is there to be seen: nothing for a moment, the words alone, the glass with them, or plain cards. */
 type Face = "empty" | "words" | "glass" | "plain";
 interface Glass {
