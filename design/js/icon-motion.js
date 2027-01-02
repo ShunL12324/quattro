@@ -86,17 +86,34 @@
   // Interrupt from the displayed matrix. Release always restores the authored SVG.
   const HOLD_IN = MIN_MS, HOLD_OUT = toMs(token("--fade","140ms"));
   const poseState = new Map();
+  // A pose is held for as long as the pointer stays, so on an ordinary screen it moves by whole
+  // pixels: between two of them the part would stand there blurred (#card-1954).
+  function onPixels(node, pose) {
+    const svg = node.closest("svg"), density = window.devicePixelRatio || 1;
+    const perUnit = Number(svg.getAttribute("width")) * density / Number(svg.getAttribute("viewBox")?.split(" ")[2]);
+    if (density >= 2 || !(perUnit > 0)) return pose;
+    const whole = (v = 0) => Math.sign(v) * Math.round(Math.abs(v) * perUnit) / perUnit;
+    return { ...pose, x: whole(pose.x), y: whole(pose.y) };
+  }
+  function still(node, transform = "", { origin = "", box = "" } = {}) {
+    Object.assign(node.style, { transform, transformOrigin: origin, transformBox: box });
+  }
   function holdTo(node, item, target, duration, delay) {
     const from = getComputedStyle(node).transform;
     poseState.get(node)?.cancel();
-    const to = target === REST ? rest : transformOf({ ...REST, ...target });
+    const to = target === REST ? rest : transformOf({ ...REST, ...onPixels(node, target) });
     const run = node.animate([from, to].map(transform => ({
       transform, transformOrigin: item.origin, transformBox: item.box,
     })), { duration, delay, easing: snappy, fill: "both" });
     poseState.set(node, run);
-    if (target === REST) run.onfinish = () => {
+    // An animation that only holds its end keeps the part on a layer of its own, which is drawn
+    // blurred: so a pose that is reached becomes a plain style, and a part at rest has none.
+    still(node);
+    run.onfinish = () => {
+      if (poseState.get(node) !== run) return;
+      if (target === REST) poseState.delete(node);
+      else still(node, to, item);
       run.cancel();
-      if (poseState.get(node) === run) poseState.delete(node);
     };
   }
   const isHold = (item) => item.pose && !item.once && !item.step;
