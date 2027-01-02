@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import "@design/js/lib/icons.js";
+import "../../../../design/js/lib/icons.js";
 
 import { expect, test } from "vitest";
 

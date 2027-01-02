@@ -837,13 +837,15 @@ export const SCENARIOS = [
       }
       const counts = new Map();
       for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
-      const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      const most = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      // (where they really stand: the rounded place only groups them, and is up to a quarter of a pixel off)
+      const common = starts.find((s) => Math.round(s.x * 2) / 2 === most).x;
       for (const s of starts)
         // (a chevron is narrow in its box: its box is on the edge)
         if (Math.abs(s.x - common) > (s.who.includes("ic-chevron") ? 2 : 0.5))
           out.push({
             check: "left edge",
-            detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,
+            detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common.toFixed(1)} (${s.who})`,
             box: s.box,
             png: s.png,
           });

@@ -368,7 +368,9 @@ const small = {
 
 /** A lone arrowhead: both arms at exactly 45 degrees, so every step of them is one whole pixel. */
 function arrowhead(name, scale) {
-  const arm = Math.round(8 * scale), back = Math.floor(arm / 2), tip = arm - back;
+  // (an odd arm has a pixel more on its left or upper side: the centre itself is half a pixel right and down)
+  const arm = Math.round(8 * scale), more = Math.ceil(arm / 2), less = arm - more;
+  const [back, tip] = name === 'next' || name === 'down' ? [more, less] : [less, more];
   const turn = { next: (a, b) => [a, b], back: (a, b) => [-a, b], down: (a, b) => [b, a], up: (a, b) => [b, -a] }[name];
   const at = (a, b) => turn(a, b).map((v) => +(12 + v / scale).toFixed(3)).join(' ');
   return `M${at(-back, -arm)}L${at(tip, 0)}L${at(-back, arm)}`;
@@ -472,8 +474,11 @@ function icon(name, { size = 18, cls = '', density = window.devicePixelRatio || 
   const key = `${name} ${size} ${cls} ${density}`;
   let made = ready.get(key);
   if (!made) {
-    const on = measure(size, hairline, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
-    const turnsAt = on ? ` style="overflow:visible;transform-origin:${on.middle}px ${on.middle}px"` : '';
+    // (the loading ring never stands still, so it has no pixels to be fitted to)
+    const on = entry.drawing === 'loading' ? undefined : measure(size, hairline, density), side = on?.side ?? size, [from, span] = on?.view ?? [0, 24];
+    // (an arrowhead with an odd arm turns about its own middle, or it would stand a pixel lower once it points up)
+    const aside = on && Math.round(8 * on.scale) % 2 ? 0.5 / density : 0, along = (names) => (on?.middle ?? 0) - (names.includes(entry.drawing) ? aside : 0);
+    const turnsAt = on ? ` style="overflow:visible;--middle:${on.middle}px;transform-origin:${along(['next', 'back'])}px ${along(['down', 'up'])}px"` : '';
     made = `<svg class="i ic ic-${name} ${cls}" data-anim="${entry.anim}" width="${side}" height="${side}" viewBox="${from} ${from} ${span} ${span}"${turnsAt} fill="none" aria-hidden="true">${draw(entry.drawing, size, on)}</svg>`;
     ready.set(key, made);
   }
