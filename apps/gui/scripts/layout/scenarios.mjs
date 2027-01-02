@@ -225,8 +225,7 @@ const threadMap = async ({ page, snap }) => {
   await open(THREAD_IDS.needs);
   await look();
   const asked = 100_000 + THREAD_IDS.needs * 10 + 2;
-  if ((await map.locator(".gm-answer").count()) !== 1) fail("not one task waits for an answer");
-  await leads("the answer button", THREAD_IDS.needs, asked, () => card(9204).locator(".gm-answer").press("Enter"));
+  if ((await map.locator(".gm-card.is-waiting").count()) !== 1) fail("not one task waits for an answer");
   await leads("the task that waits", THREAD_IDS.needs, asked, () => card(9204).locator(".gm-title").press("Enter"));
 
   await open(THREAD_IDS.busy);

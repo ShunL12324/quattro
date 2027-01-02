@@ -79,7 +79,7 @@ it("leads to the task, and to the question of one that waits", async () => {
   const map = await show(3);
   map.onTask(34);
   expect(goToTask).toHaveBeenLastCalledWith(34);
-  map.onAnswer(33);
+  map.onTask(33);
   expect(goTo).toHaveBeenLastCalledWith(3, 900);
 });
 

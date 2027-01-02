@@ -60,18 +60,20 @@ function ThreadMap({ project, active, hidden }: { project: number; active: numbe
   const goal = useMemo(() => (zone ? mapGoalOf(zone, group, t) : null), [zone, group, t]);
   if (!zone || !known) return null;
 
-  // (a question that belongs to no task has a card of its own, and no other place than itself)
-  const answer = (id: number) => void goTo(active, zone.steps.find((job) => job.id === id)?.askId ?? null);
+  // (a task that waits leads to its question and the answers to it; a question of no task is a card of its own)
+  const open = (id: number) => {
+    const ask = zone.steps.find((job) => job.id === id)?.askId;
+    if (ask == null && id > 0) void goToTask(id);
+    else void goTo(active, ask ?? null);
+  };
   return (
     <GlassMap
       tasks={tasks}
       goal={goal}
       files={files}
       hidden={hidden}
-      onTask={(id) => (id > 0 ? void goToTask(id) : answer(id))}
-      onAnswer={(id) =>
-        zone.steps.find((job) => job.id === id)?.askId == null && id > 0 ? void goToTask(id) : answer(id)
-      }
+      onTask={open}
+      onAnswer={open}
       onFiles={actions.showChanges}
     />
   );
