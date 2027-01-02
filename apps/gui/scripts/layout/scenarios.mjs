@@ -214,11 +214,15 @@ const threadMap = async ({ page, snap }) => {
   await open(THREAD_IDS.large);
   await look();
 
-  // the main thread has no tasks of its own to show: no panel, and nothing to open one with
+  // the main thread has the panel too, with its own tasks and no other thread's
   await openMain(page);
   await page.waitForTimeout(600);
-  if (await page.locator(".side-dock .panel:visible, .dock-toggle:visible").count())
-    fail("the main thread has a side panel");
+  await view(page, "tasks");
+  if (!(await map.count())) fail("the main thread has no side panel");
+  else {
+    await look();
+  }
+  if (await card(9105).count()) fail("the main thread shows a task of another thread");
   const waits = page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${THREAD_IDS.needs}"]`);
   if ((await page.locator(".thread-pane:visible").count()) && !/等你/.test(await waits.first().innerText()))
     fail("the thread list does not say who waits for the boss");
@@ -700,8 +704,8 @@ export const SCENARIOS = [
       for (const s of starts) counts.set(Math.round(s.x * 2) / 2, (counts.get(Math.round(s.x * 2) / 2) ?? 0) + 1);
       const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
       for (const s of starts)
-        // (a chevron is narrow in its box: its box is on the edge)
-        if (Math.abs(s.x - common) > (s.who.includes("ic-chevron") ? 2 : 0.5))
+        // (a chevron or a folder is narrow in its box: its box is on the edge)
+        if (Math.abs(s.x - common) > (/ic-(chevron|folder)/.test(s.who) ? 2 : 0.5))
           out.push({
             check: "left edge",
             detail: `${s.label}: content starts at ${s.x.toFixed(1)}, the other tabs at ${common} (${s.who})`,

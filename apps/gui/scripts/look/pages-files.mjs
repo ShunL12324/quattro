@@ -231,10 +231,7 @@ export const FILES_SCREENS = [
     await elsewhere(w);
     await open(w, "changes");
   }),
-  screen("changes one file", {}, async (w) => {
-    await open(w, "changes");
-    await w.click(w.page.locator(".change-row:visible").nth(1));
-  }),
+  screen("changes one file", {}, firstChange),
   screen("changes large file", { "/changes": "large", "/diff": "large" }, async (w) => {
     await elsewhere(w);
     await firstChange(w);
