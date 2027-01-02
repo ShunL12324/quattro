@@ -119,8 +119,7 @@ svg {
 .center {
   justify-content: center;
 }
-.fill,
-.flex {
+.fill {
   flex: 1;
   min-width: 0;
 }

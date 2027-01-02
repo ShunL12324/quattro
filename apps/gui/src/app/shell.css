@@ -19,7 +19,7 @@
   }
 
   .chrome--mac {
-    --tb-pad: 84px;
+    --tb-pad: calc(2 * var(--u10) + var(--u2));
   }
 
   .chrome--mac:not(.chrome--fullscreen) .brand {
