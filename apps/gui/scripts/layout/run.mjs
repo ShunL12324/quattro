@@ -227,6 +227,8 @@ try {
     const panelFor = async (name) => {
       if (cfg.w > 1040) return;
       const toggle = page.locator(".dock-toggle:visible");
+      // (a thread without tasks has no panel)
+      if (!(await toggle.count())) return;
       if ((await toggle.getAttribute("aria-expanded")) !== String(!/^(chat|threads):/.test(name))) {
         await toggle.click();
         await page.waitForTimeout(400);

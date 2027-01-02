@@ -91,6 +91,11 @@
   outline: none;
 }
 
+/* the whole card is what is pressed: no plate around its title alone */
+.gm-title:not(:disabled):is(:hover, :active) {
+  background: none;
+}
+
 .gm-title .svgbox {
   color: var(--good);
 }

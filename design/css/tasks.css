@@ -711,7 +711,6 @@
   min-width: 0;
   max-width: 50%;
 }
-/* A subtask in its parent's row: its whole name, and under it how it stands and what it waits for. */
 .task-count {
   flex: none;
   font: var(--micro);
@@ -760,7 +759,6 @@
 .task-ring.bad {
   color: var(--bad);
 }
-/* Subtasks with SVG tree lines */
 .task-card.child {
   position: relative;
   min-width: 0;
@@ -939,7 +937,7 @@ button.task-hold-link:not(:disabled):is(:hover, :active, :focus-visible) {
   background: var(--surface-press);
 }
 
-/* Task links, related messages, record & usage */
+/* Task links */
 .task-links {
   display: flex;
   flex-direction: column;

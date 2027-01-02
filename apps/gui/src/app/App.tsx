@@ -393,6 +393,7 @@ export default function App() {
       { translate: "0 0", opacity: 1 },
       { translate: "100% 0", opacity: 0 },
     ],
+    `${active} ${hasPanel}`,
   );
 
   const [inboxOpen, setInboxOpen] = useState(false);

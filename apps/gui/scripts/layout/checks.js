@@ -66,6 +66,8 @@
       if (!visible(el) || !ownText(el).length) continue;
       const c = getComputedStyle(el);
       if (el.closest("pre, code, textarea, input, [data-layout-ignore]")) continue;
+      // words for screen readers only
+      if (c.clipPath === "inset(50%)") continue;
       if (
         clips(c) &&
         !ellipsis(el, c) &&

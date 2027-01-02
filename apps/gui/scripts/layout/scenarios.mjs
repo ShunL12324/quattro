@@ -247,7 +247,7 @@ const threadMap = async ({ page, snap }) => {
   await page.waitForTimeout(600);
   if (await page.locator(".side-dock .panel:visible, .dock-toggle:visible").count())
     fail("the main thread has a side panel");
-  const waits = page.locator(`:is(.thread-pane, .thread-pop) .thread-entry:has([data-group="${THREAD_IDS.needs}"])`);
+  const waits = page.locator(`:is(.thread-pane, .thread-pop) .thread-row[data-group="${THREAD_IDS.needs}"]`);
   if ((await page.locator(".thread-pane:visible").count()) && !/等你/.test(await waits.first().innerText()))
     fail("the thread list does not say who waits for the boss");
 
