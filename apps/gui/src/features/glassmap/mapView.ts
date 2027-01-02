@@ -1,11 +1,9 @@
 // The map under the panel: it takes what is to be seen, stands somewhere on it, and puts words and glass there in the
 // same moment. Moving the view goes past React: only places change, and they change for every picture of the screen.
-import type { MapGoal } from "./contract";
-import { type GlassMapModel, type GlassScene, goalReach, sceneAt } from "./glass/scene";
+import { type GlassMapModel, type GlassScene, sceneAt } from "./glass/scene";
 import type { Moving } from "./glass/stage";
 import { type Lens } from "./lens";
-import { pathOf, toGoal } from "./lines";
-import { CARD_Z, FAR } from "./measures";
+import { FAR } from "./measures";
 import { Pan } from "./pan";
 import type { Spot, Spots } from "./place";
 import type { NodeId } from "./plan";
@@ -32,7 +30,6 @@ export interface Picture {
   room: Room;
   lens: Lens;
   model: GlassMapModel;
-  goal: MapGoal | null;
   waiting: readonly number[];
   running: readonly number[];
   failed: readonly number[];
@@ -46,8 +43,6 @@ export interface FarAway extends Far {
 }
 
 const FADES = ["--fade-left", "--fade-top", "--fade-right", "--fade-bottom"];
-/** From the edge of a card to its words, more or less. */
-const INSET = 18;
 /** What a title cannot use of its card while it stands there alone: above and below it, and the people. */
 const TAKEN = { edge: 10, people: 58 };
 /** How high a line of it is at its own size. */
@@ -93,7 +88,8 @@ export class MapView {
   private section!: HTMLElement;
   private show: Show = () => true;
 
-  constructor(private thread: number) {}
+  /** `thread`: null if it has no task yet. */
+  constructor(private thread: number | null) {}
 
   attach(section: HTMLElement) {
     this.section = section;
@@ -195,7 +191,7 @@ export class MapView {
   }
 
   private begin(picture: Picture) {
-    const before = places.get(this.thread);
+    const before = this.thread === null ? undefined : places.get(this.thread);
     const spot = before && picture.spots.get(before.id);
     if (!spot || !before.taken) {
       this.pan.put(firstPlace(picture));
@@ -211,7 +207,7 @@ export class MapView {
     const { at, zoom } = this.pan;
     const id = this.middle();
     const spot = id === null ? undefined : this.seen?.spots.get(id);
-    if (id !== null && spot)
+    if (this.thread !== null && id !== null && spot)
       places.set(this.thread, { id, x: spot.x - at.x, y: spot.y - at.y, zoom, taken: this.taken });
   }
 
@@ -302,12 +298,8 @@ export class MapView {
     if (!picture || !seen) return;
     const { zoom, zooming } = pan;
     const at = zooming ? pan.at : whole(pan.at);
-    const scene = sceneAt(
-      picture.model,
-      seen.room,
-      { at, zoom, sharp: !zooming, poseOf: this.hover.poseOf },
-      picture.goal,
-    );
+    const look = { at, zoom, sharp: !zooming, poseOf: this.hover.poseOf };
+    const scene = sceneAt(picture.model, seen.room, look);
     // (words never go ahead of their glass: if it is not ready, both wait)
     this.owed = this.show(scene, moving) ? null : moving;
     if (this.owed) {
@@ -318,7 +310,7 @@ export class MapView {
     this.look(picture, seen, at);
   }
 
-  private words({ spots, lens, model }: Picture, scene: GlassScene) {
+  private words({ spots, lens }: Picture, scene: GlassScene) {
     const { style } = this.section;
     const { at, zoom } = scene;
     const far = zoom < FAR.zoom;
@@ -334,7 +326,7 @@ export class MapView {
       if (!own) continue;
       const large = spot?.zoom ?? zoom;
       if (spot) {
-        put(el, spot, large, spot.near ? lens : null);
+        put(el, spot, large);
         const face = el.firstElementChild as HTMLElement;
         face.style.transform =
           spot.pose.lift || spot.pose.x || spot.pose.y ? matrixOf(spot, lens, large, spot.pose) : "";
@@ -343,15 +335,11 @@ export class MapView {
         if (far) el.style.setProperty("--lines", String(Math.max(1, Math.floor(room / (TITLE * grow)))));
       } else {
         const s = spotAt(own, zoom);
-        put(el, { ...s, x: Math.round(s.x - s.w / 2 - at.x) + s.w / 2, y: s.y - at.y }, zoom, null);
+        put(el, { ...s, x: Math.round(s.x - s.w / 2 - at.x) + s.w / 2, y: s.y - at.y }, zoom);
       }
     }
-    this.paths.forEach((path, i) => {
-      const line = model.lines[i];
-      if (!line) return;
-      path.style.transform = `translate(${px(-at.x)}, ${px(-at.y)}) scale(${zoom})`;
-      if (line.goal) path.setAttribute("d", pathOf(toGoal(line, goalReach(scene, model))));
-    });
+    const moved = `translate(${px(-at.x)}, ${px(-at.y)}) scale(${zoom})`;
+    for (const path of this.paths) path.style.transform = moved;
   }
 
   // ---- What is out of sight
@@ -390,19 +378,13 @@ function firstPlace({ spots, room, waiting, failed, running }: Picture): Point2 
   return { x: (end.x[0] + end.x[1]) / 2, y: end.y[1] };
 }
 
-/** Where a card is, how large it is seen, and how its edges lean when it is glass. Its words keep their own size in it:
- *  the browser draws them sharp at the size they are seen. */
-function put({ style }: HTMLElement, spot: Spot, zoom: number, lens: Lens | null) {
+/** Where a card is and how large it is seen. Its words keep their own size in it: the browser draws them sharp at the
+ *  size they are seen. */
+function put({ style }: HTMLElement, spot: Spot, zoom: number) {
   const scale = zoom === 1 ? "" : ` scale(${zoom})`;
   style.transform = `translate(${px(spot.x - spot.w / 2)}, ${px(spot.y)})${scale}`;
   style.width = px(spot.w / zoom);
   style.height = spot.h ? px(spot.h / zoom) : "";
   style.opacity = String(spot.seen);
   style.visibility = spot.seen > 0 && spot.h ? "" : "hidden";
-  if (!lens) return;
-  const lean = lens.lean(spot.y, spot.h, CARD_Z * zoom);
-  const from = spot.x - lens.width / 2;
-  style.setProperty("--lean", `${(-lean * from).toFixed(5)}rad`);
-  style.setProperty("--lean-left", (lean * (from - spot.w / 2 + INSET * zoom)).toFixed(5));
-  style.setProperty("--lean-right", (lean * (from + spot.w / 2 - INSET * zoom)).toFixed(5));
 }

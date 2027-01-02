@@ -121,7 +121,7 @@ function listen(el: HTMLElement, view: MapView): () => void {
 /** `picture`: null as long as it is not known how high the cards are. */
 export function useMapView(
   section: RefObject<HTMLElement | null>,
-  thread: number,
+  thread: number | null,
   show: Show,
   picture: Picture | null,
   motion: { still: boolean; turns: boolean },

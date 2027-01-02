@@ -32,6 +32,8 @@ import { type Part, THICK, type View } from "./view";
 const REACH = { rest: 90, lifted: 40 };
 /** How much brighter the edge is of a card somebody points at. */
 const LIT = 0.07;
+/** And that of the goal, always. */
+const GOAL = 0.05;
 const box = new BoxGeometry(1, 1, 1);
 const plane = new PlaneGeometry(1, 1);
 const round = new PlaneGeometry(HOLE.r * 2 + 3, HOLE.r * 2 + 3);
@@ -87,10 +89,9 @@ export class Slab {
     u.big.value = zoom;
     u.turn.value.set(...this.turn);
     u.seen.value = card.seen;
-    u.held.value = card.held ? 1 : 0;
     u.absorb.value.set(...look.absorb[card.tint]);
     u.body.value = look.body[card.tint];
-    u.rim.value = look.edge * (card.tint === "later" ? 0.3 : 1) + LIT * pose.lit;
+    u.rim.value = look.edge * (card.tint === "later" ? 0.3 : 1) + LIT * pose.lit + (card.id === "goal" ? GOAL : 0);
     u.lit.value = pose.lit;
     u.holeR.value = HOLE.r * at.k;
     const people = card.people.length;
@@ -112,7 +113,6 @@ export class Slab {
     (shade.s.value as Vector2).set(at.w / 2 / zoom, at.h / 2 / zoom);
     shade.big.value = zoom;
     shade.up.value = this.middle[2] / zoom;
-    shade.held.value = card.held ? 1 : 0;
     shade.k.value = card.seen * look.shade;
     while (this.holes.length > people) this.holes.pop()!.removeFromParent();
     while (this.holes.length < people) {
@@ -163,7 +163,7 @@ export class Slab {
     u.full.value = new Color(groove.upright ? look.full : look.goal);
     u.now.value = new Color(groove.upright ? look.now[tint] : look.goal);
     u.tone.value.set(
-      tint === "clear" || tint === "later" ? look.begun : Math.max(look.begun, 0.8),
+      groove.breathes ? look.breathes : tint === "clear" || tint === "later" ? look.begun : Math.max(look.begun, 0.8),
       look.groove,
       ...look.glow,
     );

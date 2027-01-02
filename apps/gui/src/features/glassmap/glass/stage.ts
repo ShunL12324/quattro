@@ -20,7 +20,6 @@ import {
 } from "three";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
-import { PITCH } from "../lens";
 import { GlassLines } from "./bands";
 import { Crowd } from "./crowd";
 import { DAY, type Look, NIGHT } from "./looks";
@@ -250,8 +249,8 @@ export class Stage {
     const { edges: old, room, shift } = this.shared;
     const same = edges.every((e, i) => e === old.value.getComponent(i)) && room.value.z === bottom;
     old.value.set(...edges);
-    room.value.set(width, this.view.height, bottom, this.view.far);
-    shift.value.set(at.x + width / 2, -(at.y + height / 2) / Math.cos(PITCH), zoom);
+    room.value.set(width, this.view.height, bottom);
+    shift.value.set(at.x + width / 2, -(at.y + height / 2), zoom);
     return !same;
   }
 

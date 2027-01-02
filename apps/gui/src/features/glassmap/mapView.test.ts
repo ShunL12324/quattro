@@ -9,7 +9,7 @@ import { MapView, type Picture } from "./mapView";
 import { placeOf } from "./place";
 import { planOf } from "./plan";
 import { FLAT, Hover, matrixOf } from "./pose";
-import { bottomOf, clearOf, goalAt, isWhole, type Room } from "./sight";
+import { clearOf, isWhole, type Room } from "./sight";
 
 const task = (id: number, state: TaskState, after: number[] = []): MapTask => ({
   id,
@@ -32,10 +32,9 @@ function pictureOf(tasks: MapTask[]): Picture {
   const sizes = new Map(tasks.map((t) => [t.id, { h: 120, rows: [] }]));
   return {
     spots,
-    room: { ...size, map: frame, goal: { w: 380, h: 90 }, held },
+    room: { ...size, map: frame, held },
     lens: new Lens(size.width, size.height),
-    model: modelOf({ lines: linesOf(plan, spots, frame), spots, sizes, tasks: byId }),
-    goal,
+    model: modelOf({ lines: linesOf(plan, spots), spots, sizes, tasks: byId, goal }),
     waiting: those("waiting"),
     failed: those("failed"),
     running: those("running"),
@@ -150,7 +149,6 @@ describe("looking at the map", () => {
     for (const s of picture.spots.values())
       if (s.x + s.w / 2 > size.width - 150 && s.x - s.w / 2 < size.width)
         expect(y + 13 <= s.y || y - 13 >= s.y + s.h).toBe(true);
-    expect(goalAt(room).y).toBe(bottomOf(room));
   });
 });
 
