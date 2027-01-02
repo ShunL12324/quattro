@@ -559,6 +559,10 @@ export const SCENARIOS = [
       ]) {
         await page.setViewportSize({ width, height: was.height });
         await page.waitForTimeout(700);
+        // a busy computer needs longer for the fold; one that never comes is read below
+        await page
+          .waitForFunction((n) => document.querySelectorAll(".desktop.compact").length === n, icons, { timeout: 4000 })
+          .catch(() => {});
         const got = await page.evaluate(() => {
           const L = window.__layout;
           const on = (sel) => ([...document.querySelectorAll(sel)].some(L.visible) ? 1 : 0);
