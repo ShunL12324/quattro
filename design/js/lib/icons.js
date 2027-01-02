@@ -364,6 +364,9 @@ const small = {
   list: [[-5, 0, 5].map((y) => `M-6 ${y - 1}h2v2h-2ZM-5 ${y}h.1`).join(''), 'M-1-5h7M-1 0h7M-1 5h5'],
 };
 
+// (at 18 px only the clock needs it: its four marks would make the face look dotted)
+const medium = { clock: ['M7 0a7 7 0 1 1-14 0 7 7 0 1 1 14 0Z', 'M0-4v4l3 3'] };
+
 /** A lone arrowhead: both arms at exactly 45 degrees, so every step of them is one whole pixel. */
 function arrowhead(name, scale) {
   // (an odd arm has a pixel more on its left or upper side: the centre itself is half a pixel right and down)
@@ -437,10 +440,11 @@ function draw(name, size, on) {
   let bodyDots = '', actionDots = '';
   // (the three dots of a menu are all there is to see of it, so they are twice as heavy)
   const wide = !on ? 0 : name === 'more' ? on.heavy : on.dot;
+  const byHand = on?.dot === 1 && (size === 18 ? medium : size < 18 && size > 12 ? small : {})[name];
   if (on) {
     if (/^(next|back|up|down)$/.test(name)) action = arrowhead(name, on.scale);
-    else if (small[name] && size < 18 && size > 12 && on.dot === 1) {
-      [body, action] = small[name].map((d) => d && pieces(d).map((sub) => {
+    else if (byHand) {
+      [body, action] = byHand.map((d) => d && pieces(d).map((sub) => {
         const at = (list) => list.map((v) => +(12 + v / on.scale).toFixed(3)).join(' ');
         return `M${at(sub.from)}` + sub.parts.map((p) => (p.length === 2 ? 'L' : 'C') + at(p)).join('') + (sub.closed ? 'Z' : '');
       }).join(''));
