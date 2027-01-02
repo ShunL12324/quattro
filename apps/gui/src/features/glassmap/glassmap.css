@@ -9,6 +9,22 @@
   color: var(--ink);
   font-variant-numeric: var(--numbers);
 
+  /* What the map draws itself, at the places where the glass is drawn (measures.ts, place.ts, sight.ts): a number
+     here changes together with the one there. */
+  /* stylelint-disable quattro/design-tokens -- the geometry of the drawing, not of the page */
+  --gm-fading: 24px; /* FADING: the glass fades over as much */
+  --gm-groove-left: -11px; /* beside the words, where GROOVE.left has it in the glass */
+  --gm-hole: 30px; /* HOLE.r, twice */
+  --gm-hole-top: 18px; /* the hole's top in that row, where HOLE.bottom has it in the glass */
+  --gm-foot: 50px; /* the row people look out of: a hole and what is free above and below it */
+  --gm-bar-side: 11px; /* BAR.side */
+  --gm-bar-bottom: 14px; /* BAR.bottom is the middle of the groove: this is its lower edge */
+  --gm-fold: 34px; /* FOLD.half, twice */
+  --gm-far: 26px; /* HINT.high */
+  --gm-line: 1.5px; /* a line between cards: finer than a groove, and still seen on both grounds */
+  --gm-beat: 1250ms; /* one breath: an ambient loop has no name among the durations */
+  /* stylelint-enable quattro/design-tokens */
+
   /* (it is moved by hand from anywhere, cards included) */
   cursor: grab;
   touch-action: none;
@@ -30,15 +46,15 @@
     linear-gradient(
       to right,
       rgb(0 0 0 / var(--fade-left, 1)),
-      #000 24px,
-      #000 calc(100% - 24px),
+      #000 var(--gm-fading),
+      #000 calc(100% - var(--gm-fading)),
       rgb(0 0 0 / var(--fade-right, 1))
     ),
     linear-gradient(
       to bottom,
       rgb(0 0 0 / var(--fade-top, 1)),
-      #000 24px,
-      #000 calc(100% - 24px),
+      #000 var(--gm-fading),
+      #000 calc(100% - var(--gm-fading)),
       rgb(0 0 0 / var(--fade-bottom, 1))
     );
   mask-composite: intersect;
@@ -64,7 +80,7 @@
 .gm-lines path {
   fill: none;
   stroke: var(--muted);
-  stroke-width: 1.5px;
+  stroke-width: var(--gm-line);
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
   transform-origin: 0 0;
@@ -73,8 +89,8 @@
 
 .gm-said {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--stroke);
+  height: var(--stroke);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -112,7 +128,7 @@
 
 .gm-card:has(.gm-title:focus-visible) {
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-gap);
 }
 
 .gm-words {
@@ -208,10 +224,10 @@
 .gm-steps li::before {
   content: "";
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: -11px;
-  width: 4px;
+  top: var(--u1);
+  bottom: var(--u1);
+  left: var(--gm-groove-left);
+  width: var(--u2);
   border-radius: var(--radius-pill);
   background: var(--surface-meter-strong);
 }
@@ -281,14 +297,14 @@
 
 .gm-breath {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: -11px;
-  width: 4px;
+  top: var(--u1);
+  bottom: var(--u1);
+  left: var(--gm-groove-left);
+  width: var(--u2);
   border-radius: var(--radius-pill);
   background: var(--dot-busy);
   box-shadow: var(--depth-breath);
-  animation: gm-breathe 1250ms ease-in-out infinite alternate;
+  animation: gm-breathe var(--gm-beat) ease-in-out infinite alternate;
 }
 
 .is-hidden .gm-breath {
@@ -328,7 +344,7 @@
 /* ---- People */
 .gm-foot {
   position: relative;
-  height: 50px;
+  height: var(--gm-foot);
   margin: 0 calc(-1 * var(--u5));
 }
 
@@ -340,9 +356,9 @@
 
 .gm-people li {
   position: absolute;
-  top: 18px;
-  width: 30px;
-  height: 30px;
+  top: var(--gm-hole-top);
+  width: var(--gm-hole);
+  height: var(--gm-hole);
 }
 
 .gm-people .av {
@@ -361,7 +377,7 @@
 .gm-far:focus-visible,
 .gm-files:focus-visible {
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-gap);
 }
 
 /* ---- The goal */
@@ -385,8 +401,8 @@
 
 .gm-much {
   position: absolute;
-  top: 12px;
-  right: 13px;
+  top: var(--u5);
+  right: var(--u5);
   font: var(--display);
 }
 
@@ -397,16 +413,16 @@
 
 .gm-bar {
   position: absolute;
-  right: 11px;
-  bottom: 14px;
-  left: 11px;
+  right: var(--gm-bar-side);
+  bottom: var(--gm-bar-bottom);
+  left: var(--gm-bar-side);
   display: flex;
   gap: var(--u2);
 }
 
 .gm-bar i {
   flex: 1;
-  height: 4px;
+  height: var(--u2);
   border-radius: var(--radius-pill);
   background: var(--surface-meter-strong);
 }
@@ -429,7 +445,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--u1);
-  height: 34px;
+  height: var(--gm-fold);
   padding: 0 var(--u3);
   font: var(--meta);
   font-size: calc(var(--text-meta) * var(--grow, 1));
@@ -447,7 +463,7 @@
   display: flex;
   align-items: center;
   gap: var(--u2);
-  height: 26px;
+  height: var(--gm-far);
   padding: 0 var(--u4);
   border-radius: var(--radius-pill);
   background: var(--surface-menu);
@@ -481,12 +497,12 @@
 
 .gm-files {
   position: absolute;
-  bottom: 12px;
+  bottom: var(--u5);
   left: 50%;
   display: flex;
   align-items: center;
   gap: var(--u2);
-  height: 32px;
+  height: var(--hit);
   padding: 0 var(--u5);
   translate: -50%;
   font: var(--label);
@@ -501,9 +517,9 @@
 /* ---- From far away a card shows its title, its grooves and its people */
 .gm-name {
   position: absolute;
-  top: 9px;
-  right: 10px;
-  left: 12px;
+  top: var(--u4);
+  right: var(--u5);
+  left: var(--u5);
   display: none;
   font: var(--label);
   font-size: calc(var(--text-label) * var(--grow, 1));
@@ -514,11 +530,11 @@
 }
 
 .gm-name.is-aside {
-  left: 25px;
+  left: var(--u8);
 }
 
 [data-far] .gm-name {
-  left: 12px;
+  left: var(--u5);
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -577,6 +593,6 @@
   inset: 0;
   border-radius: inherit;
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-gap);
   pointer-events: none;
 }

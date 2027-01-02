@@ -71,7 +71,7 @@ const view = async (page, id) => {
     await folded.click();
     await page.waitForTimeout(400);
   }
-  const shown = page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  const shown = page.locator(`.panel-tabs-row:visible [role=tab][data-v="${id}"]`);
   if (await shown.count()) await shown.first().click();
   else {
     await page.locator(".panel-tabs-row:visible > .tool").click();

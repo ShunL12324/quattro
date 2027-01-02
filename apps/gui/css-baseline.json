@@ -7,15 +7,6 @@
     "24px in \"height\" is not a design value": 1,
     "24px in \"min-height\" is not a design value": 1
   },
-  "apps/gui/src/features/glassmap/glassmap.css": {
-    "1px in \"height\" is not a design value": 1,
-    "26px in \"height\" is not a design value": 1,
-    "30px in \"height\" is not a design value": 1,
-    "32px in \"height\" is not a design value": 1,
-    "34px in \"height\" is not a design value": 1,
-    "4px in \"height\" is not a design value": 1,
-    "50px in \"height\" is not a design value": 1
-  },
   "apps/gui/src/features/runs/runs.css": {
     "dead class .usage-head": 2
   },
@@ -183,7 +174,6 @@
     "14px in \"margin-left\" is not a design value": 1,
     "14px in \"margin-top\" is not a design value": 1,
     "16px in \"--task-ring\" is not a design value": 1,
-    "2px in \"height\" is not a design value": 1,
     "4px in \"height\" is not a design value": 1,
     "dead class .child": 1,
     "dead class .collapsed": 2,

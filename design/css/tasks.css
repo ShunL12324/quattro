@@ -359,60 +359,6 @@
   border-radius: var(--r-inline);
   background: var(--dot-past);
 }
-/* The panel's tabs stand on the pane, side by side, each as wide as its word. */
-.seg.panel-tabs {
-  flex: none;
-  gap: 0;
-  padding: 0;
-}
-.seg.panel-tabs button {
-  flex: none;
-  height: var(--hit);
-  padding-inline: var(--u4);
-}
-.seg.panel-tabs button[aria-pressed]:not(:disabled),
-.seg.panel-tabs .thumb {
-  background: none;
-  transition-property: color;
-}
-.seg.panel-tabs button[aria-pressed="true"] {
-  color: var(--ink);
-  font-weight: var(--weight-medium);
-}
-.seg.panel-tabs button[aria-pressed="false"]:hover:not(:disabled) {
-  color: var(--muted);
-}
-.panel-tab-label {
-  position: relative;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: var(--hit);
-  text-align: center;
-}
-/* Reserve the wider weight even in English, where each tab fits its own text. */
-.panel-tab-label::before {
-  content: attr(data-label);
-  display: block;
-  height: 0;
-  visibility: hidden;
-  font-weight: var(--weight-medium);
-}
-/* A line under the chosen tab. It slides to the next one and takes its width (ui/Seg.tsx); the words stay still. */
-.seg.panel-tabs button {
-  position: relative;
-  transition-duration: var(--step);
-}
-.seg.panel-tabs:not([data-sliding]) button[aria-pressed="true"]::after,
-.seg.panel-tabs > .thumb::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--u4) 0;
-  height: 2px;
-  border-radius: var(--r-inline);
-  background: var(--dot-strong);
-}
-
 @container (max-width:318px) {
   .metrics {
     gap: var(--u4);

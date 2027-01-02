@@ -43,7 +43,7 @@
     if (!back) host.arrival = animate(host, [{ opacity: 0 }, { opacity: 1 }], "fade");
   }
   function select(button) {
-    const seg = button?.closest(".seg");
+    const seg = button?.closest(".seg, .tabs");
     if (!seg) return;
     const old = $("[aria-pressed=true]", seg);
     if (old === button) return;

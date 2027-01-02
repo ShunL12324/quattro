@@ -1,5 +1,5 @@
 /* Base controls, 「银雕」 primitive kit:
- * buttons (.btn), icon buttons (.tool / .ib), segmented controls (.seg / .segment),
+ * buttons (.btn), icon buttons (.tool / .ib), segmented controls (.seg / .segment), tabs (.tabs),
  * switches (.toggle), checkboxes (.tick), text inputs (.input / .input-wrap),
  * selects (.select), menus & cascading submenus (.menu / .action-pop / .submenu),
  * badges/tags/pills, keycaps (.kbd), notices/toasts (.notice / .failure) and tooltips (.info-tip / .tooltip). */
@@ -64,6 +64,7 @@ summary:active {
 .tool,
 .ib,
 .seg button,
+.tabs button,
 .segment button,
 .pill,
 .tag,
@@ -327,8 +328,8 @@ summary:active {
   border-radius: var(--r-menu);
   background: transparent;
 }
-/* Group mutually exclusive values in one sunken track. Page tabs (.panel-tabs) stay on the pane. */
-.seg:not(.panel-tabs),
+/* Group mutually exclusive values in one sunken track. What switches a page is .tabs. */
+.seg,
 .segment {
   min-height: var(--hit);
   padding: var(--bevel);
@@ -336,11 +337,11 @@ summary:active {
   box-shadow: var(--depth-track);
   background: var(--surface-track);
 }
-.seg:not(.panel-tabs) :is(button, .thumb),
+.seg :is(button, .thumb),
 .segment button {
   border-radius: var(--r-row);
 }
-.seg:not(.panel-tabs) :is(button[aria-pressed="true"]:not(:active), .thumb),
+.seg :is(button[aria-pressed="true"]:not(:active), .thumb),
 .segment button[aria-pressed="true"]:not(:active) {
   background: var(--surface-track-chosen);
   color: var(--ink);
@@ -349,7 +350,7 @@ summary:active {
 }
 /* While the sliding thumb is in flight (ui/Seg.tsx), only the thumb paints the selected plate.
    An attribute, not `:has(> .thumb)`: with that, rows coming into the chat restyled every button. */
-.seg[data-sliding]:not(.panel-tabs) button[aria-pressed="true"]:not(:active) {
+.seg[data-sliding] button[aria-pressed="true"]:not(:active) {
   background: transparent;
   box-shadow: none;
 }
@@ -363,20 +364,78 @@ summary:active {
   font: var(--label);
   gap: var(--u2);
 }
-.seg button[aria-pressed="true"]:not(:active) {
-  color: var(--ink);
-  background: var(--surface-selected);
-}
-.seg:not(.panel-tabs) button:not(:disabled, [aria-pressed="true"]):hover,
+.seg button:not(:disabled, [aria-pressed="true"]):hover,
 .segment button:not(:disabled, [aria-pressed="true"]):hover {
   color: var(--ink);
   background: var(--surface-hover);
 }
-.seg.mini:not(.panel-tabs) {
+.seg.mini {
   min-height: var(--hit-s);
 }
 .seg.mini button {
   height: var(--u8);
+}
+
+/* ------------------------------------------------------------------ tabs */
+/* They switch the page under them and stand on the pane, side by side, each as wide as its word (ui/Tabs.tsx).
+   Values that exclude each other are a .seg instead. */
+.tabs {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.tabs button {
+  position: relative;
+  flex: none;
+  height: var(--hit);
+  gap: var(--u2);
+  padding: 0 var(--u4);
+  font: var(--label);
+  line-height: 1;
+}
+/* (no plate under the pointer: the line alone says which one is chosen) */
+.tabs button:not(:disabled) {
+  background: none;
+  color: var(--muted);
+  transition: color var(--step) var(--ease);
+}
+.tabs button[aria-pressed="true"]:not(:disabled) {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+.tab-label {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: var(--hit);
+  text-align: center;
+}
+/* Reserve the wider weight even in English, where each tab fits its own text. */
+.tab-label::before {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  visibility: hidden;
+  font-weight: var(--weight-medium);
+}
+/* A line under the chosen tab. It slides to the next one and takes its width; the words stay still. */
+.tabs > .thumb {
+  position: absolute;
+  z-index: -1;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.tabs:not([data-sliding]) button[aria-pressed="true"]::after,
+.tabs > .thumb::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--u4) 0;
+  height: var(--u1);
+  border-radius: var(--r-inline);
+  background: var(--dot-strong);
 }
 
 /* ------------------------------------------------------------------ toggle switch */
@@ -563,6 +622,7 @@ summary .ic-chevron-right {
 
 /* Keep the full focus ring inside a dense or clipped target. */
 .seg button:focus-visible,
+.tabs button:focus-visible,
 .segment button:focus-visible,
 .menu-item:focus-visible,
 .picker button:focus-visible,

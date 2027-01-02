@@ -11,7 +11,7 @@ export async function openPanel(w) {
 /** A tab of the panel ("tasks", "changes", "files", "members", "library", "settings"), from "…" when it does not fit. */
 export async function openPlace(w, id) {
   await openPanel(w);
-  const tab = w.page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
+  const tab = w.page.locator(`.panel-tabs-row:visible [role=tab][data-v="${id}"]`);
   if (await tab.count()) return w.click(tab.first());
   await w.click(w.page.locator(".panel-tabs-row:visible > .tool"));
   await w.run(0.3);
