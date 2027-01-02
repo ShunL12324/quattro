@@ -36,9 +36,25 @@ const answer = (w, path, body, status = 200) =>
   );
 /** Another thread of the made-up project. */
 const thread = (title) => (w) => w.click(at(w, ".thread-pane .thread-row", title));
+const PARTS = [
+  "Read how the old form keeps its data",
+  "One page with three sections",
+  "The address is filled in by itself",
+  "The delivery day can be chosen",
+  "Cards and bank transfer work",
+  "Mistakes show beside their field",
+  "The sum is always in sight",
+  "The form keeps what was typed",
+  "The button says what it costs",
+  "The address on a small phone",
+  "The keyboard reaches every field",
+  "The reader for the blind says every step",
+  "The old pages lead to the new one",
+  "The help page shows the new form",
+];
 const steps = (done, all, now) =>
   Array.from({ length: all }, (_, i) => ({
-    text: i === done ? now : `Part ${i + 1} of the work`,
+    text: i === done ? now : PARTS[i % PARTS.length],
     done: i < done,
     at: i < done ? "2026-01-15T09:12:00Z" : null,
   }));

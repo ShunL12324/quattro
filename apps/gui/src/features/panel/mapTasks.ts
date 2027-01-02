@@ -36,7 +36,7 @@ function stepsOf(job: Job, state: TaskState): MapStep[] {
 }
 
 /** One line: what is asked, why it stands still, or who does what. */
-function statusOf(job: Job, state: TaskState, people: People, wordsOf: (one: One) => string, t: T): string {
+function statusOf(job: Job, state: TaskState, people: People, nowOf: (one: One) => Now | undefined, t: T): string {
   if (state === "done" || state === "later") return "";
   if (state === "failed") return job.says || t("glassmap.failed");
   if (state === "stuck") return job.says || t("glassmap.stuck");
@@ -46,9 +46,9 @@ function statusOf(job: Job, state: TaskState, people: People, wordsOf: (one: One
   const busy = people.find((p) => p.one.does === "work") ?? people.find((p) => p.one.does === "wait");
   if (!busy) return t("glassmap.nobody");
   const who = shownName(busy.one.name);
-  const words = wordsOf(busy.one);
-  if (words) return t("glassmap.does", { who, what: words });
-  return busy.one.does === "work" ? t("glassmap.atIt", { who }) : t("glassmap.waits", { who });
+  const now = nowOf(busy.one);
+  if (busy.one.does === "work") return t(`glassmap.at.${now?.deed ?? "it"}`, { who });
+  return now?.words ? t("glassmap.does", { who, what: now.words }) : t("glassmap.waits", { who });
 }
 
 export function mapTasksOf(zone: Zone, now: Record<string, Now>, t: T): MapTask[] {
@@ -58,7 +58,7 @@ export function mapTasksOf(zone: Zone, now: Record<string, Now>, t: T): MapTask[
     const there = zone.people
       .filter((p) => p.at === job.id)
       .sort((a, b) => FIRST.indexOf(a.one.does) - FIRST.indexOf(b.one.does));
-    const statusText = statusOf(job, state, there, (one) => nowOf(one)?.words ?? "", t);
+    const statusText = statusOf(job, state, there, nowOf, t);
     const people = there.map(({ one }): MapPerson => ({
       id: one.name,
       name: shownName(one.name),

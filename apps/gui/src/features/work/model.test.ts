@@ -151,13 +151,12 @@ test("a step of somebody changes their words, and nothing in the model", () => {
   const first = reader(read);
   expect(reader(read, first.zones[0].id)).toBe(first);
   expect(reader({ ...read })).toBe(first);
-  const words = nowReader(first, (kind) => kind, "failed");
-  expect(words(read)["2:nora"].words).toBe("edit clouds.ts");
-  const step = (m: Member): Member =>
-    m.name === "nora" ? { ...m, action: { kind: "run", target: "cargo build" } } : m;
+  const words = nowReader(first, "failed");
+  expect(words(read)["2:nora"]).toEqual({ kind: "edit", deed: "code", words: "" });
+  const step = (m: Member): Member => (m.name === "nora" ? { ...m, action: { kind: "run", target: "cargo test" } } : m);
   const next = { ...read, members: { ...read.members, 2: read.members[2].map(step) } };
   expect(reader(next)).toBe(first);
-  expect(words(next)["2:nora"].words).toBe("run cargo");
+  expect(words(next)["2:nora"]).toEqual({ kind: "run", deed: "test", words: "" });
   expect(reader({ ...next, cards: { ...read.cards, 9: read.cards[9].slice(0, 2) } })).not.toBe(first);
 });
 
@@ -435,7 +434,7 @@ test("only a step that waits for another one says so, with its title and without
   expect(at(z, "nina")).toMatchObject({ at: 1, one: { does: "free", since: "" } });
   expect(at(z, "omar")).toMatchObject({ at: 3, one: { does: "wait" } });
   const members = ["nina", "omar"].map((name) => ({ name, status: "idle", waiting: wait }));
-  const words = nowReader({ zones: [z], links: [] }, (kind) => kind, "failed");
+  const words = nowReader({ zones: [z], links: [] }, "failed");
   const now = words({ members: { 2: members } } as unknown as Read);
   expect(now["2:nina"]).toBeUndefined();
   expect(now["2:omar"].words).toMatch(/Step 1$/);

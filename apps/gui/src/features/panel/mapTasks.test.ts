@@ -12,7 +12,7 @@ beforeAll(() => initI18n("en"));
 const t = () => i18n.getFixedT("en", "app");
 function mapOf({ read, project, forms }: Scene, id: number) {
   const model = modelOf(read, project, forms, null);
-  const now = nowReader(model, (kind) => `${kind}ing`, "broke off")(read);
+  const now = nowReader(model, "broke off")(read);
   const zone = model.zones.find((z) => z.id === id)!;
   const tasks = mapTasksOf(zone, now, t());
   return { zone, tasks, task: (n: number) => tasks.find((x) => x.id === n)! };
@@ -25,7 +25,7 @@ test("says of each task how it stands, who is at it and what they do", () => {
   expect(task(42)).toMatchObject({ state: "stuck", after: [41] });
   expect(task(42).statusText).toMatch(/^The bank's test account is locked/);
   expect(task(43)).toMatchObject({ state: "running", people: [{ id: "clara", figure: "rui", doing: "read" }] });
-  expect(task(43).statusText).toMatch(/Clara/i);
+  expect(task(43).statusText).toBe("Clara is reading up");
   expect(task(44)).toMatchObject({ state: "later", people: [] });
 });
 

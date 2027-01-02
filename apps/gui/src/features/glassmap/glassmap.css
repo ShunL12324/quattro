@@ -133,7 +133,12 @@
   color: var(--good);
 }
 
+/* (a long question or reason is whole in the chat, one click away) */
 .gm-status {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 0;
   font: var(--meta);
   color: var(--muted);

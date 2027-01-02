@@ -383,7 +383,14 @@
     "isDone": "Finished",
     "isLater": "Not begun",
     "does": "{{who}}: {{what}}",
-    "atIt": "{{who}} is working on it",
+    "at": {
+      "code": "{{who}} is writing code",
+      "doc": "{{who}} is writing text",
+      "test": "{{who}} is running tests",
+      "page": "{{who}} is trying the page",
+      "look": "{{who}} is reading up",
+      "it": "{{who}} is working on it"
+    },
     "waits": "{{who}} is waiting",
     "nobody": "Nobody is on it now",
     "handed": "Finished, waiting for a check",

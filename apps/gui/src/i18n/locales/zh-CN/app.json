@@ -365,7 +365,14 @@
     "isDone": "已做好",
     "isLater": "还没开始",
     "does": "{{who}} {{what}}",
-    "atIt": "{{who}} 在做",
+    "at": {
+      "code": "{{who}} 在写代码",
+      "doc": "{{who}} 在写文档",
+      "test": "{{who}} 在跑测试",
+      "page": "{{who}} 在试页面",
+      "look": "{{who}} 在看资料",
+      "it": "{{who}} 在做"
+    },
     "waits": "{{who}} 在等",
     "nobody": "现在没人在做",
     "handed": "做完了，等检查",

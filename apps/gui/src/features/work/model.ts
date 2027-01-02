@@ -9,7 +9,8 @@ import { liveKey } from "../../lib/store";
 import { failedOf, type Seen, type Standing, standingOf, threadTitle } from "../../lib/threads";
 import { floorThreads } from "../office/band/who";
 import { doing } from "../office/seats";
-import { currentAction, subject, waitingText } from "../runs/format";
+import { currentAction, waitingText } from "../runs/format";
+import { type Deed,deedOf } from "./deed";
 
 export interface Job {
   id: number;
@@ -677,19 +678,21 @@ export function stuckReader(threads: number[]) {
   };
 }
 
-/** What somebody does right now, in a few words. */
+/** What somebody does right now. */
 export interface Now {
   /** Null while they wait, or when their turn broke off. */
   kind: Action["kind"] | null;
+  /** What that step is part of, when it tells. */
+  deed: Deed | null;
+  /** What they wait for, or why their turn broke off; empty while they work. */
   words: string;
 }
 /** The key of a person in a thread in what `nowReader` reads. */
 export const personKey = liveKey;
 
 /** Reads what everybody in the space does now. This changes with every step of theirs and moves nobody, so it is read
- *  apart from the model; the same object while no word of it changes. `verb`: the word for a kind of step;
- *  `failed`: what stands there when nobody knows why a turn broke off. */
-export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => string, failed: string) {
+ *  apart from the model; the same object while nothing of it changes. `failed`: what stands there when nobody knows why a turn broke off. */
+export function nowReader({ zones }: Model, failed: string) {
   const where = zones.flatMap((z) => z.people.map((p) => ({ thread: z.id, name: p.one.name, ...p })));
   // (whoever rests at their own task waits for nothing there, nor does anybody wait for the task they are at)
   const rests = (w: Waiting, one: One, at: number | null) =>
@@ -704,9 +707,8 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
       const m = s.members[thread]?.find((x) => x.name === name);
       if (!m) continue;
       const step = m.status === "working" ? currentAction(m) : null;
-      const words = step
-        ? `${verb(step.kind)} ${subject(step, true)}`.trim()
-        : m.status === "error"
+      const words =
+        m.status === "error"
           ? m.retry
             ? triesAgainText(m.retry.at)
             : line(failureWords(s, thread, m)) || failed
@@ -714,7 +716,7 @@ export function nowReader({ zones }: Model, verb: (kind: Action["kind"]) => stri
             ? // (numbers of tasks say nothing in a picture)
               waitingText({ ...m.waiting, card: null }, m.waiting.kind === "card")
             : "";
-      if (words) now[personKey(thread, name)] = { kind: step?.kind ?? null, words };
+      if (step || words) now[personKey(thread, name)] = { kind: step?.kind ?? null, deed: step && deedOf(step), words };
     }
     const text = JSON.stringify(now);
     if (last?.text !== text) last = { text, now };

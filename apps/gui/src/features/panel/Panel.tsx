@@ -47,15 +47,12 @@ export function Panel({ project, active, hidden }: { project: number; active: nu
 
 function ThreadMap({ project, active, hidden }: { project: number; active: number; hidden: boolean }) {
   const { t } = useTranslation("app");
-  const { t: tr } = useTranslation("chat");
   const read = useProjectTasks(project);
   const known = useStore((s) => !!s.cards[active] && (read || !!s.members[active]?.length));
   const forms = useForms(useTeam(project));
   const readModel = useMemo(() => modelReader(project, forms), [project, forms]);
   const model = useStore((s) => readModel(s, active));
-  const now = useStore(
-    useMemo(() => nowReader(model, (kind) => tr(`run.now.${kind}`), t("office.failed")), [model, t, tr]),
-  );
+  const now = useStore(useMemo(() => nowReader(model, t("office.failed")), [model, t]));
   const group = useStore((s) => s.groups.find((g) => g.id === active));
   const files = useThreadFiles(project, active);
   const zone = model.zones.find((z) => z.id === active);
