@@ -1,7 +1,7 @@
 // The screens of members, engines and usage in every state (shoot.mjs takes them with scenes.mjs). What the stand-in
 // does not know (an engine that is missing, a used-up allowance, a long history) is answered here, scene by scene.
 
-import { chooseTab } from "./panel.mjs";
+import { openPlace } from "./panel.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
 
@@ -55,7 +55,7 @@ const NOW = Date.parse("2026-01-15T10:01:00");
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
 
 async function openPanel(w) {
-  await chooseTab(w, "members");
+  await openPlace(w, "members");
   await w.run(0.4);
 }
 

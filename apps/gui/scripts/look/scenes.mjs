@@ -3,15 +3,9 @@ import { FILES_MOMENTS, FILES_SCREENS } from "./pages-files.mjs";
 import { MEMBER_MOMENTS, MEMBER_SCREENS } from "./pages-members.mjs";
 import { SETTINGS_MOMENTS, SETTINGS_SCREENS } from "./pages-settings.mjs";
 import { TASK_MOMENTS, TASK_SCREENS } from "./pages-tasks.mjs";
-import { chooseTab, taskList, together } from "./panel.mjs";
+import { openPlace, taskList } from "./panel.mjs";
 
 const at = (w, selector, hasText) => w.page.locator(`${selector}:visible`, hasText && { hasText }).first();
-const tab = (w, id) => w.page.locator(`.panel-tabs:visible [role=tab][data-v="${id}"]`);
-/** A tab of the right side, from "…" when it does not fit. */
-const choose = async (w, id) => {
-  if (id !== "members" && id !== "library") await panel(w);
-  await chooseTab(w, id);
-};
 const task = (w, title) => at(w, ".task-card .task-body", title);
 /** In a narrow window the right side is folded away at first. */
 async function panel(w) {
@@ -27,7 +21,7 @@ async function tasks(w) {
 }
 /** Opens a member, also one behind "resting" or "Elsewhere in the project". */
 async function openMember(w, name) {
-  await choose(w, "members");
+  await openPlace(w, "members");
   const find = () =>
     w.page.locator(".members-tab .member-summary:visible, .team-rest .resting:visible", { hasText: name }).first();
   for (let i = 0; i < 3 && !(await find().count()); i++) {
@@ -99,7 +93,7 @@ export const SCREENS = [
   { name: "the whole goal", go: (w) => w.click(at(w, ".heading-goal")) },
   {
     name: "knowledge from the head",
-    go: (w) => choose(w, "library"),
+    go: (w) => openPlace(w, "library"),
   },
   { name: "schedules", go: (w) => w.click(at(w, ".rail-schedules")) },
   {
@@ -189,7 +183,7 @@ export const SCREENS = [
   {
     name: "changes list",
     async go(w) {
-      await choose(w, "changes");
+      await openPlace(w, "changes");
       await w.page.setViewportSize({ width: 1440, height: 1900 });
       await w.run(0.6);
     },
@@ -197,9 +191,8 @@ export const SCREENS = [
   {
     name: "changes open",
     async go(w) {
-      await choose(w, "changes");
-      await w.page.setViewportSize({ width: 1440, height: 1900 });
-      await w.click(at(w, ".change-head"));
+      await openPlace(w, "changes");
+      await w.click(w.page.locator(".change-head").nth(1));
       await w.run(0.8);
     },
   },
@@ -232,11 +225,11 @@ export const SCREENS = [
       await w.click(at(w, ".subtask-sec .task-body", "Let the customer pay in three parts"));
     },
   },
-  { name: "panel members", go: (w) => choose(w, "members") },
+  { name: "panel members", go: (w) => openPlace(w, "members") },
   {
     name: "panel members all",
     async go(w) {
-      await choose(w, "members");
+      await openPlace(w, "members");
       const closed = w.page.locator('.team-list .quiet-line[aria-expanded="false"]:visible');
       while (await closed.count()) {
         await w.click(closed.first());
@@ -247,7 +240,7 @@ export const SCREENS = [
   {
     name: "panel map",
     async go(w) {
-      await choose(w, "tasks");
+      await panel(w);
       await w.click(at(w, '.tasks-head [data-v="map"]'));
       await w.run(0.6);
     },
@@ -276,30 +269,13 @@ export const SCREENS = [
     async go(w) {
       await at(w, HEADQUARTERS).click();
       await w.run(0.6);
-      await choose(w, "members");
-    },
-  },
-  {
-    name: "panel menu",
-    async go(w) {
-      await panel(w);
-      await w.click(at(w, ".panel-tabs-row > .tool"));
-      await w.run(0.4);
-      await w.click(w.page.locator("[role=menu]:popover-open [data-action-id=together]"));
-      await w.run(0.5);
-    },
-  },
-  {
-    name: "tasks and project",
-    async go(w) {
-      await panel(w);
-      await together(w, "changes");
+      await openPlace(w, "members");
     },
   },
   {
     name: "project settings",
     async go(w) {
-      await choose(w, "settings");
+      await openPlace(w, "settings");
     },
   },
   {
@@ -388,7 +364,7 @@ export const SCREENS = [
   {
     name: "add member",
     async go(w) {
-      await choose(w, "members");
+      await openPlace(w, "members");
       await w.click(at(w, ".members-head .btn"));
     },
   },
@@ -421,7 +397,7 @@ export const SCREENS = [
   {
     name: "knowledge folders",
     async go(w) {
-      await choose(w, "library");
+      await openPlace(w, "library");
       await w.click(w.page.locator(".library-actions:visible button").last());
       await w.click(at(w, ".menu-item", /Organize|整理/));
       await w.click(at(w, ".collection"));
@@ -430,7 +406,7 @@ export const SCREENS = [
   {
     name: "knowledge picked",
     async go(w) {
-      await choose(w, "library");
+      await openPlace(w, "library");
       await w.click(w.page.locator(".library-actions:visible button").last());
       await w.click(at(w, ".menu-item", /Organize|整理/));
       await w.click(at(w, ".candidate"));
@@ -439,17 +415,8 @@ export const SCREENS = [
   {
     name: "document open",
     async go(w) {
-      await choose(w, "library");
-      await w.click(at(w, ".side-dock button", "payment-providers"));
-    },
-  },
-  {
-    name: "folders above a file",
-    async go(w) {
-      await choose(w, "files");
-      await w.click(at(w, ".tree-row", "src"));
-      await w.click(at(w, ".tree-row", "parts"));
-      await w.click(at(w, ".folder-head button"));
+      await openPlace(w, "library");
+      await w.click(at(w, ".document", "payment-providers"));
     },
   },
   {
@@ -571,7 +538,7 @@ export const SCREENS = [
     name: "member asks and works on",
     async go(w) {
       await tell(w, "Lin", LONG_ASK, ask(LONG_ASK, ["North", "Quick", "Local"], "A"));
-      await choose(w, "members");
+      await openPlace(w, "members");
     },
   },
   {
@@ -743,12 +710,14 @@ export const SCREENS = [
 /** Each begins on the main window and has its length, so that two films stay in step. */
 export const MOMENTS = [
   {
-    name: "A tab is chosen",
+    name: "A place opens and closes",
     seconds: 4,
     async go(w) {
-      for (const name of ["files", "library", "changes"]) {
-        await choose(w, name);
+      for (const name of ["library", "changes"]) {
+        await openPlace(w, name);
         await w.run(0.7);
+        await w.page.keyboard.press("Escape");
+        await w.run(0.4);
       }
     },
   },
@@ -946,18 +915,9 @@ export const MOMENTS = [
     },
   },
   {
-    name: "A switch, tabs in a hurry, a tip",
-    seconds: 5,
-    async before(w) {
-      await panel(w);
-    },
+    name: "A tip",
+    seconds: 3,
     async go(w) {
-      for (const name of ["changes", "files", "tasks"]) await tab(w, name).click();
-      await w.run(0.05);
-      await tab(w, "changes").click();
-      await w.run(0.05);
-      await tab(w, "files").click();
-      await w.run(0.6);
       await w.point(at(w, ".head-more button"));
       await w.run(0.8);
       await w.point(at(w, ".history"));

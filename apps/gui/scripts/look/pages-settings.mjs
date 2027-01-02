@@ -1,17 +1,9 @@
 // Screens for #card-1302: App Settings, Remote, Project Settings, New Project, First Start & Launch.
 // Every selector is locale-independent so scenes work in both `en` and `zh-CN`.
 
-import { chooseTab } from "./panel.mjs";
+import { openPlace } from "./panel.mjs";
 
 const at = (w, selector) => w.page.locator(`${selector}:visible`).first();
-
-async function openPanel(w) {
-  const toggle = at(w, ".dock-toggle");
-  if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) !== "true") {
-    await w.click(toggle);
-    await w.run(0.6);
-  }
-}
 
 const settingsTab = (w, section) => w.page.locator(`.settings-nav [role=tab][data-section="${section}"]`);
 
@@ -597,16 +589,14 @@ export const SETTINGS_SCREENS = [
   {
     name: "st-project-settings",
     async go(w) {
-      await openPanel(w);
-      await chooseTab(w, "settings");
+      await openPlace(w, "settings");
       await w.run(0.4);
     },
   },
   {
     name: "st-project-delete",
     async go(w) {
-      await openPanel(w);
-      await chooseTab(w, "settings");
+      await openPlace(w, "settings");
       await w.run(0.4);
       await w.click(at(w, ".danger-zone .btn.destructive"));
       await w.run(0.4);
@@ -671,8 +661,7 @@ export const SETTINGS_SCREENS = [
       });
       await w.click(w.page.locator(".rail .group-row", { hasText: "Payments API" }));
       await w.run(0.5);
-      await openPanel(w);
-      await chooseTab(w, "settings");
+      await openPlace(w, "settings");
       await w.run(0.4);
     },
   },

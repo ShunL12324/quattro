@@ -17,7 +17,8 @@ export interface Step {
 }
 
 /** Where ← → belong to what has the focus. */
-const KEEPS_ARROWS = "input, textarea, select, .media-frame, [role=menu], [contenteditable]:not([contenteditable=false])";
+const KEEPS_ARROWS =
+  "input, textarea, select, .media-frame, [role=menu], [contenteditable]:not([contenteditable=false])";
 
 export function Reader({
   title,

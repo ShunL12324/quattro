@@ -19,3 +19,10 @@
   transition-delay: 0ms;
   transition-duration: var(--touch);
 }
+
+/* the line of the changed files at the foot, its word under the tasks' */
+.panel > .quiet-line {
+  flex: none;
+  margin: var(--u2) 0 var(--u4);
+  padding-inline: var(--panel-inset);
+}

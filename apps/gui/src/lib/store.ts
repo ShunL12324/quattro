@@ -16,12 +16,7 @@ import {
   showMemberLog,
 } from "./store/members";
 import { beginThread, fork, newThread, open } from "./store/navigation";
-import {
-  closePlace,
-  layPanelOver,
-  openPlace,
-  togglePanel,
-} from "./store/panel";
+import { closePlace, layPanelOver, openPlace, togglePanel } from "./store/panel";
 import { reload } from "./store/projects";
 import { closeSchedules, openSchedules, refreshSchedules, stopSchedule } from "./store/schedules";
 import { fail } from "./store/state";

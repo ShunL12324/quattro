@@ -1,6 +1,7 @@
 // What changed: read-only view of every repository and worktree under the project's directory, in a thread first of
-// those made for its tasks. The list stands on the left, the open change on the right. First the ones being worked on, a row each that opens to its files (M/A/D/R/U), its
-// unmerged commits and the recent ones; those that only wait to be merged are behind one line. No human git actions.
+// those made for its tasks. The list stands on the left, the open change on the right. First the ones being worked on, a
+// row each that opens to its files (M/A/D/R/U), its unmerged commits and the recent ones; those that only wait to be
+// merged are behind one line. No human git actions.
 import type { TFunction } from "i18next";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -328,7 +329,7 @@ function ChangeRootSection({
       ? [
           {
             id: "web",
-            label: t("graph.openWeb", { host: webHostName(root.web) }),
+            label: t("openWeb", { host: webHostName(root.web) }),
             icon: "external",
             onSelect: () => void openExternalUrl(branchUrl),
           },
@@ -484,14 +485,13 @@ export function ChangesList({ groupId }: { groupId: number }) {
   );
 
   const waitingOpen = waitingChoice ?? working.length === 0;
-  const restOpen = restOpened[activeId] ?? false;
+  // (a thread without changes of its own opens at the project's)
+  const restOpen = restOpened[activeId] ?? ownRoots.length === 0;
   const hasRows = working.length > 0 || waiting.length > 0;
 
   // every diff the list shows now, in its order, for ← → in the open one
   const openers = useMemo(() => {
-    const roots = split
-      ? [...ownRoots, ...(restOpen ? restRoots : [])]
-      : [...working, ...(waitingOpen ? waiting : [])];
+    const roots = split ? [...ownRoots, ...(restOpen ? restRoots : [])] : [...working, ...(waitingOpen ? waiting : [])];
     return collectOpeners(roots, projectId, api);
   }, [split, ownRoots, restRoots, restOpen, working, waiting, waitingOpen, projectId, api]);
   // it opens at the first change

@@ -232,7 +232,7 @@ function controls() {
   const box = (r) => ({ l: r.left, r: innerWidth - r.right, t: r.top, w: r.width, h: r.height });
   const place = (el) => {
     const c = el.parentElement?.closest(
-      "[role=dialog],[role=menu],.thread-pane,.rail,.composer,.panel-top,.tasks-head,.members-head,.page-head,.detail-page,.panel,.head,main",
+      "[role=dialog],[role=menu],.thread-pane,.rail,.composer,.tasks-head,.members-head,.reader,.panel,.head,main",
     );
     return c ? c.className.toString().split(" ")[0] || c.role : "";
   };

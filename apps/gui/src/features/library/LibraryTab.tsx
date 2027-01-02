@@ -129,7 +129,9 @@ export function LibraryTab({ groupId }: { groupId: number }) {
       onMore={() => setSheet({ kind: "more", name: open })}
     />
   );
-  const dialogs = <LibraryDialogs groupId={groupId} sheet={sheet} onClose={close} onOpen={setOpen} onRemoved={() => setOpen(null)} />;
+  const dialogs = (
+    <LibraryDialogs groupId={groupId} sheet={sheet} onClose={close} onOpen={setOpen} onRemoved={() => setOpen(null)} />
+  );
   const create = () => setSheet({ kind: "new" });
   const pickFile = () => fileInput.current?.click();
   const picker = (

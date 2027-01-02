@@ -332,7 +332,6 @@ function MainColumns(p: MainColumnsProps) {
           <GroupHeader />
           <section className="main-body">
             <GroupViews groupId={p.active!} view={CachedChat} />
-            {/* (the detail pages: features/panel/DetailPage.tsx) */}
           </section>
         </section>
       )}

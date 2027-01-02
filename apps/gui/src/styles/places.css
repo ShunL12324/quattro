@@ -43,9 +43,36 @@
   height: 86dvh;
 }
 
-.sheet-dialog.place-window[data-place="settings"] {
+.sheet-dialog.place-window[data-place="members"] {
+  height: auto;
+  min-height: 320px;
+}
+
+/* ... and where there is nothing to list, a small one */
+.sheet-dialog.place-window:is(
+    [data-place="settings"],
+    :has(> .pane .pane-state:not([data-state="loading"]), > .library-empty, > .pane > .library-empty)
+  ) {
   width: min(600px, 92vw);
   height: auto;
+}
+
+/* nothing there yet stands on the title's edge, like every other empty place */
+.place-window .library-empty {
+  flex: none;
+  align-items: flex-start;
+  padding: 0 var(--u8) var(--u7);
+  text-align: start;
+}
+
+/* rows with a plate: their words stand on the title's edge, the plates reach past it */
+.place-window > .members-tab {
+  flex: 0 1 auto;
+  padding: 0 var(--sm) var(--u4);
+}
+
+.place-window > .organizer {
+  padding-inline: var(--u6);
 }
 
 .place-window > .modal-title {
