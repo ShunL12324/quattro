@@ -9,7 +9,7 @@
   --launch-art-h: 68px;
   --launch-art-main: 56px;
   --launch-skeleton-w: 400px;
-  --launch-skeleton-bar: 11px;
+  --launch-skeleton-bar: var(--u5);
 }
 
 /* ------------------------------------------------------------------ full-pane launch canvas */
@@ -62,7 +62,7 @@
 
 .launch-cta {
   margin-top: var(--u4);
-  min-height: var(--hit-l);
+  min-height: var(--hit);
   padding-inline: var(--u6);
 }
 
@@ -89,7 +89,7 @@
 
 .launch-crew .av:nth-child(2) {
   --s: var(--launch-crew-main);
-  z-index: 1;
+  z-index: var(--z-sticky);
   margin: 0 calc(-1 * var(--u5)) calc(-1 * var(--u2));
 }
 
@@ -189,7 +189,7 @@
 
 .blank--loading {
   /* shown only when the wait is long enough to notice; a quick boot never flashes it */
-  animation: appear var(--fade) var(--ease) 300ms backwards;
+  animation: appear var(--fade) var(--ease) var(--shift) backwards;
 }
 
 .blank-status {
@@ -219,7 +219,7 @@
   gap: var(--u6);
   padding: var(--u7) 0;
   /* shown only when the wait is long enough to notice; a quick switch never flashes it */
-  animation: appear var(--fade) var(--ease) 200ms backwards;
+  animation: appear var(--fade) var(--ease) var(--step) backwards;
 }
 
 .skeleton {
@@ -244,8 +244,8 @@
 
 .skeleton-avatar {
   flex: none;
-  width: var(--hit-l);
-  height: var(--hit-l);
+  width: var(--avatar-lg);
+  height: var(--avatar-lg);
   border-radius: 50%;
 }
 

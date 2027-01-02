@@ -8,9 +8,6 @@
     "4px in \"height\" is not a design value": 1,
     "50px in \"height\" is not a design value": 1
   },
-  "apps/gui/src/features/runs/runs.css": {
-    "dead class .usage-head": 2
-  },
   "apps/gui/src/features/schedules/schedules.css": {
     "2 in \"z-index\" is not a design value": 1
   },
@@ -55,15 +52,10 @@
     "dead class .folder-link": 3
   },
   "design/css/flow.css": {
-    "2 in \"z-index\" is not a design value": 1,
     "dead class .collapsed": 1,
     "dead class .member-body": 2
   },
   "design/css/gauge.css": {
-    "20px in \"height\" is not a design value": 1,
-    "6px in \"height\" is not a design value": 2,
-    "7px in \"height\" is not a design value": 1,
-    "8px in \"height\" is not a design value": 1,
     "dead class .flag--blocked": 1,
     "dead class .flag--needs": 1,
     "dead class .status-slash": 1,
@@ -71,13 +63,6 @@
   },
   "design/css/group-settings.css": {
     "40px in \"--group-emblem\" is not a design value": 1
-  },
-  "design/css/launch.css": {
-    "--hit-l is retired": 3,
-    "1 in \"z-index\" is not a design value": 1,
-    "11px in \"--launch-skeleton-bar\" is not a design value": 1,
-    "200ms in \"animation\" is not a design value": 1,
-    "300ms in \"animation\" is not a design value": 1
   },
   "design/css/library.css": {
     "--compact is retired": 2
@@ -107,9 +92,6 @@
     "dead class .group-fields": 2,
     "dead class .panel-content": 2
   },
-  "design/css/pane-state.css": {
-    "300ms in \"animation\" is not a design value": 1
-  },
   "design/css/settings.css": {
     "#fff in \"background\" is not a design value": 1,
     "--compact is retired": 2,
@@ -124,14 +106,6 @@
     "7px in \"height\" is not a design value": 2
   },
   "design/css/tasks.css": {
-    "14px in \"gap\" is not a design value": 1,
-    "14px in \"margin-inline\" is not a design value": 1,
-    "14px in \"margin-left\" is not a design value": 1,
-    "14px in \"margin-top\" is not a design value": 1,
-    "16px in \"--task-ring\" is not a design value": 1,
-    "2px in \"height\" is not a design value": 1,
-    "4px in \"height\" is not a design value": 1,
-    "dead class .child": 1,
     "dead class .collapsed": 2,
     "dead class .context-value": 2,
     "dead class .marked": 1,
@@ -144,7 +118,7 @@
     "dead class .progress-now": 5,
     "dead class .section-caption": 1,
     "dead class .section-title": 2,
-    "dead class .task-card": 5,
+    "dead class .task-card": 4,
     "dead class .task-facts-line": 1,
     "dead class .task-hold-link": 2,
     "dead class .task-hold-quiet": 1,
